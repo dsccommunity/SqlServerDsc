@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Registry.
   - Use PSResourceGet with PSGallery to install the SqlServer module for
     documentation generation in Azure Pipelines.
+  - Restore the pinned SqlServer modules from PSGallery in integration tests
+    and preserve the Reporting Services test skips on AppVeyor.
   - Several integration tests wrongly said that the command `Test-DscConfiguration`
     return `$true` when it is in fact return the string value `'True'`.
   - Some integration tests still wasn't converted correctly to Pester 6 syntax
