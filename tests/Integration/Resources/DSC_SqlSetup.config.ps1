@@ -377,6 +377,7 @@ Configuration DSC_SqlSetup_InstallSMOModule_Config
                 $installModuleParameters = @{
                     Name            = $using:Node.SMOModuleName
                     Scope           = 'AllUsers'
+                    Repository      = 'PSGallery'
                     Version         = $Using:Node.SMOModuleVersion
                     Prerelease      = $Using:Node.SMOModuleVersionIsPrerelease
                     PassThru        = $true
