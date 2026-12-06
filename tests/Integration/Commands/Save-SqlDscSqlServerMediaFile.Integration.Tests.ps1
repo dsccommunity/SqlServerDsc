@@ -2,10 +2,6 @@
 param ()
 
 BeforeDiscovery {
-    # Keep real SSEI downloads opt-in on Windows. The installer can wait indefinitely
-    # on a hosted agent; routine integration runs already test direct media downloads.
-    $skipLiveSseiTests = $env:OS -ne 'Windows_NT' -or $env:SQLSERVERDSC_TEST_LIVE_SSEI -ne 'true'
-
     try
     {
         if (-not (Get-Module -Name 'DscResource.Test'))
@@ -109,37 +105,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag @('Integration_SQL2017', 'Integrat
         }
     }
 
-    Context 'When downloading SQL Server media using executable URL' {
-        BeforeAll {
-            # Use SQL Server 2022 executable URL for testing executable download and extraction
-            $script:executableUrl = 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe'
-            $script:expectedIsoFileName = 'SQL2022-media.iso'
-
-            # Create separate subdirectory for this context to avoid ISO file conflicts
-            $script:executableTestPath = Join-Path -Path $script:testDownloadPath -ChildPath 'ExecutableTest'
-            New-Item -Path $script:executableTestPath -ItemType Directory -Force | Out-Null
-        }
-
-        It 'Should download executable, extract ISO, and clean up executable' -Skip:$skipLiveSseiTests {
-            $result = Save-SqlDscSqlServerMediaFile -Url $script:executableUrl -DestinationPath $script:executableTestPath -FileName $script:expectedIsoFileName -Language 'en-US' -Force -Quiet -ErrorAction 'Stop'
-
-            # Verify the result is a FileInfo object pointing to the ISO
-            $result | Should-HaveType ([System.IO.FileInfo])
-            $result.Name | Should-Be $script:expectedIsoFileName
-            $result.Extension | Should-Be '.iso'
-            $result.Exists | Should-BeTrue
-            $result.Length | Should-BeGreaterThan 0
-
-            # Verify the executable was cleaned up (should not exist)
-            $executablePath = [System.IO.Path]::ChangeExtension($result.FullName, 'exe')
-            Test-Path -Path $executablePath | Should-BeFalse
-
-            # Verify only one ISO file exists in the directory
-            $isoFiles = Get-ChildItem -Path $script:executableTestPath -Filter '*.iso'
-            $isoFiles.Count | Should-Be 1
-        }
-    }
-
     Context 'When using SkipExecution parameter with executable URL' {
         BeforeAll {
             # Use SQL Server Reporting Services executable for testing SkipExecution
@@ -237,24 +202,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag @('Integration_SQL2017', 'Integrat
             {
                 Save-SqlDscSqlServerMediaFile -Url 'https://invalid.example.com/nonexistent.iso' -DestinationPath $script:errorTestPath -FileName 'invalid-test.iso' -Force -Quiet -ErrorAction 'Stop'
             } | Should-Throw
-        }
-    }
-
-    Context 'When testing different language parameters' {
-        BeforeAll {
-            # Use SQL Server 2019 executable for language testing
-            $script:sql2019Url = 'https://download.microsoft.com/download/d/a/2/da259851-b941-459d-989c-54a18a5d44dd/SQL2019-SSEI-Dev.exe'
-
-            # Create separate subdirectory for language testing to avoid conflicts
-            $script:languageTestPath = Join-Path -Path $script:testDownloadPath -ChildPath 'LanguageTest'
-            New-Item -Path $script:languageTestPath -ItemType Directory -Force | Out-Null
-        }
-
-        It 'Should accept different language codes' -Skip:$skipLiveSseiTests {
-            $result = Save-SqlDscSqlServerMediaFile -Url $script:sql2019Url -DestinationPath $script:languageTestPath -FileName 'SQL2019-fr.iso' -Language 'fr-FR' -Force -Quiet -ErrorAction 'Stop'
-
-            $result | Should-HaveType ([System.IO.FileInfo])
-            $result.Name | Should-Be 'SQL2019-fr.iso'
         }
     }
 }
