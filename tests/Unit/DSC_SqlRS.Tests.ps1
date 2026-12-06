@@ -1493,6 +1493,29 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
+                It 'Should preserve omitted URL reservations during a <Change> change' -ForEach @(
+                    @{ Change = 'catalog'; NewServer = 'SERVER'; NewCatalog = 'ReportServer_Custom' }
+                    @{ Change = 'SQL endpoint'; NewServer = 'NEW_SERVER'; NewCatalog = 'ReportServer' }
+                ) {
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        @{
+                            ReportServerReservedUrl = @('https://reports.example.test:443')
+                            ReportsReservedUrl = @('https://portal.example.test:443')
+                        }
+                    }
+                    $parameters = $testParameters.Clone()
+                    $parameters.DatabaseServerName = $NewServer
+                    $parameters.DatabaseName = $NewCatalog
+                    $parameters.Remove('ReportServerReservedUrl')
+                    $parameters.Remove('ReportsReservedUrl')
+
+                    $null = Set-TargetResource @parameters
+
+                    Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Set-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It -ParameterFilter { $UrlString -eq 'http://+:80' }
+                }
+
                 It 'Should update the database connection when only the name casing changes' {
                     $parameters = $testParameters.Clone()
                     $parameters.DatabaseName = 'reportserver'

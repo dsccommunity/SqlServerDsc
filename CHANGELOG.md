@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - DSC_SqlRS
+  - Preserve existing URL reservations during catalog or endpoint changes when
+    URL reservation parameters are omitted.
   - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
   - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
   - Clarify marker-table checks and metadata permissions for existing catalogs.
