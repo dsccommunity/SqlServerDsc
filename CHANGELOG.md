@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - SqlServerDsc
   - Added adapted resource manifest generation to the build pipeline.
+  - Log ISO mount, volume, and drive details in the SQL Server command
+    integration tests to help diagnose missing drive letters in CI.
 
 ### Fixed
 
