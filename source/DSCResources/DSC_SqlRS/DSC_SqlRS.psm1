@@ -957,7 +957,7 @@ function Test-TargetResource
 
     if ($DatabaseServerName -ine $currentConfig.DatabaseServerName -or $DatabaseInstanceName -ine $currentConfig.DatabaseInstanceName)
     {
-        Write-Verbose -Message "The Reporting Services database endpoint is '$($currentConfig.DatabaseServerName)\$($currentConfig.DatabaseInstanceName)', should be '$DatabaseServerName\$DatabaseInstanceName'."
+        Write-Verbose -Message ($script:localizedData.DatabaseEndpointMismatch -f $currentConfig.DatabaseServerName, $currentConfig.DatabaseInstanceName, $DatabaseServerName, $DatabaseInstanceName)
         $result = $false
     }
 
@@ -1037,7 +1037,7 @@ function Test-TargetResource
 
     if ($reportingServicesDatabaseName -cne $currentConfig.DatabaseName)
     {
-        Write-Verbose -Message "The Reporting Services database name is '$($currentConfig.DatabaseName)', should be '$reportingServicesDatabaseName'."
+        Write-Verbose -Message ($script:localizedData.DatabaseNameMismatch -f $currentConfig.DatabaseName, $reportingServicesDatabaseName)
         $result = $false
     }
 
