@@ -387,6 +387,11 @@ function Set-TargetResource
 
         $isReportingServicesInitialized = $rsConfiguration | Test-SqlDscRSInitialized
 
+        if ($isReportingServicesInitialized -and -not $PSBoundParameters.ContainsKey('DatabaseName'))
+        {
+            $reportingServicesDatabaseName = $rsConfiguration.DatabaseName
+        }
+
         $databaseServerInstance = $DatabaseServerName
 
         if ($DatabaseInstanceName -ine 'MSSQLSERVER')
@@ -396,7 +401,7 @@ function Set-TargetResource
 
         $currentDatabaseServerInstance = $rsConfiguration.DatabaseServerName -replace '\\MSSQLSERVER$', ''
         $isDatabaseConnectionDifferent = $currentDatabaseServerInstance -ine $databaseServerInstance -or
-            $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName
+            ($PSBoundParameters.ContainsKey('DatabaseName') -and $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName)
 
         if (-not $isReportingServicesInitialized -or $isDatabaseConnectionDifferent)
         {
@@ -832,8 +837,8 @@ function Set-TargetResource
         Name of the SQL Server instance to host the Reporting Service database.
 
     .PARAMETER DatabaseName
-        Name of the Reporting Services database. If omitted, the version- and
-        instance-derived default is included in the desired-state comparison.
+        Name of the Reporting Services database. If omitted, an initialized
+        instance retains its current catalog; a new instance uses the derived default.
 
     .PARAMETER ReportServerVirtualDirectory
         Report Server Web Service virtual directory. Optional.
@@ -964,7 +969,11 @@ function Test-TargetResource
 
     $reportingServicesDatabaseName = $DatabaseName
 
-    if (-not $PSBoundParameters.ContainsKey('DatabaseName'))
+    if (-not $PSBoundParameters.ContainsKey('DatabaseName') -and $currentConfig.IsInitialized)
+    {
+        $reportingServicesDatabaseName = $currentConfig.DatabaseName
+    }
+    elseif (-not $PSBoundParameters.ContainsKey('DatabaseName'))
     {
         $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
         $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'

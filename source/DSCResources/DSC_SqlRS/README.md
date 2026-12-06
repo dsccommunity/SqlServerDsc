@@ -27,9 +27,10 @@ The resource does not perform this cross-server activation automatically.
 
 The resource compares the SQL server and instance as well as the resolved
 catalog name, and reconnects initialized instances when the SQL endpoint changes.
-When `DatabaseName` is omitted, the version- and instance-derived default is
-compared and enforced on initialized instances too. Specify a custom catalog name
-explicitly to retain it.
+When `DatabaseName` is omitted, an initialized instance retains its current
+catalog name, including during an endpoint change. Connectivity and existence
+checks use that current name. An uninitialized instance uses the version- and
+instance-derived default. Specify `DatabaseName` to request a catalog change.
 If the selected catalog is absent and the local Reporting Services instance is
 already initialized, the resource stops rather than creating a new empty catalog.
 Correct the endpoint or catalog name, or provision and restore the intended catalog
