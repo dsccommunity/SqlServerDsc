@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - DSC_SqlRS
+  - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
   - Verify SQL connectivity and catalog existence on every desired-state test.
   - Enforce the derived catalog name when `DatabaseName` is omitted.
   - Detect SQL server and instance changes even when the catalog name is unchanged.

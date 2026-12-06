@@ -561,82 +561,31 @@ function Set-TargetResource
 
             $rsConfiguration | Set-SqlDscRSDatabaseConnection @setSqlDscRSDatabaseConnectionParameters
 
-            <#
-                When initializing SSRS 2019, the call to InitializeReportServer
-                always fails, even if IsInitialized flag is $false.
-                It also seems that simply restarting SSRS at this point initializes
-                it.
-
-                This has since been change to always restart Reporting Services service
-                for all versions to initialize the Reporting Services. If still not
-                initialized after restart, the CIM method InitializeReportServer will
-                also run after.
-
-                We will ignore $SuppressRestart here.
-            #>
-            Write-Verbose -Message $script:localizedData.RestartToFinishInitialization
-
-            Restart-SqlDscRSService -ServiceName $reportingServicesServiceName -WaitTime 30 -Force
-
-            <#
-                Wait for the service to be fully ready after restart before attempting
-                to get reporting services data or initialize. This is especially important
-                on resource-constrained systems where the service may take longer to
-                fully initialize (e.g., Windows Server 2025 in CI environments).
-            #>
-            if ($PSBoundParameters.ContainsKey('RestartTimeout'))
+            if (-not $isReportingServicesInitialized -or -not $SuppressRestart)
             {
-                Write-Verbose -Message ($script:localizedData.WaitingForServiceReady -f $RestartTimeout)
-                Start-Sleep -Seconds $RestartTimeout
-            }
+                <#
+                    When initializing SSRS 2019, the call to InitializeReportServer
+                    always fails, even if IsInitialized flag is $false.
+                    It also seems that simply restarting SSRS at this point initializes
+                    it.
 
-            $restartReportingService = $false
+                    This has since been change to always restart Reporting Services service
+                    for all versions to initialize the Reporting Services. If still not
+                    initialized after restart, the CIM method InitializeReportServer will
+                    also run after.
 
-            # Refresh the configuration after restart
-            $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+                    Initial initialization ignores $SuppressRestart. Initialized connection
+                    changes honor suppression and defer the restart to the caller.
+                #>
+                Write-Verbose -Message $script:localizedData.RestartToFinishInitialization
 
-            <#
-                Only execute InitializeReportServer if SetDatabaseConnection hasn't
-                initialized Reporting Services already. Otherwise, executing
-                InitializeReportServer will fail on SQL Server Standard and
-                lower editions.
-            #>
-            if (-not ($rsConfiguration | Test-SqlDscRSInitialized))
-            {
-                if ($databaseExists)
-                {
-                    $databaseInstallations = @($rsConfiguration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
-                    $localInstallationId = $rsConfiguration.InstallationID.Trim('{}')
-
-                    $localInstallation = $databaseInstallations |
-                        Where-Object -FilterScript { $_.InstallationID.Trim('{}') -eq $localInstallationId } |
-                        Select-Object -First 1
-
-                    $initializedInstallation = $databaseInstallations |
-                        Where-Object -FilterScript {
-                            $_.InstallationID.Trim('{}') -ne $localInstallationId -and $_.IsInitialized
-                        } |
-                        Select-Object -First 1
-
-                    if ($null -ne $localInstallation -and -not $localInstallation.IsInitialized -and $null -ne $initializedInstallation)
-                    {
-                        $errorMessage = $script:localizedData.ReportServerWaitingToJoin -f @(
-                            $localInstallation.MachineName
-                            $localInstallation.InstanceName
-                            $initializedInstallation.MachineName
-                            $initializedInstallation.InstanceName
-                        )
-
-                        New-InvalidOperationException -Message $errorMessage
-                    }
-                }
-
-                Write-Verbose -Message "Did not help restarting the Reporting Services service, running the CIM method to initialize report server on $DatabaseServerName\$DatabaseInstanceName for instance ID '$($rsConfiguration.InstallationID)'."
+                Restart-SqlDscRSService -ServiceName $reportingServicesServiceName -WaitTime 30 -Force
 
                 <#
-                    Add an additional wait before calling InitializeReportServer to give
-                    the WMI provider more time to be fully ready. This is especially
-                    important on resource-constrained systems.
+                    Wait for the service to be fully ready after restart before attempting
+                    to get reporting services data or initialize. This is especially important
+                    on resource-constrained systems where the service may take longer to
+                    fully initialize (e.g., Windows Server 2025 in CI environments).
                 #>
                 if ($PSBoundParameters.ContainsKey('RestartTimeout'))
                 {
@@ -644,13 +593,68 @@ function Set-TargetResource
                     Start-Sleep -Seconds $RestartTimeout
                 }
 
-                $restartReportingService = $true
+                $restartReportingService = $false
 
-                $rsConfiguration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
-            }
-            else
-            {
-                Write-Verbose -Message "Reporting Services on $DatabaseServerName\$DatabaseInstanceName is initialized."
+                # Refresh the configuration after restart
+                $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+
+                <#
+                    Only execute InitializeReportServer if SetDatabaseConnection hasn't
+                    initialized Reporting Services already. Otherwise, executing
+                    InitializeReportServer will fail on SQL Server Standard and
+                    lower editions.
+                #>
+                if (-not ($rsConfiguration | Test-SqlDscRSInitialized))
+                {
+                    if ($databaseExists)
+                    {
+                        $databaseInstallations = @($rsConfiguration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+                        $localInstallationId = $rsConfiguration.InstallationID.Trim('{}')
+
+                        $localInstallation = $databaseInstallations |
+                            Where-Object -FilterScript { $_.InstallationID.Trim('{}') -eq $localInstallationId } |
+                            Select-Object -First 1
+
+                        $initializedInstallation = $databaseInstallations |
+                            Where-Object -FilterScript {
+                                $_.InstallationID.Trim('{}') -ne $localInstallationId -and $_.IsInitialized
+                            } |
+                            Select-Object -First 1
+
+                        if ($null -ne $localInstallation -and -not $localInstallation.IsInitialized -and $null -ne $initializedInstallation)
+                        {
+                            $errorMessage = $script:localizedData.ReportServerWaitingToJoin -f @(
+                                $localInstallation.MachineName
+                                $localInstallation.InstanceName
+                                $initializedInstallation.MachineName
+                                $initializedInstallation.InstanceName
+                            )
+
+                            New-InvalidOperationException -Message $errorMessage
+                        }
+                    }
+
+                    Write-Verbose -Message "Did not help restarting the Reporting Services service, running the CIM method to initialize report server on $DatabaseServerName\$DatabaseInstanceName for instance ID '$($rsConfiguration.InstallationID)'."
+
+                    <#
+                        Add an additional wait before calling InitializeReportServer to give
+                        the WMI provider more time to be fully ready. This is especially
+                        important on resource-constrained systems.
+                    #>
+                    if ($PSBoundParameters.ContainsKey('RestartTimeout'))
+                    {
+                        Write-Verbose -Message ($script:localizedData.WaitingForServiceReady -f $RestartTimeout)
+                        Start-Sleep -Seconds $RestartTimeout
+                    }
+
+                    $restartReportingService = $true
+
+                    $rsConfiguration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
+                }
+                else
+                {
+                    Write-Verbose -Message "Reporting Services on $DatabaseServerName\$DatabaseInstanceName is initialized."
+                }
             }
 
             if ( $PSBoundParameters.ContainsKey('UseSsl') -and $UseSsl -ne $rsConfiguration.SecureConnectionLevel )
