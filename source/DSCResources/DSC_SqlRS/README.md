@@ -24,6 +24,15 @@ join, connect Report Server Configuration Manager to an initialized member, open
 **Scale-out Deployment**, select the waiting server, and choose **Add Server**.
 The resource does not perform this cross-server activation automatically.
 
+The resource compares the SQL server and instance as well as an explicitly supplied
+catalog name, and reconnects initialized instances when the SQL endpoint changes.
+When `DatabaseName` is omitted, an initialized instance retains its current catalog
+name during an endpoint change.
+If the selected catalog is absent and the local Reporting Services instance is
+already initialized, the resource stops rather than creating a new empty catalog.
+Correct the endpoint or catalog name, or provision and restore the intended catalog
+before rerunning. Uninitialized instances retain automatic catalog creation.
+
 ## Requirements
 
 * Target machine must be running Windows Server 2012 or later.

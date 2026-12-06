@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DSC_SqlRS
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
+
 - SqlServerDsc
   - Download SQL Server Developer ISOs directly in integration prerequisites
     so an unresponsive media bootstrapper cannot block the test matrix.

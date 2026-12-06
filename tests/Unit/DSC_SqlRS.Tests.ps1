@@ -1375,6 +1375,90 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 2
                 }
 
+                It 'Should reconnect when only the SQL endpoint changes (<DatabaseServerName>/<DatabaseInstanceName>, explicit name: <ExplicitName>)' -ForEach @(
+                    @{ DatabaseServerName = 'NEW_SERVER'; DatabaseInstanceName = 'INSTANCE'; ExplicitName = $true }
+                    @{ DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'NEW_INSTANCE'; ExplicitName = $true }
+                    @{ DatabaseServerName = 'NEW_SERVER'; DatabaseInstanceName = 'INSTANCE'; ExplicitName = $false }
+                    @{ DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; ExplicitName = $false }
+                ) {
+                    $parameters = $testParameters.Clone()
+                    $parameters.DatabaseServerName = $DatabaseServerName
+                    $parameters.DatabaseInstanceName = $DatabaseInstanceName
+
+                    if ($ExplicitName)
+                    {
+                        $parameters.DatabaseName = 'ReportServer'
+                    }
+
+                    $null = Set-TargetResource @parameters
+
+                    Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -ParameterFilter {
+                        $ServerName -eq $DatabaseServerName -and $DatabaseName -eq 'ReportServer' -and
+                        (($DatabaseInstanceName -eq 'MSSQLSERVER' -and -not $InstanceName) -or $InstanceName -eq $DatabaseInstanceName)
+                    } -Scope It -Times 1
+                    Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
+                }
+
+                It 'Should retain the current custom catalog when changing endpoints without DatabaseName' {
+                    Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                        $configuration = (& $mockGetCimInstance_ConfigurationSetting_NamedInstance)[0]
+                        $configuration.DatabaseName = 'ReportServer_ExistingCustom'
+                        return $configuration
+                    }
+                    $parameters = $testParameters.Clone()
+                    $parameters.DatabaseServerName = 'NEW_SERVER'
+
+                    $null = Set-TargetResource @parameters
+
+                    Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -ParameterFilter {
+                        $ServerName -eq 'NEW_SERVER' -and $DatabaseName -eq 'ReportServer_ExistingCustom'
+                    } -Scope It -Times 1
+                }
+
+                It 'Should treat an explicit default instance suffix as the same endpoint' {
+                    Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                        $configuration = (& $mockGetCimInstance_ConfigurationSetting_NamedInstance)[0]
+                        $configuration.DatabaseServerName = 'SERVER\MSSQLSERVER'
+                        return $configuration
+                    }
+                    $parameters = $testParameters.Clone()
+                    $parameters.DatabaseServerName = 'server'
+                    $parameters.DatabaseInstanceName = 'mssqlserver'
+
+                    $null = Set-TargetResource @parameters
+
+                    Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
+                    Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 0
+                }
+
+                Context 'When the selected catalog is absent on an initialized server' {
+                    BeforeEach {
+                        Mock -CommandName Invoke-SqlDscQuery -MockWith {
+                            @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 0; CanViewAnyDatabase = 1; IsReportServerDatabase = 0 }) }) }
+                        } -ParameterFilter { $PassThru -and $Query -match 'DB_ID' }
+                    }
+
+                    It 'Should stop before creation or attachment (<Change>)' -ForEach @(
+                        @{ Change = 'catalog name'; NewServer = 'SERVER'; NewCatalog = 'ReportServer_Missing' }
+                        @{ Change = 'SQL endpoint'; NewServer = 'NEW_SERVER'; NewCatalog = 'ReportServer' }
+                        @{ Change = 'SQL endpoint with omitted name'; NewServer = 'NEW_SERVER'; NewCatalog = $null }
+                    ) {
+                        $parameters = $testParameters.Clone()
+                        $parameters.DatabaseServerName = $NewServer
+                        if ($NewCatalog)
+                        {
+                            $parameters.DatabaseName = $NewCatalog
+                        }
+
+                        { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0006*'
+
+                        Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { -not $PassThru } -Scope It -Times 0
+                        Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 0
+                    }
+                }
+
                 It 'Should update the database connection when only the name casing changes' {
                     $parameters = $testParameters.Clone()
                     $parameters.DatabaseName = 'reportserver'
@@ -1672,7 +1756,9 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized = $false
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $false
                     }
                 }
             }
@@ -1699,6 +1785,8 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
+                        DatabaseServerName      = 'MockDatabaseServer'
+                        DatabaseInstanceName    = 'MockDatabaseInstance'
                         IsInitialized           = $false
                         ReportServerReservedUrl = $null
                     }
@@ -1727,8 +1815,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized      = $false
-                        ReportsReservedUrl = $null
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $false
+                        ReportsReservedUrl   = $null
                     }
                 }
             }
@@ -1755,6 +1845,8 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
+                        DatabaseServerName           = 'MockDatabaseServer'
+                        DatabaseInstanceName         = 'MockDatabaseInstance'
                         IsInitialized                = $true
                         ReportServerVirtualDirectory = 'ReportServer_SQL2016'
                         ReportsVirtualDirectory      = 'Reports_SQL2016'
@@ -1784,6 +1876,8 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
+                        DatabaseServerName           = 'MockDatabaseServer'
+                        DatabaseInstanceName         = 'MockDatabaseInstance'
                         IsInitialized                = $true
                         ReportServerVirtualDirectory = 'ReportServer_SQL2016'
                         ReportsVirtualDirectory      = 'Reports_SQL2016'
@@ -1814,6 +1908,8 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
+                        DatabaseServerName      = 'MockDatabaseServer'
+                        DatabaseInstanceName    = 'MockDatabaseInstance'
                         IsInitialized           = $true
                         ReportServerReservedUrl = 'http://+:80'
                     }
@@ -1842,8 +1938,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized      = $true
-                        ReportsReservedUrl = 'http://+:80'
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $true
+                        ReportsReservedUrl   = 'http://+:80'
                     }
                 }
             }
@@ -1870,8 +1968,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized      = $true
-                        UseSsl             = $false
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $true
+                        UseSsl               = $false
                     }
                 }
             }
@@ -1898,8 +1998,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized = $true
-                        DatabaseName  = 'ReportServer'
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $true
+                        DatabaseName         = 'ReportServer'
                     }
                 }
             }
@@ -1928,8 +2030,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized = $true
-                        DatabaseName  = 'ReportServer_Custom'
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $true
+                        DatabaseName         = 'ReportServer_Custom'
                     }
                 }
             }
@@ -1951,11 +2055,44 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
         }
     }
 
+    Context 'When comparing the SQL endpoint' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                @{
+                    IsInitialized = $true
+                    DatabaseServerName = 'SERVER'
+                    DatabaseInstanceName = 'INSTANCE'
+                    DatabaseName = 'ReportServer'
+                }
+            }
+        }
+
+        It 'Should return <Expected> for <Server>/<SqlInstance> (explicit name: <ExplicitName>)' -ForEach @(
+            @{ Server = 'NEW_SERVER'; SqlInstance = 'INSTANCE'; ExplicitName = $true; Expected = $false }
+            @{ Server = 'SERVER'; SqlInstance = 'NEW_INSTANCE'; ExplicitName = $true; Expected = $false }
+            @{ Server = 'NEW_SERVER'; SqlInstance = 'INSTANCE'; ExplicitName = $false; Expected = $false }
+            @{ Server = 'SERVER'; SqlInstance = 'MSSQLSERVER'; ExplicitName = $false; Expected = $false }
+            @{ Server = 'server'; SqlInstance = 'instance'; ExplicitName = $false; Expected = $true }
+        ) {
+            InModuleScope -Parameters @{ Server = $Server; SqlInstance = $SqlInstance; ExplicitName = $ExplicitName; Expected = $Expected } -ScriptBlock {
+                $parameters = @{ InstanceName = 'SSRS'; DatabaseServerName = $Server; DatabaseInstanceName = $SqlInstance }
+                if ($ExplicitName)
+                {
+                    $parameters.DatabaseName = 'ReportServer'
+                }
+
+                Test-TargetResource @parameters | Should-Be $Expected
+            }
+        }
+    }
+
     Context 'When the system is in the desired state' {
         BeforeAll {
             Mock -CommandName Get-TargetResource -MockWith {
                 return @{
-                    IsInitialized = $true
+                    DatabaseServerName   = 'MockDatabaseServer'
+                    DatabaseInstanceName = 'MockDatabaseInstance'
+                    IsInitialized        = $true
                 }
             }
         }
@@ -1980,8 +2117,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
                     return @{
-                        IsInitialized = $true
-                        DatabaseName  = 'ReportServer_Custom'
+                        DatabaseServerName   = 'MockDatabaseServer'
+                        DatabaseInstanceName = 'MockDatabaseInstance'
+                        IsInitialized        = $true
+                        DatabaseName         = 'ReportServer_Custom'
                     }
                 }
             }
