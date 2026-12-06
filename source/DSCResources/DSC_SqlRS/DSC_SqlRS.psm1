@@ -411,13 +411,13 @@ function Set-TargetResource
             $restartReportingService = $true
 
             # If no Report Server reserved URLs have been specified, use the default one.
-            if ( $null -eq $ReportServerReservedUrl )
+            if (-not $isReportingServicesInitialized -and $null -eq $ReportServerReservedUrl)
             {
                 $ReportServerReservedUrl = @('http://+:80')
             }
 
             # If no Report Manager/Report Web App reserved URLs have been specified, use the default one.
-            if ( $null -eq $ReportsReservedUrl )
+            if (-not $isReportingServicesInitialized -and $null -eq $ReportsReservedUrl)
             {
                 $ReportsReservedUrl = @('http://+:80')
             }
