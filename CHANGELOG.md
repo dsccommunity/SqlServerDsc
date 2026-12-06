@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DSC_SqlRS
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
+
 - SqlServerDsc
   - Restore build dependencies from the configured repository so that
     PSResourceGet does not look for PSGallery modules in Microsoft Artifact

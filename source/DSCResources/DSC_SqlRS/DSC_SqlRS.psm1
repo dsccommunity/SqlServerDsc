@@ -376,7 +376,22 @@ function Set-TargetResource
         $restartReportingService = $false
 
         $isReportingServicesInitialized = $rsConfiguration | Test-SqlDscRSInitialized
-        $isDatabaseConnectionDifferent = $PSBoundParameters.ContainsKey('DatabaseName') -and $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName
+
+        if ($isReportingServicesInitialized -and -not $PSBoundParameters.ContainsKey('DatabaseName'))
+        {
+            $reportingServicesDatabaseName = $rsConfiguration.DatabaseName
+        }
+
+        $databaseServerInstance = $DatabaseServerName
+
+        if ($DatabaseInstanceName -ine 'MSSQLSERVER')
+        {
+            $databaseServerInstance += "\$DatabaseInstanceName"
+        }
+
+        $currentDatabaseServerInstance = $rsConfiguration.DatabaseServerName -replace '\\MSSQLSERVER$', ''
+        $isDatabaseConnectionDifferent = $currentDatabaseServerInstance -ine $databaseServerInstance -or
+            ($PSBoundParameters.ContainsKey('DatabaseName') -and $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName)
 
         if (-not $isReportingServicesInitialized -or $isDatabaseConnectionDifferent)
         {
@@ -478,6 +493,17 @@ function Set-TargetResource
 
             if (-not $databaseExists)
             {
+                if ($isReportingServicesInitialized)
+                {
+                    $errorMessage = $script:localizedData.CatalogMissingForInitializedServer -f @(
+                        $reportingServicesDatabaseName
+                        $DatabaseServerName
+                        $DatabaseInstanceName
+                    )
+
+                    New-InvalidOperationException -Message $errorMessage
+                }
+
                 Write-Verbose -Message "Generate database creation script on $DatabaseServerName\$DatabaseInstanceName for database '$reportingServicesDatabaseName'."
 
                 $reportingServicesDatabaseScript = $rsConfiguration | Request-SqlDscRSDatabaseScript -DatabaseName $reportingServicesDatabaseName -Lcid $language -ErrorAction 'Stop'
@@ -906,6 +932,12 @@ function Test-TargetResource
     }
 
     $currentConfig = Get-TargetResource @getTargetResourceParameters
+
+    if ($DatabaseServerName -ine $currentConfig.DatabaseServerName -or $DatabaseInstanceName -ine $currentConfig.DatabaseInstanceName)
+    {
+        Write-Verbose -Message "The Reporting Services database endpoint is '$($currentConfig.DatabaseServerName)\$($currentConfig.DatabaseInstanceName)', should be '$DatabaseServerName\$DatabaseInstanceName'."
+        $result = $false
+    }
 
     if (-not $currentConfig.IsInitialized)
     {
