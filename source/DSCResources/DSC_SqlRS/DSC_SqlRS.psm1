@@ -400,6 +400,51 @@ function Set-TargetResource
                 New-InvalidOperationException -Message $script:localizedData.CatalogAuthenticationCannotBePreserved
             }
 
+            Import-SqlDscPreferredModule
+
+            $invokeSqlDscQueryParameters = @{
+                ServerName   = $DatabaseServerName
+                InstanceName = $DatabaseInstanceName
+                DatabaseName = 'master'
+                Force        = $true
+                Verbose      = $VerbosePreference
+                ErrorAction  = 'Stop'
+            }
+
+            if ($PSBoundParameters.ContainsKey('Encrypt') -and $Encrypt -ne 'Optional')
+            {
+                $invokeSqlDscQueryParameters.Encrypt = $true
+            }
+
+            $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
+            $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
+            $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
+            $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
+            $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
+            $isReportServerDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase
+
+            if (-not $databaseExists -and -not $canViewAnyDatabase)
+            {
+                $errorMessage = $script:localizedData.DatabaseExistenceCannotBeDetermined -f @(
+                    $reportingServicesDatabaseName
+                    $DatabaseServerName
+                    $DatabaseInstanceName
+                )
+
+                New-InvalidOperationException -Message $errorMessage
+            }
+
+            if ($databaseExists -and -not $isReportServerDatabase)
+            {
+                $errorMessage = $script:localizedData.ExistingDatabaseIsNotReportServerCatalog -f @(
+                    $reportingServicesDatabaseName
+                    $DatabaseServerName
+                    $DatabaseInstanceName
+                )
+
+                New-InvalidOperationException -Message $errorMessage
+            }
+
             Write-Verbose -Message "Initializing Reporting Services on $DatabaseServerName\$DatabaseInstanceName."
 
             # We will restart Reporting Services after initialization (unless SuppressRestart is set)
@@ -450,51 +495,6 @@ function Set-TargetResource
             Write-Verbose -Message "Generate database rights script on $DatabaseServerName\$DatabaseInstanceName for database '$reportingServicesDatabaseName' and user '$reportingServicesServiceAccountUserName'."
 
             $reportingServicesDatabaseRightsScript = $rsConfiguration | Request-SqlDscRSDatabaseRightsScript -DatabaseName $reportingServicesDatabaseName -UserName $reportingServicesServiceAccountUserName -ErrorAction 'Stop'
-
-            Import-SqlDscPreferredModule
-
-            $invokeSqlDscQueryParameters = @{
-                ServerName   = $DatabaseServerName
-                InstanceName = $DatabaseInstanceName
-                DatabaseName = 'master'
-                Force        = $true
-                Verbose      = $VerbosePreference
-                ErrorAction  = 'Stop'
-            }
-
-            if ($PSBoundParameters.ContainsKey('Encrypt') -and $Encrypt -ne 'Optional')
-            {
-                $invokeSqlDscQueryParameters.Encrypt = $true
-            }
-
-            $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
-            $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
-            $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
-            $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
-            $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
-            $isReportServerDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase
-
-            if (-not $databaseExists -and -not $canViewAnyDatabase)
-            {
-                $errorMessage = $script:localizedData.DatabaseExistenceCannotBeDetermined -f @(
-                    $reportingServicesDatabaseName
-                    $DatabaseServerName
-                    $DatabaseInstanceName
-                )
-
-                New-InvalidOperationException -Message $errorMessage
-            }
-
-            if ($databaseExists -and -not $isReportServerDatabase)
-            {
-                $errorMessage = $script:localizedData.ExistingDatabaseIsNotReportServerCatalog -f @(
-                    $reportingServicesDatabaseName
-                    $DatabaseServerName
-                    $DatabaseInstanceName
-                )
-
-                New-InvalidOperationException -Message $errorMessage
-            }
 
             if (-not $databaseExists)
             {
