@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - SqlServerDsc
   - Added adapted resource manifest generation to the build pipeline.
+  - Share the integration-test discovery bootstrap through a folder-level
+    Pester setup file, using the latest stable Pester release.
 
 ### Fixed
 
