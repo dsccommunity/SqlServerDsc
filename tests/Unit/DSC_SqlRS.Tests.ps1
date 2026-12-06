@@ -473,6 +473,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 'MSReportServer_ConfigurationSetting'
                 'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
             ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
+                Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockDefaultInstanceName -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'VirtualDirectoryReportServer' -Value '' -PassThru |
@@ -659,6 +660,23 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
                     $PassThru -and $Query -match "HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DATABASE'\) = 1 OR HAS_PERMS_BY_NAME\(NULL, NULL, 'ALTER ANY DATABASE'\) = 1"
                 }
+            }
+
+            It 'Should check joining after creating a catalog initialized by another node' {
+                Mock -CommandName Get-SqlDscRSDatabaseInstallation -MockWith {
+                    @(
+                        [PSCustomObject] @{ InstallationID = 'local-installation-id'; MachineName = 'LOCALSERVER'; InstanceName = 'INSTANCE'; IsInitialized = $false }
+                        [PSCustomObject] @{ InstallationID = 'other-installation-id'; MachineName = 'OTHERSERVER'; InstanceName = 'INSTANCE'; IsInitialized = $true }
+                    )
+                }
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName }
+                    { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0003*'
+                }
+                Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscRSDatabaseInstallation -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Times 0 -Scope It
             }
 
             Context 'When catalog absence cannot be safely determined' {
