@@ -133,6 +133,7 @@ Describe 'Prerequisites' {
     }
 
     Context 'Download correct SQL Server media' {
+        # Download the ISO directly so a stalled SSEI installer cannot block setup.
         It 'Should download SQL Server 2016 media' -Tag @('Integration_SQL2016') {
             $url = 'https://download.microsoft.com/download/9/0/7/907AD35F-9F9C-43A5-9789-52470555DB90/ENU/SQLServer2016SP1-FullSlipstream-x64-ENU.iso'
 
@@ -150,7 +151,7 @@ Describe 'Prerequisites' {
         }
 
         It 'Should download SQL Server 2019 media' -Tag @('Integration_SQL2019', 'Integration_SQL2019_RS') {
-            $url = 'https://download.microsoft.com/download/d/a/2/da259851-b941-459d-989c-54a18a5d44dd/SQL2019-SSEI-Dev.exe'
+            $url = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
 
             $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
 
@@ -158,7 +159,7 @@ Describe 'Prerequisites' {
         }
 
         It 'Should download SQL Server 2022 media' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2022_RS') {
-            $url = 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe'
+            $url = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
 
             $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
 
@@ -166,7 +167,7 @@ Describe 'Prerequisites' {
         }
 
         It 'Should download SQL Server 2025 media' -Tag @('Integration_SQL2025') {
-            $url = 'https://download.microsoft.com/download/4ba126fc-a6a0-4810-80e9-c0182d3e1f62/SQL2025-SSEI-EntDev.exe'
+            $url = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
 
             $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
 
