@@ -527,6 +527,7 @@ function Set-TargetResource
                 try
                 {
                     Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $reportingServicesDatabaseScript
+                    $databaseExists = $true
                 }
                 catch
                 {
