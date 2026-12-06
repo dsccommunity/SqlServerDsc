@@ -45,6 +45,11 @@ node; it is never silently accepted from WMI state alone.
 The DSC execution identity now needs SQL connectivity and catalog visibility on
 every test, including tests of an already-configured node.
 
+Initialized catalog or endpoint changes require the current catalog connection to
+use service-account authentication. The resource cannot preserve SQL or explicit
+Windows credentials and stops before changing that connection. Configure those
+connections through Reporting Services Configuration Manager before rerunning.
+
 ## Requirements
 
 * Target machine must be running Windows Server 2012 or later.

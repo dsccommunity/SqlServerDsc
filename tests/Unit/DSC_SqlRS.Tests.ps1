@@ -448,6 +448,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                         'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
                     ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value 'ReportServer' -PassThru |
+                        Add-Member -MemberType NoteProperty -Name 'DatabaseLogonType' -Value 2 -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $mockDynamicIsInitialized -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
@@ -1516,6 +1517,25 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 1 -Scope It
                     Should-Invoke -CommandName Set-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It -ParameterFilter { $UrlString -eq 'http://+:80' }
+                }
+
+                It 'Should reject an initialized connection change with logon type <LogonType>' -ForEach @(
+                    @{ LogonType = 0 }
+                    @{ LogonType = 1 }
+                    @{ LogonType = $null }
+                ) {
+                    Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                        $configuration = (& $mockGetCimInstance_ConfigurationSetting_NamedInstance)[0]
+                        $configuration.DatabaseLogonType = $LogonType
+                        return $configuration
+                    }
+                    $parameters = $testParameters.Clone()
+                    $parameters.DatabaseServerName = 'NEW_SERVER'
+
+                    { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0007*'
+                    Should-Invoke -CommandName Request-SqlDscRSDatabaseRightsScript -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Set-SqlDscRSVirtualDirectory -Exactly -Times 0 -Scope It
                 }
 
                 It 'Should update the database connection when only the name casing changes' {
