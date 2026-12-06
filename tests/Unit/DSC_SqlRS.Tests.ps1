@@ -639,11 +639,11 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 3
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter {
                     $StatementTimeout -eq 600
-                } -Scope It -Times 2
+                } -Scope It -Times 3
                 Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 2
             }
 
-            It 'Should use the specified statement timeout for both database scripts' {
+            It 'Should use the specified statement timeout for catalog checks and both database scripts' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -659,7 +659,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter {
                     $StatementTimeout -eq 30
-                } -Scope It -Times 2
+                } -Scope It -Times 3
             }
 
             It 'Should retain the required first-initialization restart when suppression is requested' {
@@ -719,6 +719,9 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                         { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                     }
 
+                    Should-Invoke -CommandName Set-SqlDscRSVirtualDirectory -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Request-SqlDscRSDatabaseRightsScript -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
                 }
@@ -858,6 +861,9 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
                         $PassThru -and $Query -match 'ConfigurationInfo.*IS NOT NULL AND OBJECT_ID\(.*Catalog.*IS NOT NULL'
                     }
+                    Should-Invoke -CommandName Set-SqlDscRSVirtualDirectory -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Request-SqlDscRSDatabaseRightsScript -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
                     Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Scope It -Times 0
