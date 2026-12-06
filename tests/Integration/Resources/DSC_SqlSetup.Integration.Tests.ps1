@@ -608,10 +608,12 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             $resourceCurrentState.ASTempDir                  | Should-Be (Join-Path -Path $ConfigurationData.AllNodes.InstallSharedDir -ChildPath "$($ConfigurationData.AllNodes.AnalysisServiceInstanceIdPrefix).$($ConfigurationData.AllNodes.AnalysisServicesMultiInstanceName)\OLAP\Temp")
             $resourceCurrentState.ASSvcAccount               | Should-BeFalsy
             $resourceCurrentState.ASSvcAccountUsername       | Should-Be ('.\{0}' -f (Split-Path -Path $ConfigurationData.AllNodes.SqlServicePrimaryAccountUserName -Leaf))
-            $resourceCurrentState.ASSysAdminAccounts         | Should-BeCollection @(
+            # Windows account names are case-insensitive.
+            $expectedASAdminAccounts = @(
                 $ConfigurationData.AllNodes.SqlAdministratorAccountUserName,
                 "NT SERVICE\SSASTELEMETRY`$$($ConfigurationData.AllNodes.AnalysisServicesMultiInstanceName)"
             )
+            $resourceCurrentState.ASSysAdminAccounts.ToUpperInvariant() | Should-BeCollection ($expectedASAdminAccounts.ToUpperInvariant())
             $resourceCurrentState.BrowserSvcStartupType      | Should-BeFalsy
             $resourceCurrentState.ErrorReporting             | Should-BeFalsy
             $resourceCurrentState.FailoverClusterGroupName   | Should-BeFalsy
@@ -768,10 +770,12 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             $resourceCurrentState.ASTempDir                  | Should-Be (Join-Path -Path $ConfigurationData.AllNodes.InstallSharedDir -ChildPath "$($ConfigurationData.AllNodes.AnalysisServiceInstanceIdPrefix).$($ConfigurationData.AllNodes.AnalysisServicesTabularInstanceName)\OLAP\Temp")
             $resourceCurrentState.ASSvcAccount               | Should-BeFalsy
             $resourceCurrentState.ASSvcAccountUsername       | Should-Be ('.\{0}' -f (Split-Path -Path $ConfigurationData.AllNodes.SqlServicePrimaryAccountUserName -Leaf))
-            $resourceCurrentState.ASSysAdminAccounts         | Should-BeCollection @(
+            # Windows account names are case-insensitive.
+            $expectedASAdminAccounts = @(
                 $ConfigurationData.AllNodes.SqlAdministratorAccountUserName,
                 "NT SERVICE\SSASTELEMETRY`$$($ConfigurationData.AllNodes.AnalysisServicesTabularInstanceName)"
             )
+            $resourceCurrentState.ASSysAdminAccounts.ToUpperInvariant() | Should-BeCollection ($expectedASAdminAccounts.ToUpperInvariant())
             $resourceCurrentState.BrowserSvcStartupType      | Should-BeFalsy
             $resourceCurrentState.ErrorReporting             | Should-BeFalsy
             $resourceCurrentState.FailoverClusterGroupName   | Should-BeFalsy
