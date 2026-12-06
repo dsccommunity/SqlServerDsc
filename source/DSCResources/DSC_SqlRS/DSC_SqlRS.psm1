@@ -387,11 +387,6 @@ function Set-TargetResource
 
         $isReportingServicesInitialized = $rsConfiguration | Test-SqlDscRSInitialized
 
-        if ($isReportingServicesInitialized -and -not $PSBoundParameters.ContainsKey('DatabaseName'))
-        {
-            $reportingServicesDatabaseName = $rsConfiguration.DatabaseName
-        }
-
         $databaseServerInstance = $DatabaseServerName
 
         if ($DatabaseInstanceName -ine 'MSSQLSERVER')
@@ -401,7 +396,7 @@ function Set-TargetResource
 
         $currentDatabaseServerInstance = $rsConfiguration.DatabaseServerName -replace '\\MSSQLSERVER$', ''
         $isDatabaseConnectionDifferent = $currentDatabaseServerInstance -ine $databaseServerInstance -or
-            ($PSBoundParameters.ContainsKey('DatabaseName') -and $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName)
+            $rsConfiguration.DatabaseName -cne $reportingServicesDatabaseName
 
         if (-not $isReportingServicesInitialized -or $isDatabaseConnectionDifferent)
         {
@@ -833,8 +828,8 @@ function Set-TargetResource
         Name of the SQL Server instance to host the Reporting Service database.
 
     .PARAMETER DatabaseName
-        Name of the Reporting Services database. When specified, the configured
-        database name is included in the desired-state comparison.
+        Name of the Reporting Services database. If omitted, the version- and
+        instance-derived default is included in the desired-state comparison.
 
     .PARAMETER ReportServerVirtualDirectory
         Report Server Web Service virtual directory. Optional.
@@ -963,9 +958,73 @@ function Test-TargetResource
         $result = $false
     }
 
-    if ($PSBoundParameters.ContainsKey('DatabaseName') -and $DatabaseName -cne $currentConfig.DatabaseName)
+    $reportingServicesDatabaseName = $DatabaseName
+
+    if (-not $PSBoundParameters.ContainsKey('DatabaseName'))
     {
-        Write-Verbose -Message "The Reporting Services database name is '$($currentConfig.DatabaseName)', should be '$DatabaseName'."
+        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        $reportingServicesDatabaseName = if ($sqlVersion.Major -ge 14 -or $InstanceName -ieq 'MSSQLSERVER')
+        {
+            'ReportServer'
+        }
+        else
+        {
+            "ReportServer`$$InstanceName"
+        }
+    }
+
+    Import-SqlDscPreferredModule
+
+    $invokeSqlDscQueryParameters = @{
+        ServerName       = $DatabaseServerName
+        InstanceName     = $DatabaseInstanceName
+        DatabaseName     = 'master'
+        Force            = $true
+        ErrorAction      = 'Stop'
+    }
+
+    if ($PSBoundParameters.ContainsKey('Encrypt') -and $Encrypt -ne 'Optional')
+    {
+        $invokeSqlDscQueryParameters.Encrypt = $true
+    }
+
+    $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
+    $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') AS CanViewAnyDatabase;"
+    $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
+    $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
+    $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
+
+    if (-not $databaseExists)
+    {
+        if (-not $canViewAnyDatabase)
+        {
+            $errorMessage = $script:localizedData.DatabaseExistenceCannotBeDetermined -f @(
+                $reportingServicesDatabaseName
+                $DatabaseServerName
+                $DatabaseInstanceName
+            )
+
+            New-InvalidOperationException -Message $errorMessage
+        }
+
+        if ($currentConfig.IsInitialized)
+        {
+            $errorMessage = $script:localizedData.CatalogMissingForInitializedServer -f @(
+                $reportingServicesDatabaseName
+                $DatabaseServerName
+                $DatabaseInstanceName
+            )
+
+            New-InvalidOperationException -Message $errorMessage
+        }
+
+        $result = $false
+    }
+
+    if ($reportingServicesDatabaseName -cne $currentConfig.DatabaseName)
+    {
+        Write-Verbose -Message "The Reporting Services database name is '$($currentConfig.DatabaseName)', should be '$reportingServicesDatabaseName'."
         $result = $false
     }
 
