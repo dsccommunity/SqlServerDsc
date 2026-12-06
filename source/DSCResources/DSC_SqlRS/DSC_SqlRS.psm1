@@ -405,6 +405,11 @@ function Set-TargetResource
 
         if (-not $isReportingServicesInitialized -or $isDatabaseConnectionDifferent)
         {
+            if ($isReportingServicesInitialized -and $rsConfiguration.DatabaseLogonType -ne 2)
+            {
+                New-InvalidOperationException -Message $script:localizedData.CatalogAuthenticationCannotBePreserved
+            }
+
             Write-Verbose -Message "Initializing Reporting Services on $DatabaseServerName\$DatabaseInstanceName."
 
             # We will restart Reporting Services after initialization (unless SuppressRestart is set)

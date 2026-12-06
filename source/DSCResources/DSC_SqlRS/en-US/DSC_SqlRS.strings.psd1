@@ -13,4 +13,5 @@ ConvertFrom-StringData @'
     CatalogMissingForInitializedServer = Report server database '{0}' does not exist on '{1}\\{2}', but the local Reporting Services instance is already initialized. Correct the configured endpoint or catalog name, or provision and restore the intended catalog before rerunning the resource. No new catalog will be created for an initialized instance. (DSC_SQLRS0006)
     DatabaseNameMismatch = The Reporting Services database name is '{0}', should be '{1}'.
     DatabaseEndpointMismatch = The Reporting Services database endpoint is '{0}\\{1}', should be '{2}\\{3}'.
+    CatalogAuthenticationCannotBePreserved = The initialized Reporting Services instance does not use service-account catalog authentication, or its authentication type is unknown. The resource cannot preserve those credentials during a catalog or endpoint change. Configure the connection through Reporting Services Configuration Manager before rerunning. No connection settings were changed. (DSC_SQLRS0007)
 '@
