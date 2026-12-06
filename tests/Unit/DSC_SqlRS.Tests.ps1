@@ -832,6 +832,9 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                         { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                     }
 
+                    Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                        $PassThru -and $Query -match 'ConfigurationInfo.*IS NOT NULL AND OBJECT_ID\(.*Catalog.*IS NOT NULL'
+                    }
                     Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
                     Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Scope It -Times 0
