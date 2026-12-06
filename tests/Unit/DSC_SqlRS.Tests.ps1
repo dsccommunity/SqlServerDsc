@@ -1517,6 +1517,12 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @parameters
 
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 1 -Scope It -ParameterFilter {
+                        $Application -eq $mockReportServerApplicationName -and $UrlString -eq 'https://reports.example.test:443'
+                    }
+                    Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 1 -Scope It -ParameterFilter {
+                        $Application -eq $mockReportsApplicationName -and $UrlString -eq 'https://portal.example.test:443'
+                    }
                     Should-Invoke -CommandName Set-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0 -Scope It -ParameterFilter { $UrlString -eq 'http://+:80' }
                 }
