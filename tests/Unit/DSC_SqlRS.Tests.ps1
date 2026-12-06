@@ -663,6 +663,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
             It 'Should retain the required first-initialization restart when suppression is requested' {
                 InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
                     $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName; SuppressRestart = $true }
                     $null = Set-TargetResource @parameters
                 }
@@ -672,6 +673,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
             It 'Should accept either supported database visibility permission before creation' {
                 InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
                     $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName }
                     $null = Set-TargetResource @parameters
                 }
@@ -2253,6 +2255,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             @{ Server = 'server'; SqlInstance = 'instance'; ExplicitName = $false; Expected = $true }
         ) {
             InModuleScope -Parameters @{ Server = $Server; SqlInstance = $SqlInstance; ExplicitName = $ExplicitName; Expected = $Expected } -ScriptBlock {
+                Set-StrictMode -Version 1.0
                 $parameters = @{ InstanceName = 'SSRS'; DatabaseServerName = $Server; DatabaseInstanceName = $SqlInstance }
                 if ($ExplicitName)
                 {
