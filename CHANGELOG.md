@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
   - Clarify marker-table checks and metadata permissions for existing catalogs.
   - Verify SQL connectivity and catalog existence on every desired-state test.
-  - Enforce the derived catalog name when `DatabaseName` is omitted.
+  - Preserve initialized catalog names when `DatabaseName` is omitted, while
+    continuing to check connectivity and catalog existence.
   - Detect SQL server and instance changes even when the catalog name is unchanged.
   - Preserve initialized instances by refusing to create a missing target catalog.
 
