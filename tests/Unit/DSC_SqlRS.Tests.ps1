@@ -649,6 +649,17 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
             }
 
 
+            It 'Should accept either supported database visibility permission before creation' {
+                InModuleScope -ScriptBlock {
+                    $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName }
+                    $null = Set-TargetResource @parameters
+                }
+                Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $PassThru -and $Query -match "HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DATABASE'\) = 1 OR HAS_PERMS_BY_NAME\(NULL, NULL, 'ALTER ANY DATABASE'\) = 1"
+                }
+            }
+
+
             Context 'When catalog absence cannot be safely determined' {
                 BeforeEach {
                     Mock -CommandName Invoke-SqlDscQuery -MockWith {
@@ -2102,6 +2113,14 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                 $PassThru -and $Query -match "DB_ID\(N'ReportServer'\)"
             }
         }
+
+        It 'Should accept either supported database visibility permission during Test' {
+            Test-TargetResource @availabilityParameters | Should-BeTrue
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                $PassThru -and $Query -match "HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DATABASE'\) = 1 OR HAS_PERMS_BY_NAME\(NULL, NULL, 'ALTER ANY DATABASE'\) = 1"
+            }
+        }
+
 
         It 'Should propagate a SQL connection failure without accepting WMI state' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith { throw 'SQL unavailable' }
