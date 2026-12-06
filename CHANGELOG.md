@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DSC_SqlRS
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
+
 - SqlServerDsc
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
