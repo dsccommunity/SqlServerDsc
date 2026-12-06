@@ -57,6 +57,13 @@ every test, including tests of an already-configured node.
   catalog absence before creation, through `VIEW ANY DATABASE` or
   `ALTER ANY DATABASE` permission. The resource fails closed if the resolved catalog is not visible and
   the login cannot distinguish an absent database from a hidden existing database.
+* Attaching to an existing catalog also requires access to that database and
+  metadata visibility for `dbo.ConfigurationInfo` and `dbo.Catalog`. Database-level
+  `VIEW DEFINITION`, or appropriate permissions on those objects, can provide
+  metadata visibility; `VIEW ANY DATABASE` alone does not. These visibility
+  permissions do not replace the rights required for catalog configuration.
+  If marker verification fails, check the execution identity's database access
+  and metadata permissions before concluding that the catalog needs recovery.
 * Parameter `Encrypt` controls whether the connection used by `Invoke-SqlCmd`
   should enforce encryption. This parameter can only be used together with the
   module _SqlServer_ v22.x (minimum v22.0.49-preview). The parameter will be
