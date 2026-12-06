@@ -11,13 +11,7 @@
     PSScriptAnalyzer               = 'latest'
     ConvertToSARIF                 = 'latest' # cSpell: disable-line
 
-    <#
-        If preview release of Pester prevents release we should temporary shift
-        back to stable.
-    #>
-    Pester                         = @{
-        Version = '6.0.0'
-    }
+    Pester                         = 'latest'
 
     Plaster                        = 'latest'
     ModuleBuilder                  = 'latest'
