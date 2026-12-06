@@ -2192,6 +2192,16 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter { $Query.Contains("DB_ID(N'ReportServer`$INSTANCE')") }
         }
 
+        It 'Should format the localized catalog mismatch message' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $parameters = @{ InstanceName = 'SSRS'; DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; DatabaseName = 'Requested' }
+                $result = Test-TargetResource @parameters -Verbose 4>&1
+                $messages = @($result | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message })
+                (($script:localizedData.DatabaseNameMismatch -f 'ReportServer', 'Requested') -in $messages) | Should-BeTrue
+            }
+        }
+
         It 'Should escape an explicit catalog and forward encryption' {
             Test-TargetResource @availabilityParameters -DatabaseName "O'Brien" -Encrypt Mandatory | Should-BeFalse
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
