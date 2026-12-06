@@ -648,7 +648,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Times 1 -Scope It
             }
 
-
             It 'Should accept either supported database visibility permission before creation' {
                 InModuleScope -ScriptBlock {
                     $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName }
@@ -658,7 +657,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $PassThru -and $Query -match "HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DATABASE'\) = 1 OR HAS_PERMS_BY_NAME\(NULL, NULL, 'ALTER ANY DATABASE'\) = 1"
                 }
             }
-
 
             Context 'When catalog absence cannot be safely determined' {
                 BeforeEach {
@@ -1581,6 +1579,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 0
                 Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 0
             }
+
             It 'Should defer restart when changing an initialized SQL endpoint' {
                 Mock -CommandName Invoke-SqlDscQuery -MockWith {
                     @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
@@ -1596,6 +1595,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Start-Sleep -Exactly -Times 0 -Scope It
                 Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Times 0 -Scope It
             }
+
         }
 
         Context "When configuring a default instance that are not initialized (<TestCaseVersionName>)" {
@@ -2123,7 +2123,6 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                 $PassThru -and $Query -match "HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DATABASE'\) = 1 OR HAS_PERMS_BY_NAME\(NULL, NULL, 'ALTER ANY DATABASE'\) = 1"
             }
         }
-
 
         It 'Should propagate a SQL connection failure without accepting WMI state' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith { throw 'SQL unavailable' }
