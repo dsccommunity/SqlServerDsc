@@ -24,14 +24,24 @@ join, connect Report Server Configuration Manager to an initialized member, open
 **Scale-out Deployment**, select the waiting server, and choose **Add Server**.
 The resource does not perform this cross-server activation automatically.
 
-The resource compares the SQL server and instance as well as an explicitly supplied
+The resource compares the SQL server and instance as well as the resolved
 catalog name, and reconnects initialized instances when the SQL endpoint changes.
-When `DatabaseName` is omitted, an initialized instance retains its current catalog
-name during an endpoint change.
+When `DatabaseName` is omitted, the version- and instance-derived default is
+compared and enforced on initialized instances too. Specify a custom catalog name
+explicitly to retain it.
 If the selected catalog is absent and the local Reporting Services instance is
 already initialized, the resource stops rather than creating a new empty catalog.
 Correct the endpoint or catalog name, or provision and restore the intended catalog
 before rerunning. Uninitialized instances retain automatic catalog creation.
+
+Every desired-state test connects to the configured SQL endpoint and checks that
+the resolved catalog exists, even when the local Reporting Services settings match.
+Connection failures and unverifiable catalog absence stop the test. A missing
+catalog is out of state for an uninitialized node and an error for an initialized
+node; it is never silently accepted from WMI state alone.
+
+The DSC execution identity now needs SQL connectivity and catalog visibility on
+every test, including tests of an already-configured node.
 
 ## Requirements
 
