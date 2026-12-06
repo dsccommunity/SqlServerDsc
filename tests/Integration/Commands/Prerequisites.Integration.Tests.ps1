@@ -180,11 +180,23 @@ Describe 'Prerequisites' {
             Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
 
             $mountedImage = Mount-DiskImage -ImagePath $script:mediaFile
+
+            if ($null -eq $mountedImage)
+            {
+                Write-Verbose -Message 'Mount-DiskImage returned no image object.' -Verbose
+            }
+            elseif ($mountedImage -is [Microsoft.Management.Infrastructure.CimInstance])
+            {
+                Write-Verbose -Message ('Mount-DiskImage: Attached={0}; DevicePath="{1}".' -f $mountedImage.Attached, $mountedImage.DevicePath) -Verbose
+            }
+            else
+            {
+                Write-Verbose -Message ('Mount-DiskImage returned an unexpected type: {0}.' -f $mountedImage.GetType().FullName) -Verbose
+            }
+
             $mountedImage | Should-HaveType 'Microsoft.Management.Infrastructure.CimInstance'
 
             $mountedVolume = Get-Volume -DiskImage $mountedImage
-
-            Write-Verbose -Message ('Mount-DiskImage: Attached={0}; DevicePath="{1}".' -f $mountedImage.Attached, $mountedImage.DevicePath) -Verbose
 
             if ($null -eq $mountedVolume)
             {
