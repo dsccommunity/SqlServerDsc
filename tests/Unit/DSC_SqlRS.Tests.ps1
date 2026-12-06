@@ -639,6 +639,16 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 2
             }
 
+            It 'Should retain the required first-initialization restart when suppression is requested' {
+                InModuleScope -ScriptBlock {
+                    $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName; SuppressRestart = $true }
+                    $null = Set-TargetResource @parameters
+                }
+                Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Times 1 -Scope It
+            }
+
+
             Context 'When catalog absence cannot be safely determined' {
                 BeforeEach {
                     Mock -CommandName Invoke-SqlDscQuery -MockWith {
@@ -1556,6 +1566,21 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Get-CimInstance -Exactly -Scope It -Times 1
                 Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 0
                 Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Scope It -Times 0
+            }
+            It 'Should defer restart when changing an initialized SQL endpoint' {
+                Mock -CommandName Invoke-SqlDscQuery -MockWith {
+                    @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
+                } -ParameterFilter { $PassThru -and $Query -match 'DB_ID' }
+                $parameters = $testParameters.Clone()
+                $parameters.DatabaseServerName = 'NEW_SERVER'
+                $parameters.RestartTimeout = 10
+
+                $null = Set-TargetResource @parameters
+
+                Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 1 -Scope It -ParameterFilter { $ServerName -eq 'NEW_SERVER' }
+                Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Start-Sleep -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Initialize-SqlDscRS -Exactly -Times 0 -Scope It
             }
         }
 
