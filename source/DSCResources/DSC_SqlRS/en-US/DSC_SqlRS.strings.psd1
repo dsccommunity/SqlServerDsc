@@ -14,4 +14,5 @@ ConvertFrom-StringData @'
     DatabaseNameMismatch = The Reporting Services database name is '{0}', should be '{1}'.
     DatabaseEndpointMismatch = The Reporting Services database endpoint is '{0}\\{1}', should be '{2}\\{3}'.
     CatalogAuthenticationCannotBePreserved = The initialized Reporting Services instance does not use service-account catalog authentication, or its authentication type is unknown. The resource cannot preserve those credentials during a catalog or endpoint change. Configure the connection through Reporting Services Configuration Manager before rerunning. No connection settings were changed. (DSC_SQLRS0007)
+    CatalogMetadataNotVisible = The Reporting Services marker tables in database '{0}' could not be verified, and the execution identity does not have database VIEW DEFINITION permission to distinguish hidden metadata from missing tables. Verify database access and metadata permissions before assessing catalog integrity. No database changes were made. (DSC_SQLRS0008)
 '@
