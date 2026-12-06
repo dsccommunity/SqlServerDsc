@@ -469,7 +469,7 @@ function Set-TargetResource
             }
 
             $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
-            $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
+            $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
             $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
             $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
             $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
@@ -994,7 +994,7 @@ function Test-TargetResource
     }
 
     $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
-    $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') AS CanViewAnyDatabase;"
+    $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase;"
     $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
     $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
     $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
