@@ -58,11 +58,13 @@ connections through Reporting Services Configuration Manager before rerunning.
   Services 2012 or later.
 * If `PsDscRunAsCredential` common parameter is used to run the resource, the
   specified credential must have permissions to connect to the SQL Server instance
-  specified in `DatabaseServerName` and `DatabaseInstanceName`, and have permission
-  to create the Reporting Services databases. The login must also be able to verify
-  catalog absence before creation, through `VIEW ANY DATABASE` or
-  `ALTER ANY DATABASE` permission. The resource fails closed if the resolved catalog is not visible and
-  the login cannot distinguish an absent database from a hidden existing database.
+  specified in `DatabaseServerName` and `DatabaseInstanceName`. Permission to create
+  the Reporting Services databases is required only when provisioning an absent
+  catalog. Attaching to an existing catalog does not require database-creation
+  permission, but still requires the access, metadata visibility, and configuration
+  rights described below. Before creation, the login must be able to verify catalog
+  absence through `VIEW ANY DATABASE` or `ALTER ANY DATABASE` permission. The resource
+  fails closed if it cannot distinguish an absent database from a hidden existing one.
 * Attaching to an existing catalog also requires access to that database and
   metadata visibility for `dbo.ConfigurationInfo` and `dbo.Catalog`. Database-level
   `VIEW DEFINITION`, or appropriate permissions on those objects, can provide
