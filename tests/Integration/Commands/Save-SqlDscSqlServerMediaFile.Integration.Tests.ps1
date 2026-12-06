@@ -2,6 +2,10 @@
 param ()
 
 BeforeDiscovery {
+    # Keep real SSEI downloads opt-in on Windows. The installer can wait indefinitely
+    # on a hosted agent; routine integration runs already test direct media downloads.
+    $skipLiveSseiTests = $env:OS -ne 'Windows_NT' -or $env:SQLSERVERDSC_TEST_LIVE_SSEI -ne 'true'
+
     try
     {
         if (-not (Get-Module -Name 'DscResource.Test'))
@@ -116,8 +120,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag @('Integration_SQL2017', 'Integrat
             New-Item -Path $script:executableTestPath -ItemType Directory -Force | Out-Null
         }
 
-        It 'Should download executable, extract ISO, and clean up executable' -Skip:($env:CI -eq 'true' -and $env:RUNNER_OS -eq 'Linux') {
-            # Note: This test is skipped on Linux CI as SQL Server executables are Windows-specific
+        It 'Should download executable, extract ISO, and clean up executable' -Skip:$skipLiveSseiTests {
             $result = Save-SqlDscSqlServerMediaFile -Url $script:executableUrl -DestinationPath $script:executableTestPath -FileName $script:expectedIsoFileName -Language 'en-US' -Force -Quiet -ErrorAction 'Stop'
 
             # Verify the result is a FileInfo object pointing to the ISO
@@ -247,15 +250,11 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag @('Integration_SQL2017', 'Integrat
             New-Item -Path $script:languageTestPath -ItemType Directory -Force | Out-Null
         }
 
-        It 'Should accept different language codes' -Skip:($env:CI -eq 'true' -and $env:RUNNER_OS -eq 'Linux') {
-            # Test with French language (this will skip execution due to CI limitations, but validates parameter acceptance)
+        It 'Should accept different language codes' -Skip:$skipLiveSseiTests {
             $result = Save-SqlDscSqlServerMediaFile -Url $script:sql2019Url -DestinationPath $script:languageTestPath -FileName 'SQL2019-fr.iso' -Language 'fr-FR' -Force -Quiet -ErrorAction 'Stop'
 
-            # On Windows, this should work. On Linux/CI, it will be skipped.
-            if ($result) {
-                $result | Should-HaveType ([System.IO.FileInfo])
-                $result.Name | Should-Be 'SQL2019-fr.iso'
-            }
+            $result | Should-HaveType ([System.IO.FileInfo])
+            $result.Name | Should-Be 'SQL2019-fr.iso'
         }
     }
 }

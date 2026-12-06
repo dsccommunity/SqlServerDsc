@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - SqlServerDsc
+  - Download SQL Server Developer ISOs directly in integration prerequisites
+    so an unresponsive media bootstrapper cannot block the test matrix.
+    Live bootstrapper tests are opt-in via `SQLSERVERDSC_TEST_LIVE_SSEI=true`.
   - Restore build dependencies from the configured repository so that
     PSResourceGet does not look for PSGallery modules in Microsoft Artifact
     Registry.
