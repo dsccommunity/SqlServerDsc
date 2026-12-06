@@ -1394,7 +1394,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     {
                         $parameters.Remove('DatabaseName')
                     }
-                    $expectedCatalog = if (-not $ExplicitName -and $TestCaseVersion -lt 14) { 'ReportServer$INSTANCE' } else { 'ReportServer' }
+                    $expectedCatalog = 'ReportServer'
 
                     $null = Set-TargetResource @parameters
 
@@ -1405,7 +1405,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
                 }
 
-                It 'Should select the default catalog when changing endpoints without DatabaseName' {
+                It 'Should retain the custom catalog when changing endpoints without DatabaseName' {
                     Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
                         $configuration = (& $mockGetCimInstance_ConfigurationSetting_NamedInstance)[0]
                         $configuration.DatabaseName = 'ReportServer_ExistingCustom'
@@ -1414,7 +1414,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $parameters = $testParameters.Clone()
                     $parameters.DatabaseServerName = 'NEW_SERVER'
                     $parameters.Remove('DatabaseName')
-                    $expectedCatalog = if ($TestCaseVersion -lt 14) { 'ReportServer$INSTANCE' } else { 'ReportServer' }
+                    $expectedCatalog = 'ReportServer_ExistingCustom'
 
                     $null = Set-TargetResource @parameters
 
@@ -2151,21 +2151,22 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             Test-TargetResource @availabilityParameters | Should-BeFalse
         }
 
-        It 'Should enforce the derived default instead of accepting a current custom catalog' {
+        It 'Should retain and inspect a current custom catalog when DatabaseName is omitted' {
             Mock -CommandName Get-TargetResource -MockWith {
                 @{ IsInitialized = $true; DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; DatabaseName = 'Custom' }
             }
-            Test-TargetResource @availabilityParameters | Should-BeFalse
+            Test-TargetResource @availabilityParameters | Should-BeTrue
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter { $Query.Contains("DB_ID(N'Custom')") }
         }
 
         It 'Should preserve the legacy named-instance default' {
             Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '13.0.0.0' }
             Mock -CommandName Get-TargetResource -MockWith {
-                @{ IsInitialized = $true; DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; DatabaseName = 'ReportServer$INSTANCE' }
+                @{ IsInitialized = $false; DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; DatabaseName = 'ReportServer$INSTANCE' }
             }
             $parameters = $availabilityParameters.Clone()
             $parameters.InstanceName = 'INSTANCE'
-            Test-TargetResource @parameters | Should-BeTrue
+            Test-TargetResource @parameters | Should-BeFalse
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter { $Query.Contains("DB_ID(N'ReportServer`$INSTANCE')") }
         }
 
