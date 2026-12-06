@@ -2352,3 +2352,68 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
         }
     }
 }
+
+
+Describe 'SqlRS catalog convergence' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscRSConfiguration -MockWith { $script:statefulRsConfiguration }
+        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { @{ InstanceName = 'SSRS' } }
+        Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
+        Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith { 'ReportServerWebApp' }
+        Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+            @{ Application = @('ReportServerWebService', 'ReportServerWebApp'); UrlString = @('https://reports.example.test:443', 'https://portal.example.test:443') }
+        }
+        Mock -CommandName Get-CimInstance -MockWith { @{ OSLanguage = 1033 } }
+        Mock -CommandName Import-SqlDscPreferredModule
+        Mock -CommandName Invoke-SqlDscQuery -MockWith {
+            if ($PassThru)
+            {
+                @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
+            }
+        }
+        Mock -CommandName Request-SqlDscRSDatabaseRightsScript -MockWith { '-- rights script' }
+        Mock -CommandName Request-SqlDscRSDatabaseScript
+        Mock -CommandName Set-SqlDscRSDatabaseConnection -MockWith {
+            $script:statefulRsConfiguration.DatabaseName = $DatabaseName
+            $script:statefulRsConfiguration.DatabaseServerName = if ($InstanceName) { "$ServerName\$InstanceName" } else { $ServerName }
+        }
+        Mock -CommandName Restart-SqlDscRSService
+        Mock -CommandName Set-SqlDscRSVirtualDirectory
+        Mock -CommandName Set-SqlDscRSUrlReservation
+    }
+
+    BeforeEach {
+        $script:statefulRsConfiguration = New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList 'MSReportServer_ConfigurationSetting', 'root/Microsoft/SQLServer/ReportServer/RS_SSRS/v15/Admin'
+        $properties = @{
+            InstanceName = 'SSRS'
+            DatabaseServerName = 'SERVER'
+            DatabaseName = 'OldCatalog'
+            DatabaseLogonType = 2
+            IsInitialized = $true
+            ServiceName = 'SQLServerReportingServices'
+            WindowsServiceIdentityActual = 'NT SERVICE\SQLServerReportingServices'
+            SecureConnectionLevel = 0
+            VirtualDirectoryReportServer = 'ReportServer'
+            VirtualDirectoryReportManager = 'Reports'
+        }
+        foreach ($key in $properties.Keys)
+        {
+            $script:statefulRsConfiguration | Add-Member -MemberType NoteProperty -Name $key -Value $properties[$key]
+        }
+    }
+
+    It 'Should converge through real Get, Set and Test without a second connection change' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+            $parameters = @{ InstanceName = 'SSRS'; DatabaseServerName = 'SERVER'; DatabaseInstanceName = 'MSSQLSERVER'; DatabaseName = 'SelectedCatalog' }
+            Test-TargetResource @parameters | Should-BeFalse
+            $null = Set-TargetResource @parameters
+            (Get-TargetResource @parameters).DatabaseName | Should-Be 'SelectedCatalog'
+            Test-TargetResource @parameters | Should-BeTrue
+            $null = Set-TargetResource @parameters
+            Test-TargetResource @parameters | Should-BeTrue
+        }
+        Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 1 -Scope It
+        Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Times 0 -Scope It
+    }
+}
