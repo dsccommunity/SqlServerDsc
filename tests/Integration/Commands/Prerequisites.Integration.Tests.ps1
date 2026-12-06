@@ -177,16 +177,48 @@ Describe 'Prerequisites' {
 
     Context 'Mount SQL Server media' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should mount the media to a drive letter' {
+            Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
+
             $mountedImage = Mount-DiskImage -ImagePath $script:mediaFile
+
+            if ($null -eq $mountedImage)
+            {
+                Write-Verbose -Message 'Mount-DiskImage returned no image object.' -Verbose
+            }
+            elseif ($mountedImage -is [Microsoft.Management.Infrastructure.CimInstance])
+            {
+                Write-Verbose -Message ('Mount-DiskImage: Attached={0}; DevicePath="{1}".' -f $mountedImage.Attached, $mountedImage.DevicePath) -Verbose
+            }
+            else
+            {
+                Write-Verbose -Message ('Mount-DiskImage returned an unexpected type: {0}.' -f $mountedImage.GetType().FullName) -Verbose
+            }
+
             $mountedImage | Should-HaveType 'Microsoft.Management.Infrastructure.CimInstance'
 
             $mountedVolume = Get-Volume -DiskImage $mountedImage
+
+            if ($null -eq $mountedVolume)
+            {
+                Write-Verbose -Message 'Get-Volume returned no volume for the mounted ISO.' -Verbose
+            }
+            else
+            {
+                foreach ($volume in $mountedVolume)
+                {
+                    Write-Verbose -Message ('Get-Volume: DriveLetter="{0}"; FileSystem="{1}"; HealthStatus="{2}"; OperationalStatus="{3}".' -f $volume.DriveLetter, $volume.FileSystem, $volume.HealthStatus, ($volume.OperationalStatus -join ', ')) -Verbose
+                }
+            }
+
             $mountedVolume.DriveLetter | Should-BeTruthy
 
             $env:IsoDriveLetter = $mountedVolume.DriveLetter
             $env:IsoDriveLetter | Should-BeTruthy
 
+            Write-Verbose -Message ('Looking up drive "{0}" in Get-PSDrive.' -f $env:IsoDriveLetter) -Verbose
             $env:IsoDrivePath = (Get-PSDrive -Name $env:IsoDriveLetter).Root
+            Write-Verbose -Message ('Get-PSDrive root: "{0}".' -f $env:IsoDrivePath) -Verbose
+
             $env:IsoDrivePath | Should-Be ('{0}:\' -f $env:IsoDriveLetter)
         }
 
