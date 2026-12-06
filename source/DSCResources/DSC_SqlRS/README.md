@@ -37,13 +37,20 @@ Correct the endpoint or catalog name, or provision and restore the intended cata
 before rerunning. Uninitialized instances retain automatic catalog creation.
 
 Every desired-state test connects to the configured SQL endpoint and checks that
-the resolved catalog exists, even when the local Reporting Services settings match.
+the resolved catalog exists and its two marker tables are visible, even when the
+local Reporting Services settings match.
 Connection failures and unverifiable catalog absence stop the test. A missing
 catalog is out of state for an uninitialized node and an error for an initialized
 node; it is never silently accepted from WMI state alone.
 
 The DSC execution identity now needs SQL connectivity and catalog visibility on
 every test, including tests of an already-configured node.
+
+If a marker cannot be verified during Test, the resource checks database-level
+`VIEW DEFINITION` in the selected catalog before reporting missing markers.
+Without that metadata visibility it reports a permissions problem instead of
+concluding that the catalog is damaged. These checks remain read-only and do not
+constitute full catalog-integrity validation.
 
 Initialized catalog or endpoint changes require the current catalog connection to
 use service-account authentication. The resource cannot preserve SQL or explicit

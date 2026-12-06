@@ -1861,7 +1861,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
         Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { @{ InstanceName = 'INSTANCE' } }
         Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
         Mock -CommandName Invoke-SqlDscQuery -MockWith {
-            @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1 }) }) }
+            @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
         }
     }
 
@@ -2202,6 +2202,30 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
         It 'Should propagate a SQL connection failure without accepting WMI state' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith { throw 'SQL unavailable' }
             { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*SQL unavailable*'
+        }
+
+        It 'Should reject absent markers with metadata visibility <CanInspect> and error <ErrorCode>' -ForEach @(
+            @{ CanInspect = 1; ErrorCode = 'DSC_SQLRS0005' }
+            @{ CanInspect = 0; ErrorCode = 'DSC_SQLRS0008' }
+        ) {
+            Mock -CommandName Invoke-SqlDscQuery -MockWith {
+                if ($Query -match 'AS CanInspectCatalog')
+                {
+                    @{ Tables = @(@{ Rows = @(@{ CanInspectCatalog = $CanInspect }) }) }
+                }
+                else
+                {
+                    @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 0 }) }) }
+                }
+            }
+            { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage "*$ErrorCode*"
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                $PassThru -and $Query -match 'ConfigurationInfo.*IS NOT NULL AND OBJECT_ID\(.*Catalog.*IS NOT NULL'
+            }
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                $DatabaseName -eq 'ReportServer' -and $Query -match 'AS CanInspectCatalog' -and $PassThru
+            }
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 0 -Scope It -ParameterFilter { -not $PassThru }
         }
 
         It 'Should stop when the catalog disappears from an initialized node' {
