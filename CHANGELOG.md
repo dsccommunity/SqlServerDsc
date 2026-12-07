@@ -54,8 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
-  - Wait for mounted SQL media volume discovery, drive-letter assignment, and
-    setup.exe readiness before running command integration tests.
   - Retry replication publisher integration setup only when SQL Server Agent
     reports that it is still starting; preserve bounded attempts and other errors.
   - Download SQL Server Developer ISOs directly in integration prerequisites
