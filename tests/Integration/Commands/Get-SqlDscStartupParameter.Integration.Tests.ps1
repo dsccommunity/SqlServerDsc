@@ -26,6 +26,8 @@ BeforeDiscovery {
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
+    . "$PSScriptRoot/../../TestHelpers/Write-SqlStartupParameterDiagnostic.ps1"
+
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
@@ -38,6 +40,8 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockServerName = Get-ComputerName
+
+        Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'Before Get-SqlDscStartupParameter'
     }
 
     Context 'When using parameter set ByServerName' {
@@ -131,6 +135,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
     Context 'When validating output properties' {
         BeforeAll {
+            Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'Before startup parameter output assertions'
             $script:result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
         }
 
