@@ -26,8 +26,6 @@ BeforeDiscovery {
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
-    . "$PSScriptRoot/../../TestHelpers/Write-SqlStartupParameterDiagnostic.ps1"
-
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
@@ -37,8 +35,6 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockServerName = Get-ComputerName
-
-        Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'Before Set-SqlDscTraceFlag'
 
         # Store the original trace flags to restore them later
         $script:originalTraceFlags = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
@@ -55,8 +51,6 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             # Clear all trace flags if there were none originally
             Set-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -TraceFlag @() -Force -ErrorAction 'SilentlyContinue'
         }
-
-        Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'After Set-SqlDscTraceFlag restoration'
     }
 
     Context 'When setting trace flags' {
