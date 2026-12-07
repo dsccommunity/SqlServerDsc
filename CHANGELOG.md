@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+- SqlAGListener
+  - Fixed `Get-TargetResource` to return the port as `0` instead of throwing
+    when SMO returns `-1` as the port number of the listener, so the resource
+    can set the port again ([issue #1360](https://github.com/dsccommunity/SqlServerDsc/issues/1360)).
 
 ### Changed
 

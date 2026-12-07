@@ -397,6 +397,53 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 Should-Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Scope It -Times 1
             }
         }
+
+        Context 'When listener is present but SMO returns -1 as the port number' {
+            BeforeAll {
+                Mock -CommandName Connect-SQL -MockWith {
+                    return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+                }
+
+                Mock -CommandName Test-ActiveNode -MockWith {
+                    return $false
+                }
+
+                Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
+                    return @{
+                        PortNumber                           = -1
+                        AvailabilityGroupListenerIPAddresses = @{
+                            IsDHCP     = $false
+                            IPAddress  = '192.168.0.1'
+                            SubnetMask = '255.255.255.0'
+                        }
+                    }
+                }
+            }
+
+            It 'Should not throw and return the desired state as present' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return the port as 0' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.Port | Should-Be 0
+                }
+            }
+
+            It 'Should return correct IP address' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.IpAddress | Should-Be '192.168.0.1/255.255.255.0'
+                }
+            }
+        }
     }
 }
 

@@ -70,7 +70,25 @@ function Get-TargetResource
             )
 
             $ensure = 'Present'
-            $port = [uint16]( $availabilityGroupListener | Select-Object -ExpandProperty PortNumber )
+            $portNumber = $availabilityGroupListener | Select-Object -ExpandProperty PortNumber
+
+            <#
+                SMO can return -1 as the port number of a listener that has no
+                port configured in SQL Server. That value cannot be converted to
+                UInt16, so return 0 (no port), the same as for an absent listener.
+            #>
+            if ($portNumber -lt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.AvailabilityGroupListenerPortNotSet -f $Name, $portNumber
+                )
+
+                $port = 0
+            }
+            else
+            {
+                $port = [System.UInt16] $portNumber
+            }
 
             $presentIpAddress = $availabilityGroupListener.AvailabilityGroupListenerIPAddresses
             $dhcp = [bool]( $presentIpAddress | Select-Object -First 1 -ExpandProperty IsDHCP )
