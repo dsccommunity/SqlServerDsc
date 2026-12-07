@@ -408,56 +408,53 @@ function Get-TargetResource
 
         $getTargetResourceReturnValue.ASSvcAccountUsername = $serviceAnalysisService.UserName
         $getTargetResourceReturnValue.AsSvcStartupType = $serviceAnalysisService.StartupType
+
+        <#
+            Only connect to Analysis Services when it is one of the desired
+            features, or when the desired features are not known. If Analysis
+            Services is installed but not desired, its service can be stopped
+            or disabled, and the connection would fail and stop the evaluation
+            of the resource. When it is desired a failed connection still throws.
+        #>
+        if ($PSBoundParameters.ContainsKey('Features') -and 'AS' -notin ($Features -split ','))
+        {
+            Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotDesired
+        }
+        else
+        {
+            $analysisServer = Connect-SQLAnalysis -ServerName $sqlHostName -InstanceName $InstanceName -FeatureFlag $FeatureFlag
+
+            $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
+            $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
+            $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
+            $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
+            $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
+
+            <#
+                The property $analysisServer.ServerMode.value__ contains the
+                server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
+                here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
+
+                The property $analysisServer.ServerMode contains the display name of
+                the property value__. See more information here
+                https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
+            #>
+            $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
+
+            $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
+
+            $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
+            $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
+
+            if ($foundAnalysisServiceConfigPath)
+            {
+                $getTargetResourceReturnValue.ASConfigDir = $matches[1]
+            }
+        }
     }
     else
     {
         Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotFound
-    }
-
-    <#
-        Only connect to Analysis Services when it is one of the desired features,
-        or when the desired features are not known. If Analysis Services is
-        installed but not desired, and its service is stopped or disabled, the
-        connection would fail and stop the evaluation of the resource.
-    #>
-    $isAnalysisServicesDesired = -not $PSBoundParameters.ContainsKey('Features') -or
-        'AS' -in ($Features -split ',').Trim()
-
-    if ($serviceNames.AnalysisService -in $currentServiceNames -and -not $isAnalysisServicesDesired)
-    {
-        Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotDesired
-    }
-
-    if ($serviceNames.AnalysisService -in $currentServiceNames -and $isAnalysisServicesDesired)
-    {
-        $analysisServer = Connect-SQLAnalysis -ServerName $sqlHostName -InstanceName $InstanceName -FeatureFlag $FeatureFlag
-
-        $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
-        $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
-        $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
-        $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
-        $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
-
-        <#
-            The property $analysisServer.ServerMode.value__ contains the
-            server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
-            here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
-
-            The property $analysisServer.ServerMode contains the display name of
-            the property value__. See more information here
-            https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
-        #>
-        $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
-
-        $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
-
-        $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
-        $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
-
-        if ($foundAnalysisServiceConfigPath)
-        {
-            $getTargetResourceReturnValue.ASConfigDir = $matches[1]
-        }
     }
 
     Write-Verbose -Message $script:localizedData.EvaluateIntegrationServicesFeature

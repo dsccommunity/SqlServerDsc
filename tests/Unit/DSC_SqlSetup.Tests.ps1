@@ -829,7 +829,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -841,7 +841,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQ\b'
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -854,7 +854,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -982,7 +982,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -997,7 +997,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQ\b'
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1010,7 +1010,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1114,7 +1114,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                     $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,FULLTEXT'
 
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
                     $result.ASCollation | Should-BeNull
                     $result.ASServerMode | Should-BeNull
@@ -1129,9 +1129,28 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE, AS'
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLEngine,As'
 
                     $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When Analysis Services is one of the desired features and the connection fails' {
+            BeforeAll {
+                Mock -CommandName Connect-SQLAnalysis -MockWith {
+                    throw 'Mocked connection failure'
+                }
+            }
+
+            It 'Should throw the error from the connection' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                        Should-Throw -ExceptionMessage 'Mocked connection failure'
                 }
 
                 Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
@@ -1259,7 +1278,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1274,7 +1293,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQ\b'
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1287,7 +1306,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1574,7 +1593,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1589,7 +1608,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQ\b'
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -1602,7 +1621,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $result.Features | Should-MatchString 'DQC\b'
                     $result.Features | Should-MatchString 'FULLTEXT\b'
                     $result.Features | Should-MatchString 'RS\b'
-                    $result.Features | Should-MatchString 'AS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
                     $result.Features | Should-MatchString 'IS\b'
                     $result.Features | Should-MatchString 'BOL\b'
                     $result.Features | Should-MatchString 'MDS\b'
@@ -2371,6 +2390,41 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
         }
     }
 
+    # Regression test for issue #1375.
+    Context 'When evaluating the current state' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features = 'AS'
+                }
+            }
+
+            Mock -CommandName Start-SqlSetupProcess -MockWith {
+                return 0
+            }
+        }
+
+        It 'Should pass the desired features to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockSetTargetResourceParameters = @{
+                    Features            = 'SQLENGINE'
+                    SQLSysAdminAccounts = 'COMPANY\User1'
+                    InstanceName        = 'MSSQLSERVER'
+                    SourceCredential    = $null
+                    SourcePath          = $TestDrive
+                    SqlVersion          = '15.0'
+                }
+
+                $null = Set-TargetResource @mockSetTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'SQLENGINE'
+            } -Exactly -Scope It -Times 1
+        }
+    }
 
     Context 'When the system is not in the desired state' {
         Context 'When installing a default instance for major version <MockSqlMajorVersion>' -ForEach $testProductVersion {
