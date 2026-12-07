@@ -41,8 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
-  - Retry replication publisher integration setup only when SQL Server Agent
-    reports that it is still starting; preserve bounded attempts and other errors.
   - Download SQL Server Developer ISOs directly in integration prerequisites
     so an unresponsive media bootstrapper cannot block the test matrix.
   - Restore build dependencies from the configured repository so that
