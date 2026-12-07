@@ -1262,6 +1262,46 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 }
 
 Describe 'SqlSecureConnection\Get-CertificatePrivateKey' -Tag 'Helper' {
+    BeforeAll {
+        <#
+            A certificate with a real RSA private key whose obsolete property
+            PrivateKey behaves like a key stored by a CNG key storage provider:
+            it returns $null, or throws. The RSA private key stays available
+            through GetRSAPrivateKey().
+        #>
+        if (-not ('SqlServerDscTestLegacyKeyCertificate' -as [System.Type]))
+        {
+            Add-Type -TypeDefinition @'
+#pragma warning disable 618, SYSLIB0057
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+public class SqlServerDscTestLegacyKeyCertificate : X509Certificate2
+{
+    private bool throwOnPrivateKey;
+
+    public SqlServerDscTestLegacyKeyCertificate(byte[] rawData, bool throwOnPrivateKey) : base(rawData)
+    {
+        this.throwOnPrivateKey = throwOnPrivateKey;
+    }
+
+    public new AsymmetricAlgorithm PrivateKey
+    {
+        get
+        {
+            if (this.throwOnPrivateKey)
+            {
+                throw new CryptographicException("The legacy private key is not available.");
+            }
+
+            return null;
+        }
+    }
+}
+'@
+        }
+    }
+
     Context 'When no certificate is passed' {
         It 'Should return $null' {
             InModuleScope -ScriptBlock {
@@ -1289,6 +1329,52 @@ Describe 'SqlSecureConnection\Get-CertificatePrivateKey' -Tag 'Helper' {
                 $result = Get-CertificatePrivateKey -Certificate $certificate
 
                 $result | Should-HaveType ([System.Security.Cryptography.RSA])
+            }
+        }
+    }
+
+    Context 'When the legacy PrivateKey property returns $null but the RSA private key is available' {
+        It 'Should return the RSA private key from GetRSAPrivateKey()' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+                $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                    'CN=SqlServerDscTest',
+                    $rsa,
+                    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+                )
+                $certificateWithKey = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+                $certificate = [SqlServerDscTestLegacyKeyCertificate]::new($certificateWithKey.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx), $false)
+
+                $result = Get-CertificatePrivateKey -Certificate $certificate
+
+                $result | Should-HaveType ([System.Security.Cryptography.RSA])
+                [System.Convert]::ToBase64String($result.ExportParameters($false).Modulus) | Should-BeString ([System.Convert]::ToBase64String($rsa.ExportParameters($false).Modulus))
+            }
+        }
+    }
+
+    Context 'When the legacy PrivateKey property throws but the RSA private key is available' {
+        It 'Should return the RSA private key from GetRSAPrivateKey()' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+                $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                    'CN=SqlServerDscTest',
+                    $rsa,
+                    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+                )
+                $certificateWithKey = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+                $certificate = [SqlServerDscTestLegacyKeyCertificate]::new($certificateWithKey.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx), $true)
+
+                $result = Get-CertificatePrivateKey -Certificate $certificate
+
+                $result | Should-HaveType ([System.Security.Cryptography.RSA])
+                [System.Convert]::ToBase64String($result.ExportParameters($false).Modulus) | Should-BeString ([System.Convert]::ToBase64String($rsa.ExportParameters($false).Modulus))
             }
         }
     }
