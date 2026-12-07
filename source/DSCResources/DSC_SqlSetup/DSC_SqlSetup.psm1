@@ -2806,7 +2806,10 @@ function Test-IsReplicationFeatureInstalled
 
     $replicationInstallValue = Get-RegistryPropertyValue -Path $replicationRegistryPath -Name 'SQL_Replication_Core_Inst'
 
-    # The value is 1 or 2 when the sub component is configured (2 seen on a failover cluster instance).
+    <#
+        The value is 1 on a standalone instance and 2 has been seen on a failover
+        cluster instance (issue #1232). Other values are not treated as installed.
+    #>
     if ($replicationInstallValue -in 1, 2)
     {
         $isReplicationInstalled = $true
