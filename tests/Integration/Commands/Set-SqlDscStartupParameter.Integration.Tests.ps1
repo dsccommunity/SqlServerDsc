@@ -26,6 +26,8 @@ BeforeDiscovery {
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
+    . "$PSScriptRoot/../../TestHelpers/Write-SqlStartupParameterDiagnostic.ps1"
+
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
@@ -38,6 +40,8 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockServerName = Get-ComputerName
+
+        Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'Before Set-SqlDscStartupParameter'
 
         # Get the service object for testing
         $script:serviceObject = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
@@ -59,6 +63,8 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
                 Write-Warning -Message "Failed to restore original startup parameters: $($_.Exception.Message)"
             }
         }
+
+        Write-SqlStartupParameterDiagnostic -InstanceName $script:mockInstanceName -Phase 'After Set-SqlDscStartupParameter restoration'
     }
 
     Context 'When using parameter set ByServerName' {
