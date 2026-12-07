@@ -31,42 +31,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    # SQL Agent can be running as a Windows service while replication startup is still
-    # in progress. Retry only that observed transient failure, not general DSC errors.
-    function Invoke-SqlReplicationDscConfiguration
-    {
-        [CmdletBinding()]
-        param
-        (
-            [Parameter(Mandatory = $true)]
-            [System.Collections.Hashtable]
-            $Parameters
-        )
-
-        $invocationParameters = $Parameters.Clone()
-        $invocationParameters.ErrorAction = 'Stop'
-
-        for ($attempt = 1; $attempt -le 3; $attempt++)
-        {
-            try
-            {
-                $null = Start-DscConfiguration @invocationParameters
-                return
-            }
-            catch
-            {
-                if ($attempt -eq 3 -or $_.Exception.Message -notmatch 'SQLServerAgent is starting')
-                {
-                    throw
-                }
-
-                Write-Verbose -Message 'SQL Server Agent is still starting; waiting before retrying replication configuration.'
-                Wait-ForIdleLcm
-                Start-Sleep -Seconds 5
-            }
-        }
-    }
-
     # Need to define the variables here which will be used in Pester Run.
     $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlReplication'
@@ -208,7 +172,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
-            Invoke-SqlReplicationDscConfiguration -Parameters $startDscConfigurationParameters
+            $null = Start-DscConfiguration @startDscConfigurationParameters
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
