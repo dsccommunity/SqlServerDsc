@@ -2,7 +2,7 @@ ConvertFrom-StringData @'
     GetAvailabilityGroupListener = Get the current state of the Availability Group listener '{0}' for the Availability Group '{1}' on the instance '{2}'.
     AvailabilityGroupListenerIsPresent = The Availability Group listener '{0}' exist.
     AvailabilityGroupListenerIsNotPresent = The Availability Group listener '{0}' does not exist.
-    AvailabilityGroupListenerPortNotSet = The Availability Group listener '{0}' has no port number configured in SQL Server (the port number was reported as '{1}'), returning the port as 0.
+    AvailabilityGroupListenerInvalidPortNumber = The Availability Group listener '{0}' returned the port number '{1}' which is not a valid port number. Returning the port number as 0.
     AvailabilityGroupListenerNotFound = Trying to make a change to the listener '{0}' that does not exist in the availability group '{1}'.
     CreateAvailabilityGroupListener = Create Availability Group listener '{0}' for the Availability Group '{1}' on the instance '{2}'.
     SetAvailabilityGroupListenerPort = Availability Group listener port is set to '{0}'.

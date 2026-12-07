@@ -420,7 +420,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 }
             }
 
-            It 'Should not throw and return the desired state as present' {
+            It 'Should return the desired state as present' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 

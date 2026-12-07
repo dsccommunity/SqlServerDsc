@@ -73,14 +73,17 @@ function Get-TargetResource
             $portNumber = $availabilityGroupListener | Select-Object -ExpandProperty PortNumber
 
             <#
-                SMO can return -1 as the port number of a listener that has no
-                port configured in SQL Server. That value cannot be converted to
-                UInt16, so return 0 (no port), the same as for an absent listener.
+                SMO has been observed returning -1 as the port number of an
+                existing listener, see issue #1360. A negative value cannot be
+                converted to UInt16, so return 0 (no port) in that case, which is
+                the same value that is returned when the listener is absent. If
+                the configuration specifies a port, the port will then be
+                evaluated as not in desired state and be set.
             #>
             if ($portNumber -lt 0)
             {
                 Write-Verbose -Message (
-                    $script:localizedData.AvailabilityGroupListenerPortNotSet -f $Name, $portNumber
+                    $script:localizedData.AvailabilityGroupListenerInvalidPortNumber -f $Name, $portNumber
                 )
 
                 $port = 0
