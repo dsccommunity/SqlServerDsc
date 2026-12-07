@@ -24,6 +24,82 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    function Wait-SqlIntegrationMediaVolume
+    {
+        [CmdletBinding()]
+        param
+        (
+            [Parameter(Mandatory = $true)]
+            [ValidateNotNull()]
+            [System.Object]
+            $DiskImage,
+
+            [Parameter()]
+            [ValidateRange(1, 300)]
+            [System.Int32]
+            $TimeoutSeconds = 60,
+
+            [Parameter()]
+            [ValidateRange(1, 30)]
+            [System.Int32]
+            $PollIntervalSeconds = 2
+        )
+
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+        $lastObservation = 'No volume has been reported.'
+
+        while ($true)
+        {
+            $volumes = @(Get-Volume -DiskImage $DiskImage -ErrorAction 'Stop')
+            foreach ($volume in $volumes | Where-Object { $null -ne $_ })
+            {
+                Write-Verbose -Message ('Get-Volume: DriveLetter="{0}"; FileSystem="{1}"; HealthStatus="{2}"; OperationalStatus="{3}".' -f $volume.DriveLetter, $volume.FileSystem, $volume.HealthStatus, ($volume.OperationalStatus -join ', '))
+            }
+
+            $volumesWithDrive = @($volumes | Where-Object { $_.DriveLetter -match '^[A-Za-z]$' })
+
+            if ($volumesWithDrive.Count -gt 1)
+            {
+                throw ('Mounted ISO "{0}" has multiple drive-letter volumes; refusing to select an ambiguous setup drive.' -f $DiskImage.DevicePath)
+            }
+
+            if ($volumesWithDrive.Count -eq 1)
+            {
+                $driveLetter = ([System.String] $volumesWithDrive[0].DriveLetter).ToUpperInvariant()
+                $drivePath = '{0}:\' -f $driveLetter
+                $setupPath = [System.IO.Path]::Combine($drivePath, 'setup.exe')
+
+                if (Test-Path -LiteralPath $setupPath -PathType 'Leaf' -ErrorAction 'SilentlyContinue')
+                {
+                    Write-Verbose -Message ('Mounted ISO is ready at "{0}".' -f $drivePath)
+                    return [PSCustomObject] @{
+                        DriveLetter = $driveLetter
+                        DrivePath   = $drivePath
+                    }
+                }
+
+                $lastObservation = 'Drive "{0}" was reported, but setup.exe is not available.' -f $drivePath
+            }
+            elseif (@($volumes | Where-Object { $null -ne $_ }).Count -gt 0)
+            {
+                $lastObservation = 'A volume was reported without a usable drive letter.'
+            }
+            else
+            {
+                $lastObservation = 'Get-Volume returned no volume for the mounted ISO.'
+            }
+
+            $remainingSeconds = ($deadline - (Get-Date)).TotalSeconds
+            if ($remainingSeconds -le 0)
+            {
+                throw ('Timed out after {0} seconds waiting for mounted ISO "{1}" to expose a setup drive. Last observation: {2}' -f $TimeoutSeconds, $DiskImage.DevicePath, $lastObservation)
+            }
+
+            Write-Verbose -Message $lastObservation
+            Start-Sleep -Seconds ([System.Math]::Min($PollIntervalSeconds, [System.Math]::Ceiling($remainingSeconds)))
+        }
+    }
+
     $script:moduleName = 'SqlServerDsc'
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
@@ -177,6 +253,9 @@ Describe 'Prerequisites' {
 
     Context 'Mount SQL Server media' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should mount the media to a drive letter' {
+            $env:IsoDriveLetter = $null
+            $env:IsoDrivePath = $null
+
             Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
 
             $mountedImage = Mount-DiskImage -ImagePath $script:mediaFile
@@ -196,29 +275,13 @@ Describe 'Prerequisites' {
 
             $mountedImage | Should-HaveType 'Microsoft.Management.Infrastructure.CimInstance'
 
-            $mountedVolume = Get-Volume -DiskImage $mountedImage
+            $mediaDrive = Wait-SqlIntegrationMediaVolume -DiskImage $mountedImage -Verbose
 
-            if ($null -eq $mountedVolume)
-            {
-                Write-Verbose -Message 'Get-Volume returned no volume for the mounted ISO.' -Verbose
-            }
-            else
-            {
-                foreach ($volume in $mountedVolume)
-                {
-                    Write-Verbose -Message ('Get-Volume: DriveLetter="{0}"; FileSystem="{1}"; HealthStatus="{2}"; OperationalStatus="{3}".' -f $volume.DriveLetter, $volume.FileSystem, $volume.HealthStatus, ($volume.OperationalStatus -join ', ')) -Verbose
-                }
-            }
+            # Export only after this mounted image exposes a usable setup path.
+            $env:IsoDriveLetter = $mediaDrive.DriveLetter
+            $env:IsoDrivePath = $mediaDrive.DrivePath
 
-            $mountedVolume.DriveLetter | Should-BeTruthy
-
-            $env:IsoDriveLetter = $mountedVolume.DriveLetter
             $env:IsoDriveLetter | Should-BeTruthy
-
-            Write-Verbose -Message ('Looking up drive "{0}" in Get-PSDrive.' -f $env:IsoDriveLetter) -Verbose
-            $env:IsoDrivePath = (Get-PSDrive -Name $env:IsoDriveLetter).Root
-            Write-Verbose -Message ('Get-PSDrive root: "{0}".' -f $env:IsoDrivePath) -Verbose
-
             $env:IsoDrivePath | Should-Be ('{0}:\' -f $env:IsoDriveLetter)
         }
 
