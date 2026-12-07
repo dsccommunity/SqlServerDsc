@@ -699,6 +699,39 @@ Describe 'DSC_SqlEndpoint\Test-TargetResource' -Tag 'Test' {
             }
         }
 
+        Context 'When the endpoint listens on a port and IP address other than the default values, and those parameters are not specified' {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        ServerName                 = 'localhost'
+                        InstanceName               = 'MSSQLSERVER'
+                        EndpointType               = 'DatabaseMirroring'
+                        Ensure                     = 'Present'
+                        EndpointName               = 'DefaultEndpointMirror'
+                        Port                       = '5023'
+                        IpAddress                  = '192.168.10.2'
+                        Owner                      = 'sa'
+                        State                      = 'Started'
+                        IsMessageForwardingEnabled = $null
+                        MessageForwardingSize      = $null
+                    }
+                }
+            }
+
+            It 'Should return $true' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.EndpointName = 'DefaultEndpointMirror'
+                    $mockTestTargetResourceParameters.EndpointType = 'DatabaseMirroring'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+            }
+        }
+
         Context 'When the parameter <MockParameterName> is in desired state' -ForEach @(
             @{
                 MockParameterName = 'Owner'
