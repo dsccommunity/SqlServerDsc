@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks for changed DSC resource integration test files before returning
     early when no changes exist under the source folder, so changes that only
     affect the integration tests trigger the DSC resource integration tests.
+- SqlSetup
+  - The test for the Replication feature now also treats the registry value
+    `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
+    as installed, so the feature is no longer reported as missing after a
+    successful install ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232)).
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
 - SqlServerDsc
