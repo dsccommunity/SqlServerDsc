@@ -24,45 +24,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    function Invoke-SqlIntegrationRSInitialization
-    {
-        [CmdletBinding()]
-        param
-        (
-            [Parameter(Mandatory = $true)]
-            [System.String]
-            $InstanceName
-        )
-
-        for ($attempt = 1; $attempt -le 3; $attempt++)
-        {
-            try
-            {
-                # Re-read WMI after a restart/cancellation instead of reusing a stale instance.
-                $configuration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
-                if ($configuration | Test-SqlDscRSInitialized -ErrorAction 'Stop')
-                {
-                    return $configuration
-                }
-
-                $configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
-                return $configuration
-            }
-            catch
-            {
-                # Retry only the RPC cancellation observed while the CI service starts.
-                # ToString includes the underlying CIM exception wrapped by ISRS0001.
-                if ($attempt -eq 3 -or $_.Exception.ToString() -notmatch 'remote procedure call was cancel(?:l)?ed')
-                {
-                    throw
-                }
-
-                Write-Verbose -Message 'Reporting Services canceled the RPC call; waiting before refreshing initialization status.'
-                Start-Sleep -Seconds 5
-            }
-        }
-    }
-
     $script:moduleName = 'SqlServerDsc'
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
@@ -74,9 +35,8 @@ BeforeAll {
     .NOTES
         Initialize-SqlDscRS is a complex command that initializes a Reporting Services
         instance. This test is designed to be run in a CI environment where the
-        instance may already be initialized. A fresh runtime status check avoids
-        redundant initialization. Only canceled RPC calls receive bounded retries,
-        with refreshed configuration and status before another initialization call.
+        instance may already be initialized. The test verifies the command can be
+        called without throwing, even if initialization is already complete.
 #>
 Describe 'Initialize-SqlDscRS' {
     Context 'When initializing SQL Server 2017 Reporting Services' -Tag @('Integration_SQL2017_RS') {
@@ -91,8 +51,9 @@ Describe 'Initialize-SqlDscRS' {
             $script:isInitialized | Should-HaveType ([System.Boolean])
         }
 
-        It 'Should initialize or return already initialized' {
-            $script:configuration = Invoke-SqlIntegrationRSInitialization -InstanceName $script:configuration.InstanceName
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            # Only run initialization if not already initialized
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
         }
 
         It 'Should restart the service to ensure initialization is complete' {
@@ -120,8 +81,8 @@ Describe 'Initialize-SqlDscRS' {
             $script:isInitialized | Should-HaveType ([System.Boolean])
         }
 
-        It 'Should initialize or return already initialized' {
-            $script:configuration = Invoke-SqlIntegrationRSInitialization -InstanceName $script:configuration.InstanceName
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
         }
 
         It 'Should restart the service to ensure initialization is complete' {
@@ -149,8 +110,8 @@ Describe 'Initialize-SqlDscRS' {
             $script:isInitialized | Should-HaveType ([System.Boolean])
         }
 
-        It 'Should initialize or return already initialized' {
-            $script:configuration = Invoke-SqlIntegrationRSInitialization -InstanceName $script:configuration.InstanceName
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
         }
 
         It 'Should restart the service to ensure initialization is complete' {
@@ -178,8 +139,8 @@ Describe 'Initialize-SqlDscRS' {
             $script:isInitialized | Should-HaveType ([System.Boolean])
         }
 
-        It 'Should initialize or return already initialized' {
-            $script:configuration = Invoke-SqlIntegrationRSInitialization -InstanceName $script:configuration.InstanceName
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
         }
 
         It 'Should restart the service to ensure initialization is complete' {
