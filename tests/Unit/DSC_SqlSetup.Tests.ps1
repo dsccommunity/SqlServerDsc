@@ -299,7 +299,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     InstanceName     = 'MSSQLSERVER'
                     SourceCredential = $null
                     SourcePath       = $TestDrive
-                    Feature          = 'NewFeature' # Test enabling a code-feature.
+                    FeatureFlag      = 'NewFeature' # Test enabling a code-feature.
                     ServerName       = 'host.company.local'
                     SqlVersion       = '14.0'
                 }
@@ -340,7 +340,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     InstanceName     = 'MSSQLSERVER'
                     SourceCredential = $null
                     SourcePath       = $TestDrive
-                    Feature          = 'NewFeature' # Test enabling a code-feature.
+                    FeatureFlag      = 'NewFeature' # Test enabling a code-feature.
                     ServerName       = 'host.company.local'
                 }
             }
@@ -1104,6 +1104,38 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
             # Setting back the default administrators for mock Connect-SQLAnalysis.
             $mockDynamicSqlAnalysisAdmins = @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+        }
+
+        # Regression test for issue #1375.
+        Context 'When Analysis Services is installed but is not one of the desired features' {
+            It 'Should not connect to Analysis Services but still return the feature as installed' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,FULLTEXT'
+
+                    $result.Features | Should-MatchString 'AS\b'
+                    $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                    $result.ASCollation | Should-BeNull
+                    $result.ASServerMode | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When Analysis Services is one of the desired features' {
+            It 'Should connect to Analysis Services and return its properties' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE, AS'
+
+                    $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+            }
         }
     }
 
@@ -1990,6 +2022,23 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+
+            # Regression test for issue #1375.
+            It 'Should pass the desired features to Get-TargetResource' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                    $null = Test-TargetResource @mockTestTargetResourceParameters
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                    $Features -eq 'SQLEngine,Replication,Dq,Dqc,FullText,Rs,As,Is,Bol,Conn,Bc,Sdk,Mds,Ssms,Adv_Ssms'
+                } -Exactly -Scope It -Times 1
             }
         }
 

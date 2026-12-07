@@ -30,6 +30,7 @@ ConvertFrom-StringData @'
     EvaluateAnalysisServicesFeature = Detecting Analysis Services feature.
     AnalysisServicesFeatureFound = Analysis Services feature detected.
     AnalysisServicesFeatureNotFound = Analysis Services feature not detected.
+    AnalysisServicesFeatureNotDesired = Analysis Services feature is installed but is not one of the desired features, so its properties will not be read.
     EvaluateIntegrationServicesFeature = Detecting Integration Services feature.
     IntegrationServicesFeatureFound = Integration Services feature detected.
     IntegrationServicesFeatureNotFound = Integration Services feature not detected.
