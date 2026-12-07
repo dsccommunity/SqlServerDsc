@@ -398,6 +398,34 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
             }
         }
     }
+
+    <#
+        Calls the real helper function Get-SQLAlwaysOnAvailabilityGroupListener,
+        which uses [System.Security.Principal.WindowsIdentity], so this can only
+        run on Windows.
+    #>
+    Context 'When the availability group does not exist' -Skip:($IsLinux -or $IsMacOS) {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+            }
+
+            Mock -CommandName Test-ActiveNode -MockWith {
+                return $true
+            }
+        }
+
+        It 'Should return the desired state as absent' {
+            InModuleScope -ScriptBlock {
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Ensure | Should-Be 'Absent'
+                $result.Port | Should-Be 0
+                $result.IpAddress | Should-BeNull
+                $result.DHCP | Should-BeFalse
+            }
+        }
+    }
 }
 
 Describe 'SqlAGListener\Test-TargetResource' {
@@ -708,6 +736,43 @@ Describe 'SqlAGListener\Test-TargetResource' {
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+    }
+
+    <#
+        Calls the real helper function Get-SQLAlwaysOnAvailabilityGroupListener,
+        which uses [System.Security.Principal.WindowsIdentity], so this can only
+        run on Windows.
+    #>
+    Context 'When the availability group does not exist' -Skip:($IsLinux -or $IsMacOS) {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+            }
+
+            Mock -CommandName Test-ActiveNode -MockWith {
+                return $true
+            }
+        }
+
+        It 'Should return $false when the listener should be present' {
+            InModuleScope -ScriptBlock {
+                $mockTestTargetResourceParameters.Ensure = 'Present'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeFalse
+            }
+        }
+
+        It 'Should return $true when the listener should be absent' {
+            InModuleScope -ScriptBlock {
+                $mockTestTargetResourceParameters.Ensure = 'Absent'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
             }
         }
     }
@@ -1503,45 +1568,6 @@ Describe 'SqlAGListener\Get-SQLAlwaysOnAvailabilityGroupListener' -Skip:($IsLinu
                 $result = Get-SQLAlwaysOnAvailabilityGroupListener @mockGetSQLAlwaysOnAvailabilityGroupListenerParameters
 
                 $result | Should-BeNull
-            }
-        }
-
-        Context 'When the current state is evaluated by the resource' {
-            BeforeAll {
-                Mock -CommandName Test-ActiveNode -RemoveParameterType 'ServerObject' -MockWith {
-                    return $true
-                }
-            }
-
-            It 'Should return Ensure as Absent from Get-TargetResource' {
-                InModuleScope -ScriptBlock {
-                    $mockGetTargetResourceParameters = @{
-                        Name              = 'AGListener'
-                        AvailabilityGroup = 'UnknownAG'
-                        InstanceName      = 'MSSQLSERVER'
-                        ServerName        = 'localhost'
-                    }
-
-                    $result = Get-TargetResource @mockGetTargetResourceParameters
-
-                    $result.Ensure | Should-Be 'Absent'
-                }
-            }
-
-            It 'Should return $false from Test-TargetResource when the listener should be present' {
-                InModuleScope -ScriptBlock {
-                    $mockTestTargetResourceParameters = @{
-                        Name              = 'AGListener'
-                        AvailabilityGroup = 'UnknownAG'
-                        InstanceName      = 'MSSQLSERVER'
-                        ServerName        = 'localhost'
-                        Ensure            = 'Present'
-                    }
-
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
-
-                    $result | Should-BeFalse
-                }
             }
         }
     }
