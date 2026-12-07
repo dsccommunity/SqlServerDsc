@@ -1045,7 +1045,11 @@ function Set-TargetResource
         InstanceName               = $InstanceName
         FailoverClusterNetworkName = $FailoverClusterNetworkName
         FeatureFlag                = $FeatureFlag
-        Features                   = $Features
+    }
+
+    if ($PSBoundParameters.ContainsKey('Features'))
+    {
+        $getTargetResourceParameters.Features = $Features
     }
 
     if ($PSBoundParameters.ContainsKey('ServerName'))
@@ -2321,7 +2325,11 @@ function Test-TargetResource
         InstanceName               = $InstanceName
         FailoverClusterNetworkName = $FailoverClusterNetworkName
         FeatureFlag                = $FeatureFlag
-        Features                   = $Features
+    }
+
+    if ($PSBoundParameters.ContainsKey('Features'))
+    {
+        $getTargetResourceParameters.Features = $Features
     }
 
     if ($PSBoundParameters.ContainsKey('SqlVersion'))

@@ -1867,6 +1867,33 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
         }
     }
 
+    Context 'When the parameter Features is omitted' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features = ''
+                }
+            }
+        }
+
+        It 'Should not pass the parameter Features to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Remove('Features')
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                $null = Test-TargetResource @mockTestTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $PesterBoundParameters.Keys -notcontains 'Features'
+            } -Exactly -Scope It -Times 1
+        }
+    }
+
     Context 'When the system is not in the desired state' {
         Context 'When no features are installed' {
             BeforeAll {
