@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
+  - Check Reporting Services initialization at test runtime and refresh/retry
+    only canceled RPC calls in command integration tests.
   - Wait for mounted SQL media volume discovery, drive-letter assignment, and
     setup.exe readiness before running command integration tests.
   - Retry replication publisher integration setup only when SQL Server Agent
