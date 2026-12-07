@@ -530,22 +530,29 @@ function Get-CertificateAcl
 
     $privateKey = Get-CertificatePrivateKey -Certificate $cert
 
+    # Location of the machine related keys of a legacy cryptographic service provider (CSP).
+    $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
+    $keyName = $null
+
     if ($privateKey -and $privateKey.PSObject.Properties['CspKeyContainerInfo'])
     {
-        # The private key is stored by a legacy cryptographic service provider (CSP).
-        $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
         $keyName = $privateKey.CspKeyContainerInfo.UniqueKeyContainerName
     }
     elseif ($privateKey -and $privateKey.PSObject.Properties['Key'])
     {
-        # The private key is stored by a Cryptography API: Next Generation (CNG) key storage provider.
-        $keyPath = $env:ProgramData + '\Microsoft\Crypto\Keys\'
+        <#
+            The private key was returned as an RSACng. A key stored by a CNG key
+            storage provider is in the folder Keys. An RSACng can also wrap a key
+            stored by a legacy CSP, so the folder MachineKeys is kept when the
+            key is not in the folder Keys but is in the folder MachineKeys.
+        #>
         $keyName = $privateKey.Key.UniqueName
-    }
-    else
-    {
-        $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
-        $keyName = $null
+        $cngKeyPath = $env:ProgramData + '\Microsoft\Crypto\Keys\'
+
+        if ((Test-Path -Path ($cngKeyPath + $keyName)) -or -not (Test-Path -Path ($keyPath + $keyName)))
+        {
+            $keyPath = $cngKeyPath
+        }
     }
 
     $keyFullPath = $keyPath + $keyName

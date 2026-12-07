@@ -1176,6 +1176,10 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
                     } -PassThru
             }
 
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $Path -eq ($env:ProgramData + '\Microsoft\Crypto\Keys\CngKeyUniqueName')
+            }
+
             Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
                 return [PSCustomObject] @{
                     Key = [PSCustomObject] @{
@@ -1199,6 +1203,59 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
             Should-Invoke -CommandName 'Get-Item' -Exactly -ParameterFilter {
                 $Path -eq ($env:ProgramData + '\Microsoft\Crypto\Keys\CngKeyUniqueName')
+            } -Scope It -Times 1
+        }
+    }
+
+    Context 'When the private key is stored by a legacy cryptographic service provider but is returned as a CNG key' {
+        BeforeAll {
+            $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=SqlServerDscTest',
+                $rsa,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            )
+            $script:mockCertificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+            Mock -CommandName 'Get-ChildItem' -MockWith {
+                return $script:mockCertificate
+            }
+
+            Mock -CommandName 'Get-Item' -MockWith {
+                return [PSCustomObject] @{} |
+                    Add-Member -MemberType 'ScriptMethod' -Name 'GetAccessControl' -Value {
+                        return 'MockedAcl'
+                    } -PassThru
+            }
+
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $Path -eq ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CngKeyUniqueName')
+            }
+
+            Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                return [PSCustomObject] @{
+                    Key = [PSCustomObject] @{
+                        UniqueName = 'CngKeyUniqueName'
+                    }
+                }
+            }
+        }
+
+        It 'Should return the path to the key in the folder for machine keys' {
+            InModuleScope -Parameters @{
+                MockThumbprint = $script:mockCertificate.Thumbprint
+            } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-CertificateAcl -Thumbprint $MockThumbprint
+
+                $result.Path | Should-BeString -CaseSensitive ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CngKeyUniqueName')
+                $result.ACL | Should-BeString -CaseSensitive 'MockedAcl'
+            }
+
+            Should-Invoke -CommandName 'Get-Item' -Exactly -ParameterFilter {
+                $Path -eq ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CngKeyUniqueName')
             } -Scope It -Times 1
         }
     }
