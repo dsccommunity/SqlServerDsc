@@ -528,9 +528,26 @@ function Get-CertificateAcl
 
     $cert = Get-ChildItem -Path cert:\LocalMachine\My | Where-Object -FilterScript { $PSItem.Thumbprint -eq $Thumbprint }
 
-    # Location of the machine related keys
-    $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
-    $keyName = $cert.PrivateKey.CspKeyContainerInfo.UniqueKeyContainerName
+    $privateKey = Get-CertificatePrivateKey -Certificate $cert
+
+    if ($privateKey -and $privateKey.PSObject.Properties['CspKeyContainerInfo'])
+    {
+        # The private key is stored by a legacy cryptographic service provider (CSP).
+        $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
+        $keyName = $privateKey.CspKeyContainerInfo.UniqueKeyContainerName
+    }
+    elseif ($privateKey -and $privateKey.PSObject.Properties['Key'])
+    {
+        # The private key is stored by a Cryptography API: Next Generation (CNG) key storage provider.
+        $keyPath = $env:ProgramData + '\Microsoft\Crypto\Keys\'
+        $keyName = $privateKey.Key.UniqueName
+    }
+    else
+    {
+        $keyPath = $env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\'
+        $keyName = $null
+    }
+
     $keyFullPath = $keyPath + $keyName
 
     Write-Verbose -Message (
@@ -550,6 +567,57 @@ function Get-CertificateAcl
     {
         throw $_
     }
+}
+
+<#
+    .SYNOPSIS
+        Gets the RSA private key of the certificate.
+
+    .PARAMETER Certificate
+        The certificate to get the private key from.
+
+    .NOTES
+        The obsolete property PrivateKey of X509Certificate2 only returns a
+        private key stored by a legacy cryptographic service provider (CSP). For
+        a private key stored by a CNG key storage provider it returns $null, or
+        throws on .NET Framework, so then the extension method GetRSAPrivateKey()
+        is used, which returns an RSACng for such a key.
+#>
+function Get-CertificatePrivateKey
+{
+    [CmdletBinding()]
+    [OutputType([System.Security.Cryptography.RSA])]
+    param
+    (
+        [Parameter()]
+        [System.Security.Cryptography.X509Certificates.X509Certificate2]
+        $Certificate
+    )
+
+    if ($null -eq $Certificate)
+    {
+        return $null
+    }
+
+    $privateKey = $null
+
+    try
+    {
+        $privateKey = $Certificate.PrivateKey
+    }
+    catch
+    {
+        Write-Verbose -Message (
+            $script:localizedData.LegacyPrivateKeyNotAvailable -f $Certificate.Thumbprint, $_.Exception.Message
+        )
+    }
+
+    if ($null -eq $privateKey)
+    {
+        $privateKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+    }
+
+    return $privateKey
 }
 
 <#

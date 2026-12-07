@@ -64,6 +64,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+  - Fixed the private key permission evaluation and setting for certificates
+    whose private key is stored by a CNG key storage provider. The obsolete
+    property `PrivateKey` returns `$null` for such a key, so the key is now
+    read using the method `GetRSAPrivateKey()` and is found in the folder
+    `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
 
 ### Changed
 

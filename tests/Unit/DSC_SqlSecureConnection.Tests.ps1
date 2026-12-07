@@ -1086,6 +1086,14 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
             Mock -CommandName 'Get-Item' -MockWith {
                 return [MockedGetItem]::new()
             }
+
+            Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                return [PSCustomObject] @{
+                    CspKeyContainerInfo = [PSCustomObject] @{
+                        UniqueKeyContainerName = 'key'
+                    }
+                }
+            }
         }
 
         It 'Should not throw' {
@@ -1093,6 +1101,157 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 $null = Get-CertificateAcl -Thumbprint '12345678'
+            }
+        }
+    }
+
+    Context 'When the private key is stored by a legacy cryptographic service provider' {
+        BeforeAll {
+            $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=SqlServerDscTest',
+                $rsa,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            )
+            $script:mockCertificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+            Mock -CommandName 'Get-ChildItem' -MockWith {
+                return $script:mockCertificate
+            }
+
+            Mock -CommandName 'Get-Item' -MockWith {
+                return [PSCustomObject] @{} |
+                    Add-Member -MemberType 'ScriptMethod' -Name 'GetAccessControl' -Value {
+                        return 'MockedAcl'
+                    } -PassThru
+            }
+
+            Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                return [PSCustomObject] @{
+                    CspKeyContainerInfo = [PSCustomObject] @{
+                        UniqueKeyContainerName = 'CspKeyContainerName'
+                    }
+                }
+            }
+        }
+
+        It 'Should return the path to the key in the folder for machine keys' {
+            InModuleScope -Parameters @{
+                MockThumbprint = $script:mockCertificate.Thumbprint
+            } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-CertificateAcl -Thumbprint $MockThumbprint
+
+                $result.Path | Should-BeString -CaseSensitive ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CspKeyContainerName')
+                $result.ACL | Should-BeString -CaseSensitive 'MockedAcl'
+            }
+
+            Should-Invoke -CommandName 'Get-Item' -Exactly -ParameterFilter {
+                $Path -eq ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CspKeyContainerName')
+            } -Scope It -Times 1
+        }
+    }
+
+    Context 'When the private key is stored by a CNG key storage provider' {
+        BeforeAll {
+            $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=SqlServerDscTest',
+                $rsa,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            )
+            $script:mockCertificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+            Mock -CommandName 'Get-ChildItem' -MockWith {
+                return $script:mockCertificate
+            }
+
+            Mock -CommandName 'Get-Item' -MockWith {
+                return [PSCustomObject] @{} |
+                    Add-Member -MemberType 'ScriptMethod' -Name 'GetAccessControl' -Value {
+                        return 'MockedAcl'
+                    } -PassThru
+            }
+
+            Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                return [PSCustomObject] @{
+                    Key = [PSCustomObject] @{
+                        UniqueName = 'CngKeyUniqueName'
+                    }
+                }
+            }
+        }
+
+        It 'Should return the path to the key in the folder for CNG keys' {
+            InModuleScope -Parameters @{
+                MockThumbprint = $script:mockCertificate.Thumbprint
+            } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-CertificateAcl -Thumbprint $MockThumbprint
+
+                $result.Path | Should-BeString -CaseSensitive ($env:ProgramData + '\Microsoft\Crypto\Keys\CngKeyUniqueName')
+                $result.ACL | Should-BeString -CaseSensitive 'MockedAcl'
+            }
+
+            Should-Invoke -CommandName 'Get-Item' -Exactly -ParameterFilter {
+                $Path -eq ($env:ProgramData + '\Microsoft\Crypto\Keys\CngKeyUniqueName')
+            } -Scope It -Times 1
+        }
+    }
+}
+
+Describe 'SqlSecureConnection\Get-CertificatePrivateKey' -Tag 'Helper' {
+    Context 'When no certificate is passed' {
+        It 'Should return $null' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                Get-CertificatePrivateKey -Certificate $null | Should-BeNull
+            }
+        }
+    }
+
+    Context 'When the certificate has a private key' {
+        It 'Should return the RSA private key' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+                $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                    'CN=SqlServerDscTest',
+                    $rsa,
+                    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+                )
+                $certificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+                $result = Get-CertificatePrivateKey -Certificate $certificate
+
+                $result | Should-HaveType ([System.Security.Cryptography.RSA])
+            }
+        }
+    }
+
+    Context 'When the certificate has no private key' {
+        It 'Should return $null' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+                $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                    'CN=SqlServerDscTest',
+                    $rsa,
+                    [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+                )
+                $certificateWithKey = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+                $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificateWithKey.RawData)
+
+                Get-CertificatePrivateKey -Certificate $certificate | Should-BeNull
             }
         }
     }
