@@ -93,14 +93,19 @@ function Get-TargetResource
     if ($InstanceName -eq 'MSSQLSERVER')
     {
         $databaseServiceName = 'MSSQLSERVER'
-        # The default instance of SQL Server 2017 and later has a standalone Reporting Services with its own service name.
-        $reportServiceName = @('ReportServer', 'SQLServerReportingServices')
+
+        <#
+            SQL Server 2017 and later ships Reporting Services as a standalone
+            product that uses the service name 'SQLServerReportingServices'.
+        #>
+        $reportServiceNames = @('ReportServer', 'SQLServerReportingServices')
+
         $analysisServiceName = 'MSSQLServerOLAPService'
     }
     else
     {
         $databaseServiceName = 'MSSQL${0}' -f $InstanceName
-        $reportServiceName = @('ReportServer${0}' -f $InstanceName)
+        $reportServiceNames = @('ReportServer${0}' -f $InstanceName)
         $analysisServiceName = 'MSOLAP${0}' -f $InstanceName
     }
 
@@ -169,7 +174,7 @@ function Get-TargetResource
 
     if ('RS' -in $desiredFeatures)
     {
-        if ($services | Where-Object -FilterScript { $_.Name -in $reportServiceName })
+        if ($services | Where-Object -FilterScript { $_.Name -in $reportServiceNames })
         {
             $featuresInstalled += 'RS,'
 
