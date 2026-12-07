@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+- SqlAGListener
+  - Fixed `Get-TargetResource` to return `Ensure` as `'Absent'` and
+    `Test-TargetResource` to return `$false` (instead of throwing) when the
+    availability group does not exist yet, so `Test-DscConfiguration` works
+    for configurations that create the availability group and the listener
+    together ([issue #1708](https://github.com/dsccommunity/SqlServerDsc/issues/1708)).
 
 ### Changed
 
