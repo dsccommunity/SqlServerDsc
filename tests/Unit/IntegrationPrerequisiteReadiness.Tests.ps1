@@ -15,10 +15,16 @@ BeforeAll {
     $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:readinessModuleName
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:readinessModuleName
 
-    Mock Get-IntegrationReadinessTime { $script:mockTime }
-    Mock Start-Sleep { $script:mockTime += $Milliseconds / 1000 }
+    Mock Get-IntegrationReadinessTime {
+        & (Get-Module 'IntegrationPrerequisiteReadiness') { $script:mockTime }
+    }
+    Mock Start-Sleep {
+        & (Get-Module 'IntegrationPrerequisiteReadiness') {
+            param ($DelayMilliseconds)
+            $script:mockTime += $DelayMilliseconds / 1000
+        } $Milliseconds
+    }
     Mock Get-Volume {
-        $script:mockVolumeReads++
         [PSCustomObject] @{ DriveLetter = 'E' }
     }
     Mock Test-Path { $true }
@@ -38,7 +44,7 @@ Describe 'IntegrationPrerequisiteReadiness' {
             $script:mockTime = 0.0
             $script:mockVolumeReads = 0
             $script:mockPathReads = 0
-            $script:mockImage = [PSCustomObject] @{ DevicePath = 'test-image' }
+            $script:mockImage = New-CimInstance -ClassName 'MSFT_DiskImage' -Namespace 'root/Microsoft/Windows/Storage' -ClientOnly -Property @{ DevicePath = 'test-image' }
         }
     }
 
@@ -63,8 +69,11 @@ Describe 'IntegrationPrerequisiteReadiness' {
     Context 'When storage enumeration is delayed' {
         BeforeAll {
             Mock Get-Volume {
-                $script:mockVolumeReads++
-                if ($script:mockVolumeReads -ge 3)
+                $mockReadCount = & (Get-Module 'IntegrationPrerequisiteReadiness') {
+                    $script:mockVolumeReads++
+                    $script:mockVolumeReads
+                }
+                if ($mockReadCount -ge 3)
                 {
                     [PSCustomObject] @{ DriveLetter = 'E' }
                 }
@@ -87,8 +96,11 @@ Describe 'IntegrationPrerequisiteReadiness' {
     Context 'When drive-letter assignment is delayed' {
         BeforeAll {
             Mock Get-Volume {
-                $script:mockVolumeReads++
-                if ($script:mockVolumeReads -lt 2)
+                $mockReadCount = & (Get-Module 'IntegrationPrerequisiteReadiness') {
+                    $script:mockVolumeReads++
+                    $script:mockVolumeReads
+                }
+                if ($mockReadCount -lt 2)
                 {
                     [PSCustomObject] @{ DriveLetter = $null }
                 }
@@ -113,8 +125,10 @@ Describe 'IntegrationPrerequisiteReadiness' {
     Context 'When setup media becomes accessible later' {
         BeforeAll {
             Mock Test-Path {
-                $script:mockPathReads++
-                $script:mockPathReads -ge 3
+                & (Get-Module 'IntegrationPrerequisiteReadiness') {
+                    $script:mockPathReads++
+                    $script:mockPathReads -ge 3
+                }
             }
         }
 
