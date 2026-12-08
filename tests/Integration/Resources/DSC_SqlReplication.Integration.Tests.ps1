@@ -1,4 +1,5 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'Uses the existing disposable integration setup credential from ConfigurationData.')]
 param ()
 
 BeforeDiscovery {
@@ -35,6 +36,8 @@ BeforeAll {
     $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlReplication'
     $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
+
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/IntegrationPrerequisiteReadiness.psm1') -ErrorAction 'Stop'
 
     $script:testEnvironment = Initialize-TestEnvironment `
         -DSCModuleName $script:moduleName `
@@ -170,6 +173,25 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 Verbose      = $true
                 Force        = $true
                 ErrorAction  = 'Stop'
+            }
+
+            $publisherNodes = @($ConfigurationData.AllNodes | Where-Object -FilterScript { $_.NodeName -ne '*' })
+
+            if ($publisherNodes.Count -eq 0)
+            {
+                throw 'No publisher node is configured for the SQL Agent readiness check.'
+            }
+
+            foreach ($publisherNode in $publisherNodes)
+            {
+                $setupCredential = [System.Management.Automation.PSCredential]::new(
+                    $publisherNode.UserName,
+                    (ConvertTo-SecureString -String $publisherNode.Password -AsPlainText -Force)
+                )
+
+                # The publisher is the newly started default instance, not its remote distributor.
+                Wait-SqlIntegrationAgent -ServerName $publisherNode.NodeName -InstanceName $publisherNode.DefaultInstanceName `
+                    -Credential $setupCredential -Verbose
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
