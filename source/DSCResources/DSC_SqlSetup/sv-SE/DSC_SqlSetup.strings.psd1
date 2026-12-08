@@ -30,6 +30,7 @@ ConvertFrom-StringData @'
     EvaluateAnalysisServicesFeature = Letar efter Analysis Services funktionen.
     AnalysisServicesFeatureFound = Analysis Services funktionen hittad.
     AnalysisServicesFeatureNotFound = Analysis Services funktionen hittades inte.
+    AnalysisServicesFeatureNotDesired = Analysis Services funktionen är installerad men är inte en av de önskade funktionerna, så dess egenskaper läses inte.
     EvaluateIntegrationServicesFeature = Letar efter Integration Services funktionen.
     IntegrationServicesFeatureFound = Integration Services funktionen hittad.
     IntegrationServicesFeatureNotFound = Integration Services funktionen hittades inte.
