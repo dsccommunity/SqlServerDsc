@@ -1179,6 +1179,33 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 Should-Invoke -CommandName Get-TempDbProperties -Exactly -Scope It -Times 0
                 Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 0
             }
+
+            It 'Should not connect to the Database Engine when only the features <MockFeatures> are desired' -ForEach @(
+                @{
+                    MockFeatures = 'REPLICATION,DQ'
+                }
+                @{
+                    MockFeatures = 'FULLTEXT'
+                }
+                @{
+                    MockFeatures = 'RS,IS,CONN'
+                }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features $MockFeatures
+
+                    ($result.Features -split ',') -contains 'SQLENGINE' | Should-BeTrue
+                    $result.SQLSvcAccountUsername | Should-BeNull
+                    $result.IsClustered | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-TempDbProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            }
         }
 
         Context 'When the Database Engine is one of the desired features' {
@@ -2001,6 +2028,28 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
             Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
                 $Features -eq 'AS,SQLENGINE'
+            } -Exactly -Scope It -Times 1
+        }
+
+        It 'Should not add SQLENGINE for a failover cluster when it already is one of the desired features' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'sqlengine,AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'sqlengine,AS'
             } -Exactly -Scope It -Times 1
         }
     }

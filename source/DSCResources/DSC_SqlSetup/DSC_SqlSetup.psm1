@@ -62,8 +62,10 @@ $script:localizedData = Get-LocalizedData -DefaultUICulture 'en-US'
         from the install media is required.
 
     .PARAMETER Features
-        SQL Server features that should be installed. When specified, Analysis
-        Services is only connected to when `AS` is one of these features.
+        SQL Server features that should be installed. When specified, the
+        Database Engine is only connected to when `SQLENGINE` is one of these
+        features, and Analysis Services is only connected to when `AS` is one
+        of these features.
 #>
 function Get-TargetResource
 {
