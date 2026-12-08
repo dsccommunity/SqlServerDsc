@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
+- SqlSetup
+  - `Get-TargetResource` now returns the failover cluster group name, network
+    name and IP address of an Analysis Services-only failover cluster instance,
+    from the cluster resource of its Analysis Services service, so that
+    `Test-TargetResource` can evaluate the `FailoverCluster*` parameters when
+    `Features` contains `AS` and no clustered Database Engine is installed.
+    ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
 - SqlRS
   - Added parameter `StatementTimeout` to configure the SQL connection and query
     timeout used when creating the Reporting Services databases.

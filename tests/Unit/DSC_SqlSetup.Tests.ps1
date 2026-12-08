@@ -148,6 +148,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             throw 'The command ''Get-SqlClusterProperties'' needs to be mocked in the Context-block'
         }
 
+        Mock -CommandName Get-AnalysisServicesClusterProperties -MockWith {
+            throw 'The command ''Get-AnalysisServicesClusterProperties'' needs to be mocked in the Context-block'
+        }
+
         Mock -CommandName Get-ServiceProperties -MockWith {
             throw 'The command ''Get-ServiceProperties'' needs to be mocked in the Context-block'
         }
@@ -1820,6 +1824,215 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 $currentState.FailoverClusterGroupName | Should-Be 'SQL Server (MSSQLSERVER)'
                 $currentState.FailoverClusterIPAddress | Should-Be '10.0.0.10'
                 $currentSTate.FailoverClusterNetworkName | Should-Be 'TestDefaultCluster'
+            }
+        }
+
+        # Regression test for issue #2503.
+        It 'Should return the cluster information of the Database Engine and not look for an Analysis Services cluster resource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $currentState = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS'
+
+                $currentState.FailoverClusterGroupName | Should-Be 'SQL Server (MSSQLSERVER)'
+                $currentState.FailoverClusterIPAddress | Should-Be '10.0.0.10'
+            }
+
+            Should-Invoke -CommandName Get-SqlClusterProperties -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+    }
+
+    # Regression tests for issue #2503.
+    Context 'When the desired state is an Analysis Services-only failover cluster for a named instance' -ForEach @(
+        @{
+            MockSqlMajorVersion = 16
+        }
+    ) {
+        BeforeAll {
+            Mock -CommandName Get-Service -MockWith {
+                return @(
+                    [PSCustomObject] @{
+                        Name      = 'MSOLAP$TEST'
+                        StartName = 'COMPANY\AnalysisAccount'
+                        StartMode = 'Manual'
+                    }
+                )
+            }
+
+            Mock -CommandName Get-ServiceProperties -MockWith {
+                return @{
+                    UserName    = 'COMPANY\AnalysisAccount'
+                    StartupType = 'Manual'
+                }
+            }
+
+            Mock -CommandName Get-InstalledSharedFeatures -MockWith {
+                return @()
+            }
+
+            Mock -CommandName Test-IsSsmsInstalled -MockWith {
+                return $false
+            }
+
+            Mock -CommandName Test-IsSsmsAdvancedInstalled -MockWith {
+                return $false
+            }
+
+            Mock -CommandName Get-AnalysisServicesClusterProperties -MockWith {
+                return @{
+                    FailoverClusterNetworkName = 'TestAsCluster'
+                    FailoverClusterGroupName   = 'SQL Server (TEST)'
+                    FailoverClusterIPAddress   = '10.0.0.20'
+                }
+            }
+
+            InModuleScope -ScriptBlock {
+                $script:mockGetTargetResourceParameters = @{
+                    Action                     = 'InstallFailoverCluster'
+                    InstanceName               = 'TEST'
+                    SourceCredential           = $null
+                    SourcePath                 = $TestDrive
+                    FailoverClusterNetworkName = 'TestAsCluster'
+                    Features                   = 'AS'
+                }
+            }
+        }
+
+        It 'Should return the cluster information of the Analysis Services cluster resource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Features | Should-Be 'AS'
+                $result.IsClustered | Should-BeTrue
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+                $result.FailoverClusterGroupName | Should-Be 'SQL Server (TEST)'
+                $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -ParameterFilter {
+                $ServiceName -eq 'MSOLAP$TEST'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-SqlClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should not look for the cluster resource when the action is <Action>' -ForEach @(
+            @{ Action = 'Install' }
+            @{ Action = 'PrepareFailoverCluster' }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Action $Action
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should look for the Analysis Services cluster resource when the Database Engine is also desired but not installed' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS'
+
+                $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should not look for the cluster resource when Analysis Services is not desired' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'IS'
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+        }
+
+        It 'Should not look for the cluster resource when the desired features are not known' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Remove('Features')
+
+                $result = Get-TargetResource @getTargetResourceParameters
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        Context 'When the Analysis Services service is not a cluster resource' {
+            BeforeAll {
+                Mock -CommandName Get-AnalysisServicesClusterProperties
+            }
+
+            It 'Should not return any cluster information' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.IsClustered | Should-BeFalse
+                    $result.FailoverClusterGroupName | Should-BeNull
+                    $result.FailoverClusterIPAddress | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When calling Test-TargetResource' {
+            BeforeAll {
+                InModuleScope -ScriptBlock {
+                    $script:mockTestTargetResourceParameters = @{
+                        Action                     = 'InstallFailoverCluster'
+                        InstanceName               = 'TEST'
+                        SourceCredential           = $null
+                        SourcePath                 = $TestDrive
+                        Features                   = 'AS'
+                        FailoverClusterGroupName   = 'SQL Server (TEST)'
+                        FailoverClusterIPAddress   = '10.0.0.20'
+                        FailoverClusterNetworkName = 'TestAsCluster'
+                    }
+                }
+            }
+
+            It 'Should return $true when the cluster values match' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
+                }
+            }
+
+            It 'Should return $false when <Name> does not match' -ForEach @(
+                @{ Name = 'FailoverClusterGroupName'; Value = 'SQL Server (OTHER)' }
+                @{ Name = 'FailoverClusterIPAddress'; Value = '10.0.0.99' }
+                @{ Name = 'FailoverClusterNetworkName'; Value = 'OtherCluster' }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $testTargetResourceParameters = $mockTestTargetResourceParameters.Clone()
+                    $testTargetResourceParameters.$Name = $Value
+
+                    Test-TargetResource @testTargetResourceParameters | Should-BeFalse
+                }
             }
         }
     }
@@ -5633,6 +5846,95 @@ Describe 'Get-SqlClusterProperties' -Tag 'Helper' {
 
             { Get-SqlClusterProperties -InstanceName 'MSSQLSERVER' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
         }
+    }
+}
+
+Describe 'Get-AnalysisServicesClusterProperties' -Tag 'Helper' {
+    BeforeAll {
+        Mock -CommandName Get-CimInstance -ParameterFilter {
+            $Filter -eq "Type = 'Generic Service'"
+        } -MockWith {
+            return @(
+                (
+                    New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Other Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'Type' -Value 'Generic Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'PrivateProperties' -Value @{
+                            ServiceName = 'OtherService'
+                        } -PassThru -Force
+                )
+                (
+                    New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Analysis Services (TEST)' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'Type' -Value 'Generic Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'PrivateProperties' -Value @{
+                            ServiceName = 'MSOLAP$TEST'
+                        } -PassThru -Force
+                )
+            )
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -eq 'Analysis Services (TEST)'
+        } -MockWith {
+            return New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_ResourceGroup', 'root/MSCluster') |
+                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQL Server (TEST)' -PassThru -Force
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -ne 'Analysis Services (TEST)'
+        } -MockWith {
+            return New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_ResourceGroup', 'root/MSCluster') |
+                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Wrong Group' -PassThru -Force
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_Resource'
+        } -MockWith {
+            return @(
+                New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                    Add-Member -MemberType 'NoteProperty' -Name 'Type' -Value 'Network Name' -PassThru |
+                    Add-Member -MemberType 'NoteProperty' -Name 'PrivateProperties' -Value @{
+                        DnsName = 'TESTASCLU01'
+                    } -PassThru -Force
+
+                New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                    Add-Member -MemberType 'NoteProperty' -Name 'Type' -Value 'IP Address' -PassThru |
+                    Add-Member -MemberType 'NoteProperty' -Name 'PrivateProperties' -Value @{
+                        Address = '10.0.0.20'
+                    } -PassThru -Force
+            )
+        }
+    }
+
+    It 'Should return the cluster values of the resource for the Analysis Services service' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $result = Get-AnalysisServicesClusterProperties -ServiceName 'MSOLAP$TEST'
+
+            $result.FailoverClusterNetworkName | Should-Be 'TESTASCLU01'
+            $result.FailoverClusterGroupName | Should-Be 'SQL Server (TEST)'
+            $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+        }
+
+        Should-Invoke -CommandName Get-CimInstance -ParameterFilter {
+            $Filter -eq "Type = 'Generic Service'"
+        } -Exactly -Scope It -Times 1
+
+        Should-Invoke -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -ne 'Analysis Services (TEST)'
+        } -Exactly -Scope It -Times 0
+    }
+
+    It 'Should return $null when the service is not a cluster resource' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            Get-AnalysisServicesClusterProperties -ServiceName 'MSOLAP$OTHER' | Should-BeNull
+        }
+
+        Should-Invoke -CommandName Get-CimAssociatedInstance -Exactly -Scope It -Times 0
     }
 }
 

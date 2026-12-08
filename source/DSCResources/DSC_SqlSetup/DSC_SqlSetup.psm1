@@ -450,6 +450,38 @@ function Get-TargetResource
             {
                 $getTargetResourceReturnValue.ASConfigDir = $matches[1]
             }
+
+            <#
+                An Analysis Services-only failover cluster has no Database Engine
+                to report the cluster state. So when Analysis Services is desired
+                for a failover cluster and the Database Engine did not report a
+                clustered instance, look up the cluster resource of the Analysis
+                Services service.
+            #>
+            if (
+                $Action -in @('CompleteFailoverCluster', 'InstallFailoverCluster', 'AddNode') -and
+                $PSBoundParameters.ContainsKey('Features') -and
+                -not $getTargetResourceReturnValue.IsClustered
+            )
+            {
+                $currentClusterProperties = Get-AnalysisServicesClusterProperties -ServiceName $serviceNames.AnalysisService
+
+                if ($currentClusterProperties)
+                {
+                    Write-Verbose -Message $script:localizedData.ClusterInstanceFound
+
+                    $getTargetResourceReturnValue.IsClustered = $true
+                    $getTargetResourceReturnValue.FailoverClusterNetworkName = $currentClusterProperties.FailoverClusterNetworkName
+                    $getTargetResourceReturnValue.FailoverClusterGroupName = $currentClusterProperties.FailoverClusterGroupName
+                    $getTargetResourceReturnValue.FailoverClusterIPAddress = $currentClusterProperties.FailoverClusterIPAddress
+                }
+                else
+                {
+                    Write-Verbose -Message $script:localizedData.ClusterInstanceNotFound
+
+                    $getTargetResourceReturnValue.IsClustered = $false
+                }
+            }
         }
     }
     else
@@ -3194,7 +3226,84 @@ function Get-SqlClusterProperties
 
     Write-Verbose -Message $script:localizedData.FailoverClusterResourceFound
 
-    $clusteredSqlGroup = $clusteredSqlInstance |
+    return Get-ClusterResourceGroupProperties -ClusterResource $clusteredSqlInstance
+}
+
+<#
+    .SYNOPSIS
+        Get current properties for an Analysis Services failover cluster
+        instance, from the cluster resource of its service. Returns $null when
+        the service is not a cluster resource.
+
+    .PARAMETER ServiceName
+        Specifies the name of the Analysis Services service, for example
+        'MSSQLServerOLAPService' or 'MSOLAP$INSTANCE'.
+
+    .OUTPUTS
+        An hashtable with properties, or $null.
+
+    .NOTES
+        SQL Server Setup clusters Analysis Services as a resource of the type
+        'Generic Service' that names the service in its private property
+        ServiceName.
+#>
+function Get-AnalysisServicesClusterProperties
+{
+    [CmdletBinding()]
+    [OutputType([System.Collections.Hashtable])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $ServiceName
+    )
+
+    $getCimInstanceParameters = @{
+        Namespace = 'root/MSCluster'
+        ClassName = 'MSCluster_Resource'
+        Filter    = "Type = 'Generic Service'"
+    }
+
+    $clusteredAnalysisServices = Get-CimInstance @getCimInstanceParameters |
+        Where-Object -FilterScript {
+            $_.PrivateProperties.ServiceName -eq $ServiceName
+        }
+
+    if (-not $clusteredAnalysisServices)
+    {
+        Write-Verbose -Message ($script:localizedData.AnalysisServicesClusterResourceNotFound -f $ServiceName)
+
+        return $null
+    }
+
+    Write-Verbose -Message ($script:localizedData.AnalysisServicesClusterResourceFound -f $ServiceName)
+
+    return Get-ClusterResourceGroupProperties -ClusterResource $clusteredAnalysisServices
+}
+
+<#
+    .SYNOPSIS
+        Get the group name, network name and IP address of the cluster group
+        that a cluster resource belongs to.
+
+    .PARAMETER ClusterResource
+        Specifies the cluster resource (MSCluster_Resource).
+
+    .OUTPUTS
+        An hashtable with properties.
+#>
+function Get-ClusterResourceGroupProperties
+{
+    [CmdletBinding()]
+    [OutputType([System.Collections.Hashtable])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Object]
+        $ClusterResource
+    )
+
+    $clusteredSqlGroup = $ClusterResource |
         Get-CimAssociatedInstance -ResultClassName 'MSCluster_ResourceGroup'
 
     $clusteredSqlNetworkName = $clusteredSqlGroup |

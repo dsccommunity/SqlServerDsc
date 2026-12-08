@@ -15,6 +15,8 @@ ConvertFrom-StringData @'
     ClusterInstanceNotFound = Klustrad instans hittades inte.
     FailoverClusterResourceFound = En SQL Server klusterresurs hittad.
     FailoverClusterResourceNotFound = Kunde inte hitta en SQL Server klusteresurs för instans {0}.
+    AnalysisServicesClusterResourceFound = Klustrad Analysis Services-resurs hittades för tjänsten '{0}'.
+    AnalysisServicesClusterResourceNotFound = Ingen klusterresurs hittades för Analysis Services-tjänsten '{0}'.
     EvaluateDocumentationComponentsFeature = Letar efter Documentation Components funktionen ({0}).
     DocumentationComponentsFeatureFound = Documentation Components funktionen hittad.
     DocumentationComponentsFeatureNotFound = Documentation Components funktionen hittades inte.
