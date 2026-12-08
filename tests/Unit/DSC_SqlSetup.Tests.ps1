@@ -5012,6 +5012,40 @@ Describe 'Test-IsReplicationFeatureInstalled' -Tag 'Helper' {
         }
     }
 
+    Context 'When replication feature is installed on a failover cluster instance' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 2
+            }
+        }
+
+        It 'Should return $true' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
+                    Should-BeTrue
+            }
+        }
+    }
+
+    Context 'When the replication configuration state value is not 1 or 2' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 3
+            }
+        }
+
+        It 'Should return $false' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
+                    Should-BeFalse
+            }
+        }
+    }
+
     Context 'When replication feature is installed' {
         BeforeAll {
             Mock -CommandName Get-RegistryPropertyValue -MockWith {
