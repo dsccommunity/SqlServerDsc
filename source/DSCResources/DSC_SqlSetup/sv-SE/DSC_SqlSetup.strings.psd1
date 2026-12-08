@@ -21,6 +21,7 @@ ConvertFrom-StringData @'
     EvaluateDatabaseEngineFeature = Letar efter Database Engine funktionen.
     DatabaseEngineFeatureFound = Database Engine funktionen hittad.
     DatabaseEngineFeatureNotFound = Database Engine funktionen hittades inte.
+    DatabaseEngineFeatureNotDesired = Database Engine funktionen är installerad men är inte en av de önskade funktionerna, så dess egenskaper läses inte.
     EvaluateFullTextFeature = Letar efter Full-text funktionen.
     FullTextFeatureFound = Full-text funktionen hittad.
     FullTextFeatureNotFound = Full-text funktionen hittades inte.

@@ -1156,6 +1156,65 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
             }
         }
+
+        Context 'When the Database Engine is installed but is not one of the desired features' {
+            It 'Should not connect to the Database Engine but still return the feature as installed' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'AS'
+
+                    ($result.Features -split ',') -contains 'SQLENGINE' | Should-BeTrue
+                    ($result.Features -split ',') -contains 'REPLICATION' | Should-BeTrue
+                    ($result.Features -split ',') -contains 'DQ' | Should-BeTrue
+                    $result.InstanceDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                    $result.SQLSvcAccountUsername | Should-BeNull
+                    $result.SQLCollation | Should-BeNull
+                    $result.SQLSysAdminAccounts | Should-BeNull
+                    $result.SQLTempDBDir | Should-BeNull
+                    $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-TempDbProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When the Database Engine is one of the desired features' {
+            It 'Should connect to the Database Engine and return its properties' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SqlEngine,FULLTEXT'
+
+                    $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                    $result.SQLSysAdminAccounts | Should-ContainCollection 'COMPANY\Stacy'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the Database Engine is one of the desired features and the connection fails' {
+            BeforeAll {
+                Mock -CommandName Get-SqlEngineProperties -MockWith {
+                    throw 'Mocked engine connection failure'
+                }
+            }
+
+            It 'Should throw the error from the connection' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                        Should-Throw -ExceptionMessage 'Mocked engine connection failure'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 1
+            }
+        }
     }
 
     Context 'When using SourceCredential parameter and SQL Server version is <MockSqlMajorVersion> and the system is in the desired state for default instance' -ForEach $testProductVersion {
@@ -1890,6 +1949,58 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
             Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
                 $PesterBoundParameters.Keys -notcontains 'Features'
+            } -Exactly -Scope It -Times 1
+        }
+    }
+
+    Context 'When the parameter Features does not contain SQLENGINE' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features                   = 'SQLENGINE,AS'
+                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                    FailoverClusterIPAddress   = '10.0.0.10'
+                    FailoverClusterNetworkName = 'TestDefaultCluster'
+                }
+            }
+        }
+
+        It 'Should pass the parameter Features unchanged to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                $null = Test-TargetResource @mockTestTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'AS'
+            } -Exactly -Scope It -Times 1
+        }
+
+        It 'Should also evaluate SQLENGINE for a failover cluster so the cluster parameters can be compared' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'AS,SQLENGINE'
             } -Exactly -Scope It -Times 1
         }
     }
