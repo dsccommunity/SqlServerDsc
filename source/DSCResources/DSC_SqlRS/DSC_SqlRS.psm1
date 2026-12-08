@@ -199,9 +199,9 @@ function Get-TargetResource
         specified, no additional wait time is applied after service restart.
 
     .PARAMETER StatementTimeout
-        Specifies the SQL timeout in seconds when creating the Reporting
-        Services databases. The shared SQL connection implementation uses this
-        value for both connection establishment and query execution. Default
+        Specifies the SQL timeout in seconds when creating or checking the
+        Reporting Services databases. The shared SQL connection implementation
+        uses this value for both connection establishment and query execution. Default
         600 seconds (10 minutes).
 
     .PARAMETER Encrypt
@@ -874,7 +874,8 @@ function Set-TargetResource
         Not used in Test-TargetResource.
 
     .PARAMETER StatementTimeout
-        Not used in Test-TargetResource.
+        Specifies the SQL connection and query timeout in seconds for catalog
+        and metadata checks. Default 600 seconds (10 minutes).
 
     .PARAMETER Encrypt
         Specifies how encryption should be enforced. There are currently no
@@ -933,7 +934,7 @@ function Test-TargetResource
 
         [Parameter()]
         [System.Int32]
-        $StatementTimeout,
+        $StatementTimeout = 600,
 
         [Parameter()]
         [ValidateSet('Mandatory', 'Optional', 'Strict')]
@@ -999,6 +1000,7 @@ function Test-TargetResource
         ServerName       = $DatabaseServerName
         InstanceName     = $DatabaseInstanceName
         DatabaseName     = 'master'
+        StatementTimeout = $StatementTimeout
         Force            = $true
         ErrorAction      = 'Stop'
     }
