@@ -127,4 +127,39 @@ function Wait-SqlIntegrationMediaVolume
     }
 }
 
-Export-ModuleMember -Function 'Wait-SqlIntegrationMediaVolume'
+function Get-SqlIntegrationAgentState
+{
+    [CmdletBinding()]
+    param
+    (
+        [System.String] $ServerName,
+        [System.String] $InstanceName,
+        [System.Management.Automation.PSCredential] $Credential,
+        [System.Int32] $OperationTimeoutSeconds
+    )
+
+    throw [System.NotImplementedException]::new('SQL Agent state observation is not implemented.')
+}
+
+function Wait-SqlIntegrationAgent
+{
+    [CmdletBinding()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String] $ServerName,
+
+        [Parameter(Mandatory = $true)]
+        [System.String] $InstanceName,
+
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.PSCredential] $Credential,
+
+        [System.Double] $TimeoutSeconds = 120,
+        [System.Double] $PollIntervalSeconds = 2
+    )
+
+    throw [System.NotImplementedException]::new('SQL Agent readiness is not implemented.')
+}
+
+Export-ModuleMember -Function @('Wait-SqlIntegrationMediaVolume', 'Wait-SqlIntegrationAgent')
