@@ -7,6 +7,10 @@
         and an accessible setup.exe. Storage calls are synchronous; the polling
         deadline cannot interrupt a storage command that is already running.
 
+        For SQL Agent, requires a Running service and a clear startup flag from
+        the target instance. Does not use job/session history or retry mutations.
+        SQL inspection errors propagate instead of being treated as not-ready.
+
     .PARAMETER DiskImage
         The mounted image returned by Mount-DiskImage.
 
