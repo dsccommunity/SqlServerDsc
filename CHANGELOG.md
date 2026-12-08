@@ -59,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
 - SqlRole
   - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
+- SqlSetup
+  - `Get-TargetResource` no longer connects to Analysis Services when `AS` is
+    not one of the desired features, so `Test-TargetResource` and
+    `Set-TargetResource` no longer fail when Analysis Services is installed
+    but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
 - SqlSecureConnection
   - Re-enabled the integration tests for SQL Server 2025. The test helper
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
