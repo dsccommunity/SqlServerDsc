@@ -2214,6 +2214,43 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             }
         }
 
+        It 'Should use the default statement timeout for catalog checks when omitted' {
+            Test-TargetResource @availabilityParameters | Should-BeTrue
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                $StatementTimeout -eq 600 -and $PassThru
+            }
+        }
+
+        It 'Should use the configured statement timeout <Timeout> for catalog checks' -ForEach @(
+            @{ Timeout = 30 }
+            @{ Timeout = 0 }
+        ) {
+            Test-TargetResource @availabilityParameters -StatementTimeout $Timeout | Should-BeTrue
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
+                $StatementTimeout -eq $Timeout -and $PassThru
+            }
+        }
+
+        It 'Should preserve statement timeout <Timeout> in the fallback metadata query' -ForEach @(
+            @{ Timeout = 30 }
+            @{ Timeout = 0 }
+        ) {
+            Mock -CommandName Invoke-SqlDscQuery -MockWith {
+                if ($Query -match 'AS CanInspectCatalog')
+                {
+                    @{ Tables = @(@{ Rows = @(@{ CanInspectCatalog = 1 }) }) }
+                }
+                else
+                {
+                    @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 0 }) }) }
+                }
+            }
+            { Test-TargetResource @availabilityParameters -StatementTimeout $Timeout } | Should-Throw -ExceptionMessage '*DSC_SQLRS0005*'
+            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 2 -Scope It -ParameterFilter {
+                $StatementTimeout -eq $Timeout -and $PassThru
+            }
+        }
+
         It 'Should accept either supported database visibility permission during Test' {
             Test-TargetResource @availabilityParameters | Should-BeTrue
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
