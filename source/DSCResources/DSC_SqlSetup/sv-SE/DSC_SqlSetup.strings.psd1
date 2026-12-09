@@ -17,6 +17,7 @@ ConvertFrom-StringData @'
     FailoverClusterResourceNotFound = Kunde inte hitta en SQL Server klusteresurs för instans {0}.
     AnalysisServicesClusterResourceFound = Klustrad Analysis Services-resurs hittades för tjänsten '{0}'.
     AnalysisServicesClusterResourceNotFound = Ingen klusterresurs hittades för Analysis Services-tjänsten '{0}'.
+    AnalysisServicesClusterNetworkNameMismatch = Det konfigurerade nätverksnamnet '{0}' för failover-klustret är inte nätverksnamnet '{1}' för Analysis Services-klusterresursen, så Analysis Services utvärderas inte.
     EvaluateDocumentationComponentsFeature = Letar efter Documentation Components funktionen ({0}).
     DocumentationComponentsFeatureFound = Documentation Components funktionen hittad.
     DocumentationComponentsFeatureNotFound = Documentation Components funktionen hittades inte.

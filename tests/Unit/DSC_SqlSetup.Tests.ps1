@@ -1920,6 +1920,83 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             Should-Invoke -CommandName Get-SqlClusterProperties -Exactly -Scope It -Times 0
         }
 
+        It 'Should connect to the virtual network name of the cluster resource without an instance name' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -eq 'TestAsCluster' -and $InstanceName -eq 'MSSQLSERVER'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+        }
+
+        It 'Should connect to the virtual network name of the cluster resource when the configured network name is <Description>' -ForEach @(
+            @{ Description = 'in another letter case'; ConfiguredNetworkName = 'TESTASCLUSTER' }
+            @{ Description = 'not passed'; ConfiguredNetworkName = $null }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+
+                if ($ConfiguredNetworkName)
+                {
+                    $getTargetResourceParameters.FailoverClusterNetworkName = $ConfiguredNetworkName
+                }
+                else
+                {
+                    $getTargetResourceParameters.Remove('FailoverClusterNetworkName')
+                }
+
+                $result = Get-TargetResource @getTargetResourceParameters
+
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -ceq 'TestAsCluster' -and $InstanceName -eq 'MSSQLSERVER'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+        }
+
+        It 'Should return the network name of the cluster resource and not connect when the configured network name does not match' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -FailoverClusterNetworkName 'OtherCluster'
+
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+                $result.ASCollation | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+        }
+
+        It 'Should connect to the host name and the instance name for a standalone instance' {
+            Mock -CommandName Get-ComputerName -MockWith {
+                return 'NODE01'
+            }
+
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Action 'Install'
+
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -eq 'NODE01' -and $InstanceName -eq 'TEST'
+            } -Exactly -Scope It -Times 1
+        }
+
         It 'Should not look for the cluster resource when the action is <Action>' -ForEach @(
             @{ Action = 'Install' }
             @{ Action = 'PrepareFailoverCluster' }
@@ -1993,6 +2070,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 }
 
                 Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
             }
         }
 
@@ -2032,6 +2110,12 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     $testTargetResourceParameters.$Name = $Value
 
                     Test-TargetResource @testTargetResourceParameters | Should-BeFalse
+                }
+
+                if ($Name -eq 'FailoverClusterNetworkName')
+                {
+                    # The mismatched name must not be connected to.
+                    Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
                 }
             }
         }
