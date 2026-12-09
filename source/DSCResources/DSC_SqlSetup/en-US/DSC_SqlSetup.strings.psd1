@@ -24,6 +24,7 @@ ConvertFrom-StringData @'
     EvaluateDatabaseEngineFeature = Detecting Database Engine feature.
     DatabaseEngineFeatureFound = Database Engine feature detected.
     DatabaseEngineFeatureNotFound = Database Engine feature not detected.
+    DatabaseEngineFeatureNotDesired = Database Engine feature is installed but is not one of the desired features, so its properties will not be read.
     EvaluateFullTextFeature = Detecting Full-text feature.
     FullTextFeatureFound = Full-text feature detected.
     FullTextFeatureNotFound = Full-text feature not detected.

@@ -80,6 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     not one of the desired features, so `Test-TargetResource` and
     `Set-TargetResource` no longer fail when Analysis Services is installed
     but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+  - `Get-TargetResource` now also reads the Database Engine properties
+    (connecting to the instance for service accounts, TempDB and sysadmin
+    members) only when `SQLENGINE` is one of the desired features, so
+    installing or testing other features no longer fails when the Database
+    Engine is installed but its service is stopped or disabled. A failover
+    cluster still reads them to compare the cluster parameters.
+    ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
 - SqlSecureConnection
   - Re-enabled the integration tests for SQL Server 2025. The test helper
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
