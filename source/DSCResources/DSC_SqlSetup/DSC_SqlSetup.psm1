@@ -62,8 +62,10 @@ $script:localizedData = Get-LocalizedData -DefaultUICulture 'en-US'
         from the install media is required.
 
     .PARAMETER Features
-        SQL Server features that should be installed. When specified, Analysis
-        Services is only connected to when `AS` is one of these features.
+        SQL Server features that should be installed. When specified, the
+        Database Engine is only connected to when `SQLENGINE` is one of these
+        features, and Analysis Services is only connected to when `AS` is one
+        of these features.
 #>
 function Get-TargetResource
 {
@@ -259,20 +261,37 @@ function Get-TargetResource
 
         $foundFeatures += 'SQLENGINE,'
 
-        # Get current properties for the feature SQLENGINE.
-        $currentSqlEngineProperties = Get-SqlEngineProperties -ServerName $sqlHostName -InstanceName $InstanceName
+        <#
+            Only connect to the Database Engine when it is one of the desired
+            features, or when the desired features are not known. If the
+            Database Engine is installed but not desired, its service can be
+            stopped or disabled, and the connection would fail and stop the
+            evaluation of the resource. When it is desired a failed connection
+            still throws.
+        #>
+        $isDatabaseEngineDesired = -not $PSBoundParameters.ContainsKey('Features') -or 'SQLENGINE' -in ($Features -split ',')
 
-        $getTargetResourceReturnValue.SQLSvcAccountUsername = $currentSqlEngineProperties.SQLSvcAccountUsername
-        $getTargetResourceReturnValue.AgtSvcAccountUsername = $currentSqlEngineProperties.AgtSvcAccountUsername
-        $getTargetResourceReturnValue.SqlSvcStartupType = $currentSqlEngineProperties.SqlSvcStartupType
-        $getTargetResourceReturnValue.AgtSvcStartupType = $currentSqlEngineProperties.AgtSvcStartupType
-        $getTargetResourceReturnValue.SQLCollation = $currentSqlEngineProperties.SQLCollation
-        $getTargetResourceReturnValue.InstallSQLDataDir = $currentSqlEngineProperties.InstallSQLDataDir
-        $getTargetResourceReturnValue.SQLUserDBDir = $currentSqlEngineProperties.SQLUserDBDir
-        $getTargetResourceReturnValue.SQLUserDBLogDir = $currentSqlEngineProperties.SQLUserDBLogDir
-        $getTargetResourceReturnValue.SQLBackupDir = $currentSqlEngineProperties.SQLBackupDir
-        $getTargetResourceReturnValue.IsClustered = $currentSqlEngineProperties.IsClustered
-        $getTargetResourceReturnValue.SecurityMode = $currentSqlEngineProperties.SecurityMode
+        if ($isDatabaseEngineDesired)
+        {
+            # Get current properties for the feature SQLENGINE.
+            $currentSqlEngineProperties = Get-SqlEngineProperties -ServerName $sqlHostName -InstanceName $InstanceName
+
+            $getTargetResourceReturnValue.SQLSvcAccountUsername = $currentSqlEngineProperties.SQLSvcAccountUsername
+            $getTargetResourceReturnValue.AgtSvcAccountUsername = $currentSqlEngineProperties.AgtSvcAccountUsername
+            $getTargetResourceReturnValue.SqlSvcStartupType = $currentSqlEngineProperties.SqlSvcStartupType
+            $getTargetResourceReturnValue.AgtSvcStartupType = $currentSqlEngineProperties.AgtSvcStartupType
+            $getTargetResourceReturnValue.SQLCollation = $currentSqlEngineProperties.SQLCollation
+            $getTargetResourceReturnValue.InstallSQLDataDir = $currentSqlEngineProperties.InstallSQLDataDir
+            $getTargetResourceReturnValue.SQLUserDBDir = $currentSqlEngineProperties.SQLUserDBDir
+            $getTargetResourceReturnValue.SQLUserDBLogDir = $currentSqlEngineProperties.SQLUserDBLogDir
+            $getTargetResourceReturnValue.SQLBackupDir = $currentSqlEngineProperties.SQLBackupDir
+            $getTargetResourceReturnValue.IsClustered = $currentSqlEngineProperties.IsClustered
+            $getTargetResourceReturnValue.SecurityMode = $currentSqlEngineProperties.SecurityMode
+        }
+        else
+        {
+            Write-Verbose -Message $script:localizedData.DatabaseEngineFeatureNotDesired
+        }
 
         Write-Verbose -Message $script:localizedData.EvaluateReplicationFeature
 
@@ -314,7 +333,7 @@ function Get-TargetResource
         $getTargetResourceReturnValue.InstanceDir = `
             Get-InstanceProgramPath -InstanceName $InstanceName
 
-        if ($SqlVersion -ge 13)
+        if ($isDatabaseEngineDesired -and $SqlVersion -ge 13)
         {
             # Retrieve information about TempDb database and its files.
             $currentTempDbProperties = Get-TempDbProperties -ServerName $sqlHostName -InstanceName $InstanceName
@@ -337,9 +356,12 @@ function Get-TargetResource
             $getTargetResourceReturnValue.ProductCoveredBySA = Get-RegistryPropertyValue @getRegistryPropertyParams
         }
 
-        # Get all members of the sysadmin role.
-        $sqlSystemAdminAccounts = Get-SqlRoleMembers -RoleName 'sysadmin' -ServerName $sqlHostName -InstanceName $InstanceName
-        $getTargetResourceReturnValue.SQLSysAdminAccounts = $sqlSystemAdminAccounts
+        if ($isDatabaseEngineDesired)
+        {
+            # Get all members of the sysadmin role.
+            $sqlSystemAdminAccounts = Get-SqlRoleMembers -RoleName 'sysadmin' -ServerName $sqlHostName -InstanceName $InstanceName
+            $getTargetResourceReturnValue.SQLSysAdminAccounts = $sqlSystemAdminAccounts
+        }
 
         if ($getTargetResourceReturnValue.IsClustered)
         {
@@ -2330,6 +2352,16 @@ function Test-TargetResource
     if ($PSBoundParameters.ContainsKey('Features'))
     {
         $getTargetResourceParameters.Features = $Features
+
+        <#
+            The failover cluster parameters are compared against properties
+            that are read from the Database Engine, so it must be evaluated
+            even when it is not one of the desired features.
+        #>
+        if ($PSCmdlet.ParameterSetName -eq 'ClusterInstall' -and 'SQLENGINE' -notin ($Features -split ','))
+        {
+            $getTargetResourceParameters.Features = '{0},SQLENGINE' -f $Features
+        }
     }
 
     if ($PSBoundParameters.ContainsKey('SqlVersion'))
