@@ -179,6 +179,111 @@ Describe 'Production SQL Agent readiness' {
     }
 }
 
+Describe 'Production Agent wait before replication mutations' {
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            $script:agentEvents = [System.Collections.Generic.List[string]]::new()
+            $script:agentReplication = [PSCustomObject] @{ IsDistributor = $false; IsPublisher = $false }
+            $script:agentSetParameters = @{
+                InstanceName = 'MSSQLSERVER'
+                DistributorMode = 'Local'
+                WorkingDirectory = 'C:\Temp'
+                AdminLinkCredentials = [pscredential]::new('AdminLink', [securestring]::new())
+            }
+        }
+        Mock Import-SqlDscPreferredModule {}
+        Mock Get-SqlInstanceMajorVersion { '16' }
+        Mock Get-SqlLocalServerName { 'PUBLISHER' }
+        Mock New-ServerConnection { [PSCustomObject] @{ ServerInstance = $SqlServerName } }
+        Mock New-ReplicationServer { & (Get-Module DSC_SqlReplication) { $script:agentReplication } }
+        Mock Wait-SqlReplicationAgent {
+            & (Get-Module DSC_SqlReplication) {
+                param ($Target)
+                $script:agentEvents.Add('wait:' + $Target)
+            } $ServerConnection.ServerInstance
+        }
+        Mock New-DistributionDatabase {
+            & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('database') }
+            [PSCustomObject] @{}
+        }
+        Mock Install-LocalDistributor { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('install-local') } }
+        Mock Register-DistributorPublisher { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('register') } }
+        Mock Install-RemoteDistributor { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('install-remote') } }
+        Mock Uninstall-Distributor {}
+    }
+
+    It 'Waits on the local instance before constructing and installing distribution' {
+        InModuleScope -ScriptBlock {
+            Set-TargetResource @script:agentSetParameters
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER,database,install-local,register'
+        }
+    }
+
+    It 'Checks publisher and remote distributor before registering or installing either side' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            Set-TargetResource @script:agentSetParameters
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER,wait:DISTRIBUTOR\NAMED,register,install-remote'
+        }
+    }
+
+    It 'Does not mutate distribution after a local readiness timeout' {
+        Mock Wait-SqlReplicationAgent { throw [System.TimeoutException]::new('Agent startup timed out') }
+        InModuleScope -ScriptBlock {
+            { Set-TargetResource @script:agentSetParameters } | Should-Throw -ExceptionType ([System.TimeoutException])
+            $script:agentEvents.Count | Should-Be 0
+        }
+        Should-NotInvoke New-DistributionDatabase
+        Should-NotInvoke Install-LocalDistributor
+        Should-NotInvoke Register-DistributorPublisher
+    }
+
+    It 'Does not mutate either side when remote Agent inspection is denied' {
+        Mock Wait-SqlReplicationAgent { throw [System.UnauthorizedAccessException]::new('Agent inspection denied') } -ParameterFilter {
+            $ServerConnection.ServerInstance -eq 'DISTRIBUTOR\NAMED'
+        }
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            { Set-TargetResource @script:agentSetParameters } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER'
+        }
+        Should-NotInvoke Register-DistributorPublisher
+        Should-NotInvoke Install-RemoteDistributor
+    }
+
+    It 'Does not wait for a converged local distributor' {
+        InModuleScope -ScriptBlock {
+            $script:agentReplication.IsDistributor = $true
+            Set-TargetResource @script:agentSetParameters
+            $script:agentEvents.Count | Should-Be 0
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+    }
+
+    It 'Does not wait for a converged remote publisher' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            $script:agentReplication.IsPublisher = $true
+            Set-TargetResource @script:agentSetParameters
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+        Should-NotInvoke Register-DistributorPublisher
+    }
+
+    It 'Does not require a running Agent to remove replication' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.Ensure = 'Absent'
+            $script:agentReplication.IsDistributor = $true
+            Set-TargetResource @script:agentSetParameters
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+        Should-Invoke Uninstall-Distributor -Exactly -Times 1
+    }
+}
+
 Describe 'Helper functions' {
     Context 'Get-SqlLocalServerName' {
         It 'Should return COMPUTERNAME given MSSQLSERVER' {
@@ -242,6 +347,7 @@ Describe 'The system is not in the desired state given Local distribution mode' 
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -417,6 +523,7 @@ Describe 'The system is not in the desired state given Remote distribution mode'
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -610,6 +717,7 @@ Describe 'The system is in sync given Local distribution mode' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -783,6 +891,7 @@ Describe 'The system is in sync given Remote distribution mode' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -955,6 +1064,7 @@ Describe 'The system is not in desired state given Local distribution, but shoul
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -1127,6 +1237,7 @@ Describe 'The system is not in desired state given Remote distribution, but shou
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -1299,6 +1410,7 @@ Describe 'The system is in sync when Absent' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
