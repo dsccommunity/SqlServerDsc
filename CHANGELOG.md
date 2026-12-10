@@ -19,9 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - SqlServerDsc
-  - Wait for usable mounted SQL Server media before exporting ISO paths and
-    for SQL Agent startup to finish before publisher integration configuration,
-    reducing failures caused by prerequisites that are not ready yet.
+  - Wait for SQL Agent startup to finish before publisher integration configuration,
+    reducing failures caused by Agent startup that is not complete yet.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
   - Download SQL Server Developer ISOs directly in integration prerequisites
     so an unresponsive media bootstrapper cannot block the test matrix.
