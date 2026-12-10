@@ -370,6 +370,7 @@ Describe 'SqlSecureConnection\Set-TargetResource' -Tag 'Set' {
             Mock -CommandName Set-EncryptedConnectionSetting
             Mock -CommandName Set-CertificatePermission
             Mock -CommandName Restart-SqlService
+            Mock -CommandName Get-CertificateAcl
         }
 
         Context 'When Thumbprint contain upper-case' {
@@ -544,6 +545,75 @@ Describe 'SqlSecureConnection\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Set-CertificatePermission -Exactly -Scope It -Times 0
                 Should-Invoke -CommandName Restart-SqlService -Exactly -Scope It -Times 1
             }
+        }
+    }
+
+    Context 'When the certificate has no usable private key' {
+        BeforeAll {
+            Mock -CommandName Get-EncryptedConnectionSetting -MockWith {
+                return @{
+                    ForceEncryption = $false
+                    Certificate     = ''
+                }
+            }
+
+            $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=SqlServerDscTest',
+                $rsa,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            )
+            $script:mockCertificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+            Mock -CommandName Get-ChildItem -MockWith {
+                return $script:mockCertificate
+            }
+
+            Mock -CommandName Get-CertificatePrivateKey -MockWith {
+                return [PSCustomObject] @{
+                    Key = [PSCustomObject] @{
+                        UniqueName = ''
+                    }
+                }
+            }
+
+            # The key folders exist, as they do on any machine.
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            } -ParameterFilter {
+                $PathType -ne 'Leaf'
+            }
+
+            Mock -CommandName Test-Path -MockWith {
+                return $false
+            } -ParameterFilter {
+                $PathType -eq 'Leaf'
+            }
+
+            Mock -CommandName Get-Item
+            Mock -CommandName Set-CertificatePermission
+            Mock -CommandName Set-EncryptedConnectionSetting
+            Mock -CommandName Restart-SqlService
+        }
+
+        It 'Should throw the correct error before changing encryption settings, permissions or the service' {
+            InModuleScope -Parameters @{
+                MockThumbprint = $script:mockCertificate.Thumbprint
+            } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockSetTargetResourceParameters.Thumbprint = $MockThumbprint
+
+                $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint.ToLower(), ($env:ProgramData + '\Microsoft\Crypto\Keys\')
+
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+            }
+
+            Should-Invoke -CommandName Set-EncryptedConnectionSetting -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-Item -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Set-CertificatePermission -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Restart-SqlService -Exactly -Scope It -Times 0
         }
     }
 }
@@ -1094,6 +1164,10 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
                     }
                 }
             }
+
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $true
+            }
         }
 
         It 'Should not throw' {
@@ -1133,6 +1207,10 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
                         UniqueKeyContainerName = 'CspKeyContainerName'
                     }
                 }
+            }
+
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $Path -eq ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CspKeyContainerName')
             }
         }
 
@@ -1257,6 +1335,136 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
             Should-Invoke -CommandName 'Get-Item' -Exactly -ParameterFilter {
                 $Path -eq ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\CngKeyUniqueName')
             } -Scope It -Times 1
+        }
+    }
+
+    Context 'When the certificate has no usable private key' {
+        BeforeAll {
+            $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificateRequest = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=SqlServerDscTest',
+                $rsa,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+                [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            )
+            $script:mockCertificate = $certificateRequest.CreateSelfSigned([System.DateTimeOffset]::Now, [System.DateTimeOffset]::Now.AddDays(1))
+
+            Mock -CommandName 'Get-ChildItem' -MockWith {
+                return $script:mockCertificate
+            }
+
+            Mock -CommandName 'Get-Item'
+
+            # The key folders exist, as they do on any machine.
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $true
+            } -ParameterFilter {
+                $PathType -ne 'Leaf'
+            }
+
+            Mock -CommandName 'Test-Path' -MockWith {
+                return $false
+            } -ParameterFilter {
+                $PathType -eq 'Leaf'
+            }
+        }
+
+        Context 'When the private key is not returned' {
+            BeforeAll {
+                Mock -CommandName 'Get-CertificatePrivateKey'
+            }
+
+            It 'Should throw the correct error and not read the ACL of the key folder' {
+                InModuleScope -Parameters @{
+                    MockThumbprint = $script:mockCertificate.Thumbprint
+                } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\')
+
+                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                }
+
+                Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When the legacy key container name is empty' {
+            BeforeAll {
+                Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                    return [PSCustomObject] @{
+                        CspKeyContainerInfo = [PSCustomObject] @{
+                            UniqueKeyContainerName = ''
+                        }
+                    }
+                }
+            }
+
+            It 'Should throw the correct error and not read the ACL of the key folder' {
+                InModuleScope -Parameters @{
+                    MockThumbprint = $script:mockCertificate.Thumbprint
+                } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\')
+
+                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                }
+
+                Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When the CNG key unique name is empty' {
+            BeforeAll {
+                Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                    return [PSCustomObject] @{
+                        Key = [PSCustomObject] @{
+                            UniqueName = $null
+                        }
+                    }
+                }
+            }
+
+            It 'Should throw the correct error and not read the ACL of the key folder' {
+                InModuleScope -Parameters @{
+                    MockThumbprint = $script:mockCertificate.Thumbprint
+                } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\Keys\')
+
+                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                }
+
+                Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When the key name is set but the key file does not exist' {
+            BeforeAll {
+                Mock -CommandName 'Get-CertificatePrivateKey' -MockWith {
+                    return [PSCustomObject] @{
+                        CspKeyContainerInfo = [PSCustomObject] @{
+                            UniqueKeyContainerName = 'MissingKeyContainerName'
+                        }
+                    }
+                }
+            }
+
+            It 'Should throw the correct error and not read an ACL' {
+                InModuleScope -Parameters @{
+                    MockThumbprint = $script:mockCertificate.Thumbprint
+                } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\MissingKeyContainerName')
+
+                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                }
+
+                Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
+            }
         }
     }
 }

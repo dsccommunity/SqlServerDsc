@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Added integration tests that apply the resource with a certificate stored
     by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
     later.
+  - Now throws an error before changing the encryption settings, any
+    permission or the service when the private key file of the certificate
+    cannot be found, instead of resolving the path to the key folder itself
+    ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
 
 ### Changed
 

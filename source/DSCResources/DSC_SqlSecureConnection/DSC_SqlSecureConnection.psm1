@@ -266,6 +266,14 @@ function Set-TargetResource
 
     if ($Ensure -eq 'Present')
     {
+        <#
+            Fail before changing the encryption settings, any permission or the
+            service when the private key file of the certificate cannot be found.
+            Get-TargetResource does not throw for this, because the function
+            Test-CertificatePermission returns $false on any error.
+        #>
+        $null = Get-CertificateAcl -Thumbprint $Thumbprint
+
         if ($ForceEncryption -ne $encryptionState.ForceEncryption -or $Thumbprint -ne $encryptionState.Thumbprint)
         {
             Write-Verbose -Message (
@@ -556,6 +564,17 @@ function Get-CertificateAcl
     }
 
     $keyFullPath = $keyPath + $keyName
+
+    <#
+        Without a key name the path is the key folder itself, and its ACL must
+        never be read or changed in place of the private key's ACL.
+    #>
+    if ([System.String]::IsNullOrEmpty($keyName) -or -not (Test-Path -Path $keyFullPath -PathType 'Leaf'))
+    {
+        $errorMessage = $script:localizedData.PrivateKeyFileNotFound -f $Thumbprint, $keyFullPath
+
+        New-InvalidOperationException -Message $errorMessage
+    }
 
     Write-Verbose -Message (
         $script:localizedData.PrivateKeyPath `
