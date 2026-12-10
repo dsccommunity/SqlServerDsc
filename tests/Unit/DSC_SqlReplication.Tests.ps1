@@ -131,6 +131,16 @@ Describe 'Production SQL Agent readiness' {
         }
     }
 
+    It 'Observes an already-ready Agent with a two-second polling budget' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection -TimeoutSeconds 2
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.ObservedTimeout | Should-Be 2
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
     It 'Restores the existing connection statement timeout after a successful check' {
         InModuleScope -ScriptBlock {
             Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
