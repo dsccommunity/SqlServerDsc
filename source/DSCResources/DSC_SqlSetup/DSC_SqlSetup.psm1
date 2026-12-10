@@ -438,16 +438,20 @@ function Get-TargetResource
             or disabled, and the connection would fail and stop the evaluation
             of the resource. When it is desired a failed connection still throws.
         #>
+        $analysisServicesServerName = $sqlHostName
+        $analysisServicesInstanceName = $InstanceName
+        $connectToAnalysisServices = $false
+
         if ($PSBoundParameters.ContainsKey('Features') -and 'AS' -notin ($Features -split ','))
         {
             Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotDesired
         }
-        else
+        elseif (
+            $Action -in @('CompleteFailoverCluster', 'InstallFailoverCluster', 'AddNode') -and
+            'AS' -in ($Features -split ',') -and
+            -not $getTargetResourceReturnValue.IsClustered
+        )
         {
-            $analysisServicesServerName = $sqlHostName
-            $analysisServicesInstanceName = $InstanceName
-            $connectToAnalysisServices = $true
-
             <#
                 An Analysis Services-only failover cluster has no Database Engine
                 to report the cluster state. So when Analysis Services is desired
@@ -455,94 +459,94 @@ function Get-TargetResource
                 clustered instance, look up the cluster resource of the Analysis
                 Services service before connecting.
             #>
-            if (
-                $Action -in @('CompleteFailoverCluster', 'InstallFailoverCluster', 'AddNode') -and
-                $PSBoundParameters.ContainsKey('Features') -and
-                -not $getTargetResourceReturnValue.IsClustered
-            )
+
+            $currentClusterProperties = Get-AnalysisServicesClusterProperties -ServiceName $serviceNames.AnalysisService
+
+            if ($currentClusterProperties)
             {
-                $currentClusterProperties = Get-AnalysisServicesClusterProperties -ServiceName $serviceNames.AnalysisService
+                Write-Verbose -Message $script:localizedData.ClusterInstanceFound
 
-                if ($currentClusterProperties)
+                $getTargetResourceReturnValue.IsClustered = $true
+                $getTargetResourceReturnValue.FailoverClusterNetworkName = $currentClusterProperties.FailoverClusterNetworkName
+                $getTargetResourceReturnValue.FailoverClusterGroupName = $currentClusterProperties.FailoverClusterGroupName
+                $getTargetResourceReturnValue.FailoverClusterIPAddress = $currentClusterProperties.FailoverClusterIPAddress
+
+                if (
+                    -not [System.String]::IsNullOrEmpty($FailoverClusterNetworkName) -and
+                    $FailoverClusterNetworkName -ne $currentClusterProperties.FailoverClusterNetworkName
+                )
                 {
-                    Write-Verbose -Message $script:localizedData.ClusterInstanceFound
-
-                    $getTargetResourceReturnValue.IsClustered = $true
-                    $getTargetResourceReturnValue.FailoverClusterNetworkName = $currentClusterProperties.FailoverClusterNetworkName
-                    $getTargetResourceReturnValue.FailoverClusterGroupName = $currentClusterProperties.FailoverClusterGroupName
-                    $getTargetResourceReturnValue.FailoverClusterIPAddress = $currentClusterProperties.FailoverClusterIPAddress
-
-                    if (
-                        -not [System.String]::IsNullOrEmpty($FailoverClusterNetworkName) -and
-                        $FailoverClusterNetworkName -ne $currentClusterProperties.FailoverClusterNetworkName
+                    <#
+                        The configured network name is not the one of this
+                        instance, so do not connect to it. Test-TargetResource
+                        reports the network name as not in desired state.
+                    #>
+                    Write-Verbose -Message (
+                        $script:localizedData.AnalysisServicesClusterNetworkNameMismatch -f $FailoverClusterNetworkName, $currentClusterProperties.FailoverClusterNetworkName
                     )
-                    {
-                        <#
-                            The configured network name is not the one of this
-                            instance, so do not connect to it. Test-TargetResource
-                            reports the network name as not in desired state.
-                        #>
-                        Write-Verbose -Message (
-                            $script:localizedData.AnalysisServicesClusterNetworkNameMismatch -f $FailoverClusterNetworkName, $currentClusterProperties.FailoverClusterNetworkName
-                        )
-
-                        $connectToAnalysisServices = $false
-                    }
-                    else
-                    {
-                        <#
-                            A clustered Analysis Services instance, also a named
-                            instance, listens on its own virtual network name, so
-                            connect to that name without an instance name.
-                        #>
-                        $analysisServicesServerName = $currentClusterProperties.FailoverClusterNetworkName
-                        $analysisServicesInstanceName = 'MSSQLSERVER'
-                    }
                 }
                 else
                 {
                     <#
-                        The instance is not clustered, so do not connect to the
-                        configured network name. Test-TargetResource reports the
-                        cluster parameters as not in desired state.
+                        A clustered Analysis Services instance, also a named
+                        instance, listens on its own virtual network name, so
+                        connect to that name without an instance name.
                     #>
-                    Write-Verbose -Message $script:localizedData.ClusterInstanceNotFound
-
-                    $getTargetResourceReturnValue.IsClustered = $false
-                    $connectToAnalysisServices = $false
+                    $analysisServicesServerName = $currentClusterProperties.FailoverClusterNetworkName
+                    $analysisServicesInstanceName = 'MSSQLSERVER'
+                    $connectToAnalysisServices = $true
                 }
             }
-
-            if ($connectToAnalysisServices)
+            else
             {
-                $analysisServer = Connect-SQLAnalysis -ServerName $analysisServicesServerName -InstanceName $analysisServicesInstanceName -FeatureFlag $FeatureFlag
-
-                $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
-                $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
-                $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
-                $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
-                $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
-
                 <#
-                    The property $analysisServer.ServerMode.value__ contains the
-                    server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
-                    here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
-
-                    The property $analysisServer.ServerMode contains the display name of
-                    the property value__. See more information here
-                    https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
+                    The instance is not clustered, so do not connect to the
+                    configured network name. Test-TargetResource reports the
+                    cluster parameters as not in desired state.
                 #>
-                $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
+                Write-Verbose -Message $script:localizedData.ClusterInstanceNotFound
 
-                $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
+                $getTargetResourceReturnValue.IsClustered = $false
+            }
+        }
+        else
+        {
+            <#
+                Analysis Services is desired, or the desired features are not
+                known, and it is not an Analysis Services-only failover cluster.
+            #>
+            $connectToAnalysisServices = $true
+        }
 
-                $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
-                $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
+        if ($connectToAnalysisServices)
+        {
+            $analysisServer = Connect-SQLAnalysis -ServerName $analysisServicesServerName -InstanceName $analysisServicesInstanceName -FeatureFlag $FeatureFlag
 
-                if ($foundAnalysisServiceConfigPath)
-                {
-                    $getTargetResourceReturnValue.ASConfigDir = $matches[1]
-                }
+            $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
+            $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
+            $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
+            $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
+            $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
+
+            <#
+                The property $analysisServer.ServerMode.value__ contains the
+                server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
+                here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
+
+                The property $analysisServer.ServerMode contains the display name of
+                the property value__. See more information here
+                https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
+            #>
+            $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
+
+            $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
+
+            $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
+            $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
+
+            if ($foundAnalysisServiceConfigPath)
+            {
+                $getTargetResourceReturnValue.ASConfigDir = $matches[1]
             }
         }
     }
