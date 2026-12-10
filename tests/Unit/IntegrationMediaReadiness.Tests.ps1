@@ -27,8 +27,8 @@ Describe 'Mounted integration media readiness' {
 
         It 'Returns the mounted image drive immediately when setup.exe is accessible' {
             $result = Wait-SqlIntegrationMediaVolume -DiskImage $image
-            $result.DriveLetter | Should -Be 'R'
-            $result.DrivePath | Should -Be 'R:\'
+            $result.DriveLetter | Should-Be 'R'
+            $result.DrivePath | Should-Be 'R:\'
             Should-Invoke Get-Volume -Times 1 -Exactly -ParameterFilter { $DiskImage -eq $image -and $ErrorAction -eq 'Stop' }
             Should-Invoke Test-Path -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq 'R:\setup.exe' -and $PathType -eq 'Leaf' }
             Should-Invoke Start-Sleep -Times 0 -Exactly
@@ -40,14 +40,14 @@ Describe 'Mounted integration media readiness' {
                 if ($script:observations -eq 2) { [PSCustomObject] @{ DriveLetter = $null } }
                 if ($script:observations -ge 3) { [PSCustomObject] @{ DriveLetter = 'R' } }
             }
-            (Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 6 -PollIntervalSeconds 1).DriveLetter | Should -Be 'R'
+            (Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 6 -PollIntervalSeconds 1).DriveLetter | Should-Be 'R'
             Should-Invoke Get-Volume -Times 3 -Exactly
             Should-Invoke Start-Sleep -Times 2 -Exactly
         }
 
         It 'Waits until setup.exe is accessible' {
             Mock Test-Path { $script:observations++; $script:observations -gt 1 }
-            (Wait-SqlIntegrationMediaVolume -DiskImage $image -PollIntervalSeconds 1).DriveLetter | Should -Be 'R'
+            (Wait-SqlIntegrationMediaVolume -DiskImage $image -PollIntervalSeconds 1).DriveLetter | Should-Be 'R'
             Should-Invoke Start-Sleep -Times 1 -Exactly
         }
 
@@ -57,42 +57,42 @@ Describe 'Mounted integration media readiness' {
                 if ($script:observations -eq 1) { throw [System.Management.Automation.DriveNotFoundException]::new('Not visible yet') }
                 $true
             }
-            (Wait-SqlIntegrationMediaVolume -DiskImage $image -PollIntervalSeconds 1).DriveLetter | Should -Be 'R'
+            (Wait-SqlIntegrationMediaVolume -DiskImage $image -PollIntervalSeconds 1).DriveLetter | Should-Be 'R'
         }
 
         It 'Times out with the last missing-volume observation and caps the final delay' {
             Mock Get-Volume { @() }
             { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 2.5 -PollIntervalSeconds 2 } |
-                Should -Throw '*No volume*'
-            $script:elapsed | Should -Be 2.5
+                Should-Throw '*No volume*'
+            $script:elapsed | Should-Be 2.5
             Should-Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Milliseconds -eq 500 }
         }
 
         It 'Reports a missing drive letter at timeout' {
             Mock Get-Volume { [PSCustomObject] @{ DriveLetter = $null } }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should -Throw '*drive letter*'
+            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*drive letter*'
         }
 
         It 'Reports inaccessible setup.exe at timeout' {
             Mock Test-Path { $false }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should -Throw '*setup.exe*'
+            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*setup.exe*'
         }
 
         It 'Rejects ambiguous drive volumes without polling' {
             Mock Get-Volume { @([PSCustomObject] @{ DriveLetter = 'R' }, [PSCustomObject] @{ DriveLetter = 'S' }) }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should -Throw '*ambiguous*'
+            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*ambiguous*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
 
         It 'Propagates unexpected storage failures immediately' {
             Mock Get-Volume { throw 'storage-inspection-denied' }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should -Throw '*storage-inspection-denied*'
+            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*storage-inspection-denied*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
 
         It 'Propagates access errors instead of waiting for setup.exe' {
             Mock Test-Path { throw [System.UnauthorizedAccessException]::new('setup-access-denied') }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should -Throw '*setup-access-denied*'
+            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*setup-access-denied*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
     }
