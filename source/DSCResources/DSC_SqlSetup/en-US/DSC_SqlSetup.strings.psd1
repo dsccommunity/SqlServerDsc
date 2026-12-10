@@ -15,6 +15,9 @@ ConvertFrom-StringData @'
     ClusterInstanceNotFound = Clustered instance not detected.
     FailoverClusterResourceFound = Clustered SQL Server resource located.
     FailoverClusterResourceNotFound = Could not locate a SQL Server cluster resource for instance {0}.
+    AnalysisServicesClusterResourceFound = Clustered Analysis Services resource located for the service '{0}'.
+    AnalysisServicesClusterResourceNotFound = No cluster resource found for the Analysis Services service '{0}'.
+    AnalysisServicesClusterNetworkNameMismatch = The configured failover cluster network name '{0}' is not the network name '{1}' of the Analysis Services cluster resource, so Analysis Services is not evaluated.
     EvaluateDocumentationComponentsFeature = Detecting Documentation Components feature ({0}).
     DocumentationComponentsFeatureFound = Documentation Components feature detected.
     DocumentationComponentsFeatureNotFound = Documentation Components feature not detected.
