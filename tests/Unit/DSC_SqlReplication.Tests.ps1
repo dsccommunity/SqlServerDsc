@@ -122,6 +122,27 @@ Describe 'Production SQL Agent readiness' {
         }
     }
 
+    It 'Selects only the Agent executable when the instance directory also contains sqlagent' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            $predicate = [regex]::Match($script:agentConnection.LastQuery, "(?i)WHERE\s+LOWER\(\[filename\]\)\s+LIKE\s+N'([^']*)'")
+            $predicate.Success | Should-BeTrue
+
+            # For these literal paths and percent-only patterns, -like models SQL LIKE.
+            $pattern = $predicate.Groups[1].Value.Replace('%', '*')
+            $directory = 'C:\Program Files\Microsoft SQL Server\MSSQL16.SQLAgentTest\MSSQL\Binn'
+            foreach ($engine in @("$directory\sqlservr.exe", "`"$directory\sqlservr.exe`" -sSQLAgentTest"))
+            {
+                ($engine -like $pattern) | Should-BeFalse
+            }
+
+            foreach ($agent in @("$directory\SQLAGENT.EXE", "`"$directory\SQLAGENT.EXE`" -i SQLAgentTest"))
+            {
+                ($agent -like $pattern) | Should-BeTrue
+            }
+        }
+    }
+
     It 'Waits through Running while Agent startup is still in progress' {
         InModuleScope -ScriptBlock {
             $script:agentConnection.StartingFlags = @(1, 0)

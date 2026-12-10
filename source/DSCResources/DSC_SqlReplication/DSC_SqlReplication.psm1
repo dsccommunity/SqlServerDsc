@@ -1034,7 +1034,7 @@ DECLARE @IsStarting int = NULL;
 EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
 SELECT [status] AS ServiceStatus, @IsStarting AS IsStarting
 FROM master.sys.dm_server_services
-WHERE LOWER([filename]) LIKE N'%sqlagent%';
+WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
 '@
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
