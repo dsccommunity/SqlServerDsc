@@ -977,6 +977,11 @@ function Get-SqlLocalServerName
     .SYNOPSIS
         Waits for SQL Agent application readiness on an existing replication connection.
 
+    .DESCRIPTION
+        Checks current SQL Agent service status and startup state through the
+        supplied replication connection. Polls startup observations only; SQL
+        inspection errors propagate without retrying replication operations.
+
     .PARAMETER ServerConnection
         Existing RMO connection using the resource execution identity.
 
@@ -985,20 +990,34 @@ function Get-SqlLocalServerName
 
     .PARAMETER PollIntervalSeconds
         Delay between observations, capped to the remaining polling budget.
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+
+    .EXAMPLE
+        Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
+        Waits for Agent readiness using the existing resource connection.
 #>
 function Wait-SqlReplicationAgent
 {
     [CmdletBinding()]
+    [OutputType()]
     param
     (
         [Parameter(Mandatory = $true)]
         [System.Object]
         $ServerConnection,
 
+        [Parameter()]
         [ValidateRange(0.001, 3600)]
         [System.Double]
         $TimeoutSeconds = 120,
 
+        [Parameter()]
         [ValidateRange(0.001, 60)]
         [System.Double]
         $PollIntervalSeconds = 2
