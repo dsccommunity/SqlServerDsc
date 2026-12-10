@@ -69,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     property `PrivateKey` returns `$null` for such a key, so the key is now
     read using the method `GetRSAPrivateKey()` and is found in the folder
     `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+    Added integration tests that apply the resource with a certificate stored
+    by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
+    later.
 
 ### Changed
 
