@@ -438,13 +438,88 @@ function Get-TargetResource
             or disabled, and the connection would fail and stop the evaluation
             of the resource. When it is desired a failed connection still throws.
         #>
+        $analysisServicesServerName = $sqlHostName
+        $analysisServicesInstanceName = $InstanceName
+        $connectToAnalysisServices = $false
+
         if ($PSBoundParameters.ContainsKey('Features') -and 'AS' -notin ($Features -split ','))
         {
             Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotDesired
         }
+        elseif (
+            $Action -in @('CompleteFailoverCluster', 'InstallFailoverCluster', 'AddNode') -and
+            'AS' -in ($Features -split ',') -and
+            -not $getTargetResourceReturnValue.IsClustered
+        )
+        {
+            <#
+                An Analysis Services-only failover cluster has no Database Engine
+                to report the cluster state. So when Analysis Services is desired
+                for a failover cluster and the Database Engine did not report a
+                clustered instance, look up the cluster resource of the Analysis
+                Services service before connecting.
+            #>
+            $currentClusterProperties = Get-AnalysisServicesClusterProperties -ServiceName $serviceNames.AnalysisService
+
+            if ($currentClusterProperties)
+            {
+                Write-Verbose -Message $script:localizedData.ClusterInstanceFound
+
+                $getTargetResourceReturnValue.IsClustered = $true
+                $getTargetResourceReturnValue.FailoverClusterNetworkName = $currentClusterProperties.FailoverClusterNetworkName
+                $getTargetResourceReturnValue.FailoverClusterGroupName = $currentClusterProperties.FailoverClusterGroupName
+                $getTargetResourceReturnValue.FailoverClusterIPAddress = $currentClusterProperties.FailoverClusterIPAddress
+
+                if (
+                    -not [System.String]::IsNullOrEmpty($FailoverClusterNetworkName) -and
+                    $FailoverClusterNetworkName -ne $currentClusterProperties.FailoverClusterNetworkName
+                )
+                {
+                    <#
+                        The configured network name is not the one of this
+                        instance, so do not connect to it. Test-TargetResource
+                        reports the network name as not in desired state.
+                    #>
+                    Write-Verbose -Message (
+                        $script:localizedData.AnalysisServicesClusterNetworkNameMismatch -f $FailoverClusterNetworkName, $currentClusterProperties.FailoverClusterNetworkName
+                    )
+                }
+                else
+                {
+                    <#
+                        A clustered Analysis Services instance, also a named
+                        instance, listens on its own virtual network name, so
+                        connect to that name without an instance name.
+                    #>
+                    $analysisServicesServerName = $currentClusterProperties.FailoverClusterNetworkName
+                    $analysisServicesInstanceName = 'MSSQLSERVER'
+                    $connectToAnalysisServices = $true
+                }
+            }
+            else
+            {
+                <#
+                    The instance is not clustered, so do not connect to the
+                    configured network name. Test-TargetResource reports the
+                    cluster parameters as not in desired state.
+                #>
+                Write-Verbose -Message $script:localizedData.ClusterInstanceNotFound
+
+                $getTargetResourceReturnValue.IsClustered = $false
+            }
+        }
         else
         {
-            $analysisServer = Connect-SQLAnalysis -ServerName $sqlHostName -InstanceName $InstanceName -FeatureFlag $FeatureFlag
+            <#
+                Analysis Services is desired, or the desired features are not
+                known, and it is not an Analysis Services-only failover cluster.
+            #>
+            $connectToAnalysisServices = $true
+        }
+
+        if ($connectToAnalysisServices)
+        {
+            $analysisServer = Connect-SQLAnalysis -ServerName $analysisServicesServerName -InstanceName $analysisServicesInstanceName -FeatureFlag $FeatureFlag
 
             $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
             $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
@@ -3226,7 +3301,84 @@ function Get-SqlClusterProperties
 
     Write-Verbose -Message $script:localizedData.FailoverClusterResourceFound
 
-    $clusteredSqlGroup = $clusteredSqlInstance |
+    return Get-ClusterResourceGroupProperties -ClusterResource $clusteredSqlInstance
+}
+
+<#
+    .SYNOPSIS
+        Get current properties for an Analysis Services failover cluster
+        instance, from the cluster resource of its service. Returns $null when
+        the service is not a cluster resource.
+
+    .PARAMETER ServiceName
+        Specifies the name of the Analysis Services service, for example
+        'MSSQLServerOLAPService' or 'MSOLAP$INSTANCE'.
+
+    .OUTPUTS
+        An hashtable with properties, or $null.
+
+    .NOTES
+        SQL Server Setup clusters Analysis Services as a resource of the type
+        'Generic Service' that names the service in its private property
+        ServiceName.
+#>
+function Get-AnalysisServicesClusterProperties
+{
+    [CmdletBinding()]
+    [OutputType([System.Collections.Hashtable])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $ServiceName
+    )
+
+    $getCimInstanceParameters = @{
+        Namespace = 'root/MSCluster'
+        ClassName = 'MSCluster_Resource'
+        Filter    = "Type = 'Generic Service'"
+    }
+
+    $clusteredAnalysisServices = Get-CimInstance @getCimInstanceParameters |
+        Where-Object -FilterScript {
+            $_.PrivateProperties.ServiceName -eq $ServiceName
+        }
+
+    if (-not $clusteredAnalysisServices)
+    {
+        Write-Verbose -Message ($script:localizedData.AnalysisServicesClusterResourceNotFound -f $ServiceName)
+
+        return $null
+    }
+
+    Write-Verbose -Message ($script:localizedData.AnalysisServicesClusterResourceFound -f $ServiceName)
+
+    return Get-ClusterResourceGroupProperties -ClusterResource $clusteredAnalysisServices
+}
+
+<#
+    .SYNOPSIS
+        Get the group name, network name and IP address of the cluster group
+        that a cluster resource belongs to.
+
+    .PARAMETER ClusterResource
+        Specifies the cluster resource (MSCluster_Resource).
+
+    .OUTPUTS
+        An hashtable with properties.
+#>
+function Get-ClusterResourceGroupProperties
+{
+    [CmdletBinding()]
+    [OutputType([System.Collections.Hashtable])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Object]
+        $ClusterResource
+    )
+
+    $clusteredSqlGroup = $ClusterResource |
         Get-CimAssociatedInstance -ResultClassName 'MSCluster_ResourceGroup'
 
     $clusteredSqlNetworkName = $clusteredSqlGroup |
