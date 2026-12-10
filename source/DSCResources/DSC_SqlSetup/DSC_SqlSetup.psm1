@@ -60,6 +60,12 @@ $script:localizedData = Get-LocalizedData -DefaultUICulture 'en-US'
         will not be used to evaluate version. Although, if the setup action is
         `Upgrade` then setting this parameter will throw an exception as the version
         from the install media is required.
+
+    .PARAMETER Features
+        SQL Server features that should be installed. When specified, the
+        Database Engine is only connected to when `SQLENGINE` is one of these
+        features, and Analysis Services is only connected to when `AS` is one
+        of these features.
 #>
 function Get-TargetResource
 {
@@ -108,7 +114,11 @@ function Get-TargetResource
 
         [Parameter()]
         [System.String]
-        $SqlVersion
+        $SqlVersion,
+
+        [Parameter()]
+        [System.String]
+        $Features
     )
 
     if ($Action -eq 'Upgrade' -and $PSBoundParameters.ContainsKey('SqlVersion'))
@@ -231,7 +241,7 @@ function Get-TargetResource
 
     $serviceNames = Get-ServiceNamesForInstance -InstanceName $InstanceName -SqlServerMajorVersion $SqlVersion
 
-    $features = ''
+    $foundFeatures = ''
 
     # Get the name of the relevant services that are actually installed.
     $currentServiceNames = (Get-Service -Name @(
@@ -249,22 +259,39 @@ function Get-TargetResource
     {
         Write-Verbose -Message $script:localizedData.DatabaseEngineFeatureFound
 
-        $features += 'SQLENGINE,'
+        $foundFeatures += 'SQLENGINE,'
 
-        # Get current properties for the feature SQLENGINE.
-        $currentSqlEngineProperties = Get-SqlEngineProperties -ServerName $sqlHostName -InstanceName $InstanceName
+        <#
+            Only connect to the Database Engine when it is one of the desired
+            features, or when the desired features are not known. If the
+            Database Engine is installed but not desired, its service can be
+            stopped or disabled, and the connection would fail and stop the
+            evaluation of the resource. When it is desired a failed connection
+            still throws.
+        #>
+        $isDatabaseEngineDesired = -not $PSBoundParameters.ContainsKey('Features') -or 'SQLENGINE' -in ($Features -split ',')
 
-        $getTargetResourceReturnValue.SQLSvcAccountUsername = $currentSqlEngineProperties.SQLSvcAccountUsername
-        $getTargetResourceReturnValue.AgtSvcAccountUsername = $currentSqlEngineProperties.AgtSvcAccountUsername
-        $getTargetResourceReturnValue.SqlSvcStartupType = $currentSqlEngineProperties.SqlSvcStartupType
-        $getTargetResourceReturnValue.AgtSvcStartupType = $currentSqlEngineProperties.AgtSvcStartupType
-        $getTargetResourceReturnValue.SQLCollation = $currentSqlEngineProperties.SQLCollation
-        $getTargetResourceReturnValue.InstallSQLDataDir = $currentSqlEngineProperties.InstallSQLDataDir
-        $getTargetResourceReturnValue.SQLUserDBDir = $currentSqlEngineProperties.SQLUserDBDir
-        $getTargetResourceReturnValue.SQLUserDBLogDir = $currentSqlEngineProperties.SQLUserDBLogDir
-        $getTargetResourceReturnValue.SQLBackupDir = $currentSqlEngineProperties.SQLBackupDir
-        $getTargetResourceReturnValue.IsClustered = $currentSqlEngineProperties.IsClustered
-        $getTargetResourceReturnValue.SecurityMode = $currentSqlEngineProperties.SecurityMode
+        if ($isDatabaseEngineDesired)
+        {
+            # Get current properties for the feature SQLENGINE.
+            $currentSqlEngineProperties = Get-SqlEngineProperties -ServerName $sqlHostName -InstanceName $InstanceName
+
+            $getTargetResourceReturnValue.SQLSvcAccountUsername = $currentSqlEngineProperties.SQLSvcAccountUsername
+            $getTargetResourceReturnValue.AgtSvcAccountUsername = $currentSqlEngineProperties.AgtSvcAccountUsername
+            $getTargetResourceReturnValue.SqlSvcStartupType = $currentSqlEngineProperties.SqlSvcStartupType
+            $getTargetResourceReturnValue.AgtSvcStartupType = $currentSqlEngineProperties.AgtSvcStartupType
+            $getTargetResourceReturnValue.SQLCollation = $currentSqlEngineProperties.SQLCollation
+            $getTargetResourceReturnValue.InstallSQLDataDir = $currentSqlEngineProperties.InstallSQLDataDir
+            $getTargetResourceReturnValue.SQLUserDBDir = $currentSqlEngineProperties.SQLUserDBDir
+            $getTargetResourceReturnValue.SQLUserDBLogDir = $currentSqlEngineProperties.SQLUserDBLogDir
+            $getTargetResourceReturnValue.SQLBackupDir = $currentSqlEngineProperties.SQLBackupDir
+            $getTargetResourceReturnValue.IsClustered = $currentSqlEngineProperties.IsClustered
+            $getTargetResourceReturnValue.SecurityMode = $currentSqlEngineProperties.SecurityMode
+        }
+        else
+        {
+            Write-Verbose -Message $script:localizedData.DatabaseEngineFeatureNotDesired
+        }
 
         Write-Verbose -Message $script:localizedData.EvaluateReplicationFeature
 
@@ -275,7 +302,7 @@ function Get-TargetResource
         {
             Write-Verbose -Message $script:localizedData.ReplicationFeatureFound
 
-            $features += 'REPLICATION,'
+            $foundFeatures += 'REPLICATION,'
         }
         else
         {
@@ -291,7 +318,7 @@ function Get-TargetResource
         {
             Write-Verbose -Message $script:localizedData.DataQualityServicesFeatureFound
 
-            $features += 'DQ,'
+            $foundFeatures += 'DQ,'
         }
         else
         {
@@ -306,7 +333,7 @@ function Get-TargetResource
         $getTargetResourceReturnValue.InstanceDir = `
             Get-InstanceProgramPath -InstanceName $InstanceName
 
-        if ($SqlVersion -ge 13)
+        if ($isDatabaseEngineDesired -and $SqlVersion -ge 13)
         {
             # Retrieve information about TempDb database and its files.
             $currentTempDbProperties = Get-TempDbProperties -ServerName $sqlHostName -InstanceName $InstanceName
@@ -329,9 +356,12 @@ function Get-TargetResource
             $getTargetResourceReturnValue.ProductCoveredBySA = Get-RegistryPropertyValue @getRegistryPropertyParams
         }
 
-        # Get all members of the sysadmin role.
-        $sqlSystemAdminAccounts = Get-SqlRoleMembers -RoleName 'sysadmin' -ServerName $sqlHostName -InstanceName $InstanceName
-        $getTargetResourceReturnValue.SQLSysAdminAccounts = $sqlSystemAdminAccounts
+        if ($isDatabaseEngineDesired)
+        {
+            # Get all members of the sysadmin role.
+            $sqlSystemAdminAccounts = Get-SqlRoleMembers -RoleName 'sysadmin' -ServerName $sqlHostName -InstanceName $InstanceName
+            $getTargetResourceReturnValue.SQLSysAdminAccounts = $sqlSystemAdminAccounts
+        }
 
         if ($getTargetResourceReturnValue.IsClustered)
         {
@@ -359,7 +389,7 @@ function Get-TargetResource
     {
         Write-Verbose -Message $script:localizedData.FullTextFeatureFound
 
-        $features += 'FULLTEXT,'
+        $foundFeatures += 'FULLTEXT,'
 
         $getTargetResourceReturnValue.FTSvcAccountUsername = (
             Get-ServiceProperties -ServiceName $serviceNames.FullTextService
@@ -376,7 +406,7 @@ function Get-TargetResource
     {
         Write-Verbose -Message $script:localizedData.ReportingServicesFeatureFound
 
-        $features += 'RS,'
+        $foundFeatures += 'RS,'
 
         $serviceReportingService = Get-ServiceProperties -ServiceName $serviceNames.ReportService
 
@@ -394,40 +424,54 @@ function Get-TargetResource
     {
         Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureFound
 
-        $features += 'AS,'
+        $foundFeatures += 'AS,'
 
         $serviceAnalysisService = Get-ServiceProperties -ServiceName $serviceNames.AnalysisService
 
         $getTargetResourceReturnValue.ASSvcAccountUsername = $serviceAnalysisService.UserName
         $getTargetResourceReturnValue.AsSvcStartupType = $serviceAnalysisService.StartupType
 
-        $analysisServer = Connect-SQLAnalysis -ServerName $sqlHostName -InstanceName $InstanceName -FeatureFlag $FeatureFlag
-
-        $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
-        $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
-        $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
-        $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
-        $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
-
         <#
-            The property $analysisServer.ServerMode.value__ contains the
-            server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
-            here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
-
-            The property $analysisServer.ServerMode contains the display name of
-            the property value__. See more information here
-            https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
+            Only connect to Analysis Services when it is one of the desired
+            features, or when the desired features are not known. If Analysis
+            Services is installed but not desired, its service can be stopped
+            or disabled, and the connection would fail and stop the evaluation
+            of the resource. When it is desired a failed connection still throws.
         #>
-        $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
-
-        $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
-
-        $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
-        $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
-
-        if ($foundAnalysisServiceConfigPath)
+        if ($PSBoundParameters.ContainsKey('Features') -and 'AS' -notin ($Features -split ','))
         {
-            $getTargetResourceReturnValue.ASConfigDir = $matches[1]
+            Write-Verbose -Message $script:localizedData.AnalysisServicesFeatureNotDesired
+        }
+        else
+        {
+            $analysisServer = Connect-SQLAnalysis -ServerName $sqlHostName -InstanceName $InstanceName -FeatureFlag $FeatureFlag
+
+            $getTargetResourceReturnValue.ASCollation = $analysisServer.ServerProperties['CollationName'].Value
+            $getTargetResourceReturnValue.ASDataDir = $analysisServer.ServerProperties['DataDir'].Value
+            $getTargetResourceReturnValue.ASTempDir = $analysisServer.ServerProperties['TempDir'].Value
+            $getTargetResourceReturnValue.ASLogDir = $analysisServer.ServerProperties['LogDir'].Value
+            $getTargetResourceReturnValue.ASBackupDir = $analysisServer.ServerProperties['BackupDir'].Value
+
+            <#
+                The property $analysisServer.ServerMode.value__ contains the
+                server mode (aka deployment mode) value 0, 1 or 2. See DeploymentMode
+                here https://docs.microsoft.com/en-us/sql/analysis-services/server-properties/general-properties.
+
+                The property $analysisServer.ServerMode contains the display name of
+                the property value__. See more information here
+                https://msdn.microsoft.com/en-us/library/microsoft.analysisservices.core.server.servermode.aspx.
+            #>
+            $getTargetResourceReturnValue.ASServerMode = $analysisServer.ServerMode.ToString().ToUpper()
+
+            $getTargetResourceReturnValue.ASSysAdminAccounts = [System.String[]] $analysisServer.Roles['Administrators'].Members.Name
+
+            $serviceAnalysisServiceImagePath = Get-RegistryPropertyValue -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($serviceNames.AnalysisService)" -Name 'ImagePath'
+            $foundAnalysisServiceConfigPath = $serviceAnalysisServiceImagePath -match '-s\s*"(.*)"'
+
+            if ($foundAnalysisServiceConfigPath)
+            {
+                $getTargetResourceReturnValue.ASConfigDir = $matches[1]
+            }
         }
     }
     else
@@ -441,7 +485,7 @@ function Get-TargetResource
     {
         Write-Verbose -Message $script:localizedData.IntegrationServicesFeatureFound
 
-        $features += 'IS,'
+        $foundFeatures += 'IS,'
 
         $serviceIntegrationService = Get-ServiceProperties -ServiceName $serviceNames.IntegrationService
 
@@ -454,22 +498,22 @@ function Get-TargetResource
     }
 
     $installedSharedFeatures = Get-InstalledSharedFeatures -SqlServerMajorVersion $SqlVersion
-    $features += '{0},' -f ($installedSharedFeatures -join ',')
+    $foundFeatures += '{0},' -f ($installedSharedFeatures -join ',')
 
     # cSpell: ignore SSMS ADV_SSMS
     if ((Test-IsSsmsInstalled -SqlServerMajorVersion $SqlVersion))
     {
-        $features += 'SSMS,'
+        $foundFeatures += 'SSMS,'
     }
 
     if ((Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion $SqlVersion))
     {
-        $features += 'ADV_SSMS,'
+        $foundFeatures += 'ADV_SSMS,'
     }
 
-    $features = $features.Trim(',')
+    $foundFeatures = $foundFeatures.Trim(',')
 
-    if ($features)
+    if ($foundFeatures)
     {
         $currentSqlSharedPaths = Get-SqlSharedPaths -SqlServerMajorVersion $SqlVersion
 
@@ -479,9 +523,9 @@ function Get-TargetResource
 
     <#
         If no features was found, this will be set to en empty string. The variable
-        $features is initially set to an empty string.
+        $foundFeatures is initially set to an empty string.
     #>
-    $getTargetResourceReturnValue.Features = $features
+    $getTargetResourceReturnValue.Features = $foundFeatures
 
     return $getTargetResourceReturnValue
 }
@@ -1023,6 +1067,11 @@ function Set-TargetResource
         InstanceName               = $InstanceName
         FailoverClusterNetworkName = $FailoverClusterNetworkName
         FeatureFlag                = $FeatureFlag
+    }
+
+    if ($PSBoundParameters.ContainsKey('Features'))
+    {
+        $getTargetResourceParameters.Features = $Features
     }
 
     if ($PSBoundParameters.ContainsKey('ServerName'))
@@ -2300,6 +2349,21 @@ function Test-TargetResource
         FeatureFlag                = $FeatureFlag
     }
 
+    if ($PSBoundParameters.ContainsKey('Features'))
+    {
+        $getTargetResourceParameters.Features = $Features
+
+        <#
+            The failover cluster parameters are compared against properties
+            that are read from the Database Engine, so it must be evaluated
+            even when it is not one of the desired features.
+        #>
+        if ($PSCmdlet.ParameterSetName -eq 'ClusterInstall' -and 'SQLENGINE' -notin ($Features -split ','))
+        {
+            $getTargetResourceParameters.Features = '{0},SQLENGINE' -f $Features
+        }
+    }
+
     if ($PSBoundParameters.ContainsKey('SqlVersion'))
     {
         $getTargetResourceParameters.SqlVersion = $SqlVersion
@@ -2806,7 +2870,11 @@ function Test-IsReplicationFeatureInstalled
 
     $replicationInstallValue = Get-RegistryPropertyValue -Path $replicationRegistryPath -Name 'SQL_Replication_Core_Inst'
 
-    if ($replicationInstallValue -eq 1)
+    <#
+        The value is 1 on a standalone instance and 2 has been seen on a failover
+        cluster instance (issue #1232). Other values are not treated as installed.
+    #>
+    if ($replicationInstallValue -in 1, 2)
     {
         $isReplicationInstalled = $true
     }

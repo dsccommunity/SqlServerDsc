@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks for changed DSC resource integration test files before returning
     early when no changes exist under the source folder, so changes that only
     affect the integration tests trigger the DSC resource integration tests.
+- SqlSetup
+  - The test for the Replication feature now also treats the registry value
+    `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
+    as installed, so the feature is no longer reported as missing after a
+    successful install.
+    ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
 - SqlServerDsc
@@ -63,6 +69,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
 - SqlRole
   - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
+- SqlSetup
+  - `Get-TargetResource` no longer connects to Analysis Services when `AS` is
+    not one of the desired features, so `Test-TargetResource` and
+    `Set-TargetResource` no longer fail when Analysis Services is installed
+    but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+  - `Get-TargetResource` now also reads the Database Engine properties
+    (connecting to the instance for service accounts, TempDB and sysadmin
+    members) only when `SQLENGINE` is one of the desired features, so
+    installing or testing other features no longer fails when the Database
+    Engine is installed but its service is stopped or disabled. A failover
+    cluster still reads them to compare the cluster parameters.
+    ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
 - SqlSecureConnection
   - Re-enabled the integration tests for SQL Server 2025. The test helper
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
