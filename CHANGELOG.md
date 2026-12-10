@@ -59,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
+- SqlWindowsFirewall
+  - The resource now recognizes the standalone SQL Server Reporting Services
+    (SQL Server 2017 and later) on the default instance, which uses the service
+    name `SQLServerReportingServices`, so the feature `RS` firewall rules are
+    created and verified.
+    ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
