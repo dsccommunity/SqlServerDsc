@@ -116,8 +116,8 @@ Describe 'Production SQL Agent readiness' {
         InModuleScope -ScriptBlock {
             @(Wait-SqlReplicationAgent -ServerConnection $script:agentConnection).Count | Should-Be 0
             $script:agentConnection.QueryCount | Should-Be 1
-            $script:agentConnection.LastQuery | Should-Match 'master\.dbo\.xp_sqlagent_is_starting'
-            $script:agentConnection.LastQuery | Should-Match 'master\.sys\.dm_server_services'
+            ($script:agentConnection.LastQuery -match 'master\.dbo\.xp_sqlagent_is_starting') | Should-BeTrue
+            ($script:agentConnection.LastQuery -match 'master\.sys\.dm_server_services') | Should-BeTrue
             Should-NotInvoke Start-Sleep
         }
     }

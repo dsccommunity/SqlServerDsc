@@ -972,3 +972,95 @@ function Get-SqlLocalServerName
         return "$(Get-ComputerName)\$InstanceName"
     }
 }
+
+<#
+    .SYNOPSIS
+        Waits for SQL Agent application readiness on an existing replication connection.
+
+    .PARAMETER ServerConnection
+        Existing RMO connection using the resource execution identity.
+
+    .PARAMETER TimeoutSeconds
+        Polling budget. An in-flight SQL operation can exceed the polling deadline.
+
+    .PARAMETER PollIntervalSeconds
+        Delay between observations, capped to the remaining polling budget.
+#>
+function Wait-SqlReplicationAgent
+{
+    [CmdletBinding()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Object]
+        $ServerConnection,
+
+        [ValidateRange(0.001, 3600)]
+        [System.Double]
+        $TimeoutSeconds = 120,
+
+        [ValidateRange(0.001, 60)]
+        [System.Double]
+        $PollIntervalSeconds = 2
+    )
+
+    $query = @'
+DECLARE @IsStarting int = NULL;
+EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
+SELECT [status] AS ServiceStatus, @IsStarting AS IsStarting
+FROM master.sys.dm_server_services
+WHERE LOWER([filename]) LIKE N'%sqlagent%';
+'@
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $originalTimeout = $ServerConnection.StatementTimeout
+    $lastObservation = $script:localizedData.AgentNotObserved
+
+    try
+    {
+        while ($true)
+        {
+            $remaining = $TimeoutSeconds - $timer.Elapsed.TotalSeconds
+            if ($remaining -le 0)
+            {
+                $errorMessage = $script:localizedData.AgentReadinessTimeout -f $ServerConnection.ServerInstance, $TimeoutSeconds, $lastObservation
+                throw [System.TimeoutException]::new($errorMessage)
+            }
+
+            # SQL timeouts use whole seconds; this is a polling deadline, not cancellation.
+            $ServerConnection.StatementTimeout = [System.Int32] [System.Math]::Ceiling([System.Math]::Min(5, $remaining))
+            $result = $ServerConnection.ExecuteWithResults($query, $false)
+
+            if ($null -eq $result -or $result.Tables.Count -ne 1 -or $result.Tables[0].Rows.Count -ne 1)
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            $state = $result.Tables[0].Rows[0]
+            if ($state.ServiceStatus -isnot [System.Int32] -or $state.ServiceStatus -notin @(1, 2, 3, 4, 5, 6, 7) -or
+                $state.IsStarting -isnot [System.Int32] -or $state.IsStarting -notin @(0, 1))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            # A Running service can still be initializing; a stopped Agent can return flag 0.
+            if ($state.ServiceStatus -eq 4 -and $state.IsStarting -eq 0)
+            {
+                return
+            }
+
+            $lastObservation = $script:localizedData.AgentStateObservation -f $state.ServiceStatus, $state.IsStarting
+            Write-Verbose -Message $lastObservation
+            $remaining = [System.Math]::Max(0, $TimeoutSeconds - $timer.Elapsed.TotalSeconds)
+            $delay = [System.Int32] [System.Math]::Floor([System.Math]::Min($PollIntervalSeconds, $remaining) * 1000)
+            if ($delay -gt 0)
+            {
+                Start-Sleep -Milliseconds $delay
+            }
+        }
+    }
+    finally
+    {
+        $ServerConnection.StatementTimeout = $originalTimeout
+    }
+}
