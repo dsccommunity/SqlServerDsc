@@ -459,7 +459,6 @@ function Get-TargetResource
                 clustered instance, look up the cluster resource of the Analysis
                 Services service before connecting.
             #>
-
             $currentClusterProperties = Get-AnalysisServicesClusterProperties -ServiceName $serviceNames.AnalysisService
 
             if ($currentClusterProperties)
