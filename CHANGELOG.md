@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
+- SqlSetup
+  - `Get-TargetResource` now returns the failover cluster group name, network
+    name and IP address of an Analysis Services-only failover cluster instance,
+    from the cluster resource of its Analysis Services service, so that
+    `Test-TargetResource` can evaluate the `FailoverCluster*` parameters when
+    `Features` contains `AS` and no clustered Database Engine is installed. It
+    connects to such an instance through the virtual network name of the
+    cluster resource, without an instance name, and does not connect when the
+    configured network name does not match it.
+    ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
+- SqlRS
+  - Added parameter `StatementTimeout` to configure the SQL connection and query
+    timeout used when creating the Reporting Services databases.
+    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 
 ### Fixed
 
@@ -34,8 +48,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks for changed DSC resource integration test files before returning
     early when no changes exist under the source folder, so changes that only
     affect the integration tests trigger the DSC resource integration tests.
+- SqlSetup
+  - The test for the Replication feature now also treats the registry value
+    `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
+    as installed, so the feature is no longer reported as missing after a
+    successful install.
+    ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
+- SqlWindowsFirewall
+  - The resource now recognizes the standalone SQL Server Reporting Services
+    (SQL Server 2017 and later) on the default instance, which uses the service
+    name `SQLServerReportingServices`, so the feature `RS` firewall rules are
+    created and verified.
+    ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
@@ -55,6 +81,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
 - SqlRole
   - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
+- SqlSetup
+  - `Get-TargetResource` no longer connects to Analysis Services when `AS` is
+    not one of the desired features, so `Test-TargetResource` and
+    `Set-TargetResource` no longer fail when Analysis Services is installed
+    but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+  - `Get-TargetResource` now also reads the Database Engine properties
+    (connecting to the instance for service accounts, TempDB and sysadmin
+    members) only when `SQLENGINE` is one of the desired features, so
+    installing or testing other features no longer fails when the Database
+    Engine is installed but its service is stopped or disabled. A failover
+    cluster still reads them to compare the cluster parameters.
+    ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
 - SqlSecureConnection
   - Re-enabled the integration tests for SQL Server 2025. The test helper
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
