@@ -1750,6 +1750,48 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When only the SQL Server Browser rule exists for the database engine' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '16.0.0.0' }
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return @{ Name = 'MSSQLSERVER' }
+            }
+
+            Mock -CommandName Get-SQLPath -MockWith {
+                return $TestDrive
+            }
+
+            Mock -CommandName Get-NetFirewallRule -MockWith {
+                if ($DisplayName -eq 'SQL Server Browser')
+                {
+                    return New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Namespace 'root/standardcimv2' -ClientOnly -Property @{
+                        DisplayName = 'SQL Server Browser'
+                        Enabled     = $true
+                        Profile     = 'Any'
+                        Direction   = 1 # Inbound
+                    }
+                }
+            }
+
+            Mock -CommandName Get-NetFirewallServiceFilter -MockWith {
+                return @{ Service = 'SQLBrowser' }
+            }
+        }
+
+        It 'Should report Absent and report the shared Browser rule as present' {
+            InModuleScope -ScriptBlock {
+                $result = Get-TargetResource -SourcePath $TestDrive -Features 'SQLENGINE' -InstanceName 'MSSQLSERVER'
+
+                $result.Ensure | Should-Be 'Absent'
+                $result.DatabaseEngineFirewall | Should-BeFalse
+                $result.BrowserFirewall | Should-BeTrue
+            }
+        }
+    }
 }
 
 Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
@@ -1792,20 +1834,18 @@ Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
 
         Context 'When the firewall rules should be absent' {
             BeforeAll {
-                Mock -CommandName Get-TargetResource -MockWith {
-                    return @{
-                        Ensure = 'Absent'
-                    }
+                Mock -CommandName Get-NetFirewallRule -MockWith {
+                    return @(
+                        @{ DisplayName = 'SQL Server Browser' }
+                        @{ DisplayName = 'SQL Server Database Engine instance OTHER' }
+                        @{ DisplayName = 'SQL Server Reporting Services 80' }
+                    )
                 }
             }
 
-            It 'Should return $true' {
+            It 'Should return $true when only shared or unrequested rules exist' {
                 InModuleScope -ScriptBlock {
-                    Set-StrictMode -Version 1.0
-
-                    $mockTestTargetResourceParameters.Ensure = 'Absent'
-
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+                    $result = Test-TargetResource -Ensure 'Absent' @mockTestTargetResourceParameters
 
                     $result | Should-BeTrue
                 }
@@ -1837,17 +1877,24 @@ Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
         Context 'When the firewall rules should be absent' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
+                    return @{ Ensure = 'Absent' }
+                }
+
+                Mock -CommandName Get-NetFirewallRule -MockWith {
                     return @{
-                        Ensure = 'Absent'
+                        DisplayName = $MockRuleName
+                        Enabled     = 'False'
                     }
                 }
             }
 
-            It 'Should return $false' {
-                InModuleScope -ScriptBlock {
-                    Set-StrictMode -Version 1.0
-
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+            It 'Should return $false when only <MockRuleName> remains' -ForEach @(
+                @{ MockFeatures = 'SQLENGINE, AS'; MockRuleName = 'SQL Server Database Engine instance MSSQLSERVER' }
+                @{ MockFeatures = 'RS'; MockRuleName = 'SQL Server Reporting Services 443' }
+                @{ MockFeatures = 'IS'; MockRuleName = 'SQL Server Integration Services Port' }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    $result = Test-TargetResource -Ensure 'Absent' -Features $MockFeatures -InstanceName 'mssqlserver'
 
                     $result | Should-BeFalse
                 }
@@ -2557,6 +2604,75 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
+        }
+    }
+
+    Context 'When the firewall rules should be absent' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '16.0.0.0' }
+            }
+
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Ensure   = 'Absent'
+                    Features = ''
+                }
+            }
+
+            Mock -CommandName Get-NetFirewallRule -MockWith {
+                return $script:mockFirewallRules
+            }
+
+            Mock -CommandName Remove-NetFirewallRule -MockWith {
+                $script:mockFirewallRules = @($script:mockFirewallRules | Where-Object -FilterScript {
+                        $_.DisplayName -notin $InputObject.DisplayName
+                    })
+            }
+        }
+
+        BeforeEach {
+            $script:mockFirewallRules = @(
+                'SQL Server Database Engine instance TEST'
+                'SQL Server Analysis Services instance TEST'
+                'SQL Server Reporting Services 80'
+                'SQL Server Reporting Services 443'
+                'SQL Server Integration Services Application'
+                'SQL Server Integration Services Port'
+                'SQL Server Database Engine instance OTHER'
+                'SQL Server Browser'
+            ) | ForEach-Object -Process {
+                New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Namespace 'root/standardcimv2' -ClientOnly -Property @{
+                    DisplayName = $_
+                }
+            }
+        }
+
+        It 'Should remove all six requested rules and keep the Browser and other instance rules' {
+            InModuleScope -ScriptBlock {
+                Set-TargetResource -Ensure 'Absent' -Features ' sqlengine, AS, RS, IS ' -InstanceName 'test' -SourcePath $TestDrive
+            }
+
+            $mockFirewallRules.Count | Should-Be 2
+            $mockFirewallRules[0].DisplayName | Should-Be 'SQL Server Database Engine instance OTHER'
+            $mockFirewallRules[1].DisplayName | Should-Be 'SQL Server Browser'
+
+            Should-Invoke Remove-NetFirewallRule -Exactly -Scope It -Times 1
+            Should-NotInvoke New-NetFirewallRule -Scope It
+            Should-NotInvoke Set-NetFirewallRule -Scope It
+            Should-NotInvoke Get-FileVersion -Scope It
+        }
+
+        It 'Should leave rules for unrequested features and do nothing on the second run' {
+            InModuleScope -ScriptBlock {
+                Set-TargetResource -Ensure 'Absent' -Features 'SQLENGINE' -InstanceName 'TEST'
+                Set-TargetResource -Ensure 'Absent' -Features 'SQLENGINE' -InstanceName 'TEST'
+            }
+
+            $mockFirewallRules.Count | Should-Be 7
+            ($mockFirewallRules.DisplayName -contains 'SQL Server Database Engine instance TEST') | Should-BeFalse
+
+            Should-Invoke Remove-NetFirewallRule -Exactly -Scope It -Times 1
         }
     }
 }

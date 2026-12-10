@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
+- SqlWindowsFirewall
+  - Fixed `Ensure = 'Absent'` to remove rules for the requested features, keep
+    the shared SQL Server Browser rule, and report compliance only when all
+    targeted rules are gone
+    ([issue #1276](https://github.com/dsccommunity/SqlServerDsc/issues/1276)).
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
