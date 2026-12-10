@@ -77,6 +77,108 @@ AfterAll {
     Remove-Item -Path 'env:SqlServerDscCI'
 }
 
+Describe 'Production SQL Agent readiness' {
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection = [PSCustomObject] @{
+                ServerInstance = 'publisher\INSTANCE'
+                StatementTimeout = 42
+                QueryCount = 0
+                LastQuery = ''
+                ObservedTimeout = 0
+                StartingFlags = @(0)
+                ServiceStatus = 4
+                QueryError = $null
+                MissingResult = $false
+            }
+            $script:agentConnection | Add-Member -MemberType ScriptMethod -Name ExecuteWithResults -Value {
+                param ($Query)
+                $this.LastQuery = $Query
+                $this.ObservedTimeout = $this.StatementTimeout
+                $index = [System.Math]::Min($this.QueryCount, $this.StartingFlags.Count - 1)
+                $this.QueryCount++
+                if ($this.QueryError) { throw $this.QueryError }
+                $result = [System.Data.DataSet]::new()
+                if (-not $this.MissingResult)
+                {
+                    $table = $result.Tables.Add('Agent')
+                    $null = $table.Columns.Add('ServiceStatus', [int])
+                    $null = $table.Columns.Add('IsStarting', [int])
+                    $null = $table.Rows.Add($this.ServiceStatus, $this.StartingFlags[$index])
+                }
+                return ,$result
+            }
+        }
+        Mock Start-Sleep {}
+    }
+
+    It 'Uses the existing publisher connection and returns immediately when Agent is ready' {
+        InModuleScope -ScriptBlock {
+            @(Wait-SqlReplicationAgent -ServerConnection $script:agentConnection).Count | Should-Be 0
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.LastQuery | Should-Match 'master\.dbo\.xp_sqlagent_is_starting'
+            $script:agentConnection.LastQuery | Should-Match 'master\.sys\.dm_server_services'
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Waits through Running while Agent startup is still in progress' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.StartingFlags = @(1, 0)
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            $script:agentConnection.QueryCount | Should-Be 2
+            Should-Invoke Start-Sleep -Exactly -Times 1
+        }
+    }
+
+    It 'Restores the existing connection statement timeout after a successful check' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            ($script:agentConnection.ObservedTimeout -le 5) | Should-BeTrue
+            $script:agentConnection.ObservedTimeout | Should-BeGreaterThan 0
+            $script:agentConnection.StatementTimeout | Should-Be 42
+        }
+    }
+
+    It 'Propagates inspection failures without retry and restores the connection timeout' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.QueryError = 'agent-inspection-denied'
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*agent-inspection-denied*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Rejects missing query results without retry' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.MissingResult = $true
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Rejects an unknown startup flag rather than treating it as ready' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.StartingFlags = @(9)
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Times out for a stopped Agent even when its startup flag is clear' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.ServiceStatus = 1
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection -TimeoutSeconds 0.05 -PollIntervalSeconds 0.01 } |
+                Should-Throw -ExceptionType ([System.TimeoutException])
+            $script:agentConnection.QueryCount | Should-BeGreaterThan 0
+            $script:agentConnection.StatementTimeout | Should-Be 42
+        }
+    }
+}
+
 Describe 'Helper functions' {
     Context 'Get-SqlLocalServerName' {
         It 'Should return COMPUTERNAME given MSSQLSERVER' {
