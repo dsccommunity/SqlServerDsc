@@ -249,6 +249,8 @@ function Set-TargetResource
                 $script:localizedData.ConfigureLocalDistributor
             )
 
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
             $distributionDB = New-DistributionDatabase `
                 -SqlMajorVersion $sqlMajorVersion `
                 -DistributionDBName $DistributionDBName `
@@ -275,6 +277,10 @@ function Set-TargetResource
             )
 
             $remoteConnection = New-ServerConnection -SqlMajorVersion $sqlMajorVersion -SqlServerName $RemoteDistributor
+
+            # Both instances must be ready before publisher registration mutates either side.
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+            Wait-SqlReplicationAgent -ServerConnection $remoteConnection
 
             Register-DistributorPublisher `
                 -SqlMajorVersion $sqlMajorVersion `
