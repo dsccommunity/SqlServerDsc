@@ -15,7 +15,10 @@ Describe 'Mounted integration media readiness' {
         BeforeEach {
             $script:elapsed = 0.0
             $script:observations = 0
-            $image = [PSCustomObject] @{ DevicePath = '\\.\CDROM1' }
+            $image = [Microsoft.Management.Infrastructure.CimInstance]::new('MSFT_DiskImage')
+            $image.CimInstanceProperties.Add(
+                [Microsoft.Management.Infrastructure.CimProperty]::Create('DevicePath', '\\.\CDROM1', [Microsoft.Management.Infrastructure.CimType]::String, [Microsoft.Management.Infrastructure.CimFlags]::None)
+            )
             Mock Get-SqlIntegrationMediaTime { $script:elapsed }
             Mock Start-Sleep { param ($Milliseconds) $script:elapsed += $Milliseconds / 1000.0 }
             Mock Get-Volume { [PSCustomObject] @{ DriveLetter = 'R' } }

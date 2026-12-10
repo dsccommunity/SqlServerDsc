@@ -127,3 +127,11 @@ and(
 .build/Test-ShouldRunDscResourceIntegrationTests.ps1 -BaseBranch 'origin/dev' \
     -CurrentBranch 'feature-branch'
 ```
+
+### Integration media readiness
+
+Command integration prerequisites wait up to 60 seconds for the mounted SQL ISO
+itself to expose a drive letter and accessible `setup.exe`. The helper reports
+missing volumes, drive letters or setup files and preserves unexpected storage
+and access errors. The deadline bounds polling; it cannot interrupt a synchronous
+storage command already executing. No SQL Agent check is involved.
