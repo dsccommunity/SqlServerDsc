@@ -3,59 +3,39 @@
 The `SqlRS` DSC resource initializes and configures SQL Reporting Services
 server.
 
-The optional `DatabaseName` property can be used to select a custom-named or
-existing Reporting Services catalog. When it is omitted, the resource preserves
-the existing database-name derivation based on the Reporting Services version
-and instance name. Reporting Services derives the corresponding temporary
-database name from the primary catalog name.
+Use the optional `DatabaseName` property to select a custom-named or existing
+Reporting Services catalog. If you omit it, an initialized instance keeps its
+current catalog name, including when you change the SQL endpoint. An uninitialized
+instance uses the default name for its Reporting Services version and instance.
+Reporting Services derives the temporary database name from the primary catalog
+name; do not configure the temporary name separately.
 
-Before creating a catalog, the resource checks whether the resolved database name
-already exists. This applies to both an explicitly configured `DatabaseName` and
-the automatically derived default name. Existing catalogs are connected without
-running the catalog-creation script. Before connecting, the resource checks for
-`dbo.ConfigurationInfo` and `dbo.Catalog` as Reporting Services marker tables.
-If either marker is missing or not visible, the resource preserves the database
-and stops instead of running creation DDL against it. This marker check does not
-validate the full catalog schema or detect every partial or damaged catalog.
+## Using an existing catalog
 
-Connecting a new report server to a catalog that already contains an initialized
-report server can leave the new server waiting to join a scale-out deployment.
-The resource detects this state and returns an actionable error. To complete the
-join, connect Report Server Configuration Manager to an initialized member, open
-**Scale-out Deployment**, select the waiting server, and choose **Add Server**.
-The resource does not perform this cross-server activation automatically.
+Specify its name in `DatabaseName` and grant the DSC execution identity the SQL
+access and metadata permissions listed under **Requirements**. Use a Reporting
+Services catalog rather than an empty database. If catalog verification fails,
+check permissions and catalog availability before attempting recovery. The
+resource preserves an existing database and does not recreate it. Its marker-table
+checks do not establish full catalog integrity or replace recovery validation.
 
-The resource compares the SQL server and instance as well as the resolved
-catalog name, and reconnects initialized instances when the SQL endpoint changes.
-When `DatabaseName` is omitted, an initialized instance retains its current
-catalog name, including during an endpoint change. Connectivity and existence
-checks use that current name. An uninitialized instance uses the version- and
-instance-derived default. Specify `DatabaseName` to request a catalog change.
-If the selected catalog is absent and the local Reporting Services instance is
-already initialized, the resource stops rather than creating a new empty catalog.
-Correct the endpoint or catalog name, or provision and restore the intended catalog
-before rerunning. Uninitialized instances retain automatic catalog creation.
+When joining a scale-out deployment, you may need to activate the new report
+server manually. Connect Report Server Configuration Manager to an initialized
+member, open **Scale-out Deployment**, select the waiting server, and choose
+**Add Server**. This cross-server activation is not performed automatically.
 
-Every desired-state test connects to the configured SQL endpoint and checks that
-the resolved catalog exists and its two marker tables are visible, even when the
-local Reporting Services settings match.
-Connection failures and unverifiable catalog absence stop the test. A missing
-catalog is out of state for an uninitialized node and an error for an initialized
-node; it is never silently accepted from WMI state alone.
+## Changing the catalog or SQL endpoint
 
-The DSC execution identity now needs SQL connectivity and catalog visibility on
-every test, including tests of an already-configured node.
+Specify `DatabaseName` to change an initialized instance's catalog. Ensure the
+intended catalog already exists at the selected SQL endpoint. If it is missing,
+correct the configuration or restore the intended catalog before rerunning DSC.
+Automatic creation of a missing catalog is available only for an uninitialized
+Reporting Services instance.
 
-If a marker cannot be verified during Test, the resource checks database-level
-`VIEW DEFINITION` in the selected catalog before reporting missing markers.
-Without that metadata visibility it reports a permissions problem instead of
-concluding that the catalog is damaged. These checks remain read-only and do not
-constitute full catalog-integrity validation.
-
-Initialized catalog or endpoint changes require the current catalog connection to
-use service-account authentication. The resource cannot preserve SQL or explicit
-Windows credentials and stops before changing that connection. Configure those
-connections through Reporting Services Configuration Manager before rerunning.
+Changes on an initialized instance require its current catalog connection to use
+service-account authentication. SQL authentication and explicit Windows credentials
+cannot be preserved by this resource. Manage those connections through Reporting
+Services Configuration Manager instead.
 
 ## Requirements
 
@@ -69,9 +49,11 @@ connections through Reporting Services Configuration Manager before rerunning.
   the Reporting Services databases is required only when provisioning an absent
   catalog. Attaching to an existing catalog does not require database-creation
   permission, but still requires the access, metadata visibility, and configuration
-  rights described below. Before creation, the login must be able to verify catalog
-  absence through `VIEW ANY DATABASE` or `ALTER ANY DATABASE` permission. The resource
-  fails closed if it cannot distinguish an absent database from a hidden existing one.
+  rights described below. For automatic catalog creation, grant `VIEW ANY DATABASE`
+  or `ALTER ANY DATABASE` so the login can verify that the catalog is absent.
+* Keep SQL connectivity and catalog metadata access available to the DSC execution
+  identity on every consistency check, including for an already-configured server.
+  Connection and metadata-access failures can prevent desired-state evaluation.
 * Attaching to an existing catalog also requires access to that database and
   metadata visibility for `dbo.ConfigurationInfo` and `dbo.Catalog`. Database-level
   `VIEW DEFINITION`, or appropriate permissions on those objects, can provide
