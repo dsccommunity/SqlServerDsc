@@ -29,14 +29,6 @@
 
         Saves the specified version, retrying only eligible HTTP failures.
 
-    .EXAMPLE
-        Invoke-PSResourceAcquisition -Operation Install -Parameters @{
-            Name = 'SqlServer'; Version = '22.2.0'; Scope = 'CurrentUser'
-            Repository = 'PSGallery'; TrustRepository = $true; PassThru = $true
-        }
-
-        Installs the specified version and returns its resource information.
-
     .NOTES
         Retry-After on HTTP 429 can extend a delay up to 60 seconds; longer server
         delays fail without another attempt. Attempts do not bound an in-flight call.
@@ -59,17 +51,6 @@ function Invoke-PSResourceAcquisition
     $commandParameters.ErrorAction = 'Stop'
     $ErrorActionPreference = 'Stop'
     $commandName = '{0}-PSResource' -f $Operation
-    $callerErrors = $null
-    $originalErrorCount = 0
-    if ($PSBoundParameters.ContainsKey('ErrorVariable'))
-    {
-        $errorVariableName = $PSBoundParameters.ErrorVariable.TrimStart('+')
-        $callerErrors = $PSCmdlet.GetVariableValue($errorVariableName)
-        if ($callerErrors -is [System.Collections.IList])
-        {
-            $originalErrorCount = $callerErrors.Count
-        }
-    }
 
     for ($attempt = 1; $attempt -le 3; $attempt++)
     {
@@ -77,15 +58,6 @@ function Invoke-PSResourceAcquisition
         {
             # Buffer output so a failed attempt cannot emit a partial result.
             $acquiredResource = & $commandName @commandParameters
-            # PowerShell also captures handled errors in an outer ErrorVariable.
-            if ($callerErrors -is [System.Collections.IList] -and -not $callerErrors.IsReadOnly)
-            {
-                while ($callerErrors.Count -gt $originalErrorCount)
-                {
-                    $callerErrors.RemoveAt($callerErrors.Count - 1)
-                }
-            }
-
             if ($null -ne $acquiredResource)
             {
                 return $acquiredResource
@@ -119,16 +91,7 @@ function Invoke-PSResourceAcquisition
                     }
                 }
 
-                $parsedStatus = 0
-                if ($statusValue -is [System.Enum])
-                {
-                    $parsedStatus = [System.Int32] $statusValue
-                }
-                elseif ($null -ne $statusValue)
-                {
-                    $null = [System.Int32]::TryParse([System.String] $statusValue, [ref] $parsedStatus)
-                }
-
+                $parsedStatus = $statusValue -as [System.Int32]
                 if ($parsedStatus -ge 100 -and $parsedStatus -le 599)
                 {
                     $statusCode = $parsedStatus
@@ -172,11 +135,6 @@ function Invoke-PSResourceAcquisition
                 {
                     $retryAfter = [System.String] $retryHeaders.RetryAfter
                 }
-                elseif ($retryHeaders.PSObject.Properties['Retry-After'])
-                {
-                    $retryAfter = $retryHeaders.'Retry-After'
-                }
-
                 $retryAfterSeconds = [System.Int64] 0
                 $retryAt = [System.DateTimeOffset]::MinValue
                 if ([System.Int64]::TryParse([System.String] $retryAfter, [ref] $retryAfterSeconds))

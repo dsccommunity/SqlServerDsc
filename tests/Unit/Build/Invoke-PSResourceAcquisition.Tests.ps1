@@ -118,23 +118,17 @@ Describe 'Invoke-PSResourceAcquisition' {
         InModuleScope -Parameters @{ MockState = $script:mockState } -ScriptBlock {
             $script:mockState = $MockState
         }
-        Mock -CommandName Save-PSResource -MockWith {
-            $script:mockState.Attempts++
-            if ($script:mockState.Attempts -le $script:mockState.Failures.Count)
-            {
-                if ($script:mockState.PartialOutput) { 'Incomplete acquisition output' }
-                throw $script:mockState.Failures[$script:mockState.Attempts - 1]
+        foreach ($mockAcquisitionCommand in @('Save-PSResource', 'Install-PSResource'))
+        {
+            Mock -CommandName $mockAcquisitionCommand -MockWith {
+                $script:mockState.Attempts++
+                if ($script:mockState.Attempts -le $script:mockState.Failures.Count)
+                {
+                    if ($script:mockState.PartialOutput) { 'Incomplete acquisition output' }
+                    throw $script:mockState.Failures[$script:mockState.Attempts - 1]
+                }
+                $script:mockState.Resource
             }
-            $script:mockState.Resource
-        }
-        Mock -CommandName Install-PSResource -MockWith {
-            $script:mockState.Attempts++
-            if ($script:mockState.Attempts -le $script:mockState.Failures.Count)
-            {
-                if ($script:mockState.PartialOutput) { 'Incomplete acquisition output' }
-                throw $script:mockState.Failures[$script:mockState.Attempts - 1]
-            }
-            $script:mockState.Resource
         }
         Mock -CommandName Start-Sleep -MockWith { $script:mockState.Delays += $Seconds }
         Mock -CommandName Get-Date -MockWith { [System.DateTime]::new(2026, 12, 11, 12, 0, 0, [System.DateTimeKind]::Utc) }
@@ -296,18 +290,6 @@ Describe 'Invoke-PSResourceAcquisition' {
             }
         }
 
-        It 'Should keep a recovered error out of the caller error variable' {
-            InModuleScope -Parameters @{ MockOperation = $MockOperation } -ScriptBlock {
-                $script:mockState.Failures = @($script:mockState.HttpError)
-                $mockErrors = @()
-                Set-StrictMode -Version 1.0
-                $mockResult = Invoke-PSResourceAcquisition -Operation $MockOperation -Parameters $script:mockState.Parameters -ErrorVariable mockErrors
-
-                [System.Object]::ReferenceEquals($mockResult, $script:mockState.Resource) | Should-BeTrue
-                $mockErrors.Count | Should-Be 0
-            }
-        }
-
         It 'Should identify the retry without logging the repository URL' {
             InModuleScope -Parameters @{ MockOperation = $MockOperation } -ScriptBlock {
                 $script:mockState.Parameters.Repository = 'https://example.invalid/private-feed'
@@ -322,18 +304,6 @@ Describe 'Invoke-PSResourceAcquisition' {
                 $mockWarning | Should-MatchString '502'
                 $mockWarning | Should-MatchString '1/3'
                 $mockWarning.Contains('example.invalid') | Should-BeFalse
-            }
-        }
-
-        It 'Should preserve existing errors with an appended caller error variable' {
-            InModuleScope -Parameters @{ MockOperation = $MockOperation } -ScriptBlock {
-                $script:mockState.Failures = @($script:mockState.HttpError)
-                $mockErrors = @('Earlier caller error')
-                Set-StrictMode -Version 1.0
-                $null = Invoke-PSResourceAcquisition -Operation $MockOperation -Parameters $script:mockState.Parameters -ErrorVariable +mockErrors
-
-                $mockErrors.Count | Should-Be 1
-                $mockErrors[0] | Should-Be 'Earlier caller error'
             }
         }
 

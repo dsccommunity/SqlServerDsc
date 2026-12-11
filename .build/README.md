@@ -28,46 +28,19 @@ PSResourceGet call can still take time to return. Warnings identify the resource
 version, HTTP status, attempt, and delay without printing repository URLs or
 the complete parameter set.
 
-### Calling the helper
+Dot-source the helper and pass the existing acquisition parameters in a
+hashtable; see the examples in its comment-based help. It copies the hashtable,
+sets `ErrorAction = 'Stop'`, and returns only successful acquisition output.
+Partial output from failed attempts is discarded. Other options are forwarded.
 
-Dot-source the helper, then pass the existing acquisition parameters in a
-hashtable. The helper copies that hashtable and sets `ErrorAction = 'Stop'`.
-Versions, destination paths, scope, prerelease, and other acquisition options
-remain the caller's responsibility.
-
-```powershell
-. ./.build/Invoke-PSResourceAcquisition.ps1
-Invoke-PSResourceAcquisition -Operation Install -Parameters @{
-    Name = 'SqlServer'
-    Version = '22.2.0'
-    Scope = 'CurrentUser'
-    Repository = 'PSGallery'
-    TrustRepository = $true
-    Confirm = $false
-    PassThru = $true
-}
-```
-
-Only successful acquisition output is returned; partial output from failed
-attempts is discarded. On recovery, newly captured handled errors are removed
-from an explicitly supplied caller `-ErrorVariable`, preserving entries that
-preceded the call when append mode is used.
-
-Keep assertions and subsequent actions outside the helper. It does not retry
+Keep assertions and subsequent actions outside retries. The helper does not retry
 tests, DSC configuration, SQL operations, `Install-DscExe`, or entire jobs.
 Other dependency restore methods retain their existing behavior.
 
-### Validation and limits
-
-The unit tests in `tests/Unit/Build` inject transient and permanent failures
-without contacting the Gallery. They exercise both acquisition operations,
-the actual dependency restore calls, and all six installation callers. Caller
-tests verify that recovery continues once and permanent failure prevents
-subsequent assertions or actions. Run them with the repository's Pester
-configuration, including `Should.DisableV5 = true`.
-
-These tests demonstrate recovery from controlled eligible failures. They do
-not establish a hosted CI recovery rate or measure time saved during outages.
+Tests in `tests/Unit/Build` inject failures into both operations and the actual
+callers without contacting the Gallery. They use the repository's Pester
+configuration with `Should.DisableV5 = true`. Hosted recovery rates and time
+savings remain unmeasured.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
