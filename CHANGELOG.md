@@ -101,6 +101,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+- SqlEndpoint
+  - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
+    and `IpAddress` when they are specified. Their default values are only
+    used when the endpoint is created, so an endpoint that listens on another
+    port or IP address no longer reports that it is not in the desired state
+    when the parameters are left out ([issue #1099](https://github.com/dsccommunity/SqlServerDsc/issues/1099)).
 
 ### Changed
 
