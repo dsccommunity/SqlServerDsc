@@ -181,6 +181,30 @@ Describe 'Production SQL Agent readiness' {
         }
     }
 
+    It 'Should include the nested SQL error in the inspection error message' {
+        InModuleScope -ScriptBlock {
+            $mockSqlError = [System.InvalidOperationException]::new('SQL inspection rejected: diagnostic marker')
+            $script:agentConnection.QueryError = [System.InvalidOperationException]::new(
+                'An exception occurred while executing a Transact-SQL statement or batch.', $mockSqlError
+            )
+            $mockCaughtError = $null
+            try
+            {
+                Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            }
+            catch
+            {
+                $mockCaughtError = $_
+            }
+
+            # DSC's CIM boundary exposes the outer message, not the exception graph.
+            $mockCaughtError.Exception.Message | Should-MatchString 'SQL inspection rejected: diagnostic marker'
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
     It 'Rejects missing query results without retry' {
         InModuleScope -ScriptBlock {
             $script:agentConnection.MissingResult = $true
