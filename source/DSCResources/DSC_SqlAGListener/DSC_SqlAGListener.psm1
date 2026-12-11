@@ -558,6 +558,7 @@ function Test-TargetResource
 <#
     .SYNOPSIS
         Returns the listener with the specified name for the specified availability group.
+        Returns $null if the availability group or the listener does not exist.
 
     .PARAMETER InstanceName
         The SQL Server instance name of the primary replica. Default value is 'MSSQLSERVER'.
@@ -607,8 +608,11 @@ function Get-SQLAlwaysOnAvailabilityGroupListener
     }
     else
     {
-        $errorMessage = $script:localizedData.AvailabilityGroupNotFound -f $AvailabilityGroup, $InstanceName
-        New-ObjectNotFoundException -Message $errorMessage
+        Write-Verbose -Message (
+            $script:localizedData.AvailabilityGroupNotFound -f $AvailabilityGroup, $InstanceName
+        )
+
+        $availabilityGroupListener = $null
     }
 
     return $availabilityGroupListener
