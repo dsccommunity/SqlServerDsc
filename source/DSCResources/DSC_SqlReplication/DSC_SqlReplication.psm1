@@ -1054,7 +1054,15 @@ WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
 
             # SQL timeouts use whole seconds; this is a polling deadline, not cancellation.
             $ServerConnection.StatementTimeout = [System.Int32] [System.Math]::Ceiling([System.Math]::Min(5, $remaining))
-            $result = $ServerConnection.ExecuteWithResults($query, $false)
+            try
+            {
+                $result = $ServerConnection.ExecuteWithResults($query, $false)
+            }
+            catch
+            {
+                $errorMessage = $script:localizedData.FailedInFunction -f 'Wait-SqlReplicationAgent'
+                New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+            }
 
             if ($null -eq $result -or $result.Tables.Count -ne 1 -or $result.Tables[0].Rows.Count -ne 1)
             {
