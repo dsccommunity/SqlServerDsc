@@ -358,6 +358,8 @@ if ($UsePSResourceGet)
 
     if ($UsePSResourceGet)
     {
+        . (Join-Path -Path $PSScriptRoot -ChildPath '.build/Invoke-PSResourceAcquisition.ps1')
+
         $psResourceGetModule = Get-Module -Name $psResourceGetModuleName
 
         $psResourceGetModuleVersion = $psResourceGetModule.Version.ToString()
@@ -389,7 +391,7 @@ if ($UsePSResourceGet)
                 }
             }
 
-            Save-PSResource @savePowerShellGetParameters
+            Invoke-PSResourceAcquisition -Operation Save -Parameters $savePowerShellGetParameters
 
             Import-Module -Name "$PSDependTarget/PowerShellGet"
         }
@@ -969,12 +971,7 @@ try
                         # Clear all module from the current session so any new version fetched will be re-imported.
                         Get-Module -Name $savePSResourceParameters.Name | Remove-Module -Force
 
-                        Save-PSResource @savePSResourceParameters -ErrorVariable 'savePSResourceError'
-
-                        if ($savePSResourceError)
-                        {
-                            Write-Warning -Message 'Save-PSResource could not save (replace) one or more dependencies. This can be due to the module is loaded into the session (and referencing assemblies). Close the current session and open a new session and try again.'
-                        }
+                        Invoke-PSResourceAcquisition -Operation Save -Parameters $savePSResourceParameters
                     }
 
                     $progressPercentage += $percentagePerModule
