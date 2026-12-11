@@ -13,9 +13,9 @@ repository's integration test directory. In DSC Community modules, use
 DSC v3 coverage is optional and supplements any required Local Configuration
 Manager (LCM) integration test.
 
-Exercise the installed resource against real objects. Run integration tests in
-CI unless the user explicitly requests a local run and the repository permits
-it. Use `Get-ComputerName` for the CI host name where that helper is available.
+Exercise the installed resource against real objects. Local integration runs
+require an explicit user request and repository permission.
+Use `Get-ComputerName` for the CI host name where that helper is available.
 For PowerShell setup and cleanup commands, use `-Force` where needed to prevent
 prompts and `-ErrorAction 'Stop'` where supported. For expected PowerShell
 errors, use `Should-Throw` without matching exception message text.
@@ -47,3 +47,11 @@ absence then presence for creation, or presence then absence for removal,
 using the resource's representation of existence. Pass the same desired
 input to both `test` calls and assert that `inDesiredState` changes from
 false to true.
+
+## Check that CI selects each new test file
+
+Follow the integration job's configuration to the script or settings that
+select its Pester tests. For automatic discovery, place each new file where
+its path and name match the job's discovery rules. For an explicit file
+list, add any missing path after the tests it depends on. Check that the
+job's path and tag filters include the intended tests in every new file.
