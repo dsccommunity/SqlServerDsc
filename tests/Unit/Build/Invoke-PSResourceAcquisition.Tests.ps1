@@ -40,6 +40,9 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    $script:mockHadCiVariable = Test-Path -Path Env:SqlServerDscCI
+    $script:mockOriginalCiValue = $env:SqlServerDscCI
+    $env:SqlServerDscCI = $true
     $script:moduleName = 'GalleryAcquisitionTests'
     $mockHelperPath = Join-Path $PSScriptRoot '../../../.build/Invoke-PSResourceAcquisition.ps1'
     $mockResolverPath = Join-Path $PSScriptRoot '../../../Resolve-Dependency.ps1'
@@ -76,6 +79,15 @@ BeforeAll {
 }
 
 AfterAll {
+    if ($script:mockHadCiVariable)
+    {
+        $env:SqlServerDscCI = $script:mockOriginalCiValue
+    }
+    else
+    {
+        Remove-Item -Path Env:SqlServerDscCI -ErrorAction 'SilentlyContinue'
+    }
+
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
     $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
@@ -147,7 +159,7 @@ Describe 'Invoke-PSResourceAcquisition' {
 
         It 'Should recover from HTTP <MockStatus> on the next attempt' -ForEach $script:mockTransientStatuses {
             InModuleScope -Parameters @{ MockOperation = $MockOperation; MockStatus = $MockStatus } -ScriptBlock {
-                $script:mockState.HttpError.StatusCode = [System.Net.HttpStatusCode] $MockStatus
+                $script:mockState.HttpError.StatusCode = [System.Enum]::ToObject([System.Net.HttpStatusCode], $MockStatus)
                 $script:mockState.Failures = @($script:mockState.HttpError)
                 Set-StrictMode -Version 1.0
                 $mockResult = Invoke-PSResourceAcquisition -Operation $MockOperation -Parameters $script:mockState.Parameters
@@ -292,7 +304,7 @@ Describe 'Invoke-PSResourceAcquisition' {
                 $mockResult = Invoke-PSResourceAcquisition -Operation $MockOperation -Parameters $script:mockState.Parameters -ErrorVariable mockErrors
 
                 [System.Object]::ReferenceEquals($mockResult, $script:mockState.Resource) | Should-BeTrue
-                $mockErrors | Should-BeCollection -Count 0
+                $mockErrors.Count | Should-Be 0
             }
         }
 
@@ -313,13 +325,25 @@ Describe 'Invoke-PSResourceAcquisition' {
             }
         }
 
+        It 'Should preserve existing errors with an appended caller error variable' {
+            InModuleScope -Parameters @{ MockOperation = $MockOperation } -ScriptBlock {
+                $script:mockState.Failures = @($script:mockState.HttpError)
+                $mockErrors = @('Earlier caller error')
+                Set-StrictMode -Version 1.0
+                $null = Invoke-PSResourceAcquisition -Operation $MockOperation -Parameters $script:mockState.Parameters -ErrorVariable +mockErrors
+
+                $mockErrors.Count | Should-Be 1
+                $mockErrors[0] | Should-Be 'Earlier caller error'
+            }
+        }
+
         It 'Should honor Retry-After <MockHeader> within the delay limit' -ForEach $script:mockRetryHeaders {
             InModuleScope -Parameters @{
                 MockOperation = $MockOperation; MockHeader = $MockHeader; MockDelay = $MockDelay; MockAttempts = $MockAttempts
             } -ScriptBlock {
-                $script:mockState.HttpError.StatusCode = [System.Net.HttpStatusCode] 429
+                $script:mockState.HttpError.StatusCode = [System.Enum]::ToObject([System.Net.HttpStatusCode], 429)
                 $script:mockState.HttpError | Add-Member -NotePropertyName Response -NotePropertyValue ([PSCustomObject] @{
-                    StatusCode = [System.Net.HttpStatusCode] 429
+                    StatusCode = [System.Enum]::ToObject([System.Net.HttpStatusCode], 429)
                     Headers = @{ 'Retry-After' = $MockHeader }
                 })
                 $script:mockState.Failures = @($script:mockState.HttpError)
