@@ -31,15 +31,18 @@ BeforeDiscovery {
         param ($Node)
         $Node -is [System.Management.Automation.Language.CommandAst] -and
         $Node.GetCommandName() -eq 'It' -and
-        $Node.CommandElements[1].Value -like 'Should install SqlServer module version*'
+        $Node.CommandElements[-1] -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -and
+        $Node.CommandElements[-1].Extent.Text -match '\bInvoke-PSResourceAcquisition\b'
     }, $true)
+    $mockVersions = @('21.1.18256', '22.2.0', '22.4.5.1')
+    $mockIndex = 0
     foreach ($mockInstallTest in $mockInstallTests)
     {
         $script:mockCallerCases += @{
             MockLabel = $mockInstallTest.CommandElements[1].Value
             MockCode = $mockInstallTest.CommandElements[-1].ScriptBlock.EndBlock.Extent.Text
             MockName = 'SqlServer'
-            MockVersion = ($mockInstallTest.CommandElements[1].Value -split ' ')[-1]
+            MockVersion = $mockVersions[$mockIndex++]
             MockScope = 'AllUsers'
             MockPassThru = $true
             MockQuiet = $false
@@ -56,9 +59,9 @@ BeforeDiscovery {
         {
             foreach ($mockStep in $mockJob.steps)
             {
-                if ($mockStep.displayName -eq 'Install SqlServer module' -or $mockStep.name -eq 'installDSCv3')
+                if ($mockStep.pwsh -match '\bInvoke-PSResourceAcquisition\b')
                 {
-                    $mockIsSqlServer = $mockStep.displayName -eq 'Install SqlServer module'
+                    $mockIsSqlServer = $mockStep.pwsh -notmatch '\bInstall-DscExe\b'
                     $script:mockCallerCases += @{
                         MockLabel = '{0}: {1}' -f $mockStage.stage, $mockStep.displayName
                         MockCode = $mockStep.pwsh
