@@ -427,12 +427,10 @@ function Set-TargetResource
                 $invokeSqlDscQueryParameters.Encrypt = $true
             }
 
-            $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
-            $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
-            $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
-            $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
-            $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
-            $isReportServerDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase
+            $catalogState = Get-ReportServerCatalogState -DatabaseName $reportingServicesDatabaseName -SqlQueryParameters $invokeSqlDscQueryParameters
+            $databaseExists = $catalogState.DatabaseExists
+            $canViewAnyDatabase = $catalogState.CanViewAnyDatabase
+            $isReportServerDatabase = $catalogState.IsReportServerDatabase
 
             if (-not $databaseExists -and -not $canViewAnyDatabase)
             {
@@ -535,9 +533,9 @@ function Set-TargetResource
 
                     try
                     {
-                        $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
-                        $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
-                        $isReportServerDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase
+                        $catalogState = Get-ReportServerCatalogState -DatabaseName $reportingServicesDatabaseName -SqlQueryParameters $invokeSqlDscQueryParameters
+                        $databaseExists = $catalogState.DatabaseExists
+                        $isReportServerDatabase = $catalogState.IsReportServerDatabase
                     }
                     catch
                     {
@@ -1010,11 +1008,9 @@ function Test-TargetResource
         $invokeSqlDscQueryParameters.Encrypt = $true
     }
 
-    $escapedDatabaseName = $reportingServicesDatabaseName.Replace("'", "''")
-    $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
-    $databaseExistsResult = Invoke-SqlDscQuery @invokeSqlDscQueryParameters -Query $databaseExistsQuery -PassThru
-    $databaseExists = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
-    $canViewAnyDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
+    $catalogState = Get-ReportServerCatalogState -DatabaseName $reportingServicesDatabaseName -SqlQueryParameters $invokeSqlDscQueryParameters
+    $databaseExists = $catalogState.DatabaseExists
+    $canViewAnyDatabase = $catalogState.CanViewAnyDatabase
 
     if (-not $databaseExists)
     {
@@ -1043,7 +1039,7 @@ function Test-TargetResource
         $result = $false
     }
 
-    if ($databaseExists -and -not [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase)
+    if ($databaseExists -and -not $catalogState.IsReportServerDatabase)
     {
         $metadataQueryParameters = $invokeSqlDscQueryParameters.Clone()
         $metadataQueryParameters.DatabaseName = $reportingServicesDatabaseName
@@ -1132,4 +1128,41 @@ function Test-TargetResource
     }
 
     $result
+}
+
+<#
+    .SYNOPSIS
+        Gets database existence, visibility, and Reporting Services catalog markers.
+
+    .PARAMETER DatabaseName
+        Name of the Reporting Services catalog to inspect.
+
+    .PARAMETER SqlQueryParameters
+        Connection and execution parameters for Invoke-SqlDscQuery, including the
+        master database, statement timeout, and optional encryption setting.
+#>
+function Get-ReportServerCatalogState
+{
+    [CmdletBinding()]
+    [OutputType([System.Collections.Hashtable])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $DatabaseName,
+
+        [Parameter(Mandatory = $true)]
+        [System.Collections.Hashtable]
+        $SqlQueryParameters
+    )
+
+    $escapedDatabaseName = $DatabaseName.Replace("'", "''")
+    $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
+    $databaseExistsResult = Invoke-SqlDscQuery @SqlQueryParameters -Query $databaseExistsQuery -PassThru
+
+    return @{
+        DatabaseExists         = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
+        CanViewAnyDatabase     = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].CanViewAnyDatabase
+        IsReportServerDatabase = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].IsReportServerDatabase
+    }
 }
