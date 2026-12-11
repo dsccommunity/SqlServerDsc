@@ -8,14 +8,19 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 - Test with localized strings: Use `InModuleScope -ScriptBlock { $script:localizedData.Key }`
 - Mock files: Use `$TestDrive` variable (path to the test drive)
 - All public commands require parameter set validation tests
-- After modifying classes, always run tests in new session (for changes to take effect)
 
 ## Test Setup Requirements
 
-Use this exact setup block before `Describe`:
+Every new unit test file must begin with the following header template,
+before the first `Describe` block. In both new and existing files, extend the
+header with any setup or cleanup the test requires.
+
+- Load stub types referenced by module classes before importing the module.
+- If setup changes an existing environment variable, restore its previous
+  value in `AfterAll`.
 
 ```powershell
-[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param ()
 
 BeforeDiscovery {
@@ -41,8 +46,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:moduleName = '{MyModuleName}'
-
+    $script:moduleName = '{ModuleName}'
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
@@ -62,6 +66,8 @@ AfterAll {
 ## Required Test Templates
 
 ### Parameter Set Validation
+Adapt it to the command and module under test.
+
 Single parameter set:
 ```powershell
 It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -76,8 +82,8 @@ It 'Should have the correct parameters in parameter set <ExpectedParameterSetNam
             @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
             @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
         )
-    $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-    $result.ParameterListAsString | Should -Be $ExpectedParameters
+    $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+    $result.ParameterListAsString | Should-Be $ExpectedParameters
 }
 ```
 
@@ -87,6 +93,6 @@ Multiple parameter sets: Use same pattern with multiple hashtables in `-ForEach`
 ```powershell
 It 'Should have ParameterName as a mandatory parameter' {
     $parameterInfo = (Get-Command -Name 'CommandName').Parameters['ParameterName']
-    $parameterInfo.Attributes.Mandatory | Should -BeTrue
+    $parameterInfo.Attributes.Mandatory | Should-BeTrue
 }
 ```
