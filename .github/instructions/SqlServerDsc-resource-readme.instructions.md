@@ -24,9 +24,12 @@ answer the questions that affect how the user configures the resource.
 
 ## Explain the consequences of limitations
 
-Describe when the limitation applies, how it affects the outcome, and what the
-user can do. Keep technical details that help the user act. Leave internal
-control flow and design decisions in developer documentation.
+For each limitation or technical detail, ask **"What should the user do
+differently as a result of knowing this?"**
+
+State when the limitation applies, how it affects the outcome, and what the
+user can do. Leave internal control flow and design decisions in developer
+documentation.
 
 For example, if the resource only checks for the presence of a few tables,
 explain what the user must verify before connecting to a restored catalog.
