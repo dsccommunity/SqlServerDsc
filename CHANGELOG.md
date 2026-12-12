@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The password check in `Test-TargetResource` now connects to the `master`
     database, so it no longer depends on the login's default database being
     available, for example a database in an availability group on a secondary
-    replica. A connection error other than a failed login (error 18456) is now
+    replica. A connection error other than a failed login (error 18456), an
+    expired password (18487) or a password that must be changed (18488) is now
     thrown instead of being reported as a wrong password, which made
     `Set-TargetResource` reset the password. A disabled login whose password is
     correct (error 18470) is in desired state also when `Disabled` is not

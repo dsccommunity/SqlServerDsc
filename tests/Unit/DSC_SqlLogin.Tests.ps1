@@ -707,6 +707,82 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                 }
             }
 
+            Context 'When the parameter Disabled is set to False for a SQL login (and the password must be changed)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account must be changed'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18488 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should return $false' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeFalse
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to False for a SQL login (and the password has expired)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account has expired'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18487 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should return $false' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeFalse
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
             Context 'When the parameter Disabled is set to False for a SQL login (and the database cannot be opened)' {
                 BeforeAll {
                     Mock -CommandName Connect-SQL -MockWith {

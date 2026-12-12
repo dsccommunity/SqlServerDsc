@@ -653,6 +653,10 @@ function Test-TargetResource
                         18470 - Username and password are correct, but
                         account is disabled.
                         18456 - Login failed for user.
+                        18487 - Login failed, the password has expired.
+                        18488 - Login failed, the password must be changed.
+                        Both are handled as before this change: the password
+                        is set again.
                         Any other error does not show that the password is
                         wrong, so it is not reported as password drift.
                     #>
@@ -662,7 +666,11 @@ function Test-TargetResource
                             $script:localizedData.PasswordValidButLoginDisabled -f $Name
                         )
                     }
-                    elseif ((Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456))
+                    elseif (
+                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456) -or
+                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18487) -or
+                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18488)
+                    )
                     {
                         Write-Verbose -Message (
                             '{0} {1}' -f
@@ -670,7 +678,7 @@ function Test-TargetResource
                             ($script:localizedData.PasswordValidationFailedMessage -f $_.Exception.message)
                         )
 
-                        # The password was not correct, password validation failed
+                        # The password was not correct, has expired or must be changed
                         $testPassed = $false
                     }
                     else
