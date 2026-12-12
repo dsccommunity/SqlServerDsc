@@ -80,6 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     as installed, so the feature is no longer reported as missing after a
     successful install.
     ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
+  - `Test-TargetResource` now returns `$false` for the setup actions `AddNode`,
+    `InstallFailoverCluster` and `CompleteFailoverCluster` with Analysis Services
+    as the desired feature (without `SQLENGINE`) when the Analysis Services
+    instance is not clustered, including when no `FailoverCluster*` parameters
+    are passed. Before, a standalone Analysis Services instance was reported
+    as in the desired state.
+    ([issue #2510](https://github.com/dsccommunity/SqlServerDsc/issues/2510))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
 - SqlWindowsFirewall
