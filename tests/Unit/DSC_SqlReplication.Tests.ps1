@@ -77,6 +77,268 @@ AfterAll {
     Remove-Item -Path 'env:SqlServerDscCI'
 }
 
+Describe 'Production SQL Agent readiness' {
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection = [PSCustomObject] @{
+                ServerInstance = 'publisher\INSTANCE'
+                StatementTimeout = 42
+                QueryCount = 0
+                LastQuery = ''
+                ObservedTimeout = 0
+                StartingFlags = @(0)
+                ServiceStatus = 4
+                QueryError = $null
+                MissingResult = $false
+            }
+            $script:agentConnection | Add-Member -MemberType ScriptMethod -Name ExecuteWithResults -Value {
+                param ($Query)
+                $this.LastQuery = $Query
+                $this.ObservedTimeout = $this.StatementTimeout
+                $index = [System.Math]::Min($this.QueryCount, $this.StartingFlags.Count - 1)
+                $this.QueryCount++
+                if ($this.QueryError) { throw $this.QueryError }
+                $result = [System.Data.DataSet]::new()
+                if (-not $this.MissingResult)
+                {
+                    $table = $result.Tables.Add('Agent')
+                    $null = $table.Columns.Add('ServiceStatus', [int])
+                    $null = $table.Columns.Add('IsStarting', [int])
+                    $null = $table.Rows.Add($this.ServiceStatus, $this.StartingFlags[$index])
+                }
+                return ,$result
+            }
+        }
+        Mock Start-Sleep {}
+    }
+
+    It 'Uses the existing publisher connection and returns immediately when Agent is ready' {
+        InModuleScope -ScriptBlock {
+            @(Wait-SqlReplicationAgent -ServerConnection $script:agentConnection).Count | Should-Be 0
+            $script:agentConnection.QueryCount | Should-Be 1
+            ($script:agentConnection.LastQuery -match 'master\.dbo\.xp_sqlagent_is_starting') | Should-BeTrue
+            ($script:agentConnection.LastQuery -match 'master\.sys\.dm_server_services') | Should-BeTrue
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Selects only the Agent executable when the instance directory also contains sqlagent' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            $predicate = [regex]::Match($script:agentConnection.LastQuery, "(?i)WHERE\s+LOWER\(\[filename\]\)\s+LIKE\s+N'([^']*)'")
+            $predicate.Success | Should-BeTrue
+
+            # For these literal paths and percent-only patterns, -like models SQL LIKE.
+            $pattern = $predicate.Groups[1].Value.Replace('%', '*')
+            $directory = 'C:\Program Files\Microsoft SQL Server\MSSQL16.SQLAgentTest\MSSQL\Binn'
+            foreach ($engine in @("$directory\sqlservr.exe", "`"$directory\sqlservr.exe`" -sSQLAgentTest"))
+            {
+                ($engine -like $pattern) | Should-BeFalse
+            }
+
+            foreach ($agent in @("$directory\SQLAGENT.EXE", "`"$directory\SQLAGENT.EXE`" -i SQLAgentTest"))
+            {
+                ($agent -like $pattern) | Should-BeTrue
+            }
+        }
+    }
+
+    It 'Waits through Running while Agent startup is still in progress' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.StartingFlags = @(1, 0)
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            $script:agentConnection.QueryCount | Should-Be 2
+            Should-Invoke Start-Sleep -Exactly -Times 1
+        }
+    }
+
+    It 'Observes an already-ready Agent with a two-second polling budget' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection -TimeoutSeconds 2
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.ObservedTimeout | Should-Be 2
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Restores the existing connection statement timeout after a successful check' {
+        InModuleScope -ScriptBlock {
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            ($script:agentConnection.ObservedTimeout -le 5) | Should-BeTrue
+            $script:agentConnection.ObservedTimeout | Should-BeGreaterThan 0
+            $script:agentConnection.StatementTimeout | Should-Be 42
+        }
+    }
+
+    It 'Propagates inspection failures without retry and restores the connection timeout' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.QueryError = 'agent-inspection-denied'
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*agent-inspection-denied*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Should include the nested SQL error in the inspection error message' {
+        InModuleScope -ScriptBlock {
+            $mockSqlError = [System.InvalidOperationException]::new('SQL inspection rejected: diagnostic marker')
+            $script:agentConnection.QueryError = [System.InvalidOperationException]::new(
+                'An exception occurred while executing a Transact-SQL statement or batch.', $mockSqlError
+            )
+            $mockCaughtError = $null
+            try
+            {
+                Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+            }
+            catch
+            {
+                $mockCaughtError = $_
+            }
+
+            # DSC's CIM boundary exposes the outer message, not the exception graph.
+            $mockCaughtError.Exception.Message | Should-MatchString 'SQL inspection rejected: diagnostic marker'
+            $script:agentConnection.QueryCount | Should-Be 1
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Rejects missing query results without retry' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.MissingResult = $true
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Rejects an unknown startup flag rather than treating it as ready' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.StartingFlags = @(9)
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-NotInvoke Start-Sleep
+        }
+    }
+
+    It 'Times out for a stopped Agent even when its startup flag is clear' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.ServiceStatus = 1
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection -TimeoutSeconds 0.05 -PollIntervalSeconds 0.01 } |
+                Should-Throw -ExceptionType ([System.TimeoutException])
+            $script:agentConnection.QueryCount | Should-BeGreaterThan 0
+            $script:agentConnection.StatementTimeout | Should-Be 42
+        }
+    }
+}
+
+Describe 'Production Agent wait before replication mutations' {
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            $script:agentEvents = [System.Collections.Generic.List[string]]::new()
+            $script:agentReplication = [PSCustomObject] @{ IsDistributor = $false; IsPublisher = $false }
+            $script:agentSetParameters = @{
+                InstanceName = 'MSSQLSERVER'
+                DistributorMode = 'Local'
+                WorkingDirectory = 'C:\Temp'
+                AdminLinkCredentials = [pscredential]::new('AdminLink', [securestring]::new())
+            }
+        }
+        Mock Import-SqlDscPreferredModule {}
+        Mock Get-SqlInstanceMajorVersion { '16' }
+        Mock Get-SqlLocalServerName { 'PUBLISHER' }
+        Mock New-ServerConnection { [PSCustomObject] @{ ServerInstance = $SqlServerName } }
+        Mock New-ReplicationServer { & (Get-Module DSC_SqlReplication) { $script:agentReplication } }
+        Mock Wait-SqlReplicationAgent {
+            & (Get-Module DSC_SqlReplication) {
+                param ($Target)
+                $script:agentEvents.Add('wait:' + $Target)
+            } $ServerConnection.ServerInstance
+        }
+        Mock New-DistributionDatabase {
+            & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('database') }
+            [PSCustomObject] @{}
+        }
+        Mock Install-LocalDistributor { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('install-local') } }
+        Mock Register-DistributorPublisher { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('register') } }
+        Mock Install-RemoteDistributor { & (Get-Module DSC_SqlReplication) { $script:agentEvents.Add('install-remote') } }
+        Mock Uninstall-Distributor {}
+    }
+
+    It 'Waits on the local instance before constructing and installing distribution' {
+        InModuleScope -ScriptBlock {
+            Set-TargetResource @script:agentSetParameters
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER,database,install-local,register'
+        }
+    }
+
+    It 'Checks publisher and remote distributor before registering or installing either side' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            Set-TargetResource @script:agentSetParameters
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER,wait:DISTRIBUTOR\NAMED,register,install-remote'
+        }
+    }
+
+    It 'Does not mutate distribution after a local readiness timeout' {
+        Mock Wait-SqlReplicationAgent { throw [System.TimeoutException]::new('Agent startup timed out') }
+        InModuleScope -ScriptBlock {
+            { Set-TargetResource @script:agentSetParameters } | Should-Throw -ExceptionType ([System.TimeoutException])
+            $script:agentEvents.Count | Should-Be 0
+        }
+        Should-NotInvoke New-DistributionDatabase
+        Should-NotInvoke Install-LocalDistributor
+        Should-NotInvoke Register-DistributorPublisher
+    }
+
+    It 'Does not mutate either side when remote Agent inspection is denied' {
+        Mock Wait-SqlReplicationAgent { throw [System.UnauthorizedAccessException]::new('Agent inspection denied') } -ParameterFilter {
+            $ServerConnection.ServerInstance -eq 'DISTRIBUTOR\NAMED'
+        }
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            { Set-TargetResource @script:agentSetParameters } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+            ($script:agentEvents -join ',') | Should-Be 'wait:PUBLISHER'
+        }
+        Should-NotInvoke Register-DistributorPublisher
+        Should-NotInvoke Install-RemoteDistributor
+    }
+
+    It 'Does not wait for a converged local distributor' {
+        InModuleScope -ScriptBlock {
+            $script:agentReplication.IsDistributor = $true
+            Set-TargetResource @script:agentSetParameters
+            $script:agentEvents.Count | Should-Be 0
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+    }
+
+    It 'Does not wait for a converged remote publisher' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.DistributorMode = 'Remote'
+            $script:agentSetParameters.RemoteDistributor = 'DISTRIBUTOR\NAMED'
+            $script:agentReplication.IsPublisher = $true
+            Set-TargetResource @script:agentSetParameters
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+        Should-NotInvoke Register-DistributorPublisher
+    }
+
+    It 'Does not require a running Agent to remove replication' {
+        InModuleScope -ScriptBlock {
+            $script:agentSetParameters.Ensure = 'Absent'
+            $script:agentReplication.IsDistributor = $true
+            Set-TargetResource @script:agentSetParameters
+        }
+        Should-NotInvoke Wait-SqlReplicationAgent
+        Should-Invoke Uninstall-Distributor -Exactly -Times 1
+    }
+}
+
 Describe 'Helper functions' {
     Context 'Get-SqlLocalServerName' {
         It 'Should return COMPUTERNAME given MSSQLSERVER' {
@@ -140,6 +402,7 @@ Describe 'The system is not in the desired state given Local distribution mode' 
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -315,6 +578,7 @@ Describe 'The system is not in the desired state given Remote distribution mode'
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -508,6 +772,7 @@ Describe 'The system is in sync given Local distribution mode' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -681,6 +946,7 @@ Describe 'The system is in sync given Remote distribution mode' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -853,6 +1119,7 @@ Describe 'The system is not in desired state given Local distribution, but shoul
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -1025,6 +1292,7 @@ Describe 'The system is not in desired state given Remote distribution, but shou
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 
@@ -1197,6 +1465,7 @@ Describe 'The system is in sync when Absent' {
         Mock -CommandName Install-RemoteDistributor
         Mock -CommandName Register-DistributorPublisher
         Mock -CommandName Uninstall-Distributor
+        Mock -CommandName Wait-SqlReplicationAgent
         Mock -CommandName Import-SqlDscPreferredModule
     }
 

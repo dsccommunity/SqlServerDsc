@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- SqlReplication
+  - Wait for SQL Agent readiness under the resource execution identity before
+    configuring distribution, including both instances for remote distribution.
+    Fail before replication changes when readiness cannot be established.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
+
 - SqlServerDsc
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
