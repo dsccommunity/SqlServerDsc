@@ -44,10 +44,9 @@ State when the limitation applies, how it affects the outcome, and what the
 user can do. Leave internal control flow and design decisions in developer
 documentation.
 
-For example, if the resource only checks for the presence of a few tables,
-explain what the user must verify before connecting to a restored catalog.
-Name the tables in the permission requirements if the user needs those names
-to grant access.
+For example, if a setting takes effect only after a service restart, name the
+service and explain whether the resource restarts it automatically. If users
+must restart it themselves, tell them when.
 
 ## Review each paragraph
 
