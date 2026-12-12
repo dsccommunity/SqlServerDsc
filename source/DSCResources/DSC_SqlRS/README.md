@@ -16,21 +16,24 @@ The account that runs the resource needs the permissions for each applicable
 task. If you set **PsDscRunAsCredential**, give these permissions to the
 account you specify.
 
-- For each consistency check, the account must be able to connect to the
+- For each consistency check, the account needs access to `master` on the
   _SQL Server_ instance. If the catalog exists, the account also needs
   access to it. Keep this access after setup.
 - To create a catalog, the account needs permission to create databases.
-  It also needs `VIEW ANY DATABASE` or `ALTER ANY DATABASE` to check that
-  the database name is available. If you use an existing catalog, the
-  account does not need permission to create databases.
+  If necessary, grant `CREATE DATABASE` in `master` for this task.
+  You can omit this permission if you use an existing catalog.
+- To check that a new catalog name is available, the login can use
+  `VIEW ANY DATABASE` on the instance. If the login already has
+  `ALTER ANY DATABASE`, it needs no additional permission for this check.
 - The account must be able to grant database access to the SSRS service
   account. This applies when you connect SSRS to a new or existing catalog.
 
 ### Catalog metadata
 
-For each consistency check, the account needs access to the metadata for
-`dbo.ConfigurationInfo` and `dbo.Catalog` in the existing catalog. You can
-grant `VIEW DEFINITION` on these two tables or on the database.
+For each consistency check, the account must be able to see the metadata
+for `dbo.ConfigurationInfo` and `dbo.Catalog` in the existing catalog.
+If the account cannot see the metadata for a table, grant `VIEW DEFINITION`
+on that table. You do not need to grant it on the entire database.
 `VIEW ANY DATABASE` alone does not give access to table metadata.
 
 ## Choose a catalog
@@ -128,8 +131,8 @@ After the server joins, run DSC again.
 
 Check the _SQL Server_ instance and the catalog name. If the database exists,
 make sure that the account that runs the resource can see it. For a new
-database, check that the account has `VIEW ANY DATABASE` or
-`ALTER ANY DATABASE`.
+database, verify that the login can check the availability of the name.
+See **SQL permissions**.
 
 ### `DSC_SQLRS0005` — Cannot verify the catalog
 

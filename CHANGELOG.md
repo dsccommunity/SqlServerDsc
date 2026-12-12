@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
-    for MOF-based and class-based resources.
+    for MOF-based and class-based resources. The guidance covers how to
+    document the minimum permissions for each operation.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command

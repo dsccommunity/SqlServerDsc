@@ -16,10 +16,12 @@
 
         ### SQL permissions
 
-        To manage audits, the account that connects to the _SQL Server_ instance
-        must have the `ALTER ANY SERVER AUDIT` permission. By default, _SqlAudit_
-        uses the account that runs the resource.
+        For each consistency check, the account that connects to _SQL Server_
+        must be able to read the audit settings. To create, change, or remove
+        an audit, this account needs `ALTER ANY SERVER AUDIT` on the instance.
+        This permission also lets the account read the audit settings.
 
+        By default, _SqlAudit_ connects as the account that runs the resource.
         To run the entire resource as a different user, set **PsDscRunAsCredential**.
         If only the SQL connection needs a different account, set **Credential**
         instead.
@@ -154,8 +156,9 @@
         Select what happens if _SQL Server_ cannot write an audit event.
         By default, `Continue` lets the operation proceed without a record of
         the event. Use `FailOperation` to prevent the audited operation.
-        Use `Shutdown` to stop the _SQL Server_ instance. To select `Shutdown`,
-        your account must have the `SHUTDOWN` permission.
+        Use `Shutdown` to stop the _SQL Server_ instance. If you select
+        `Shutdown`, the account that connects to _SQL Server_ also needs
+        the `SHUTDOWN` permission on the instance.
 
     .PARAMETER QueueDelay
         Specify how long _SQL Server_ can wait before it processes audit events.

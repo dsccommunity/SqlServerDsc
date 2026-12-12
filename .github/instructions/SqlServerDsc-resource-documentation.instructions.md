@@ -65,8 +65,8 @@ the minimum supported version.
 Start with what the resource manages and when to use it. For each scenario,
 answer the questions that affect how the user configures the resource.
 
-- What must be in place before applying the configuration? List dependencies
-  and specify which account needs each permission and when.
+- What must be in place before the user applies the configuration? List
+  the dependencies for that scenario.
 - Which settings should the user choose? Explain which settings require or
   exclude each other. When a default affects that choice, describe what
   happens if the user omits the setting.
@@ -74,6 +74,23 @@ answer the questions that affect how the user configures the resource.
   themselves before or after DSC runs.
 - How can the user recognize and correct a common mistake? Put the corrective
   action alongside the symptom or error message.
+
+## Document permissions using the principle of least privilege
+
+For each operation, identify the account that performs it. Check the
+resource implementation and the official product documentation to determine
+the minimum permissions and the narrowest scope that supports the operation.
+
+- Name each permission, the account that needs it, and where to grant it.
+  Distinguish initial setup from routine checks and later changes.
+- Recommend a privileged role only if the operation requires membership.
+  If a broader permission also works, explain when an existing grant is
+  sufficient without recommending that users grant it.
+- If you cannot verify the minimum permissions, describe what the account
+  must be able to do. Do not guess which permissions or roles it needs.
+
+Ask **"Would a user following this guidance grant more permissions than
+the resource requires?"**
 
 ## Explain the consequences of limitations
 
