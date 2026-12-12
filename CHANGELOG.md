@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- DSC_SqlRS
+  - Added the optional parameter `DatabaseName` to configure a custom-named or
+    existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
+    Catalog existence is checked for both explicitly configured and automatically
+    derived database names before any catalog-creation script is executed. The
+    resource fails closed when the SQL login cannot safely determine absence.
+    Existing databases must contain the core Reporting Services catalog schema;
+    incomplete or unverifiable databases are preserved rather than recreated.
+    When an existing catalog requires scale-out activation, the resource now
+    reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
@@ -27,6 +37,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 
 ### Fixed
+
+- DSC_SqlRS
+  - Honor `StatementTimeout` during desired-state catalog and metadata checks.
+  - Preserve existing URL reservations during catalog or endpoint changes when
+    URL reservation parameters are omitted.
+  - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
+  - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
+  - Clarify marker-table checks and metadata permissions for existing catalogs.
+  - Verify SQL connectivity and catalog existence on every desired-state test.
+  - Preserve initialized catalog names when `DatabaseName` is omitted, while
+    continuing to check connectivity and catalog existence.
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
   - Wait for mounted integration media to expose a drive letter and accessible
