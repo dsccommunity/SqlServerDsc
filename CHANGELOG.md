@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added adapted resource manifest generation to the build pipeline.
+  - Added the optional parameter `DatabaseName` to `Connect-Sql` in the module
+    SqlServerDsc.Common to choose the database the connection opens.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
 - SqlSetup
@@ -38,6 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- SqlLogin
+  - The password check in `Test-TargetResource` now connects to the `master`
+    database, so it no longer depends on the login's default database being
+    available, for example a database in an availability group on a secondary
+    replica. A connection error other than a failed login (error 18456) is now
+    thrown instead of being reported as a wrong password, which made
+    `Set-TargetResource` reset the password. A disabled login whose password is
+    correct (error 18470) is in desired state also when `Disabled` is not
+    specified. ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when

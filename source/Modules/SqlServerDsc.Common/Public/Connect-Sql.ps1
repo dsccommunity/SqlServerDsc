@@ -30,6 +30,10 @@
     .PARAMETER Encrypt
         Specifies if encryption should be used.
 
+    .PARAMETER DatabaseName
+        Specifies the database to connect to (the Initial Catalog of the
+        connection). If not specified, the login's default database is used.
+
     .EXAMPLE
         Connect-Sql
 
@@ -90,7 +94,12 @@ function Connect-Sql
 
         [Parameter()]
         [System.Management.Automation.SwitchParameter]
-        $Encrypt
+        $Encrypt,
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [System.String]
+        $DatabaseName
     )
 
     Import-SqlDscPreferredModule
@@ -137,6 +146,11 @@ function Connect-Sql
     if ($Encrypt.IsPresent)
     {
         $sqlConnectionContext.EncryptConnection = $true
+    }
+
+    if ($PSBoundParameters.ContainsKey('DatabaseName'))
+    {
+        $sqlConnectionContext.DatabaseName = $DatabaseName
     }
 
     if ($PSCmdlet.ParameterSetName -eq 'SqlServer')
