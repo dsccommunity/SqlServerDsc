@@ -1,8 +1,9 @@
 # Description
 
-Use _SqlRS_ to initialize an installed _SQL Server Reporting Services_ (SSRS)
-instance, connect it to a report server database (the catalog), and configure
-the web service and portal URLs.
+Use _SqlRS_ to initialize and configure an installed instance of
+_SQL Server Reporting Services_ (SSRS). The resource connects SSRS to a
+report server database (the catalog) and configures the web service and
+portal URLs.
 
 ## Requirements
 
@@ -11,89 +12,105 @@ the web service and portal URLs.
 
 ### SQL permissions
 
-Grant the following permissions to the account that runs the resource. If you
-set **PsDscRunAsCredential**, use the account specified in that credential.
+The account that runs the resource needs the permissions for each applicable
+task. If you set **PsDscRunAsCredential**, give these permissions to the
+account you specify.
 
-- **Every consistency check** requires a connection to the _SQL Server_
-  instance and access to the catalog once it exists. Keep these permissions
-  after setup.
-  The account must be able to view metadata for `dbo.ConfigurationInfo` and
-  `dbo.Catalog`. You can grant `VIEW DEFINITION` on those two tables or on the
-  database. `VIEW ANY DATABASE` alone does not expose table metadata.
-- **Creating a catalog** also requires permission to create databases and
-  either `VIEW ANY DATABASE` or `ALTER ANY DATABASE` to confirm that the name
-  is available. You can use an existing catalog without granting permission
-  to create databases.
-- **Connecting SSRS to a new or existing catalog** requires permission to
-  grant the SSRS service account access to the report server databases.
+- For each consistency check, the account must be able to connect to the
+  _SQL Server_ instance. If the catalog exists, the account also needs
+  access to it. Keep this access after setup.
+- To create a catalog, the account needs permission to create databases.
+  It also needs `VIEW ANY DATABASE` or `ALTER ANY DATABASE` to check that
+  the database name is available. If you use an existing catalog, the
+  account does not need permission to create databases.
+- The account must be able to grant database access to the SSRS service
+  account. This applies when you connect SSRS to a new or existing catalog.
+
+### Catalog metadata
+
+For each consistency check, the account needs access to the metadata for
+`dbo.ConfigurationInfo` and `dbo.Catalog` in the existing catalog. You can
+grant `VIEW DEFINITION` on these two tables or on the database.
+`VIEW ANY DATABASE` alone does not give access to table metadata.
 
 ## Choose a catalog
 
-Set **InstanceName** to the SSRS instance on the target node. Use
-**DatabaseServerName** and **DatabaseInstanceName** to identify the
+Set **InstanceName** to the name of the SSRS instance on the target node.
+Use **DatabaseServerName** and **DatabaseInstanceName** to identify the
 _SQL Server_ instance that hosts the catalog.
 
-Set **DatabaseName** if you want to choose the catalog name. Specify only
-the primary database name. SSRS derives the temporary database name from it.
+To select a catalog by name, set **DatabaseName** to the name of the
+primary database. SSRS uses this name to determine the name of the
+temporary database.
 
 ### Initialize a new report server
 
-- To have _SqlRS_ create a catalog, choose an unused database name. Creating
-  an empty database with that name first prevents initialization.
-- To reuse a catalog, specify an existing SSRS database. If you restored it,
-  verify that recovery is complete and the catalog is ready to use before
-  applying the configuration.
+- To create a catalog, select a database name that is available. If you
+  create an empty database with that name first, _SqlRS_ cannot initialize
+  the report server.
+- To use an existing catalog, specify the name of an SSRS database. If you
+  restored the database, make sure that recovery is complete. Check that the
+  catalog is ready for use before you apply the configuration.
 - To join a scale-out deployment, specify the shared catalog. If the server
-  is waiting to join, follow the steps for `DSC_SQLRS0003` below.
+  waits for approval, follow the steps for `DSC_SQLRS0003` below.
 
-If you omit **DatabaseName** during initialization, the default depends on
-which SSRS instance you are configuring.
+If you omit **DatabaseName** during initialization, _SqlRS_ selects a name
+for the catalog.
 
-- For SSRS 2017 and later, or a default instance on earlier versions, the
-  name is `ReportServer`.
-- For a named instance on SSRS 2016 or earlier, _SqlRS_ appends `$` and the
-  SSRS instance name to `ReportServer`. For example, the default for `Finance`
-  is `ReportServer$Finance`.
+- For SSRS 2017 or later, _SqlRS_ uses `ReportServer`.
+- For SSRS 2016 or earlier, _SqlRS_ uses `ReportServer` for the default
+  instance. For a named instance, it adds `$` and the SSRS instance name.
+  For example, the default catalog name for `Finance` is `ReportServer$Finance`.
 
 ### Change the catalog or move to another SQL Server instance
 
-Make sure the catalog already exists on the destination _SQL Server_ instance.
-_SqlRS_ keeps the current catalog name if you omit **DatabaseName**, even
-when you change **DatabaseServerName** or **DatabaseInstanceName**. Specify
-**DatabaseName** if the destination catalog has a different name.
+Make sure that the catalog exists on the destination _SQL Server_ instance.
+If you omit **DatabaseName**, _SqlRS_ keeps the current catalog name.
+This also applies when you change **DatabaseServerName** or
+**DatabaseInstanceName**. If the destination catalog has a different name,
+specify that name in **DatabaseName**.
 
-_SqlRS_ can change the connection only when SSRS currently connects using
-its service account. If the connection uses SQL authentication or explicit
-Windows credentials, use _Report Server Configuration Manager_ to change it
-before applying the updated DSC configuration.
+_SqlRS_ can change the connection only if SSRS uses its service account
+for the current connection. If SSRS uses SQL authentication or explicit
+Windows credentials, change the connection in
+_Report Server Configuration Manager_. Then apply the new DSC configuration.
 
-## Configure connections and URLs
+## Configure SQL connections
 
-- To require encryption for the SQL connections that DSC uses to check and
-  configure the catalog, set **Encrypt** to `Mandatory`. _SqlRS_ treats
-  `Strict` the same as `Mandatory`. If you omit **Encrypt** or set it to
-  `Optional`, the SQL client and server settings determine encryption.
-- If SQL connections or queries time out, adjust **StatementTimeout**. The
-  default is `600` seconds (10 minutes) for each connection attempt and query.
-- Use **ReportServerReservedUrl** for the web service and **ReportsReservedUrl**
-  for the portal. For each parameter you set, include every reservation you
-  want to keep. If you omit either parameter, _SqlRS_ uses `http://+:80`
-  for that application during initialization and keeps its existing
-  reservations on an initialized server.
+To require encryption when DSC checks or configures the catalog, set
+**Encrypt** to `Mandatory`. In _SqlRS_, `Strict` has the same effect as
+`Mandatory`. If you omit **Encrypt** or select `Optional`, the SQL client
+and server settings determine whether the connection uses encryption.
+
+If a connection or query times out, adjust **StatementTimeout**. The
+default is `600` seconds (10 minutes). This limit applies separately to
+each connection attempt and each query.
+
+## Configure URL reservations
+
+Use **ReportServerReservedUrl** for the web service and **ReportsReservedUrl**
+for the portal. For each parameter you set, include all the reservations
+you want to keep.
+
+If you omit a parameter during initialization, _SqlRS_ uses `http://+:80`
+for that application. If you omit it on an initialized server, _SqlRS_
+keeps the existing reservations for that application.
 
 ## Plan for service restarts
 
-Initial setup restarts the SSRS service even if **SuppressRestart** is `$true`.
-On an initialized server, set **SuppressRestart** to `$true` to schedule the
-restart yourself. If SSRS needs more time to become available after an
-automatic restart, set **RestartTimeout** to the number of additional seconds
-DSC should wait.
+During initialization, _SqlRS_ restarts the SSRS service even if you set
+**SuppressRestart** to `$true`. On an initialized server, set
+**SuppressRestart** to `$true` if you want to restart the service yourself.
+
+If SSRS needs more time to start after an automatic restart, use
+**RestartTimeout**. Specify how many additional seconds DSC must wait
+before it continues.
 
 ## Known issues
 
-For HTTPS, configure the certificate bindings separately and specify HTTPS
-URL reservations. Setting **UseSsl** to `$true` does not bind a certificate.
-See [issue #587](https://github.com/dsccommunity/SqlServerDsc/issues/587).
+If you use HTTPS, specify HTTPS URL reservations. Configure the certificate
+bindings separately. When you set **UseSsl** to `$true`, _SqlRS_ does not
+bind a certificate. See [issue #587](https://github.com/dsccommunity/SqlServerDsc/issues/587).
 
 [View open issues for _SqlRS_](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlRS).
 
@@ -101,48 +118,59 @@ See [issue #587](https://github.com/dsccommunity/SqlServerDsc/issues/587).
 
 ### `DSC_SQLRS0003` — Report server waiting to join
 
-Connect _Report Server Configuration Manager_ to the initialized member named
-in the message. Open **Scale-out Deployment**, select the waiting server, and
-choose **Add Server**. Run DSC again after the server joins.
+Connect _Report Server Configuration Manager_ to the initialized member
+that the message identifies. Open **Scale-out Deployment**. Select the
+server that is waiting to join. Then select **Add Server**.
+
+After the server joins, run DSC again.
 
 ### `DSC_SQLRS0004` — Cannot determine whether the database exists
 
-Check the _SQL Server_ instance and catalog name. If the database exists,
-verify that the account running the resource can see it. For a new database,
-verify that the account has `VIEW ANY DATABASE` or `ALTER ANY DATABASE`.
+Check the _SQL Server_ instance and the catalog name. If the database exists,
+make sure that the account that runs the resource can see it. For a new
+database, check that the account has `VIEW ANY DATABASE` or
+`ALTER ANY DATABASE`.
 
-### `DSC_SQLRS0005` or `DSC_SQLRS0008` — Cannot verify the catalog
+### `DSC_SQLRS0005` — Cannot verify the catalog
 
-Check the database name and confirm that the account running the resource can
-access the database and see both tables listed under **SQL permissions**. If the
-tables are missing, select a valid SSRS catalog or restore the intended one.
-_SqlRS_ leaves the existing database in place.
+Check the database name and the permissions of the account that runs the
+resource. The account needs access to the database and the metadata for
+both tables under **Catalog metadata**. If the tables are missing, select
+a valid SSRS catalog or restore the correct catalog. _SqlRS_ keeps the
+existing database.
 
 ### `DSC_SQLRS0006` — Catalog missing on an initialized server
 
-Check the destination _SQL Server_ instance and catalog name. If both are
-correct, restore the catalog on the destination before rerunning DSC.
-_SqlRS_ creates a missing catalog only during initial setup.
+Check the destination _SQL Server_ instance and the catalog name. If both
+are correct, restore the catalog on the destination before you run DSC again.
+_SqlRS_ creates a catalog only during initialization.
 
 ### `DSC_SQLRS0007` — Cannot preserve catalog credentials
 
-Use _Report Server Configuration Manager_ to connect SSRS to the intended
-catalog with the required credentials. Make sure the server, instance, and
-catalog names match your DSC configuration before rerunning DSC.
+Use _Report Server Configuration Manager_ to connect SSRS to the correct
+catalog with the required credentials. Before you run DSC again, make sure
+that the server, instance, and catalog names match your configuration.
+
+### `DSC_SQLRS0008` — Cannot view catalog metadata
+
+This error can occur if the account that runs the resource cannot see
+the table metadata. Before you start database recovery, check the database
+name and the account's access to the database. Verify the permissions under
+**Catalog metadata**.
 
 ### The certificate chain was issued by an authority that is not trusted
 
-Check the certificate presented by _SQL Server_ and make sure the target
-node trusts its issuing certificate authority. See
+Check the certificate that _SQL Server_ uses. Make sure that the target
+node trusts the certificate authority that issued the certificate. See
 [Configure SQL Server encryption](https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/special-cases-for-encrypting-connections-sql-server).
 
 ### URL reservation errors
 
 - `The parameter is incorrect` (`HRESULT:-2147024809`). Check the URL scheme
-  and port. For example, correct `htp://+:80` to `http://+:80`.
+  and port. For example, change `htp://+:80` to `http://+:80`.
 - `The Url has already been reserved` (`HRESULT:-2147220932`). Check for a
-  duplicate reservation for the same application and remove the duplicate
+  duplicate reservation for the same application. Remove the duplicate
   from your configuration.
 - `Cannot create a file when that file already exists` (`HRESULT:-2147024713`).
-  Check for another reservation using the same protocol, even on a different
-  port. Resolve the conflict before rerunning DSC.
+  Check for another reservation with the same protocol, even on a different
+  port. Correct the conflict before you run DSC again.

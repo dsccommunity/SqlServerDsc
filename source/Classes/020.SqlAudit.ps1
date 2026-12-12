@@ -3,8 +3,9 @@
         _SqlAudit_ creates, updates, or removes a _SQL Server_ audit.
 
     .DESCRIPTION
-        Use _SqlAudit_ to create, update, or remove a server audit. Choose where
-        _SQL Server_ writes audit events and what happens if it cannot write them.
+        Use _SqlAudit_ to create, change, or remove a server audit. You can
+        select where _SQL Server_ writes audit events and what happens if
+        it cannot write an event.
 
         ## Requirements
 
@@ -15,62 +16,82 @@
 
         ### SQL permissions
 
-        The account connecting to the _SQL Server_ instance needs the
-        `ALTER ANY SERVER AUDIT` permission to manage audits.
+        To manage audits, the account that connects to the _SQL Server_ instance
+        must have the `ALTER ANY SERVER AUDIT` permission. By default, _SqlAudit_
+        uses the account that runs the resource.
 
-        By default, _SqlAudit_ connects as the account running the resource.
-        Set **PsDscRunAsCredential** to run the entire resource as another user.
-        To use a different Windows account only for the SQL connection, set
-        **Credential**. Use `user@domain.local` for a domain user or `user` for
-        a local account. SQL logins and group managed service accounts cannot
-        be used for impersonation. For supported username formats, see
+        To run the entire resource as a different user, set **PsDscRunAsCredential**.
+        If only the SQL connection needs a different account, set **Credential**
+        instead.
+
+        **Credential** requires a Windows account. Use `user@domain.local` for
+        a domain account or `user` for a local account. You cannot use a SQL
+        login or a group managed service account for impersonation. For more
+        information, see
         [Credential overview](https://github.com/dsccommunity/SqlServerDsc/wiki/Credential-overview).
 
         ## Choose an audit destination
 
-        To create an audit, specify either **Path** or **LogType**.
+        When you create an audit, specify either **Path** or **LogType**.
+        You cannot use both parameters together.
 
-        - For files, create the directory before applying the configuration.
-          The account running the resource must be able to access **Path** from
-          the target node. The _SQL Server_ service account must be able to
-          write to that directory on the database server.
-        - For the Windows event log, set **LogType** to `ApplicationLog` or
-          `SecurityLog` and omit all file settings. Before using `SecurityLog`,
-          configure the Windows audit policy and grant the _SQL Server_ service
-          account the permissions described in
-          [Write SQL Server Audit events to the Security log](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/write-sql-server-audit-events-to-the-security-log).
+        ### Write events to files
+
+        Set **Path** to the directory for the audit files. Create the directory
+        before you apply the configuration. The account that runs the resource
+        must have access to this directory from the target node. The _SQL Server_
+        service account must have permission to write to the directory on the
+        database server.
+
+        ### Write events to a Windows event log
+
+        Set **LogType** to `ApplicationLog` or `SecurityLog`. Omit all file
+        settings.
+
+        For `SecurityLog`, configure the Windows audit policy before you run
+        DSC. Give the _SQL Server_ service account permission to write to the
+        Security log. See [Write SQL Server Audit events to the Security log](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/write-sql-server-audit-events-to-the-security-log).
 
         ## Start recording events
 
-        New audits start disabled unless you set **Enabled** to `$true`.
-        To choose which actions to record, create a server or database audit
-        specification separately, associate it with the audit, and enable it.
-        Use **AuditFilter** to narrow the events recorded by the audit.
+        To enable a new audit, set **Enabled** to `$true`. If you omit this
+        parameter, the new audit starts disabled.
+
+        An audit specification selects the actions to record. Create a server
+        or database audit specification separately. Associate the specification
+        with the audit. Then enable the specification. To record only some of
+        these events, use **AuditFilter**.
 
         ## Manage audit files
 
-        Set **MaximumFileSize** and **MaximumFileSizeUnit** together to limit
-        each file's size. Choose at most one file count limit.
+        To limit the size of each file, specify **MaximumFileSize** and
+        **MaximumFileSizeUnit** together. To limit the number of files, choose
+        one of the following options.
 
-        - Use **MaximumRolloverFiles** to delete the oldest file when a new
-          file would exceed the retention limit.
-        - Use **MaximumFiles** to keep existing files. Move older files to an
-          archive before reaching the limit or audited operations can fail.
+        - Use **MaximumRolloverFiles** to specify how many old files to keep.
+          If a new file would exceed this limit, _SQL Server_ deletes the
+          oldest file.
+        - To keep all files, set **MaximumFiles**. Move older files to an
+          archive before you reach the limit. If _SQL Server_ cannot create
+          the next file, audited operations can fail.
 
         ## Change the destination of an existing audit
 
-        Switching between files and the Windows event log requires _SqlAudit_
-        to remove and recreate the audit. If you receive `SA0008`, check the
-        destination and set **Force** to `$true` only if you intend to replace
-        the audit. After replacement, check the audit's enabled state and
-        reconnect any audit specifications that lost their association.
+        To switch between files and a Windows event log, _SqlAudit_ must
+        remove the audit and create it again. If you get error `SA0008`,
+        check the destination in your configuration. Set **Force** to `$true`
+        only if you intend to replace the audit.
+
+        After the change, check whether the new audit is enabled. If an audit
+        specification no longer refers to the audit, associate it with the
+        new audit.
 
         ## Known issues
 
-        With **PsDscRunAsCredential**, **Reasons** returns empty **Code** and
-        **Phrase** values. To see why the audit differs from the configuration,
-        omit **PsDscRunAsCredential**. Use **Credential** if the SQL connection
-        requires a different account.
+        If you use **PsDscRunAsCredential**, **Reasons** returns empty values
+        for **Code** and **Phrase**. To see why the audit differs from your
+        configuration, omit **PsDscRunAsCredential**. If the SQL connection
+        needs a different account, use **Credential**.
 
         [View all open issues for SqlAudit](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlAudit).
 
