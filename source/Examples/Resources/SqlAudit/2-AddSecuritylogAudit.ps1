@@ -1,7 +1,8 @@
 <#
     .EXAMPLE
-        This example shows how to ensure that the windows security event log
-        audit destination is present on the instance sqltest.company.local\DSC.
+        Create and enable an audit that writes to the Windows Security log.
+        Configure the Windows audit policy and SQL Server service account
+        permissions first.
 #>
 Configuration Example
 {

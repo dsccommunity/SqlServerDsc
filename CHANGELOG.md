@@ -134,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- SqlAudit
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
 - SqlRS
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.

@@ -1,110 +1,133 @@
 <#
     .SYNOPSIS
-        The `SqlAudit` DSC resource is used to create, modify, or remove
-        server audits.
+        Creates, updates, or removes a SQL Server audit.
 
     .DESCRIPTION
-        The `SqlAudit` DSC resource is used to create, modify, or remove
-        server audits.
-
-        The built-in parameter **PSDscRunAsCredential** can be used to run the resource
-        as another user. The resource will then authenticate to the SQL Server
-        instance as that user. It also possible to instead use impersonation by the
-        parameter **Credential**.
+        Use _SqlAudit_ to create, update, or remove a server audit. Choose where
+        _SQL Server_ writes audit events and what happens if it cannot write them.
 
         ## Requirements
 
-        * Target machine must be running Windows Server 2012 or later.
-        * Target machine must be running SQL Server Database Engine 2012 or later.
-        * Target machine must have access to the SQLPS PowerShell module or the SqlServer
-          PowerShell module.
+        - Run the resource on _Windows Server_ 2012 or later with the _SqlServer_
+          or _SQLPS_ PowerShell module installed.
+        - Use _SQL Server Database Engine_ 2012 or later. The account connecting
+          to the instance needs the `ALTER ANY SERVER AUDIT` permission to manage
+          audits.
+
+        By default, _SqlAudit_ connects as the account running the resource.
+        Set **PsDscRunAsCredential** to run the entire resource as another user.
+        To use a different Windows account only for the SQL connection, set
+        **Credential**. Use `user@domain.local` for a domain user or `user` for
+        a local account. SQL logins and group managed service accounts cannot
+        be used for impersonation. For supported username formats, see
+        [Credential overview](https://github.com/dsccommunity/SqlServerDsc/wiki/Credential-overview).
+
+        ## Choose an audit destination
+
+        To create an audit, specify either **Path** or **LogType**.
+
+        - For files, create the directory before applying the configuration.
+          The account running DSC must be able to access **Path** from the DSC
+          node, and the _SQL Server_ service account must be able to write to
+          that directory on the database server.
+        - For the Windows event log, set **LogType** to `ApplicationLog` or
+          `SecurityLog` and omit all file settings. Before using `SecurityLog`,
+          configure the Windows audit policy and service account permissions
+          described in [Write SQL Server Audit events to the Security log](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/write-sql-server-audit-events-to-the-security-log).
+
+        ## Start recording events
+
+        New audits start disabled unless you set **Enabled** to `$true`.
+        To choose which actions to record, create a server or database audit
+        specification separately, associate it with the audit, and enable it.
+        Use **AuditFilter** to narrow the events recorded by the audit.
+
+        ## Manage audit files
+
+        Set **MaximumFileSize** and **MaximumFileSizeUnit** together to limit
+        each file's size. Choose at most one file count limit.
+
+        - Use **MaximumRolloverFiles** to delete the oldest file when a new
+          file would exceed the retention limit.
+        - Use **MaximumFiles** to keep existing files. Move older files to an
+          archive before reaching the limit or audited operations can fail.
+
+        ## Change the destination of an existing audit
+
+        Switching between files and the Windows event log requires _SqlAudit_
+        to remove and recreate the audit. If you receive `SA0008`, check the
+        destination and set **Force** to `$true` only if you intend to replace
+        the audit. After replacement, check the audit's enabled state and
+        reconnect any audit specifications that lost their association.
 
         ## Known issues
 
-        All issues are not listed here, see [here for all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlAudit).
+        With **PsDscRunAsCredential**, **Reasons** returns empty **Code** and
+        **Phrase** values. To see why the audit differs from the configuration,
+        omit **PsDscRunAsCredential**. Use **Credential** if the SQL connection
+        requires a different account.
 
-        ### Property **Reasons** does not work with **PSDscRunAsCredential**
-
-        When using the built-in parameter **PSDscRunAsCredential** the read-only
-        property **Reasons** will return empty values for the properties **Code**
-        and **Phrase. The built-in property **PSDscRunAsCredential** does not work
-        together with class-based resources that using advanced type like the parameter
-        **Reasons** have.
-
-        ### Using **Credential** property
-
-        SQL Authentication and Group Managed Service Accounts is not supported as
-        impersonation credentials. Currently only Windows Integrated Security is
-        supported to use as credentials.
-
-        For Windows Authentication the username must either be provided with the User
-        Principal Name (UPN), e.g. `username@domain.local` or if using non-domain
-        (for example a local Windows Server account) account the username must be
-        provided without the NetBIOS name, e.g. `username`. Using the NetBIOS name, e.g
-        using the format `DOMAIN\username` will not work.
-
-        See more information in [Credential Overview](https://github.com/dsccommunity/SqlServerDsc/wiki/CredentialOverview).
+        [View all open issues for SqlAudit](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlAudit).
 
     .PARAMETER Name
-        The name of the audit.
+        The name of the server audit on the target instance.
 
     .PARAMETER LogType
-        Specifies the to which log an audit logs to. Mutually exclusive to parameter
-        **Path**.
+        The Windows event log to use, either `ApplicationLog` or `SecurityLog`.
 
     .PARAMETER Path
-        Specifies the destination path for a file audit. Mutually exclusive to parameter
-        **LogType**.
+        The existing directory in which _SQL Server_ writes audit files.
 
-    .PARAMETER Filter
-        Specifies the filter that should be used on the audit.
+    .PARAMETER AuditFilter
+        A predicate expression that selects which audit events to record.
+        For syntax, see [CREATE SERVER AUDIT](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-server-audit-transact-sql).
 
     .PARAMETER MaximumFiles
-        Specifies the number of files on disk. Mutually exclusive to parameter
-        **MaximumRolloverFiles**. Mutually exclusive to parameter **LogType**.
+        The maximum number of audit files to create without overwriting existing files.
 
     .PARAMETER MaximumFileSize
-        Specifies the maximum file size in units by parameter **MaximumFileSizeUnit**.
-        If this is specified the parameter **MaximumFileSizeUnit** must also be
-        specified. Mutually exclusive to parameter **LogType**. Minimum allowed value
-        is 2 (MB). It also allowed to set the value to 0 which mean unlimited file
-        size.
+        The size limit for each audit file. When creating an audit, use a value
+        of at least `2` or omit both size properties for unlimited file size.
+        To remove a size limit from an existing audit, set the value to `0`
+        and specify **MaximumFileSizeUnit**.
 
     .PARAMETER MaximumFileSizeUnit
-        Specifies the unit that is used for the file size.
-        If this is specified the parameter **MaximumFileSize** must also be
-        specified. Mutually exclusive to parameter **LogType**.
+        The unit for **MaximumFileSize**. Use `Megabyte`, `Gigabyte`, or `Terabyte`.
 
     .PARAMETER MaximumRolloverFiles
-        Specifies the amount of files on disk before SQL Server starts reusing
-        the files. Mutually exclusive to parameter **MaximumFiles** and **LogType**.
+        The number of old audit files to retain in addition to the current file.
 
     .PARAMETER OnFailure
-        Specifies what should happen when writing events to the store fails.
-        This can be `Continue`, `FailOperation`, or `Shutdown`.
+        When an event cannot be written, `Continue` allows the operation to
+        proceed without recording the event. `FailOperation` blocks the audited
+        operation. `Shutdown` stops the _SQL Server_ instance and requires the
+        `SHUTDOWN` permission.
 
     .PARAMETER QueueDelay
-        Specifies the maximum delay before a event is written to the store.
-        When set to low this could impact server performance.
-        When set to high events could be missing when a server crashes.
+        The maximum delay in milliseconds before _SQL Server_ processes audit
+        events. Use at least `1000` when creating an audit. For an existing
+        audit, set `0` for synchronous delivery.
+
+    .PARAMETER AuditGuid
+        The identifier to assign when creating an audit. Specify a matching GUID
+        when a database audit specification must work across replicas. You cannot
+        change the GUID of an existing audit in place.
 
     .PARAMETER ReserveDiskSpace
-        Specifies if the needed file space should be reserved. only needed
-        when writing to a file log. Mutually exclusive to parameter **LogType**.
+        Set to `$true` to preallocate space for each audit file. When creating
+        the audit, specify **MaximumFiles**, **MaximumFileSize**, and
+        **MaximumFileSizeUnit** with this property.
 
     .PARAMETER Enabled
-        Specifies if the audit should be enabled. Defaults to `$false`.
+        Set to `$true` to enable the audit or `$false` to disable it.
 
     .PARAMETER Ensure
-        Specifies if the server audit should be present or absent. If set to `Present`
-        the audit will be added if it does not exist, or updated if the audit exist.
-        If `Absent` then the audit will be removed from the server. Defaults to
-        `Present`.
+        Use `Present` (the default) to create or update the audit. Use `Absent`
+        to remove it.
 
     .PARAMETER Force
-        Specifies if it is allowed to re-create the server audit if a current audit
-        exist with the same name but of a different audit type. Defaults to `$false`
-        not allowing server audits to be re-created.
+        Set to `$true` to allow replacement when switching between a file and
+        a Windows event log. By default, _SqlAudit_ refuses to replace the audit.
 
     .EXAMPLE
         Invoke-DscResource -ModuleName SqlServerDsc -Name SqlAudit -Method Get -Property @{
@@ -114,7 +137,8 @@
             Name                 = 'Log1'
         }
 
-        This example shows how to call the resource using Invoke-DscResource.
+        Get the current settings for the audit named `Log1` on the local
+        `SQL2017` instance using a Windows credential.
 #>
 [DscResource(RunAsCredential = 'Optional')]
 class SqlAudit : SqlResourceBase
