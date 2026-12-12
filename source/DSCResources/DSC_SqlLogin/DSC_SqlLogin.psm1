@@ -655,8 +655,9 @@ function Test-TargetResource
                         18456 - Login failed for user.
                         18487 - Login failed, the password has expired.
                         18488 - Login failed, the password must be changed.
-                        Both are handled as before this change: the password
-                        is set again.
+                        Both are handled as before this change: for a login
+                        that is not expected to be disabled the password is
+                        set again, otherwise the error is rethrown.
                         Any other error does not show that the password is
                         wrong, so it is not reported as password drift.
                     #>
@@ -668,8 +669,12 @@ function Test-TargetResource
                     }
                     elseif (
                         (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456) -or
-                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18487) -or
-                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18488)
+                        (
+                            -not $Disabled -and (
+                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18487) -or
+                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18488)
+                            )
+                        )
                     )
                     {
                         Write-Verbose -Message (
