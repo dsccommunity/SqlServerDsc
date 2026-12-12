@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
-  - Added guidance for agents writing and reviewing DSC resource READMEs
-    from the user's perspective.
+  - Added guidance for agents writing and reviewing resource descriptions
+    in MOF-based resource READMEs and class-based resource help.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command

@@ -1,12 +1,23 @@
 ---
-description: Write and review DSC resource READMEs from the user's perspective.
+description: Write and review DSC resource descriptions for DSC users.
 applyTo: "source/DSCResources/**/README.md"
 ---
 
-# DSC resource READMEs
+# DSC resource documentation
 
 Write for someone preparing a DSC configuration who knows DSC and _SQL Server_
 but has never read the resource's source code.
+
+## Where to write the description
+
+- For MOF-based resources, write the description in the resource's `README.md`.
+  Document individual parameters in the `.schema.mof` file.
+- For class-based resources, write the description in the `.DESCRIPTION`
+  section of the class's comment-based help. Document individual properties
+  in the corresponding `.PARAMETER` sections.
+
+The build uses the description for both the wiki and conceptual help. Make
+sure the guidance still makes sense when Markdown formatting is removed.
 
 ## Organize guidance around user tasks
 
@@ -15,8 +26,9 @@ answer the questions that affect how the user configures the resource.
 
 - What must be in place before applying the configuration? List dependencies
   and specify which account needs each permission and when.
-- Which settings should the user choose? Explain what happens if they omit an
-  optional parameter when the default affects that choice.
+- Which settings should the user choose? Explain which settings require or
+  exclude each other. When a default affects that choice, describe what
+  happens if the user omits the setting.
 - What outcome should the user expect? Describe any steps they must complete
   themselves before or after DSC runs.
 - How can the user recognize and correct a common mistake? Put the corrective
