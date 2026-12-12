@@ -82,13 +82,7 @@ hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
 
 ## Required comment-based help
 
-When writing or reviewing the `.DESCRIPTION` section of a DSC resource class,
-follow the [DSC resource documentation guidelines][resource-docs].
-
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
-
-Include both sections in `.DESCRIPTION`.
-
+Add to .DESCRIPTION section:
 - `## Requirements`: List minimum requirements
 - `## Known issues`: Critical issues + pattern: `All issues are not listed here, see [all open issues](https://github.com/{owner}/{repo}/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+{ResourceName}).`
 
