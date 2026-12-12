@@ -134,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- SqlRS
+  - Updated the resource README with guidance on choosing a catalog,
+    granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
