@@ -8,11 +8,15 @@
 
         ## Requirements
 
-        - Run the resource on _Windows Server_ 2012 or later with the _SqlServer_
-          or _SQLPS_ PowerShell module installed.
-        - Use _SQL Server Database Engine_ 2012 or later. The account connecting
-          to the instance needs the `ALTER ANY SERVER AUDIT` permission to manage
-          audits.
+        - The target node must run _Windows Server_ 2012 or later.
+        - The target instance must run _SQL Server Database Engine_ 2012 or later.
+        - The target node must have the _SqlServer_ or _SQLPS_ PowerShell module
+          installed.
+
+        ### SQL permissions
+
+        The account connecting to the _SQL Server_ instance needs the
+        `ALTER ANY SERVER AUDIT` permission to manage audits.
 
         By default, _SqlAudit_ connects as the account running the resource.
         Set **PsDscRunAsCredential** to run the entire resource as another user.
@@ -27,13 +31,14 @@
         To create an audit, specify either **Path** or **LogType**.
 
         - For files, create the directory before applying the configuration.
-          The account running DSC must be able to access **Path** from the DSC
-          node, and the _SQL Server_ service account must be able to write to
-          that directory on the database server.
+          The account running the resource must be able to access **Path** from
+          the target node. The _SQL Server_ service account must be able to
+          write to that directory on the database server.
         - For the Windows event log, set **LogType** to `ApplicationLog` or
           `SecurityLog` and omit all file settings. Before using `SecurityLog`,
-          configure the Windows audit policy and service account permissions
-          described in [Write SQL Server Audit events to the Security log](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/write-sql-server-audit-events-to-the-security-log).
+          configure the Windows audit policy and grant the _SQL Server_ service
+          account the permissions described in
+          [Write SQL Server Audit events to the Security log](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/write-sql-server-audit-events-to-the-security-log).
 
         ## Start recording events
 

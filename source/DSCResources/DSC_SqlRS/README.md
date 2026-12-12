@@ -6,18 +6,17 @@ the web service and portal URLs.
 
 ## Requirements
 
-Install _SQL Server Reporting Services_ 2012 or later on a target node running
-_Windows Server_ 2012 or later. Set **InstanceName** to the SSRS instance on
-that node. Use **DatabaseServerName** and **DatabaseInstanceName** to identify
-the _SQL Server_ instance that hosts the catalog.
+- The target node must run _Windows Server_ 2012 or later.
+- The target node must run _SQL Server Reporting Services_ 2012 or later.
 
 ### SQL permissions
 
 Grant the following permissions to the account that runs the resource. If you
 set **PsDscRunAsCredential**, use the account specified in that credential.
 
-- **Every consistency check** requires a connection to the SQL instance and
-  access to the catalog once it exists. Keep these permissions after setup.
+- **Every consistency check** requires a connection to the _SQL Server_
+  instance and access to the catalog once it exists. Keep these permissions
+  after setup.
   The account must be able to view metadata for `dbo.ConfigurationInfo` and
   `dbo.Catalog`. You can grant `VIEW DEFINITION` on those two tables or on the
   database. `VIEW ANY DATABASE` alone does not expose table metadata.
@@ -29,6 +28,10 @@ set **PsDscRunAsCredential**, use the account specified in that credential.
   grant the SSRS service account access to the report server databases.
 
 ## Choose a catalog
+
+Set **InstanceName** to the SSRS instance on the target node. Use
+**DatabaseServerName** and **DatabaseInstanceName** to identify the
+_SQL Server_ instance that hosts the catalog.
 
 Set **DatabaseName** if you want to choose the catalog name. Specify only
 the primary database name. SSRS derives the temporary database name from it.
@@ -52,9 +55,9 @@ which SSRS instance you are configuring.
   SSRS instance name to `ReportServer`. For example, the default for `Finance`
   is `ReportServer$Finance`.
 
-### Change the catalog or move to another SQL instance
+### Change the catalog or move to another SQL Server instance
 
-Make sure the catalog already exists on the destination SQL instance.
+Make sure the catalog already exists on the destination _SQL Server_ instance.
 _SqlRS_ keeps the current catalog name if you omit **DatabaseName**, even
 when you change **DatabaseServerName** or **DatabaseInstanceName**. Specify
 **DatabaseName** if the destination catalog has a different name.
@@ -104,22 +107,22 @@ choose **Add Server**. Run DSC again after the server joins.
 
 ### `DSC_SQLRS0004` — Cannot determine whether the database exists
 
-Check the SQL instance and catalog name. If the database exists, verify that
-the account running DSC can see it. For a new database, verify that the
-account has `VIEW ANY DATABASE` or `ALTER ANY DATABASE`.
+Check the _SQL Server_ instance and catalog name. If the database exists,
+verify that the account running the resource can see it. For a new database,
+verify that the account has `VIEW ANY DATABASE` or `ALTER ANY DATABASE`.
 
 ### `DSC_SQLRS0005` or `DSC_SQLRS0008` — Cannot verify the catalog
 
-Check the database name and confirm that the account running DSC can access
-the database and see both tables listed under **SQL permissions**. If the
+Check the database name and confirm that the account running the resource can
+access the database and see both tables listed under **SQL permissions**. If the
 tables are missing, select a valid SSRS catalog or restore the intended one.
 _SqlRS_ leaves the existing database in place.
 
 ### `DSC_SQLRS0006` — Catalog missing on an initialized server
 
-Check the SQL server, instance, and catalog names. If they are correct,
-restore the catalog on the destination before rerunning DSC. _SqlRS_ creates
-a missing catalog only during initial setup.
+Check the destination _SQL Server_ instance and catalog name. If both are
+correct, restore the catalog on the destination before rerunning DSC.
+_SqlRS_ creates a missing catalog only during initial setup.
 
 ### `DSC_SQLRS0007` — Cannot preserve catalog credentials
 
@@ -129,8 +132,8 @@ catalog names match your DSC configuration before rerunning DSC.
 
 ### The certificate chain was issued by an authority that is not trusted
 
-Check the certificate presented by _SQL Server_ and make sure the node
-running DSC trusts its issuing certificate authority. See
+Check the certificate presented by _SQL Server_ and make sure the target
+node trusts its issuing certificate authority. See
 [Configure SQL Server encryption](https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/special-cases-for-encrypting-connections-sql-server).
 
 ### URL reservation errors

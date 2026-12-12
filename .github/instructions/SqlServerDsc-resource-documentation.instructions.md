@@ -20,6 +20,27 @@ its source code.
 The build uses the description for both the wiki and conceptual help. Make
 sure the guidance still makes sense when Markdown formatting is removed.
 
+## Editorial consistency across resource documentation
+
+- Address the user directly. Use active voice and start actions with a verb.
+- Use "target node" for the computer running the resource and "SQL Server
+  instance" for the database instance it manages or connects to. Identify
+  each service account by the service it runs.
+- Place `## Requirements` before the task sections. Name each task section
+  after what the user wants to do. Finish with `## Known issues` followed by
+  `## Known error messages` when applicable.
+
+### Standard wording for requirements
+
+Give each independent prerequisite its own bullet. Reuse the wording below
+only for requirements that apply to the resource. Replace `{version}` with
+the minimum supported version.
+
+- The target node must run _Windows Server_ {version} or later.
+- The target instance must run _SQL Server Database Engine_ {version} or later.
+- The target node must have the _SqlServer_ or _SQLPS_ PowerShell module
+  installed.
+
 ## Organize guidance around user tasks
 
 Start with what the resource manages and when to use it. For each scenario,
@@ -43,10 +64,6 @@ differently as a result of knowing this?"**
 State when the limitation applies, how it affects the outcome, and what the
 user can do. Leave internal control flow and design decisions in developer
 documentation.
-
-For example, if a setting takes effect only after a service restart, name the
-service and explain whether the resource restarts it automatically. If users
-must restart it themselves, tell them when.
 
 ## Review each paragraph
 
