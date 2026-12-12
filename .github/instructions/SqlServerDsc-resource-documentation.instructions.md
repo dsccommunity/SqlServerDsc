@@ -1,5 +1,5 @@
 ---
-description: Write and review DSC resource descriptions for DSC users.
+description: Write and review DSC resource and parameter descriptions.
 applyTo: "source/DSCResources/**/README.md"
 ---
 
@@ -19,6 +19,19 @@ its source code.
 
 The build uses the description for both the wiki and conceptual help. Make
 sure the guidance still makes sense when Markdown formatting is removed.
+
+## Make each parameter description self-contained
+
+Assume the user reads only the entry for the parameter they are setting.
+Explain what it controls, any value or unit constraints, and what happens
+if they omit it. Distinguish creation from updates when the behavior differs.
+
+Name required and mutually exclusive parameters in each affected entry.
+Repeat these constraints even when the resource description explains how
+to choose between the options.
+
+Read each entry in isolation. Can the user choose a valid value and tell
+which other parameters they must supply or omit?
 
 ## Editorial consistency across resource documentation
 

@@ -19,8 +19,9 @@ applyTo: "**"
 - Private function: `{Verb}-{Noun}` format
 
 ## Resources
-- When writing or reviewing a DSC resource class's `.DESCRIPTION` section,
-  follow the [resource documentation guidelines][resource-docs].
+- When writing or reviewing a resource class's `.DESCRIPTION` or `.PARAMETER`
+  sections or parameter descriptions in a `.schema.mof` file, follow the
+  [resource documentation guidelines][resource-docs].
 - Database Engine resources: inherit `SqlResourceBase`
   - Add any DSC properties whose values cannot be enforced as desired state to `$this.ExcludeDscProperties`
   - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Port`, `Protocol`, `Credential`, `Reasons`, `GetServerObject()`

@@ -75,43 +75,63 @@
         [View all open issues for SqlAudit](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlAudit).
 
     .PARAMETER Name
-        The name of the server audit on the target instance.
+        The required name of the server audit on the target instance.
 
     .PARAMETER LogType
         The Windows event log to use, either `ApplicationLog` or `SecurityLog`.
+        Required when creating an audit without **Path**. Mutually exclusive
+        with **Path**, **MaximumFiles**, **MaximumFileSize**,
+        **MaximumFileSizeUnit**, **MaximumRolloverFiles**, and **ReserveDiskSpace**.
+        Set **Force** to `$true` to replace an existing file audit.
 
     .PARAMETER Path
-        The existing directory in which _SQL Server_ writes audit files.
+        The directory in which _SQL Server_ writes audit files. Create it first
+        and grant the _SQL Server_ service account write access. Required when
+        creating an audit without **LogType**. Mutually exclusive with **LogType**.
+        Set **Force** to `$true` to replace an existing Windows event log audit.
 
     .PARAMETER AuditFilter
         A predicate expression that selects which audit events to record.
+        Omit it on a new audit to record all events selected by its specifications.
         For syntax, see [CREATE SERVER AUDIT](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-server-audit-transact-sql).
 
     .PARAMETER MaximumFiles
-        The maximum number of audit files to create without overwriting existing files.
+        The maximum number of audit files to create without overwriting existing
+        files. Audited operations can fail when the limit is reached. Specify
+        **Path** when creating the audit. Mutually exclusive with
+        **MaximumRolloverFiles** and **LogType**.
 
     .PARAMETER MaximumFileSize
-        The size limit for each audit file. When creating an audit, use a value
-        of at least `2` or omit both size properties for unlimited file size.
-        To remove a size limit from an existing audit, set the value to `0`
-        and specify **MaximumFileSizeUnit**.
+        The size limit for each audit file. Requires **MaximumFileSizeUnit**.
+        Mutually exclusive with **LogType**. For a new file audit, specify
+        **Path** and use a size from `2` to `2147483647`. Omit both size
+        properties for unlimited file size.
+        To remove the size limit on an existing audit, set **MaximumFileSize**
+        to `0` and include **MaximumFileSizeUnit**.
 
     .PARAMETER MaximumFileSizeUnit
-        The unit for **MaximumFileSize**. Use `Megabyte`, `Gigabyte`, or `Terabyte`.
+        The unit for the audit file size limit. Use `Megabyte`, `Gigabyte`, or
+        `Terabyte`. Requires **MaximumFileSize**. Mutually exclusive with **LogType**.
+        Specify **Path** when creating the audit.
 
     .PARAMETER MaximumRolloverFiles
         The number of old audit files to retain in addition to the current file.
+        Use `0` to `2147483647`. When a new file would exceed the limit,
+        _SQL Server_ deletes the oldest file. Specify **Path** when creating
+        the audit. Mutually exclusive with **MaximumFiles**, **ReserveDiskSpace**,
+        and **LogType**.
 
     .PARAMETER OnFailure
-        When an event cannot be written, `Continue` allows the operation to
-        proceed without recording the event. `FailOperation` blocks the audited
+        If an event cannot be written, `Continue` (the default) allows the
+        operation to proceed unrecorded. `FailOperation` blocks the audited
         operation. `Shutdown` stops the _SQL Server_ instance and requires the
         `SHUTDOWN` permission.
 
     .PARAMETER QueueDelay
         The maximum delay in milliseconds before _SQL Server_ processes audit
-        events. Use at least `1000` when creating an audit. For an existing
-        audit, set `0` for synchronous delivery.
+        events. Use `1000` to `2147483647`. The default for a new audit is
+        `1000`. For an existing audit, you can also set `0` for synchronous
+        delivery.
 
     .PARAMETER AuditGuid
         The identifier to assign when creating an audit. Specify a matching GUID
@@ -119,20 +139,25 @@
         change the GUID of an existing audit in place.
 
     .PARAMETER ReserveDiskSpace
-        Set to `$true` to preallocate space for each audit file. When creating
-        the audit, specify **MaximumFiles**, **MaximumFileSize**, and
-        **MaximumFileSizeUnit** with this property.
+        Set to `$true` to preallocate space for each audit file. New audits
+        default to `$false`. Requires **MaximumFiles** even when set to `$false`.
+        When creating an audit, also specify **Path**, **MaximumFileSize**, and
+        **MaximumFileSizeUnit**. Mutually exclusive with **LogType** and
+        **MaximumRolloverFiles**.
 
     .PARAMETER Enabled
         Set to `$true` to enable the audit or `$false` to disable it.
+        If omitted, a new audit starts disabled and an existing audit keeps
+        its current state unless it is recreated.
 
     .PARAMETER Ensure
         Use `Present` (the default) to create or update the audit. Use `Absent`
-        to remove it.
+        to remove it. To create an audit, specify either **Path** or **LogType**.
 
     .PARAMETER Force
-        Set to `$true` to allow replacement when switching between a file and
-        a Windows event log. By default, _SqlAudit_ refuses to replace the audit.
+        Set to `$true` to allow _SqlAudit_ to remove and recreate the audit when
+        switching between a file (**Path**) and a Windows event log (**LogType**).
+        By default, _SqlAudit_ refuses to replace the audit.
 
     .EXAMPLE
         Invoke-DscResource -ModuleName SqlServerDsc -Name SqlAudit -Method Get -Property @{
