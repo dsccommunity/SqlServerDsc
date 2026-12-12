@@ -37,8 +37,9 @@ user choose a valid value and tell which other parameters to supply or omit?
 
 ## Editorial consistency across resource documentation
 
-- Apply ASD-STE100 to resource descriptions, parameter help, and example
-  descriptions. Use the same term for the same concept throughout.
+- Apply ASD-STE100 Simplified Technical English to resource descriptions,
+  parameter help, and example descriptions. Use the same term for the same
+  concept throughout.
 - Address the user directly. Use the active voice. Give one instruction
   at a time and explain its effect in the same paragraph.
 - Use "target node" for the computer running the resource and "SQL Server
