@@ -22,20 +22,25 @@ sure the guidance still makes sense when Markdown formatting is removed.
 
 ## Make each parameter description self-contained
 
-Assume the user reads only the entry for the parameter they are setting.
-Explain what it controls, any value or unit constraints, and what happens
-if they omit it. Distinguish creation from updates when the behavior differs.
+Assume the user reads only the entry for the parameter they want to set.
+Write a short paragraph in complete sentences. Start with what the user
+can do with the parameter. Explain which values and units they can use
+and what happens if they omit it.
 
-Name required and mutually exclusive parameters in each affected entry.
-Repeat these constraints even when the resource description explains how
-to choose between the options.
+Connect each condition to the action it requires or the result it causes.
+If a rule applies only when the user creates or updates a resource, say
+when it applies. Name each required or mutually exclusive parameter in
+every affected entry, even if the resource description explains the choice.
 
-Read each entry in isolation. Can the user choose a valid value and tell
-which other parameters they must supply or omit?
+Read each entry as one paragraph without the parameter heading. Can the
+user choose a valid value and tell which other parameters to supply or omit?
 
 ## Editorial consistency across resource documentation
 
-- Address the user directly. Use active voice and start actions with a verb.
+- Apply ASD-STE100 to resource descriptions, parameter help, and example
+  descriptions. Use the same term for the same concept throughout.
+- Address the user directly. Use the active voice. Give one instruction
+  at a time and explain its effect in the same paragraph.
 - Use "target node" for the computer running the resource and "SQL Server
   instance" for the database instance it manages or connects to. Identify
   each service account by the service it runs.

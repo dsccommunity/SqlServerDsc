@@ -18,16 +18,24 @@ applyTo: "**"
 - Public commands: `{Verb}-SqlDsc{Noun}` format
 - Private function: `{Verb}-{Noun}` format
 
+## Documentation
+
+Write all documentation in [ASD-STE100 Simplified Technical English][ste].
+Keep identifiers, literal values, and quoted messages exactly as they appear
+in the product.
+
+Follow the [resource documentation guidelines][resource-docs] when you write
+or review a DSC resource class's `.DESCRIPTION` or `.PARAMETER` sections,
+parameter descriptions in a `.schema.mof` file, or DSC resource examples.
+
+[ste]: https://www.asd-ste100.org/
+[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
 ## Resources
-- When writing or reviewing a resource class's `.DESCRIPTION` or `.PARAMETER`
-  sections or parameter descriptions in a `.schema.mof` file, follow the
-  [resource documentation guidelines][resource-docs].
 - Database Engine resources: inherit `SqlResourceBase`
   - Add any DSC properties whose values cannot be enforced as desired state to `$this.ExcludeDscProperties`
   - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Port`, `Protocol`, `Credential`, `Reasons`, `GetServerObject()`
   - Constructor: `MyResourceName() : base () { }` (no $PSScriptRoot parameter)
-
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
 
 ## SQL Server Interaction
 - Always prefer SMO over T-SQL
