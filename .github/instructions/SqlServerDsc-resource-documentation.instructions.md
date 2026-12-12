@@ -1,6 +1,6 @@
 ---
 description: Write and review DSC resource and parameter descriptions.
-applyTo: "source/DSCResources/**/README.md"
+applyTo: "source/DSCResources/**/README.md,source/DSCResources/**/*.schema.mof,source/Classes/020.*.ps1,source/Examples/Resources/**/*.ps1"
 ---
 
 # DSC resource documentation
