@@ -27,6 +27,7 @@ BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
     Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
+    . (Join-Path $PSScriptRoot '../../../.build/Invoke-PSResourceAcquisition.ps1')
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
@@ -234,8 +235,15 @@ Describe 'Prerequisites' {
         }
 
         It 'Should install SqlServer module version 21.1.18256' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '21.1.18256' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '21.1.18256' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
+            $module = Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                Name = 'SqlServer'
+                Version = '21.1.18256'
+                Scope = 'AllUsers'
+                Repository = 'PSGallery'
+                TrustRepository = $true
+                Confirm = $false
+                PassThru = $true
+            }
 
             $module | Should-BeCollection -Count 1
             $module.Version -eq '21.1.18256' | Should-BeTrue
@@ -249,8 +257,15 @@ Describe 'Prerequisites' {
         }
 
         It 'Should install SqlServer module version 22.2.0' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '22.2.0' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '22.2.0' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
+            $module = Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                Name = 'SqlServer'
+                Version = '22.2.0'
+                Scope = 'AllUsers'
+                Repository = 'PSGallery'
+                TrustRepository = $true
+                Confirm = $false
+                PassThru = $true
+            }
 
             $module | Should-BeCollection -Count 1
             $module.Version -eq '22.2.0' | Should-BeTrue
@@ -264,8 +279,15 @@ Describe 'Prerequisites' {
         }
 
         It 'Should install SqlServer module version 22.4.5.1' -Tag @('Integration_SQL2025') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '22.4.5.1' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '22.4.5.1' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
+            $module = Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                Name = 'SqlServer'
+                Version = '22.4.5.1'
+                Scope = 'AllUsers'
+                Repository = 'PSGallery'
+                TrustRepository = $true
+                Confirm = $false
+                PassThru = $true
+            }
 
             $module | Should-BeCollection -Count 1
             $module.Version -eq '22.4.5.1' | Should-BeTrue

@@ -2,6 +2,46 @@
 
 Documentation for the SqlServerDsc module build and pipeline scripts.
 
+## `Invoke-PSResourceAcquisition.ps1`
+
+This helper retries individual `Save-PSResource` and `Install-PSResource`
+operations after identified transient HTTP failures. It is used by the
+PSResourceGet dependency restore paths, the pinned SqlServer integration
+prerequisites, and the SqlServer and PSDSC installations in Azure Pipelines.
+
+### Retry policy
+
+- Make at most three acquisition attempts, with five- and ten-second delays.
+- Retry HTTP 408, 429, 500, 502, 503, and 504. Read typed status information
+  through the exception chain first; use the PSResourceGet message pattern
+  `Response status code does not indicate success: <status>` only as a fallback.
+- For HTTP 429, honor a valid `Retry-After` delta or HTTP date when it requires
+  a longer delay, up to 60 seconds per delay. If the server requests more than
+  60 seconds, propagate the error without another attempt. Missing, invalid,
+  or expired values use the normal backoff.
+- Propagate other errors immediately, including authentication, package/version
+  lookup, filesystem, and failures without an identified eligible HTTP status.
+  Rethrow the final acquisition error when retries are exhausted.
+
+The attempt count bounds retries, not total elapsed time: an in-flight
+PSResourceGet call can still take time to return. Warnings identify the resource,
+version, HTTP status, attempt, and delay without printing repository URLs or
+the complete parameter set.
+
+Dot-source the helper and pass the existing acquisition parameters in a
+hashtable; see the examples in its comment-based help. It copies the hashtable,
+sets `ErrorAction = 'Stop'`, and returns only successful acquisition output.
+Partial output from failed attempts is discarded. Other options are forwarded.
+
+Keep assertions and subsequent actions outside retries. The helper does not retry
+tests, DSC configuration, SQL operations, `Install-DscExe`, or entire jobs.
+Other dependency restore methods retain their existing behavior.
+
+Tests in `tests/Unit/Build` inject failures into both operations and the actual
+callers without contacting the Gallery. They use the repository's Pester
+configuration with `Should.DisableV5 = true`. Hosted recovery rates and time
+savings remain unmeasured.
+
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
 This script dynamically determines whether DSC resource integration tests
