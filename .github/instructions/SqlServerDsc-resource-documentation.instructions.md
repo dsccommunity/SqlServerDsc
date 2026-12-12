@@ -5,8 +5,9 @@ applyTo: "source/DSCResources/**/README.md"
 
 # DSC resource documentation
 
-Write for someone preparing a DSC configuration who knows DSC and _SQL Server_
-but has never read the resource's source code.
+Write for users who are familiar with DSC and _SQL Server_. They should be able
+to configure, use, and troubleshoot the resource without reading or understanding
+its source code.
 
 ## Where to write the description
 
