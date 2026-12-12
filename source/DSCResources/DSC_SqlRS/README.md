@@ -30,11 +30,13 @@ account you specify.
 
 ### Catalog metadata
 
-For each consistency check, the account must be able to see the metadata
-for `dbo.ConfigurationInfo` and `dbo.Catalog` in the existing catalog.
+For each consistency check, the account that runs the resource must be able
+to see the metadata for `dbo.ConfigurationInfo` and `dbo.Catalog` in the
+existing catalog. `VIEW ANY DATABASE` alone does not give access to table
+metadata.
+
 If the account cannot see the metadata for a table, grant `VIEW DEFINITION`
 on that table. You do not need to grant it on the entire database.
-`VIEW ANY DATABASE` alone does not give access to table metadata.
 
 ## Choose a catalog
 
@@ -136,11 +138,11 @@ See **SQL permissions**.
 
 ### `DSC_SQLRS0005` — Cannot verify the catalog
 
-Check the database name and the permissions of the account that runs the
-resource. The account needs access to the database and the metadata for
-both tables under **Catalog metadata**. If the tables are missing, select
-a valid SSRS catalog or restore the correct catalog. _SqlRS_ keeps the
-existing database.
+Check the database name and the account's access to the catalog. Verify
+that the account can see the metadata for both tables under
+**Catalog metadata**. If you confirm that one or both tables are missing,
+select a valid SSRS catalog or restore the correct catalog. _SqlRS_ keeps
+the existing database.
 
 ### `DSC_SQLRS0006` — Catalog missing on an initialized server
 
@@ -156,10 +158,11 @@ that the server, instance, and catalog names match your configuration.
 
 ### `DSC_SQLRS0008` — Cannot view catalog metadata
 
-This error can occur if the account that runs the resource cannot see
-the table metadata. Before you start database recovery, check the database
-name and the account's access to the database. Verify the permissions under
-**Catalog metadata**.
+Check the database name and the account's access to the catalog. If both
+tables exist, give the account access to their metadata and run DSC again.
+If you cannot verify both tables, use an account with `VIEW DEFINITION`
+on the catalog database to check for missing tables before you start
+database recovery.
 
 ### The certificate chain was issued by an authority that is not trusted
 
