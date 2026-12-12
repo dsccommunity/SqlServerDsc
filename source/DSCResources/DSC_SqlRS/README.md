@@ -69,6 +69,10 @@ for the catalog.
 
 ### Change the catalog or move to another SQL Server instance
 
+Before you move the catalog, connect _Report Server Configuration Manager_
+to the source SSRS instance. On the **Encryption Keys** page, back up the
+encryption keys.
+
 Make sure that the catalog exists on the destination _SQL Server_ instance.
 If you omit **DatabaseName**, _SqlRS_ keeps the current catalog name.
 This also applies when you change **DatabaseServerName** or
@@ -79,6 +83,11 @@ _SqlRS_ can change the connection only if SSRS uses its service account
 for the current connection. If SSRS uses SQL authentication or explicit
 Windows credentials, change the connection in
 _Report Server Configuration Manager_. Then apply the new DSC configuration.
+
+After the destination SSRS instance connects to the moved catalog, use
+_Report Server Configuration Manager_ to restore the keys on that instance.
+On the **Encryption Keys** page, select **Restore**. Specify the backup
+file and its password so that SSRS can read the encrypted data.
 
 ## Configure SQL connections
 
@@ -97,9 +106,18 @@ Use **ReportServerReservedUrl** for the web service and **ReportsReservedUrl**
 for the portal. For each parameter you set, include all the reservations
 you want to keep.
 
-If you omit a parameter during initialization, _SqlRS_ uses `http://+:80`
-for that application. If you omit it on an initialized server, _SqlRS_
-keeps the existing reservations for that application.
+During initialization, _SqlRS_ adds URL reservations only when it sets the
+virtual directory for that application. If you omit the URL parameter,
+the default reservation is `http://+:80`.
+
+If initialization fails after _SqlRS_ sets the virtual directory, check
+the reservations for that application. If the directory already has the
+requested name, _SqlRS_ skips the reservations when you retry initialization.
+Use _Report Server Configuration Manager_ to add any missing reservations
+before you run DSC again.
+
+On an initialized server, _SqlRS_ keeps the existing reservations for each
+application whose URL parameter you omit.
 
 ## Plan for service restarts
 
