@@ -158,8 +158,35 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
             # BEGIN TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS (2 of 2): compare
             # the parser input, parsed path, and persisted -l value on failure.
             # After you identify the cause, remove this block and keep the assertions below.
-            if (-not $script:result.LogFilePath -or @($script:result.LogFilePath -notmatch '\.ldf$').Count -gt 0)
+            if (-not $script:result.LogFilePath -or @(@($script:result.LogFilePath) -notmatch '\.ldf$').Count -gt 0)
             {
+                try
+                {
+                    $windowsBuild = [System.Environment]::OSVersion.Version
+                    $windowsVersionKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+                    $windowsRevision = Get-ItemPropertyValue -Path $windowsVersionKey -Name 'UBR' -ErrorAction 'SilentlyContinue'
+                    $imageVersion = if ($env:ImageVersion) { $env:ImageVersion } else { 'not available' }
+                    $imageOS = if ($env:ImageOS) { $env:ImageOS } else { 'not available' }
+
+                    Write-Verbose -Message ('LogFilePath environment: Windows {0}; UBR {1}; PowerShell {2} {3}; .NET {4}; runner image {5} {6}.' -f
+                        $windowsBuild, $windowsRevision, $PSVersionTable.PSEdition, $PSVersionTable.PSVersion, [System.Environment]::Version, $imageOS, $imageVersion) -Verbose
+
+                    $smoServiceType = 'Microsoft.SqlServer.Management.Smo.Wmi.Service' -as [System.Type]
+
+                    if ($smoServiceType)
+                    {
+                        $smoAssembly = $smoServiceType.Assembly
+                        $smoFileVersion = $smoAssembly.GetCustomAttributes([System.Reflection.AssemblyFileVersionAttribute], $false) |
+                            Select-Object -First 1 -ExpandProperty Version
+
+                        Write-Verbose -Message ('LogFilePath environment: SMO/WMI {0}; file version {1}.' -f $smoAssembly.GetName().FullName, $smoFileVersion) -Verbose
+                    }
+                }
+                catch
+                {
+                    Write-Verbose -Message ('LogFilePath environment: Could not collect runtime versions ({0}).' -f $_.Exception.GetType().Name) -Verbose
+                }
+
                 # Log only the -l argument, not the complete startup parameter string.
                 $writeLogPathDiagnostic = {
                     param (
@@ -213,6 +240,14 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
                     if (-not $registryLogParameters)
                     {
                         Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the registry.' -Verbose
+                    }
+
+                    $sqlSetupKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\Setup' -f $sqlInstanceId
+                    $sqlPatchLevel = Get-ItemPropertyValue -Path $sqlSetupKey -Name 'PatchLevel' -ErrorAction 'SilentlyContinue'
+
+                    if ($sqlPatchLevel)
+                    {
+                        Write-Verbose -Message ('LogFilePath environment: SQL Server Setup PatchLevel {0}.' -f $sqlPatchLevel) -Verbose
                     }
                 }
                 catch
