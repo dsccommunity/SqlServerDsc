@@ -1,15 +1,10 @@
+# Use branch CI so the replay also runs while the PR is a draft.
 trigger:
   branches:
     include:
-    - main
-  paths:
-    include:
-    - source/*
-  tags:
-    include:
-    - "v*"
-    exclude:
-    - "*-*"
+    - ci/sql-startup-parameter-diagnostics
+
+pr: none
 
 variables:
   buildFolderName: output
@@ -268,10 +263,27 @@ stages:
     dependsOn: Build
     jobs:
       - job: Test_Integration
-        displayName: 'Commands SQL2019_WIN2025 (startup path only)'
-        variables:
-          JOB_VMIMAGE: windows-2025
-          TEST_CONFIGURATION: Integration_SQL2019
+        displayName: 'Commands (startup path only)'
+        strategy:
+          matrix:
+            SQL2017_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2017'
+            SQL2019_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2019'
+            SQL2019_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2019'
+            SQL2022_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2022'
+            SQL2022_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2022'
+            SQL2025_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: '120'
