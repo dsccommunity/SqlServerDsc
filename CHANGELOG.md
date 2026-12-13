@@ -18,6 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
+    `.github/instructions/` that match each file's path.
+  - Added guidance for writing documentation in ASD-STE100 Simplified
+    Technical English, including resource descriptions and parameter help
+    for MOF-based and class-based resources. The guidance covers how to
+    document the minimum permissions for each operation.
+    ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
@@ -133,6 +140,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- SqlAudit
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
+- SqlRS
+  - Updated the resource README with guidance on choosing a catalog,
+    granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11

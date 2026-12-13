@@ -1,7 +1,6 @@
 <#
     .EXAMPLE
-        This example shows how to ensure that an audit destination
-        is absent on the instance sqltest.company.local\DSC.
+        Remove the audit named FileAudit from the DSC instance on sqltest.company.local.
 #>
 Configuration Example
 {
