@@ -153,6 +153,18 @@ function Set-SqlDscStartupParameter
 
             if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
             {
+                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+                $isStartupReplayTarget = $env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -ceq '1' -and
+                    $ServiceObject.Name -eq 'MSSQL$DSCSQLTEST'
+
+                if ($isStartupReplayTarget -and (Get-Variable -Name 'SqlStartupReplayCorruptionCaught' -Scope Script -ValueOnly -ErrorAction SilentlyContinue))
+                {
+                    # Pester still runs teardown during fail-fast. Do not write
+                    # over the captured state in that teardown.
+                    return
+                }
+                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+
                 $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
 
                 if ($PSBoundParameters.ContainsKey('TraceFlag'))
@@ -166,7 +178,23 @@ function Set-SqlDscStartupParameter
                 }
 
                 $ServiceObject.StartupParameters = $startupParameters.ToString()
+
+                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+                if ($isStartupReplayTarget)
+                {
+                    $script:SqlStartupReplayWriterService = $ServiceObject
+                    [StartupParameters]::WriteReplayRegistrySnapshot('before Alter')
+                }
+                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+
                 $ServiceObject.Alter()
+
+                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+                if ($isStartupReplayTarget)
+                {
+                    [StartupParameters]::WriteReplayRegistrySnapshot('after Alter')
+                }
+                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
             }
         }
     }
