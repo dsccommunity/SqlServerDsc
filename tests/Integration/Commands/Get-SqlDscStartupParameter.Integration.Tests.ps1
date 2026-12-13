@@ -131,21 +131,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
     Context 'When validating output properties' {
         BeforeAll {
-            # BEGIN TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS (1 of 2): capture
-            # the exact parser input from this call, not from a later SMO/WMI read.
-            # After you identify the cause, replace this block with a direct call to
-            # Get-SqlDscStartupParameter without -Debug or stream redirection.
-            $getStartupParameterParameters = @{
-                ServerName   = $script:mockServerName
-                InstanceName = $script:mockInstanceName
-                Debug        = $true
-                ErrorAction  = 'Stop'
-            }
-
-            $startupParameterOutput = Get-SqlDscStartupParameter @getStartupParameterParameters 5>&1
-            $script:result = $startupParameterOutput | Where-Object -FilterScript { $_ -isnot [System.Management.Automation.DebugRecord] }
-            $script:startupParameterDebugRecords = $startupParameterOutput | Where-Object -FilterScript { $_ -is [System.Management.Automation.DebugRecord] }
-            # END TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS (1 of 2)
+            $script:result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
         }
 
         It 'Should return an object with expected DataFilePath property' {
@@ -155,7 +141,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         }
 
         It 'Should return an object with expected LogFilePath property' {
-            # BEGIN TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS (2 of 2): compare
+            # BEGIN TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS: compare
             # the parser input, parsed path, and persisted -l value on failure.
             # After you identify the cause, remove this block and keep the assertions below.
             if (-not $script:result.LogFilePath -or @(@($script:result.LogFilePath) -notmatch '\.ldf$').Count -gt 0)
@@ -198,23 +184,31 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
                     Write-Verbose -Message ('LogFilePath diagnostic: {0} ({1} code units): {2}' -f $Source, $Value.Length, $codeUnits) -Verbose
                 }
 
-                $rawParameterFound = $false
-
-                foreach ($record in $script:startupParameterDebugRecords)
+                try
                 {
-                    if ($record.Message.StartsWith('StartupParameters.Parse():'))
+                    # This is a new SMO/WMI read, not the original parser input.
+                    $diagnosticService = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
+
+                    if (-not $diagnosticService)
                     {
-                        foreach ($match in [System.Text.RegularExpressions.Regex]::Matches($record.Message, '(?<=: |;)-l[^;]*'))
-                        {
-                            & $writeLogPathDiagnostic -Source 'SMO/WMI input to Parse' -Value $match.Value
-                            $rawParameterFound = $true
-                        }
+                        throw 'No Database Engine service was returned for the diagnostic read.'
+                    }
+
+                    $wmiLogParameters = ([System.String] $diagnosticService.StartupParameters -csplit ';') -cmatch '^-l'
+
+                    foreach ($parameter in $wmiLogParameters)
+                    {
+                        & $writeLogPathDiagnostic -Source 'SMO/WMI -l (separate read)' -Value $parameter
+                    }
+
+                    if (-not $wmiLogParameters)
+                    {
+                        Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the separate SMO/WMI read.' -Verbose
                     }
                 }
-
-                if (-not $rawParameterFound)
+                catch
                 {
-                    Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the parser debug output.' -Verbose
+                    Write-Verbose -Message ('LogFilePath diagnostic: Could not read SMO/WMI startup parameters ({0}).' -f $_.Exception.GetType().Name) -Verbose
                 }
 
                 foreach ($path in $script:result.LogFilePath)
@@ -255,7 +249,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
                     Write-Verbose -Message ('LogFilePath diagnostic: Could not read the registry ({0}).' -f $_.Exception.GetType().Name) -Verbose
                 }
             }
-            # END TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS (2 of 2)
+            # END TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS
 
             $script:result.LogFilePath | Should-BeTruthy
             $script:result.LogFilePath | Should-HaveType ([System.String])
