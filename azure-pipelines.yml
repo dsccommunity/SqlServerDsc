@@ -1,10 +1,12 @@
-# Use branch CI so the replay also runs while the PR is a draft.
-trigger:
+# TEMPORARY: enable /azp run on the draft repro PR without a second branch CI run.
+trigger: none
+
+pr:
+  autoCancel: false
+  drafts: true
   branches:
     include:
-    - ci/sql-startup-parameter-diagnostics
-
-pr: none
+    - main
 
 variables:
   buildFolderName: output
