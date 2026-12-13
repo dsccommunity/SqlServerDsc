@@ -70,7 +70,28 @@ function Get-TargetResource
             )
 
             $ensure = 'Present'
-            $port = [uint16]( $availabilityGroupListener | Select-Object -ExpandProperty PortNumber )
+            $portNumber = $availabilityGroupListener | Select-Object -ExpandProperty PortNumber
+
+            <#
+                SMO has been observed returning -1 as the port number of an
+                existing listener, see issue #1360. A negative value cannot be
+                converted to UInt16, so return 0 (no port) in that case, which is
+                the same value that is returned when the listener is absent. If
+                the configuration specifies a port, the port will then be
+                evaluated as not in desired state and be set.
+            #>
+            if ($portNumber -lt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.AvailabilityGroupListenerInvalidPortNumber -f $Name, $portNumber
+                )
+
+                $port = 0
+            }
+            else
+            {
+                $port = [System.UInt16] $portNumber
+            }
 
             $presentIpAddress = $availabilityGroupListener.AvailabilityGroupListenerIPAddresses
             $dhcp = [bool]( $presentIpAddress | Select-Object -First 1 -ExpandProperty IsDHCP )
