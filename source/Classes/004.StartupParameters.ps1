@@ -48,6 +48,13 @@ class StartupParameters
 
         $startupParameterValues = $InstanceStartupParameters -split ';'
 
+        # BEGIN TEMPORARY SQL STARTUP LOG PATH TRACE: exact input to Parse.
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_LOG_PATH -ceq '1')
+        {
+            [StartupParameters]::WriteLogPathTrace('Parse input (-l)', ($startupParameterValues -cmatch '^-l'))
+        }
+        # END TEMPORARY SQL STARTUP LOG PATH TRACE
+
         $startupParameters.TraceFlag = [System.UInt32[]] @(
             $startupParameterValues |
                 Where-Object -FilterScript {
@@ -102,6 +109,13 @@ class StartupParameters
                 }
         )
 
+        # BEGIN TEMPORARY SQL STARTUP LOG PATH TRACE: value returned by Parse.
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_LOG_PATH -ceq '1')
+        {
+            [StartupParameters]::WriteLogPathTrace('Parse result (LogFilePath)', $startupParameters.LogFilePath)
+        }
+        # END TEMPORARY SQL STARTUP LOG PATH TRACE
+
         return $startupParameters
     }
 
@@ -149,6 +163,40 @@ class StartupParameters
                 }
         }
 
+        # BEGIN TEMPORARY SQL STARTUP LOG PATH TRACE: serialized -l before SMO assignment.
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_LOG_PATH -ceq '1')
+        {
+            [StartupParameters]::WriteLogPathTrace('ToString output (-l)', ($startupParametersValues -cmatch '^-l'))
+        }
+        # END TEMPORARY SQL STARTUP LOG PATH TRACE
+
         return $startupParametersValues -join ';'
     }
+
+    # BEGIN TEMPORARY SQL STARTUP LOG PATH TRACE: remove this helper and the three calls after diagnosis.
+    # Log only log-path code units, not the full startup string or any other arguments.
+    hidden static [void] WriteLogPathTrace([System.String] $Checkpoint, [System.String[]] $Values)
+    {
+        $caller = Get-PSCallStack |
+            Where-Object -FilterScript { $_.Command -match '^(Get|Set)-SqlDscStartupParameter' } |
+            Select-Object -First 1 -ExpandProperty Command
+
+        if (-not $caller)
+        {
+            $caller = 'other caller'
+        }
+
+        if (-not $Values)
+        {
+            Write-Verbose -Message ('Startup log path trace: {0} / {1}: no log path.' -f $caller, $Checkpoint) -Verbose
+            return
+        }
+
+        foreach ($value in $Values)
+        {
+            $codeUnits = ($value.ToCharArray() | ForEach-Object -Process { 'U+{0:X4}' -f [System.Int32] $_ }) -join ' '
+            Write-Verbose -Message ('Startup log path trace: {0} / {1} ({2} code units): {3}' -f $caller, $Checkpoint, $value.Length, $codeUnits) -Verbose
+        }
+    }
+    # END TEMPORARY SQL STARTUP LOG PATH TRACE
 }
