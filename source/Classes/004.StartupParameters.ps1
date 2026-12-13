@@ -55,6 +55,13 @@ class StartupParameters
         }
         # END TEMPORARY SQL STARTUP LOG PATH TRACE
 
+        # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -ceq '1')
+        {
+            [StartupParameters]::StopOnReplayCorruption(($startupParameterValues -cmatch '^-l'))
+        }
+        # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+
         $startupParameters.TraceFlag = [System.UInt32[]] @(
             $startupParameterValues |
                 Where-Object -FilterScript {
@@ -199,4 +206,134 @@ class StartupParameters
         }
     }
     # END TEMPORARY SQL STARTUP LOG PATH TRACE
+
+    # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+    # These are read-only observations, enabled only by the focused Azure job.
+    hidden static [void] WriteReplayRegistrySnapshot([string] $Checkpoint)
+    {
+        try
+        {
+            $instanceId = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -Name 'DSCSQLTEST' -ErrorAction 'Stop'
+            $key = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\MSSQLServer\Parameters' -f $instanceId
+            $item = Get-ItemProperty -LiteralPath $key -ErrorAction 'Stop'
+            $argsWithLogPath = $item.PSObject.Properties | Where-Object -FilterScript { $_.Name -match '^SQLArg\d+$' -and $_.Value -cmatch '^-l' }
+
+            foreach ($argument in $argsWithLogPath)
+            {
+                [StartupParameters]::WriteLogPathTrace(('{0}: registry {1}' -f $Checkpoint, $argument.Name), @($argument.Value))
+            }
+
+            if (-not $argsWithLogPath)
+            {
+                [StartupParameters]::WriteLogPathTrace(('{0}: registry' -f $Checkpoint), @())
+            }
+        }
+        catch
+        {
+            Write-Verbose -Message ('Startup log path boundary: {0}: registry read unavailable ({1}).' -f $Checkpoint, $_.Exception.GetType().Name) -Verbose
+        }
+    }
+
+    hidden static [void] StopOnReplayCorruption([string[]] $LogPathArguments)
+    {
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -cne '1' -or
+            -not ($LogPathArguments -match '^\-l[A-Z]:\\(?:.*\\)?MSSQL\d+\.DSCSQLTEST\\.*\.ldf.+$'))
+        {
+            return
+        }
+
+        # The input was already captured by the original SMO read. Do not retry
+        # that read before recording the observation or use the cached object as readback.
+        [StartupParameters]::WriteLogPathTrace('first corrupt SMO input (-l)', $LogPathArguments)
+        [StartupParameters]::WriteReplayRegistrySnapshot('at corrupt SMO read')
+
+        try
+        {
+            $originalService = Get-Variable -Name 'SqlStartupReplayWriterService' -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+            if (-not $originalService)
+            {
+                throw 'No original writer service is available for namespace verification.'
+            }
+
+            $flags = [System.Reflection.BindingFlags] 'Instance, Public, NonPublic, DeclaredOnly'
+            $type = $originalService.GetType()
+            $getManagedComputer = $null
+            while ($type -and -not $getManagedComputer)
+            {
+                $getManagedComputer = $type.GetMethod('GetManagedComputer', $flags)
+                $type = $type.BaseType
+            }
+
+            if (-not $getManagedComputer)
+            {
+                throw 'Could not identify the provider namespace used by SMO.'
+            }
+
+            $computer = $getManagedComputer.Invoke($originalService, $null)
+            $type = $computer.GetType()
+            $scopeProperty = $null
+            while ($type -and -not $scopeProperty)
+            {
+                $scopeProperty = $type.GetProperty('ManagementScope', $flags)
+                $type = $type.BaseType
+            }
+
+            if (-not $scopeProperty)
+            {
+                throw 'Could not read the provider namespace used by SMO.'
+            }
+
+            $scope = $scopeProperty.GetValue($computer, $null)
+            Write-Verbose -Message ('Startup log path boundary: direct WMI namespace {0}; SMO assembly {1}.' -f $scope.Path.NamespacePath, $originalService.GetType().Assembly.FullName) -Verbose
+
+            $query = [System.Management.ObjectQuery]::new("SELECT PropertyStrValue FROM SqlServiceAdvancedProperty WHERE PropertyName = 'STARTUPPARAMETERS' AND ServiceName = 'MSSQL`$DSCSQLTEST' AND SqlServiceType = 1")
+            $searcher = [System.Management.ManagementObjectSearcher]::new($scope, $query)
+            try
+            {
+                $rows = $searcher.Get()
+                try
+                {
+                    $directWmiPaths = @(
+                        foreach ($row in $rows)
+                        {
+                            ([string] $row['PropertyStrValue'] -split ';') -cmatch '^-l'
+                        }
+                    )
+                    [StartupParameters]::WriteLogPathTrace('direct WMI (-l), separate read', $directWmiPaths)
+                }
+                finally
+                {
+                    $rows.Dispose()
+                }
+            }
+            finally
+            {
+                $searcher.Dispose()
+            }
+        }
+        catch
+        {
+            Write-Verbose -Message ('Startup log path boundary: direct WMI read unavailable ({0}): {1}' -f $_.Exception.GetType().Name, $_.Exception.Message) -Verbose
+        }
+
+        try
+        {
+            $freshService = Get-SqlDscManagedComputerService -InstanceName 'DSCSQLTEST' -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
+            if (-not $freshService)
+            {
+                throw 'The fresh SMO lookup did not return DSCSQLTEST.'
+            }
+
+            $freshPaths = ([string] $freshService.StartupParameters -split ';') -cmatch '^-l'
+            [StartupParameters]::WriteLogPathTrace('fresh SMO (-l), separate read', $freshPaths)
+        }
+        catch
+        {
+            Write-Verbose -Message ('Startup log path boundary: fresh SMO read unavailable ({0}).' -f $_.Exception.GetType().Name) -Verbose
+        }
+
+        $script:SqlStartupReplayCorruptionCaught = $true
+        throw [System.InvalidOperationException]::new('SQLSTARTUPPATHCORRUPT: DSCSQLTEST returned extra characters after .ldf in its startup log path. See the preceding registry, WMI and SMO snapshots.')
+    }
+    # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
 }
