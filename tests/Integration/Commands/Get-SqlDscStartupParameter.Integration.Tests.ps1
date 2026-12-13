@@ -131,7 +131,17 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
     Context 'When validating output properties' {
         BeforeAll {
-            $script:result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
+            # Capture the debug message from Parse for this call, not from a subsequent SMO read.
+            $getStartupParameterParameters = @{
+                ServerName   = $script:mockServerName
+                InstanceName = $script:mockInstanceName
+                Debug        = $true
+                ErrorAction  = 'Stop'
+            }
+
+            $startupParameterOutput = Get-SqlDscStartupParameter @getStartupParameterParameters 5>&1
+            $script:result = $startupParameterOutput | Where-Object -FilterScript { $_ -isnot [System.Management.Automation.DebugRecord] }
+            $script:startupParameterDebugRecords = $startupParameterOutput | Where-Object -FilterScript { $_ -is [System.Management.Automation.DebugRecord] }
         }
 
         It 'Should return an object with expected DataFilePath property' {
@@ -141,6 +151,69 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         }
 
         It 'Should return an object with expected LogFilePath property' {
+            if (-not $script:result.LogFilePath -or @($script:result.LogFilePath -notmatch '\.ldf$').Count -gt 0)
+            {
+                # Log only the -l argument, not the complete startup parameter string.
+                $writeLogPathDiagnostic = {
+                    param (
+                        [System.String] $Source,
+                        [System.String] $Value
+                    )
+
+                    $codeUnits = ($Value.ToCharArray() | ForEach-Object -Process { 'U+{0:X4}' -f [System.Int32] $_ }) -join ' '
+                    Write-Verbose -Message ('LogFilePath diagnostic: {0} ({1} code units): {2}' -f $Source, $Value.Length, $codeUnits) -Verbose
+                }
+
+                $rawParameterFound = $false
+
+                foreach ($record in $script:startupParameterDebugRecords)
+                {
+                    if ($record.Message.StartsWith('StartupParameters.Parse():'))
+                    {
+                        foreach ($match in [System.Text.RegularExpressions.Regex]::Matches($record.Message, '(?<=: |;)-l[^;]*'))
+                        {
+                            & $writeLogPathDiagnostic -Source 'SMO/WMI input to Parse' -Value $match.Value
+                            $rawParameterFound = $true
+                        }
+                    }
+                }
+
+                if (-not $rawParameterFound)
+                {
+                    Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the parser debug output.' -Verbose
+                }
+
+                foreach ($path in $script:result.LogFilePath)
+                {
+                    & $writeLogPathDiagnostic -Source 'Parsed LogFilePath' -Value $path
+                }
+
+                try
+                {
+                    $sqlInstanceNameKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL'
+                    $sqlInstanceId = Get-ItemPropertyValue -Path $sqlInstanceNameKey -Name $script:mockInstanceName -ErrorAction 'Stop'
+                    $sqlParametersKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\MSSQLServer\Parameters' -f $sqlInstanceId
+                    $sqlParameters = Get-ItemProperty -Path $sqlParametersKey -ErrorAction 'Stop'
+                    $registryLogParameters = $sqlParameters.PSObject.Properties | Where-Object -FilterScript {
+                        $_.Name -match '^SQLArg\d+$' -and $_.Value -cmatch '^-l'
+                    }
+
+                    foreach ($parameter in $registryLogParameters)
+                    {
+                        & $writeLogPathDiagnostic -Source ('Registry {0}' -f $parameter.Name) -Value $parameter.Value
+                    }
+
+                    if (-not $registryLogParameters)
+                    {
+                        Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the registry.' -Verbose
+                    }
+                }
+                catch
+                {
+                    Write-Verbose -Message ('LogFilePath diagnostic: Could not read the registry ({0}).' -f $_.Exception.GetType().Name) -Verbose
+                }
+            }
+
             $script:result.LogFilePath | Should-BeTruthy
             $script:result.LogFilePath | Should-HaveType ([System.String])
             $script:result.LogFilePath | Should-MatchString '\.ldf$'
