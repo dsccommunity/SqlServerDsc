@@ -1,12 +1,7 @@
 # TEMPORARY: enable /azp run on the draft repro PR without a second branch CI run.
 trigger: none
 
-pr:
-  autoCancel: false
-  drafts: true
-  branches:
-    include:
-    - main
+pr: none
 
 variables:
   buildFolderName: output
@@ -265,27 +260,10 @@ stages:
     dependsOn: Build
     jobs:
       - job: Test_Integration
-        displayName: 'Commands (startup path only)'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
+        displayName: 'Commands SQL2019_WIN2022 (startup path boundary)'
+        variables:
+          JOB_VMIMAGE: windows-2022
+          TEST_CONFIGURATION: Integration_SQL2019
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: '120'
@@ -310,6 +288,8 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
+              # Sampler maps this inherited variable to Pester Run.SkipRemainingOnFailure.
+              $PesterConfigurationRunSkipRemainingOnFailure = 'Run'
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Provision DSCSQLTEST as in the original SQL 2019 command job.
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -327,6 +307,7 @@ stages:
             # TEMPORARY: enable only for this diagnostic job. Do not merge this pipeline into main.
             env:
               SQLSERVERDSC_TRACE_STARTUP_LOG_PATH: '1'
+              SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST: '1'
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
