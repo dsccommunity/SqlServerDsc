@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlReplication
   - Wait for SQL Agent readiness under the resource execution identity before
     configuring distribution, including both instances for remote distribution.
+    Wait for Agent XPs availability before calling the Agent startup check.
     Fail before replication changes when readiness cannot be established.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
 

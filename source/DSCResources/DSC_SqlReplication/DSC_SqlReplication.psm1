@@ -1030,11 +1030,26 @@ function Wait-SqlReplicationAgent
     )
 
     $query = @'
-DECLARE @IsStarting int = NULL;
-EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
-SELECT [status] AS ServiceStatus, @IsStarting AS IsStarting
+DECLARE @Agent TABLE (ServiceStatus int);
+INSERT INTO @Agent (ServiceStatus)
+SELECT [status]
 FROM master.sys.dm_server_services
 WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
+
+DECLARE @AgentXpsEnabled int = (
+    SELECT CONVERT(int, [value_in_use])
+    FROM master.sys.configurations
+    WHERE [name] = N'Agent XPs'
+);
+DECLARE @IsStarting int = NULL;
+IF (SELECT COUNT(*) FROM @Agent) = 1
+    AND EXISTS (SELECT 1 FROM @Agent WHERE ServiceStatus = 4)
+    AND @AgentXpsEnabled = 1
+BEGIN
+    EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
+END;
+SELECT ServiceStatus, @AgentXpsEnabled AS AgentXpsEnabled, @IsStarting AS IsStarting
+FROM @Agent;
 '@
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -1071,18 +1086,32 @@ WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
 
             $state = $result.Tables[0].Rows[0]
             if ($state.ServiceStatus -isnot [System.Int32] -or $state.ServiceStatus -notin @(1, 2, 3, 4, 5, 6, 7) -or
-                $state.IsStarting -isnot [System.Int32] -or $state.IsStarting -notin @(0, 1))
+                $state.AgentXpsEnabled -isnot [System.Int32] -or $state.AgentXpsEnabled -notin @(0, 1))
             {
                 New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
             }
 
-            # A Running service can still be initializing; a stopped Agent can return flag 0.
-            if ($state.ServiceStatus -eq 4 -and $state.IsStarting -eq 0)
+            $canInspectStartup = $state.ServiceStatus -eq 4 -and $state.AgentXpsEnabled -eq 1
+            $validStartupFlag = $state.IsStarting -is [System.Int32] -and $state.IsStarting -in @(0, 1)
+            if (-not $validStartupFlag -and ($canInspectStartup -or $state.IsStarting -isnot [System.DBNull]))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            # Only a running Agent with available XPs can supply its startup flag.
+            if ($canInspectStartup -and $state.IsStarting -eq 0)
             {
                 return
             }
 
-            $lastObservation = $script:localizedData.AgentStateObservation -f $state.ServiceStatus, $state.IsStarting
+            if ($canInspectStartup)
+            {
+                $lastObservation = $script:localizedData.AgentStateObservation -f $state.ServiceStatus, $state.IsStarting
+            }
+            else
+            {
+                $lastObservation = $script:localizedData.Agent_Inspection_Pending -f $state.ServiceStatus, $state.AgentXpsEnabled
+            }
             Write-Verbose -Message $lastObservation
             $remaining = [System.Math]::Max(0, $TimeoutSeconds - $timer.Elapsed.TotalSeconds)
             $delay = [System.Int32] [System.Math]::Floor([System.Math]::Min($PollIntervalSeconds, $remaining) * 1000)
