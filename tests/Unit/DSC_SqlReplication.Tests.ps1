@@ -87,6 +87,7 @@ Describe 'Production SQL Agent readiness' {
                 LastQuery = ''
                 ObservedTimeout = 0
                 StartingFlags = @(0)
+                AgentXpsFlags = @(1)
                 ServiceStatus = 4
                 QueryError = $null
                 MissingResult = $false
@@ -96,6 +97,7 @@ Describe 'Production SQL Agent readiness' {
                 $this.LastQuery = $Query
                 $this.ObservedTimeout = $this.StatementTimeout
                 $index = [System.Math]::Min($this.QueryCount, $this.StartingFlags.Count - 1)
+                $xpsIndex = [System.Math]::Min($this.QueryCount, $this.AgentXpsFlags.Count - 1)
                 $this.QueryCount++
                 if ($this.QueryError) { throw $this.QueryError }
                 $result = [System.Data.DataSet]::new()
@@ -103,8 +105,9 @@ Describe 'Production SQL Agent readiness' {
                 {
                     $table = $result.Tables.Add('Agent')
                     $null = $table.Columns.Add('ServiceStatus', [int])
+                    $null = $table.Columns.Add('AgentXpsEnabled', [int])
                     $null = $table.Columns.Add('IsStarting', [int])
-                    $null = $table.Rows.Add($this.ServiceStatus, $this.StartingFlags[$index])
+                    $null = $table.Rows.Add($this.ServiceStatus, $this.AgentXpsFlags[$xpsIndex], $this.StartingFlags[$index])
                 }
                 return ,$result
             }
@@ -149,6 +152,53 @@ Describe 'Production SQL Agent readiness' {
             Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
             $script:agentConnection.QueryCount | Should-Be 2
             Should-Invoke Start-Sleep -Exactly -Times 1
+        }
+    }
+
+    It 'Should wait until Agent XPs is available before accepting readiness' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.AgentXpsFlags = @(0, 1)
+            $script:agentConnection.StartingFlags = @([System.DBNull]::Value, 0)
+            Set-StrictMode -Version 1.0
+            Wait-SqlReplicationAgent -ServerConnection $script:agentConnection
+
+            $script:agentConnection.QueryCount | Should-Be 2
+            $script:agentConnection.StatementTimeout | Should-Be 42
+            Should-Invoke -CommandName Start-Sleep -Exactly -Times 1 -Scope It
+        }
+    }
+
+    It 'Should time out with XP availability details for persistently disabled XPs' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.AgentXpsFlags = @(0)
+            $script:agentConnection.StartingFlags = @([System.DBNull]::Value)
+            Set-StrictMode -Version 1.0
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection -TimeoutSeconds 0.05 -PollIntervalSeconds 0.01 } |
+                Should-Throw -ExceptionType ([System.TimeoutException]) -ExceptionMessage '*Agent XPs=0*'
+
+            $script:agentConnection.StatementTimeout | Should-Be 42
+        }
+    }
+
+    It 'Should reject a missing startup flag for a running Agent with XPs available' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.StartingFlags = @([System.DBNull]::Value)
+            Set-StrictMode -Version 1.0
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-Invoke -CommandName Start-Sleep -Exactly -Times 0 -Scope It
+        }
+    }
+
+    It 'Should reject an unknown Agent XPs flag without retrying' {
+        InModuleScope -ScriptBlock {
+            $script:agentConnection.AgentXpsFlags = @(9)
+            Set-StrictMode -Version 1.0
+            { Wait-SqlReplicationAgent -ServerConnection $script:agentConnection } | Should-Throw '*Agent*state*'
+
+            $script:agentConnection.QueryCount | Should-Be 1
+            Should-Invoke -CommandName Start-Sleep -Exactly -Times 0 -Scope It
         }
     }
 
