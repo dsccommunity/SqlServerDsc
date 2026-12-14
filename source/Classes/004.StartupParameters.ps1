@@ -213,6 +213,12 @@ class StartupParameters
     # These are read-only observations, enabled only by the focused Azure job.
     hidden static [void] WriteReplayRegistrySnapshot([string] $Checkpoint)
     {
+        if (-not $script:SqlStartupReplayNativeRegistryControl)
+        {
+            $script:SqlStartupReplayNativeRegistryControl = $true
+            [StartupParameters]::WriteReplayNativeRegistrySnapshot('initial control', @())
+        }
+
         try
         {
             $instanceId = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -Name 'DSCSQLTEST' -ErrorAction 'Stop'
@@ -233,6 +239,135 @@ class StartupParameters
         catch
         {
             Write-Verbose -Message ('Startup log path boundary: {0}: registry read unavailable ({1}).' -f $Checkpoint, $_.Exception.GetType().Name) -Verbose
+        }
+    }
+
+    hidden static [void] WriteReplayNativeRegistrySnapshot([string] $Checkpoint, [string[]] $SuspectPaths)
+    {
+        try
+        {
+            if (-not ('SqlStartupReplayRegistry' -as [type]))
+            {
+                Add-Type -ErrorAction 'Stop' -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+public static class SqlStartupReplayRegistry
+{
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegQueryValueExW(
+        SafeRegistryHandle key, string name, IntPtr reserved, out uint kind,
+        [Out] byte[] bytes, ref uint length);
+
+    public static string Describe(SafeRegistryHandle key, string name, string managedValue)
+    {
+        uint kind, length = 0;
+        int result = RegQueryValueExW(key, name, IntPtr.Zero, out kind, null, ref length);
+        if (result != 0) throw new Win32Exception(result);
+        if (length == 0 || length > 16384) throw new InvalidOperationException("Unexpected registry value size.");
+        byte[] bytes = new byte[length];
+        result = RegQueryValueExW(key, name, IntPtr.Zero, out kind, bytes, ref length);
+        if (result != 0) throw new Win32Exception(result);
+        return DescribeBytes(kind, bytes, length, managedValue);
+    }
+
+    public static string DescribeBytes(uint kind, byte[] bytes, uint length, string managedValue)
+    {
+        bool evenLength = (length % 2) == 0;
+        int firstNull = -1;
+        for (int i = 0; i + 1 < length; i += 2)
+        {
+            if (bytes[i] == 0 && bytes[i + 1] == 0)
+            {
+                firstNull = i;
+                break;
+            }
+        }
+
+        bool exact = kind == 1 && evenLength && length == 2 * (managedValue.Length + 1)
+            && firstNull == length - 2;
+        for (int i = 0; exact && i < managedValue.Length; i++)
+        {
+            exact = managedValue[i] == (bytes[2 * i] | (bytes[(2 * i) + 1] << 8));
+        }
+
+        return string.Format("type={0}; bytes={1}; firstNullOffset={2}; exactManagedValuePlusNul={3}",
+            kind, length, firstNull, exact);
+    }
+}
+'@
+            }
+
+            $instanceId = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -Name 'DSCSQLTEST' -ErrorAction 'Stop'
+            $subKey = 'SOFTWARE\Microsoft\Microsoft SQL Server\{0}\MSSQLServer\Parameters' -f $instanceId
+            $nativeType = 'SqlStartupReplayRegistry' -as [System.Type]
+            $hive = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+            try
+            {
+                $key = $hive.OpenSubKey($subKey, $false)
+                if ($null -eq $key)
+                {
+                    throw 'SQL Server Parameters key is missing.'
+                }
+
+                try
+                {
+                    $logNames = @()
+                    $errorPaths = @()
+                    foreach ($name in $key.GetValueNames())
+                    {
+                        if ($name -notmatch '^SQLArg\d+$')
+                        {
+                            continue
+                        }
+
+                        $value = $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames')
+                        if ($value -is [string] -and $value.StartsWith('-l', 'Ordinal'))
+                        {
+                            $logNames += $name
+                            $summary = $nativeType::Describe($key.Handle, $name, $value)
+                            Write-Verbose -Message ('Startup native registry: {0}; {1}; {2}.' -f $Checkpoint, $name, $summary) -Verbose
+                        }
+                        elseif ($value -is [string] -and $value.StartsWith('-e', 'Ordinal'))
+                        {
+                            $errorPaths += $value.Substring(2)
+                        }
+                    }
+
+                    if ($logNames.Count -ne 1 -or $errorPaths.Count -ne 1)
+                    {
+                        throw ('Expected one -l and one -e value; found {0} and {1}.' -f $logNames.Count, $errorPaths.Count)
+                    }
+
+                    foreach ($suspect in $SuspectPaths)
+                    {
+                        $badSuffix = [regex]::Match($suspect, '(?i)\.ldf(.+)$')
+                        if ($badSuffix.Success)
+                        {
+                            $bytes = [System.Text.Encoding]::Unicode.GetBytes($badSuffix.Groups[1].Value)
+                            $candidate = [System.Text.Encoding]::ASCII.GetString($bytes).TrimEnd([char] 0)
+                            $matchesErrorLog = $candidate.Length -gt 0 -and
+                                -not ($bytes | Where-Object -FilterScript { $_ -gt 127 }) -and
+                                $errorPaths[0].IndexOf($candidate, [System.StringComparison]::Ordinal) -ge 0
+                            Write-Verbose -Message ('Startup native registry: extra UTF-16 bytes match an ASCII fragment of -e: {0}.' -f $matchesErrorLog) -Verbose
+                        }
+                    }
+                }
+                finally
+                {
+                    $key.Dispose()
+                }
+            }
+            finally
+            {
+                $hive.Dispose()
+            }
+        }
+        catch
+        {
+            Write-Verbose -Message ('Startup native registry: {0}; unavailable ({1}).' -f $Checkpoint, $_.Exception.GetType().Name) -Verbose
         }
     }
 
@@ -348,6 +483,7 @@ class StartupParameters
         )
         [StartupParameters]::WriteReplayRegistrySnapshot('at corrupt SMO read')
 
+        $directWmiPaths = @()
         try
         {
             $directWmiPaths = [StartupParameters]::ReadReplayProviderLogPaths($ReadingService)
@@ -360,6 +496,8 @@ class StartupParameters
                 $_.Exception.GetType().Name, $_.Exception.Message
             ) -Verbose
         }
+
+        [StartupParameters]::WriteReplayNativeRegistrySnapshot('after first corrupt read', ($LogPathArguments + $directWmiPaths))
 
         try
         {
