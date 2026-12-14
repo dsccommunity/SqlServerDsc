@@ -129,6 +129,20 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         }
     }
 
+    # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+    Context 'When the focused replay uses the direct WMI collector' {
+        It 'Should read one startup log argument from the provider' -Skip:($env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -cne '1') {
+            $reader = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
+            $startupType = InModuleScope -ModuleName $script:moduleName -ScriptBlock { [StartupParameters] }
+
+            $paths = $startupType::ReadReplayProviderLogPaths($reader)
+
+            @($paths).Count | Should-Be 1
+            $paths[0] | Should-MatchString '^-l'
+        }
+    }
+    # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+
     Context 'When validating output properties' {
         BeforeAll {
             $script:result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
