@@ -1,12 +1,7 @@
 # TEMPORARY: enable /azp run on the draft repro PR without a second branch CI run.
 trigger: none
 
-pr:
-  autoCancel: false
-  drafts: true
-  branches:
-    include:
-    - main
+pr: none
 
 variables:
   buildFolderName: output
