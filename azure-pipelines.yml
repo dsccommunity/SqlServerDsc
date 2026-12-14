@@ -265,10 +265,15 @@ stages:
     dependsOn: Build
     jobs:
       - job: Test_Integration
-        displayName: 'Commands SQL2019_WIN2022 (startup path boundary)'
-        variables:
-          JOB_VMIMAGE: windows-2022
-          TEST_CONFIGURATION: Integration_SQL2019
+        displayName: 'Commands (startup path boundary)'
+        strategy:
+          matrix:
+            SQL2019_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2019'
+            SQL2025_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: '120'
