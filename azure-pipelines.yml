@@ -1015,6 +1015,11 @@ stages:
               )
             name: test
             displayName: 'Run Integration Test'
+          - powershell: ./tests/Integration/Resources/Write-DscFailureDiagnostics.ps1
+            displayName: 'Log DSC and WinRM failure diagnostics'
+            condition: failed()
+            timeoutInMinutes: 2
+            continueOnError: true
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
