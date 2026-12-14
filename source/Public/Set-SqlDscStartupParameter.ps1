@@ -163,9 +163,16 @@ function Set-SqlDscStartupParameter
                     # over the captured state in that teardown.
                     return
                 }
+
+                $rawStartupParameters = $ServiceObject.StartupParameters
+
+                if ($isStartupReplayTarget)
+                {
+                    [StartupParameters]::CheckReplayRead('Set parser read', $rawStartupParameters, $ServiceObject)
+                }
                 # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
 
-                $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+                $startupParameters = [StartupParameters]::Parse($rawStartupParameters)
 
                 if ($PSBoundParameters.ContainsKey('TraceFlag'))
                 {
@@ -182,7 +189,6 @@ function Set-SqlDscStartupParameter
                 # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
                 if ($isStartupReplayTarget)
                 {
-                    $script:SqlStartupReplayWriterService = $ServiceObject
                     [StartupParameters]::WriteReplayRegistrySnapshot('before Alter')
                 }
                 # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.

@@ -120,9 +120,23 @@ function Get-SqlDscStartupParameter
 
         $startupParameters = $null
 
-        if ($ServiceObject.StartupParameters)
+        $startupParametersGuard = $ServiceObject.StartupParameters
+
+        if ($startupParametersGuard)
         {
-            $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+            $rawStartupParameters = $ServiceObject.StartupParameters
+
+            # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+            if ($env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -ceq '1' -and
+                $ServiceObject.Name -eq 'MSSQL$DSCSQLTEST')
+            {
+                # Keep the existing guard and parser reads in order.
+                [StartupParameters]::CheckReplayRead('Get guard read', $startupParametersGuard, $ServiceObject)
+                [StartupParameters]::CheckReplayRead('Get parser read', $rawStartupParameters, $ServiceObject)
+            }
+            # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
+
+            $startupParameters = [StartupParameters]::Parse($rawStartupParameters)
         }
         else
         {
