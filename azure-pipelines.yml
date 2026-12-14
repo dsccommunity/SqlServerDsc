@@ -19,6 +19,7 @@ variables:
   sourceFolderName: source
   defaultBranch: main
 
+# Temporary pipeline for PR #2524. Revert the test selection changes before merging.
 # cSpell: ignore setvariable updatebuildnumber DSCSQLTEST hqrmtest quickconfig dbatools
 stages:
   - stage: Build
@@ -72,6 +73,7 @@ stages:
   - stage: Quality_Test_and_Unit_Test
     displayName: 'Quality Test and Unit Test'
     dependsOn: Build
+    condition: eq(1, 0)
     jobs:
       - job: Determine_DSC_Resource_Test_Requirements
         displayName: 'Determine DSC Resource Test Requirements'
@@ -263,6 +265,7 @@ stages:
   - stage: Integration_Test_Commands_SqlServer
     displayName: 'Integration Test Commands - SQL Server'
     dependsOn: Quality_Test_and_Unit_Test
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Commands'
@@ -435,6 +438,7 @@ stages:
   - stage: Integration_Test_Commands_SqlServer_PreparedImage
     displayName: 'Integration Test Commands - SQL Server (Prepared Image)'
     dependsOn: Quality_Test_and_Unit_Test
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration_PreparedImage
         displayName: 'Commands - Prepared Image'
@@ -513,6 +517,7 @@ stages:
   - stage: Integration_Test_Commands_ReportingServices
     displayName: 'Integration Test Commands - Reporting Services'
     dependsOn: Build #Integration_Test_Commands_SqlServer
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Commands'
@@ -631,6 +636,7 @@ stages:
   - stage: Integration_Test_Commands_BIReportServer
     displayName: 'Integration Test Commands - BI Report Server'
     dependsOn: Build #Integration_Test_Commands_SqlServer
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Commands'
@@ -739,6 +745,7 @@ stages:
   - stage: Integration_Test_Commands_BIReportServer_Secure
     displayName: 'Integration Test Commands - BI Report Server SSL/TLS'
     dependsOn: Build #Integration_Test_Commands_SqlServer
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Commands'
@@ -829,6 +836,7 @@ stages:
     dependsOn: Quality_Test_and_Unit_Test
     condition: |
       and(
+        eq(1, 0),
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -927,29 +935,15 @@ stages:
 
   - stage: Integration_Test_Resources_SqlServer_dbatools
     displayName: 'Integration Test Resources - SQL Server (dbatools)'
-    dependsOn: Integration_Test_Resources_SqlServer
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
+    dependsOn: Build
     jobs:
       - job: Test_Integration
         displayName: 'Integration'
         strategy:
           matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
             SQL2022_WIN2022:
               JOB_VMIMAGE: 'windows-2022'
               TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: '120'
@@ -978,46 +972,19 @@ stages:
             displayName: 'Clean CI worker'
           - powershell: |
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
+                  # Keep the affected tests and their setup in the original order.
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlAgentAlert.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlLogin.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlEndpoint.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseMail.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseDefaultLocation.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAlwaysOnService.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentFailsafe.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlTraceFlag.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRole.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlRS_Default.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlReplication.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAudit.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Resources/DSC_SqlScript.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlPermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlWindowsFirewall.Integration.Tests.ps1'
-                  # Group 5
-                  'tests/Integration/Resources/DSC_SqlSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlScriptQuery.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlProtocol.Integration.Tests.ps1'
-                  # Group 6 (tests makes changes that could make SQL Server to loose connectivity)
-                  'tests/Integration/Resources/DSC_SqlProtocolTcpIp.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseObjectPermission.Integration.Tests.ps1'
               )
             name: test
             displayName: 'Run Integration Test'
           - powershell: ./tests/Integration/Resources/Write-DscFailureDiagnostics.ps1
-            displayName: 'Log DSC and WinRM failure diagnostics'
-            condition: failed()
+            displayName: 'Log DSC and WinRM diagnostics'
+            condition: succeededOrFailed()
             timeoutInMinutes: 2
             continueOnError: true
           - task: PublishTestResults@2
@@ -1033,6 +1000,7 @@ stages:
     dependsOn: Integration_Test_Resources_SqlServer
     condition: |
       and(
+        eq(1, 0),
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -1109,6 +1077,7 @@ stages:
     dependsOn: Quality_Test_and_Unit_Test
     condition: |
       and(
+        eq(1, 0),
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -1175,6 +1144,7 @@ stages:
     displayName: 'Integration Test DSCv3 Resources - Power BI Report Server'
     #dependsOn: Quality_Test_and_Unit_Test
     dependsOn: Build
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Integration'
@@ -1263,6 +1233,7 @@ stages:
   - stage: Integration_Test_DSCv3_Resources_SqlServer
     displayName: 'Integration Test DSCv3 Resources - SQL Server'
     dependsOn: Build
+    condition: eq(1, 0)
     jobs:
       - job: Test_Integration
         displayName: 'Integration'
@@ -1344,6 +1315,7 @@ stages:
     dependsOn: Integration_Test_Resources_SqlServer
     condition: |
       and(
+        eq(1, 0),
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -1418,6 +1390,7 @@ stages:
     - Integration_Test_Resources_ReportingServices_dbatools
     condition: |
       and(
+        eq(1, 0),
         succeeded(),
         or(
           eq(variables['Build.SourceBranch'], 'refs/heads/main'),
