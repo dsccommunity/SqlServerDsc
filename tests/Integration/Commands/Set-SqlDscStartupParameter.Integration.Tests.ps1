@@ -42,6 +42,48 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         # Get the service object for testing
         $script:serviceObject = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
 
+        if ($env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1')
+        {
+            Add-Type -Path "$PSScriptRoot/../../TestHelpers/SqlStartupRegistryProbe.cs" -ErrorAction 'Stop'
+            $messages = InModuleScope -ModuleName $script:moduleName -ScriptBlock { $script:localizedData }
+            $assembly = $script:serviceObject.GetType().Assembly
+            $file = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($assembly.Location)
+            Write-Information -InformationAction 'Continue' -MessageData (
+                $messages.StartupParameters_SmoVersion -f $assembly.FullName, $file.FileVersion
+            )
+
+            # Use the namespace selected by this SMO connection, even if other providers are installed.
+            $namespace = $null
+            try
+            {
+                $computer = $script:serviceObject.Parent
+                $bindingFlags = [System.Reflection.BindingFlags] 'Instance, NonPublic, Public'
+                $scope = $computer.GetType().GetProperty('ManagementScope', $bindingFlags)
+                $namespace = $scope.GetValue($computer, $null).Path.NamespacePath
+                $classParameters = @{
+                    Namespace   = $namespace
+                    ClassName   = 'SqlServiceAdvancedProperty'
+                    ErrorAction = 'Stop'
+                }
+                $serviceClass = Get-CimClass @classParameters
+                $providerName = $serviceClass.CimClassQualifiers['Provider'].Value
+                $provider = Get-CimInstance -Namespace $namespace -ClassName '__Win32Provider' -ErrorAction 'Stop' |
+                    Where-Object -FilterScript { $_.Name -eq $providerName }
+                $registration = 'HKEY_CLASSES_ROOT\CLSID\{0}\InprocServer32' -f $provider.CLSID
+                $providerPath = [Microsoft.Win32.Registry]::GetValue($registration, '', $null)
+                $providerFile = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($providerPath.Trim('"'))
+                Write-Information -InformationAction 'Continue' -MessageData (
+                    $messages.StartupParameters_ProviderVersion -f $namespace, $providerName, $providerFile.FileVersion
+                )
+            }
+            catch
+            {
+                Write-Warning -Message (
+                    $messages.StartupParameters_ProviderUnavailable -f $namespace, $_.Exception.GetBaseException().GetType().Name
+                )
+            }
+        }
+
         # Store original startup parameters to restore later
         $script:originalStartupParameters = Get-SqlDscStartupParameter -ServiceObject $script:serviceObject -ErrorAction 'Stop'
     }
@@ -56,6 +98,11 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
             }
             catch
             {
+                if ($env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1')
+                {
+                    throw
+                }
+
                 Write-Warning -Message "Failed to restore original startup parameters: $($_.Exception.Message)"
             }
         }

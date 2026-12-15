@@ -120,9 +120,9 @@ function Get-SqlDscStartupParameter
 
         $startupParameters = $null
 
-        if ($env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1' -and $ServiceObject.Name -eq 'MSSQL$DSCSQLTEST')
+        if ([StartupParameters]::IsReplayTarget($ServiceObject))
         {
-            [StartupParameters]::AssertReplayRegistry('BeforeGetRead')
+            [StartupParameters]::AssertReplayRegistry('BeforeGetRead', $null)
         }
 
         if ($ServiceObject.StartupParameters)

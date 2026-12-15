@@ -153,8 +153,7 @@ function Set-SqlDscStartupParameter
 
             if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
             {
-                $traceRegistry = $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1' -and
-                    $ServiceObject.Name -eq 'MSSQL$DSCSQLTEST'
+                $traceRegistry = [StartupParameters]::IsReplayTarget($ServiceObject)
 
                 if ($traceRegistry)
                 {
@@ -165,7 +164,7 @@ function Set-SqlDscStartupParameter
                     }
 
                     [StartupParameters]::ReplayWrite++
-                    [StartupParameters]::AssertReplayRegistry('BeforeSetRead')
+                    [StartupParameters]::AssertReplayRegistry('BeforeSetRead', $null)
                 }
 
                 $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
@@ -180,18 +179,27 @@ function Set-SqlDscStartupParameter
                     $startupParameters.InternalTraceFlag = $InternalTraceFlag
                 }
 
-                $ServiceObject.StartupParameters = $startupParameters.ToString()
+                $serialized = $startupParameters.ToString()
 
                 if ($traceRegistry)
                 {
-                    [StartupParameters]::AssertReplayRegistry('BeforeAlter')
+                    [StartupParameters]::AssertReplayInput($serialized)
+                }
+
+                $ServiceObject.StartupParameters = $serialized
+
+                if ($traceRegistry)
+                {
+                    [StartupParameters]::AssertReplayAssignment($serialized, $ServiceObject.StartupParameters)
+                    $expectedLogArgument = '-l{0}' -f ($startupParameters.LogFilePath -join ';')
+                    [StartupParameters]::AssertReplayRegistry('BeforeAlter', $expectedLogArgument)
                 }
 
                 $ServiceObject.Alter()
 
                 if ($traceRegistry)
                 {
-                    [StartupParameters]::AssertReplayRegistry('AfterAlter')
+                    [StartupParameters]::AssertReplayRegistry('AfterAlter', $expectedLogArgument)
                 }
             }
         }

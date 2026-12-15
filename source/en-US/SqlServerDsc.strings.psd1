@@ -178,7 +178,18 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
 
     ## StartupParameters
-    StartupParameters_RegistrySnapshot = DSCSQLTEST SQLArg2 write={0} checkpoint={1} bytes={2} terminated={3} (SP0001)
+    StartupParameters_RegistrySnapshot = DSCSQLTEST {0} write={1} checkpoint={2} bytes={3} terminated={4} (SP0001)
+    StartupParameters_Serialized = DSCSQLTEST write={0} serializedLength={1} hasControlCharacters={2} (SP0002)
+    StartupParameters_Assignment = DSCSQLTEST write={0} smoMatchesSerialized={1} (SP0003)
+    StartupParameters_CompareWrites = DSCSQLTEST write=7 matchesWrite4={0} (SP0004)
+    StartupParameters_MissingLogArgument = DSCSQLTEST checkpoint={0} SQLArg2 is missing or is not the log argument. (SP0005)
+    StartupParameters_LogMismatch = SQLArg2 differs from the expected log argument. (SP0006)
+    StartupParameters_RepairResult = DSCSQLTEST SQLArg2 checkpoint=AfterRepair repair={0} bytes={1} terminated={2} matchesExpected={3} verified={4} (SP0007)
+    StartupParameters_RepairReadFailed = DSCSQLTEST SQLArg2 checkpoint=AfterRepair repair={0} readError={1} verified=False (SP0008)
+    StartupParameters_SmoVersion = DSCSQLTEST loaded SMO assembly={0} fileVersion={1} (SP0009)
+    StartupParameters_ProviderVersion = DSCSQLTEST WMI namespace={0} provider={1} fileVersion={2} (SP0010)
+    StartupParameters_ProviderUnavailable = Could not get the WMI provider version for namespace {0} ({1}). (SP0011)
+    StartupParameters_RepairSkipped = DSCSQLTEST SQLArg2 repair=Skipped. Repair is disabled or the value does not meet the repair conditions. (SP0012)
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}
     StartupParameters_DebugParsingStartupParameters = {0}: Parsing the startup parameters: {1}
 

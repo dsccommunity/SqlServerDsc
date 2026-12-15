@@ -158,89 +158,140 @@ class StartupParameters
     # Temporary diagnostics for the DSCSQLTEST job in PR #2522.
     hidden static [System.Int32] $ReplayWrite = 0
     hidden static [System.Boolean] $ReplayStopped = $false
+    hidden static [System.Object] $ReplayRegistry
+    hidden static [System.String] $ReplayFourth
 
-    hidden static [System.Type] GetReplayRegistryType()
+    hidden static [System.Boolean] IsReplayTarget([System.Object] $Service)
     {
-        if (-not ('SqlStartupRegistryProbe' -as [System.Type]))
-        {
-            Add-Type -ErrorAction 'Stop' -TypeDefinition @'
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32;
-using Microsoft.Win32.SafeHandles;
+        return $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1' -and
+            $Service.Name -eq 'MSSQL$DSCSQLTEST' -and $Service.Parent.Name -eq [System.Environment]::MachineName
+    }
 
-public sealed class SqlStartupRegistryProbe
-{
-    public int ByteCount { get; private set; }
-    public bool Terminated { get; private set; }
-
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int RegQueryValueExW(
-        SafeRegistryHandle key, string name, IntPtr reserved, out uint kind,
-        [Out] byte[] bytes, ref uint length);
-
-    public static SqlStartupRegistryProbe Read()
+    hidden static [void] AssertReplayInput([System.String] $Serialized)
     {
-        const string root = @"SOFTWARE\Microsoft\Microsoft SQL Server\";
-        using (var hive = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-        using (var instances = hive.OpenSubKey(root + @"Instance Names\SQL"))
+        $DebugPreference = 'Continue'
+        $writeNumber = [StartupParameters]::ReplayWrite
+        $hasControls = $Serialized -match '\p{Cc}'
+        $message = $script:localizedData.StartupParameters_Serialized -f $writeNumber, $Serialized.Length, $hasControls
+        Write-Debug -Message $message
+
+        if ($hasControls)
         {
-            string instanceId = instances == null ? null : instances.GetValue("DSCSQLTEST") as string;
-            if (string.IsNullOrEmpty(instanceId)) throw new InvalidOperationException();
-            using (var key = hive.OpenSubKey(root + instanceId + @"\MSSQLServer\Parameters"))
+            New-InvalidDataException -ErrorId 'StartupParameters_Serialized' -Message $message
+        }
+
+        if ($writeNumber -eq 4)
+        {
+            [StartupParameters]::ReplayFourth = $Serialized
+        }
+        elseif ($writeNumber -eq 7)
+        {
+            $equal = [System.String]::Equals([StartupParameters]::ReplayFourth, $Serialized, 'Ordinal')
+            [StartupParameters]::ReplayFourth = $null
+            Write-Debug -Message ($script:localizedData.StartupParameters_CompareWrites -f $equal)
+        }
+    }
+
+    hidden static [void] AssertReplayAssignment([System.String] $Serialized, [System.String] $Assigned)
+    {
+        $DebugPreference = 'Continue'
+        $matchesInput = [System.String]::Equals($Serialized, $Assigned, 'Ordinal')
+        $message = $script:localizedData.StartupParameters_Assignment -f [StartupParameters]::ReplayWrite, $matchesInput
+        Write-Debug -Message $message
+
+        if (-not $matchesInput)
+        {
+            New-InvalidDataException -ErrorId 'StartupParameters_Assignment' -Message $message
+        }
+    }
+
+    hidden static [System.String] TryReplayRepair([System.String] $Expected)
+    {
+        $registry = [StartupParameters]::ReplayRegistry
+        $status = 'SkippedChangedValue'
+        try
+        {
+            if ($registry.TryRepair($Expected))
             {
-                if (key == null) throw new InvalidOperationException();
-                return Read(key.Handle);
+                $status = 'Written'
             }
         }
-    }
-
-    private static SqlStartupRegistryProbe Read(SafeRegistryHandle key)
-    {
-        // Use the size returned by this read. A managed string can hide a missing terminator.
-        byte[] bytes = new byte[16384];
-        uint kind, length = (uint)bytes.Length;
-        int result = RegQueryValueExW(key, "SQLArg2", IntPtr.Zero, out kind, bytes, ref length);
-        if (result != 0) throw new Win32Exception(result);
-        return Inspect(kind, bytes, checked((int)length));
-    }
-
-    public static SqlStartupRegistryProbe Inspect(uint kind, byte[] bytes, int length)
-    {
-        // Verify that SQLArg2 is still the UTF-16LE -l argument in this test instance.
-        if (kind != 1 || length < 6 || length > bytes.Length || length % 2 != 0 ||
-            bytes[0] != '-' || bytes[1] != 0 || bytes[2] != 'l' || bytes[3] != 0)
-            throw new InvalidOperationException();
-
-        return new SqlStartupRegistryProbe {
-            ByteCount = length,
-            Terminated = bytes[length - 2] == 0 && bytes[length - 1] == 0
-        };
-    }
-}
-'@
+        catch
+        {
+            $status = $_.Exception.GetBaseException().GetType().Name
         }
 
-        return 'SqlStartupRegistryProbe' -as [System.Type]
+        # Read back the stored bytes even if the write threw an exception.
+        try
+        {
+            $result = @($registry.Read($false))[0]
+            $sameValue = $result.Matches($Expected)
+            $verified = $status -eq 'Written' -and $result.Terminated -and $sameValue
+            return $script:localizedData.StartupParameters_RepairResult -f
+                $status, $result.ByteCount, $result.Terminated, $sameValue, $verified
+        }
+        catch
+        {
+            return $script:localizedData.StartupParameters_RepairReadFailed -f
+                $status, $_.Exception.GetBaseException().GetType().Name
+        }
     }
 
-    hidden static [void] AssertReplayRegistry([System.String] $Checkpoint)
+    hidden static [void] AssertReplayRegistry([System.String] $Checkpoint, [System.String] $Expected)
     {
-        # Leave the stop flag set on any failure. Pester still runs teardown.
+        # A later read must not enable teardown writes after a failed assessment.
+        $wasStopped = [StartupParameters]::ReplayStopped
         [StartupParameters]::ReplayStopped = $true
-        $probe = [StartupParameters]::GetReplayRegistryType()
-        $snapshot = $probe::Read()
-        $message = $script:localizedData.StartupParameters_RegistrySnapshot -f
-            [StartupParameters]::ReplayWrite, $Checkpoint, $snapshot.ByteCount, $snapshot.Terminated
-
-        if (-not $snapshot.Terminated)
+        $DebugPreference = 'Continue'
+        if ($null -eq [StartupParameters]::ReplayRegistry)
         {
+            $probe = 'SqlStartupRegistryProbe' -as [System.Type]
+            [StartupParameters]::ReplayRegistry = $probe::new()
+        }
+
+        $allArguments = $Checkpoint -in @('BeforeAlter', 'AfterAlter')
+        $logArgument = $null
+        $message = $script:localizedData.StartupParameters_MissingLogArgument -f $Checkpoint
+        foreach ($snapshot in [StartupParameters]::ReplayRegistry.Read($allArguments))
+        {
+            $summary = $script:localizedData.StartupParameters_RegistrySnapshot -f
+                $snapshot.Name, [StartupParameters]::ReplayWrite, $Checkpoint, $snapshot.ByteCount, $snapshot.Terminated
+            Write-Debug -Message $summary
+
+            if ($snapshot.Name -eq 'SQLArg2' -and $snapshot.IsLogArgument)
+            {
+                $logArgument = $snapshot
+                $message = $summary
+            }
+        }
+
+        if ($null -eq $logArgument -or -not $logArgument.Terminated)
+        {
+            if ($Checkpoint -eq 'AfterAlter')
+            {
+                $repair = $script:localizedData.StartupParameters_RepairSkipped
+                if ($env:SQLSERVERDSC_REPAIR_STARTUP_REGISTRY -ceq '1' -and $env:TF_BUILD -eq 'True' -and
+                    $null -ne $logArgument -and $logArgument.CanRepair($Expected))
+                {
+                    $repair = [StartupParameters]::TryReplayRepair($Expected)
+                }
+
+                Write-Debug -Message $repair
+                $message += ' ' + $repair
+            }
+
             New-InvalidDataException -ErrorId 'StartupParameters_RegistrySnapshot' -Message $message
         }
 
-        $DebugPreference = 'Continue'
-        Write-Debug -Message $message
-        [StartupParameters]::ReplayStopped = $false
+        # This command can change trace flags only. The log argument must stay identical.
+        if ($allArguments -and -not $logArgument.Matches($Expected))
+        {
+            $message += ' ' + $script:localizedData.StartupParameters_LogMismatch
+            New-InvalidDataException -ErrorId 'StartupParameters_LogMismatch' -Message $message
+        }
+
+        # A write can only finish after its postcondition check succeeds.
+        [StartupParameters]::ReplayStopped = $Checkpoint -in @('BeforeSetRead', 'BeforeAlter') -or
+            ($Checkpoint -eq 'BeforeGetRead' -and $wasStopped)
     }
 }

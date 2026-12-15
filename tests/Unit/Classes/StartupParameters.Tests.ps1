@@ -55,9 +55,9 @@ AfterAll {
 Describe 'StartupParameters' -Tag 'StartupParameters' {
     Context 'When checking the stored length of SQLArg2' {
         BeforeAll {
-            $probe = InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                [StartupParameters]::GetReplayRegistryType()
+            if (-not ('SqlStartupRegistryProbe' -as [System.Type]))
+            {
+                Add-Type -Path "$PSScriptRoot/../../TestHelpers/SqlStartupRegistryProbe.cs" -ErrorAction 'Stop'
             }
 
             # The last two bytes are in the buffer for both cases.
@@ -65,30 +65,64 @@ Describe 'StartupParameters' -Tag 'StartupParameters' {
         }
 
         It 'Should detect a stored UTF-16 terminator' {
-            $result = $probe::Inspect(1, $mockBytes, 164)
+            $result = [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBytes, 164)
 
             $result.ByteCount | Should-Be 164
             $result.Terminated | Should-BeTrue
         }
 
         It 'Should ignore zero bytes beyond the returned length' {
-            $result = $probe::Inspect(1, $mockBytes, 162)
+            $result = [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBytes, 162)
 
             $result.ByteCount | Should-Be 162
             $result.Terminated | Should-BeFalse
         }
 
         It 'Should reject an incomplete code unit or an invalid byte count' {
-            { $probe::Inspect(1, $mockBytes, 163) } | Should-Throw
-            { $probe::Inspect(1, $mockBytes, 166) } | Should-Throw
-            { $probe::Inspect(1, $mockBytes, 0) } | Should-Throw
+            { [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBytes, 163) } | Should-Throw
+            { [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBytes, 166) } | Should-Throw
+            { [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBytes, 0) } | Should-Throw
         }
 
         It 'Should reject an unexpected registry type or argument' {
             $mockOtherArgument = [System.Text.Encoding]::Unicode.GetBytes('-eX')
 
-            { $probe::Inspect(3, $mockBytes, 164) } | Should-Throw
-            { $probe::Inspect(1, $mockOtherArgument, 6) } | Should-Throw
+            { [SqlStartupRegistryProbe]::Inspect('SQLArg2', 3, $mockBytes, 164) } | Should-Throw
+            $other = [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockOtherArgument, 6)
+            $other.IsLogArgument | Should-BeFalse
+        }
+
+        It 'Should only allow repair of the exact unterminated log argument' {
+            $mockArgument = '-lC:\Å\mastlog.ldf'
+            $mockBuffer = [System.Text.Encoding]::Unicode.GetBytes($mockArgument + [System.Char] 0)
+            $length = $mockBuffer.Length - 2
+            $missing = [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBuffer, $length)
+            $complete = [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $mockBuffer, $mockBuffer.Length)
+            $other = [SqlStartupRegistryProbe]::Inspect('SQLArg3', 1, $mockBuffer, $length)
+
+            $missing.CanRepair($mockArgument) | Should-BeTrue
+            $missing.CanRepair($mockArgument.ToUpperInvariant()) | Should-BeFalse
+            $complete.CanRepair($mockArgument) | Should-BeFalse
+            $complete.Matches($mockArgument) | Should-BeTrue
+            $other.CanRepair($mockArgument) | Should-BeFalse
+        }
+    }
+
+    Context 'When validating the startup string before Alter' {
+        It 'Should reject a control character before assignment' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                { [StartupParameters]::AssertReplayInput('-lfile.ldf' + [System.Char] 0) } |
+                    Should-Throw -ExceptionMessage '*hasControlCharacters=True*'
+            }
+        }
+
+        It 'Should reject an ordinal difference after assignment' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                { [StartupParameters]::AssertReplayAssignment('-lFile.ldf', '-lfile.ldf') } |
+                    Should-Throw -ExceptionMessage '*smoMatchesSerialized=False*'
+            }
         }
     }
 

@@ -153,6 +153,160 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
         }
     }
 
+    Context 'When the diagnostic job detects a missing log terminator' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser
+            if (-not ('SqlStartupRegistryProbe' -as [System.Type]))
+            {
+                Add-Type -Path "$PSScriptRoot/../../TestHelpers/SqlStartupRegistryProbe.cs" -ErrorAction 'Stop'
+            }
+
+            $mockClass = InModuleScope -ScriptBlock { [StartupParameters] }
+            $originalTrace = $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY
+            $originalRepair = $env:SQLSERVERDSC_REPAIR_STARTUP_REGISTRY
+            $originalBuild = $env:TF_BUILD
+            $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY = '1'
+            $env:TF_BUILD = 'True'
+        }
+
+        BeforeEach {
+            $env:SQLSERVERDSC_REPAIR_STARTUP_REGISTRY = '1'
+            $env:TF_BUILD = 'True'
+            $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+            $mockServiceObject.Name = 'MSSQL$DSCSQLTEST'
+            $mockServiceObject.Type = 'SqlServer'
+            $mockServiceObject.Parent = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockServiceObject.Parent.Name = [System.Environment]::MachineName
+            $mockServiceObject.StartupParameters = '-dfile.mdf;-eERRORLOG;-lfile.ldf;-t8011'
+            $mockRegistry = [PSCustomObject] @{
+                Writes = 0
+                Attempts = 0
+                Repaired = $false
+                FailWrite = $false
+                FailRead = $false
+                ReadAllCount = 0
+                AfterValue = '-lfile.ldf'
+            }
+            $mockServiceObject.UserData = $mockRegistry
+            $mockServiceObject | Add-Member -MemberType ScriptMethod -Name Alter -Value {
+                $this.UserData.Writes++
+            }
+
+            $mockRegistry | Add-Member -MemberType ScriptMethod -Name Read -Value {
+                param ($allArguments)
+
+                if ($this.FailRead -and $this.Attempts)
+                {
+                    throw [System.IO.IOException]::new()
+                }
+
+                if ($allArguments)
+                {
+                    $this.ReadAllCount++
+                    $other = [System.Text.Encoding]::Unicode.GetBytes('-eERRORLOG' + [System.Char] 0)
+                    [SqlStartupRegistryProbe]::Inspect('SQLArg1', 1, $other, $other.Length)
+                }
+
+                $value = $this.AfterValue
+                if ($this.Writes -eq 0 -or $this.Repaired)
+                {
+                    $value = '-lfile.ldf' + [System.Char] 0
+                }
+
+                $bytes = [System.Text.Encoding]::Unicode.GetBytes($value)
+                [SqlStartupRegistryProbe]::Inspect('SQLArg2', 1, $bytes, $bytes.Length)
+            }
+
+            $mockRegistry | Add-Member -MemberType ScriptMethod -Name TryRepair -Value {
+                $this.Attempts++
+                if ($this.FailWrite)
+                {
+                    throw [System.UnauthorizedAccessException]::new()
+                }
+
+                $this.Repaired = $true
+                return $true
+            }
+
+            $mockClass::ReplayRegistry = $mockRegistry
+            $mockClass::ReplayStopped = $false
+            $mockClass::ReplayWrite = 0
+        }
+
+        AfterAll {
+            $mockClass::ReplayRegistry = $null
+            $mockClass::ReplayStopped = $false
+            $mockClass::ReplayWrite = 0
+            $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY = $originalTrace
+            $env:SQLSERVERDSC_REPAIR_STARTUP_REGISTRY = $originalRepair
+            $env:TF_BUILD = $originalBuild
+        }
+
+        It 'Should fail after a verified repair and prevent a teardown write' {
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter bytes=20 terminated=False*AfterRepair repair=Written bytes=22 terminated=True matchesExpected=True verified=True*'
+
+            $null = Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @(8011) -Force
+
+            $mockRegistry.Writes | Should-Be 1
+            $mockRegistry.ReadAllCount | Should-Be 2
+            $mockRegistry.Attempts | Should-Be 1
+        }
+
+        It 'Should report a failed write and read back the unchanged value' {
+            $mockRegistry.FailWrite = $true
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter*AfterRepair repair=UnauthorizedAccessException bytes=20 terminated=False*verified=False*'
+
+            $mockRegistry.Attempts | Should-Be 1
+        }
+
+        It 'Should preserve the original failure if verification fails' {
+            $mockRegistry.FailRead = $true
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter*AfterRepair repair=Written readError=IOException verified=False*'
+        }
+
+        It 'Should leave the registry unchanged with repair disabled' {
+            $env:SQLSERVERDSC_REPAIR_STARTUP_REGISTRY = '0'
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter bytes=20 terminated=False*'
+
+            $mockRegistry.Attempts | Should-Be 0
+        }
+
+        It 'Should skip repair outside Azure Pipelines' {
+            $env:TF_BUILD = 'False'
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter*repair=Skipped*'
+
+            $mockRegistry.Attempts | Should-Be 0
+        }
+
+        It 'Should skip repair if the path also changed during Alter' {
+            $mockRegistry.AfterValue = '-lFile.ldf'
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force } |
+                Should-Throw -ExceptionMessage '*AfterAlter*repair=Skipped*'
+
+            $mockRegistry.Attempts | Should-Be 0
+        }
+
+        It 'Should bypass the local probe for a remote instance of the same name' {
+            $mockServiceObject.Parent.Name = 'remote-' + [System.Environment]::MachineName
+
+            $null = Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -InternalTraceFlag @() -Force
+
+            $mockRegistry.Writes | Should-Be 1
+            $mockRegistry.ReadAllCount | Should-Be 0
+            $mockRegistry.Attempts | Should-Be 0
+        }
+    }
+
     Context 'When setting a trace flag by a service object' {
         BeforeAll {
             $mockStartupParameters = '-dC:\Program Files\Microsoft SQL Server\MSSQL16.SQL2022\MSSQL\DATA\master.mdf;-eC:\Program Files\Microsoft SQL Server\MSSQL16.SQL2022\MSSQL\Log\ERRORLOG;-lC:\Program Files\Microsoft SQL Server\MSSQL16.SQL2022\MSSQL\DATA\log.ldf'

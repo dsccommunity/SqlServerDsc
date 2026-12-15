@@ -320,6 +320,7 @@ stages:
             # TEMPORARY: enable only for this diagnostic job. Do not merge this pipeline into main.
             env:
               SQLSERVERDSC_TRACE_STARTUP_REGISTRY: '1'
+              SQLSERVERDSC_REPAIR_STARTUP_REGISTRY: '1'
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
