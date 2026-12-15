@@ -949,7 +949,7 @@ stages:
         timeoutInMinutes: '120'
         variables:
           SMODefaultModuleName: 'dbatools'
-          DSC_REPLAY_DELAY_SECONDS: '0'
+          DSC_REPLAY_DELAY_SECONDS: '15'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
