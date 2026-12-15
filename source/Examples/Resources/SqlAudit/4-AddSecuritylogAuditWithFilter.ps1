@@ -1,8 +1,7 @@
 <#
     .EXAMPLE
-        This example shows how to ensure that the windows security event log
-        audit destination is present on the instance sqltest.company.local\DSC.
-        and adds a filter so only users with a name lie administrator are audited
+        Create and enable a Windows Security log audit. Limit the recorded events
+        to those where the server principal name ends in ADMINISTRATOR.
 #>
 Configuration Example
 {
