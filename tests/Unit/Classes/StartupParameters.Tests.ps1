@@ -53,6 +53,45 @@ AfterAll {
 }
 
 Describe 'StartupParameters' -Tag 'StartupParameters' {
+    Context 'When checking the stored length of SQLArg2' {
+        BeforeAll {
+            $probe = InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                [StartupParameters]::GetReplayRegistryType()
+            }
+
+            # The last two bytes are in the buffer for both cases.
+            $mockBytes = [System.Text.Encoding]::Unicode.GetBytes('-l' + ('a' * 79) + [System.Char] 0)
+        }
+
+        It 'Should detect a stored UTF-16 terminator' {
+            $result = $probe::Inspect(1, $mockBytes, 164)
+
+            $result.ByteCount | Should-Be 164
+            $result.Terminated | Should-BeTrue
+        }
+
+        It 'Should ignore zero bytes beyond the returned length' {
+            $result = $probe::Inspect(1, $mockBytes, 162)
+
+            $result.ByteCount | Should-Be 162
+            $result.Terminated | Should-BeFalse
+        }
+
+        It 'Should reject an incomplete code unit or an invalid byte count' {
+            { $probe::Inspect(1, $mockBytes, 163) } | Should-Throw
+            { $probe::Inspect(1, $mockBytes, 166) } | Should-Throw
+            { $probe::Inspect(1, $mockBytes, 0) } | Should-Throw
+        }
+
+        It 'Should reject an unexpected registry type or argument' {
+            $mockOtherArgument = [System.Text.Encoding]::Unicode.GetBytes('-eX')
+
+            { $probe::Inspect(3, $mockBytes, 164) } | Should-Throw
+            { $probe::Inspect(1, $mockOtherArgument, 6) } | Should-Throw
+        }
+    }
+
     Context 'When instantiating the class' {
         It 'Should not throw an error' {
             $script:mockStartupParametersInstance = InModuleScope -ScriptBlock {

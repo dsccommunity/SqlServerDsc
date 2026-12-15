@@ -129,20 +129,6 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         }
     }
 
-    # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-    Context 'When the focused replay uses the direct WMI collector' {
-        It 'Should read one startup log argument from the provider' -Skip:($env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -cne '1') {
-            $reader = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
-            $startupType = InModuleScope -ModuleName $script:moduleName -ScriptBlock { [StartupParameters] }
-
-            $paths = $startupType::ReadReplayProviderLogPaths($reader)
-
-            @($paths).Count | Should-Be 1
-            $paths[0] | Should-MatchString '^-l'
-        }
-    }
-    # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-
     Context 'When validating output properties' {
         BeforeAll {
             $script:result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
@@ -155,116 +141,6 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
         }
 
         It 'Should return an object with expected LogFilePath property' {
-            # BEGIN TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS: compare
-            # the parser input, parsed path, and persisted -l value on failure.
-            # After you identify the cause, remove this block and keep the assertions below.
-            if (-not $script:result.LogFilePath -or @(@($script:result.LogFilePath) -notmatch '\.ldf$').Count -gt 0)
-            {
-                try
-                {
-                    $windowsBuild = [System.Environment]::OSVersion.Version
-                    $windowsVersionKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-                    $windowsRevision = Get-ItemPropertyValue -Path $windowsVersionKey -Name 'UBR' -ErrorAction 'SilentlyContinue'
-                    $imageVersion = if ($env:ImageVersion) { $env:ImageVersion } else { 'not available' }
-                    $imageOS = if ($env:ImageOS) { $env:ImageOS } else { 'not available' }
-
-                    Write-Verbose -Message ('LogFilePath environment: Windows {0}; UBR {1}; PowerShell {2} {3}; .NET {4}; runner image {5} {6}.' -f
-                        $windowsBuild, $windowsRevision, $PSVersionTable.PSEdition, $PSVersionTable.PSVersion, [System.Environment]::Version, $imageOS, $imageVersion) -Verbose
-
-                    $smoServiceType = 'Microsoft.SqlServer.Management.Smo.Wmi.Service' -as [System.Type]
-
-                    if ($smoServiceType)
-                    {
-                        $smoAssembly = $smoServiceType.Assembly
-                        $smoFileVersion = $smoAssembly.GetCustomAttributes([System.Reflection.AssemblyFileVersionAttribute], $false) |
-                            Select-Object -First 1 -ExpandProperty Version
-
-                        Write-Verbose -Message ('LogFilePath environment: SMO/WMI {0}; file version {1}.' -f $smoAssembly.GetName().FullName, $smoFileVersion) -Verbose
-                    }
-                }
-                catch
-                {
-                    Write-Verbose -Message ('LogFilePath environment: Could not collect runtime versions ({0}).' -f $_.Exception.GetType().Name) -Verbose
-                }
-
-                # Log only the -l argument, not the complete startup parameter string.
-                $writeLogPathDiagnostic = {
-                    param (
-                        [System.String] $Source,
-                        [System.String] $Value
-                    )
-
-                    $codeUnits = ($Value.ToCharArray() | ForEach-Object -Process { 'U+{0:X4}' -f [System.Int32] $_ }) -join ' '
-                    Write-Verbose -Message ('LogFilePath diagnostic: {0} ({1} code units): {2}' -f $Source, $Value.Length, $codeUnits) -Verbose
-                }
-
-                try
-                {
-                    # This is a new SMO/WMI read, not the original parser input.
-                    $diagnosticService = Get-SqlDscManagedComputerService -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
-
-                    if (-not $diagnosticService)
-                    {
-                        throw 'No Database Engine service was returned for the diagnostic read.'
-                    }
-
-                    $wmiLogParameters = ([System.String] $diagnosticService.StartupParameters -csplit ';') -cmatch '^-l'
-
-                    foreach ($parameter in $wmiLogParameters)
-                    {
-                        & $writeLogPathDiagnostic -Source 'SMO/WMI -l (separate read)' -Value $parameter
-                    }
-
-                    if (-not $wmiLogParameters)
-                    {
-                        Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the separate SMO/WMI read.' -Verbose
-                    }
-                }
-                catch
-                {
-                    Write-Verbose -Message ('LogFilePath diagnostic: Could not read SMO/WMI startup parameters ({0}).' -f $_.Exception.GetType().Name) -Verbose
-                }
-
-                foreach ($path in $script:result.LogFilePath)
-                {
-                    & $writeLogPathDiagnostic -Source 'Parsed LogFilePath' -Value $path
-                }
-
-                try
-                {
-                    $sqlInstanceNameKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL'
-                    $sqlInstanceId = Get-ItemPropertyValue -Path $sqlInstanceNameKey -Name $script:mockInstanceName -ErrorAction 'Stop'
-                    $sqlParametersKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\MSSQLServer\Parameters' -f $sqlInstanceId
-                    $sqlParameters = Get-ItemProperty -Path $sqlParametersKey -ErrorAction 'Stop'
-                    $registryLogParameters = $sqlParameters.PSObject.Properties | Where-Object -FilterScript {
-                        $_.Name -match '^SQLArg\d+$' -and $_.Value -cmatch '^-l'
-                    }
-
-                    foreach ($parameter in $registryLogParameters)
-                    {
-                        & $writeLogPathDiagnostic -Source ('Registry {0}' -f $parameter.Name) -Value $parameter.Value
-                    }
-
-                    if (-not $registryLogParameters)
-                    {
-                        Write-Verbose -Message 'LogFilePath diagnostic: No -l argument found in the registry.' -Verbose
-                    }
-
-                    $sqlSetupKey = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\Setup' -f $sqlInstanceId
-                    $sqlPatchLevel = Get-ItemPropertyValue -Path $sqlSetupKey -Name 'PatchLevel' -ErrorAction 'SilentlyContinue'
-
-                    if ($sqlPatchLevel)
-                    {
-                        Write-Verbose -Message ('LogFilePath environment: SQL Server Setup PatchLevel {0}.' -f $sqlPatchLevel) -Verbose
-                    }
-                }
-                catch
-                {
-                    Write-Verbose -Message ('LogFilePath diagnostic: Could not read the registry ({0}).' -f $_.Exception.GetType().Name) -Verbose
-                }
-            }
-            # END TEMPORARY SQL STARTUP LOG PATH DIAGNOSTICS
-
             $script:result.LogFilePath | Should-BeTruthy
             $script:result.LogFilePath | Should-HaveType ([System.String])
             $script:result.LogFilePath | Should-MatchString '\.ldf$'

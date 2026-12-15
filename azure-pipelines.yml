@@ -319,8 +319,7 @@ stages:
             displayName: 'Run Integration Test'
             # TEMPORARY: enable only for this diagnostic job. Do not merge this pipeline into main.
             env:
-              SQLSERVERDSC_TRACE_STARTUP_LOG_PATH: '1'
-              SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST: '1'
+              SQLSERVERDSC_TRACE_STARTUP_REGISTRY: '1'
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()

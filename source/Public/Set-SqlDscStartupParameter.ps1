@@ -153,26 +153,22 @@ function Set-SqlDscStartupParameter
 
             if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
             {
-                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-                $isStartupReplayTarget = $env:SQLSERVERDSC_TRACE_STARTUP_FAIL_FAST -ceq '1' -and
+                $traceRegistry = $env:SQLSERVERDSC_TRACE_STARTUP_REGISTRY -ceq '1' -and
                     $ServiceObject.Name -eq 'MSSQL$DSCSQLTEST'
 
-                if ($isStartupReplayTarget -and (Get-Variable -Name 'SqlStartupReplayCorruptionCaught' -Scope Script -ValueOnly -ErrorAction SilentlyContinue))
+                if ($traceRegistry)
                 {
-                    # Pester still runs teardown during fail-fast. Do not write
-                    # over the captured state in that teardown.
-                    return
+                    if ([StartupParameters]::ReplayStopped)
+                    {
+                        # Do not overwrite the first failure during Pester teardown.
+                        return
+                    }
+
+                    [StartupParameters]::ReplayWrite++
+                    [StartupParameters]::AssertReplayRegistry('BeforeSetRead')
                 }
 
-                $rawStartupParameters = $ServiceObject.StartupParameters
-
-                if ($isStartupReplayTarget)
-                {
-                    [StartupParameters]::CheckReplayRead('Set parser read', $rawStartupParameters, $ServiceObject)
-                }
-                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-
-                $startupParameters = [StartupParameters]::Parse($rawStartupParameters)
+                $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
 
                 if ($PSBoundParameters.ContainsKey('TraceFlag'))
                 {
@@ -186,21 +182,17 @@ function Set-SqlDscStartupParameter
 
                 $ServiceObject.StartupParameters = $startupParameters.ToString()
 
-                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-                if ($isStartupReplayTarget)
+                if ($traceRegistry)
                 {
-                    [StartupParameters]::WriteReplayRegistrySnapshot('before Alter')
+                    [StartupParameters]::AssertReplayRegistry('BeforeAlter')
                 }
-                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
 
                 $ServiceObject.Alter()
 
-                # BEGIN TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
-                if ($isStartupReplayTarget)
+                if ($traceRegistry)
                 {
-                    [StartupParameters]::WriteReplayRegistrySnapshot('after Alter')
+                    [StartupParameters]::AssertReplayRegistry('AfterAlter')
                 }
-                # END TEMPORARY SQL STARTUP LOG PATH BOUNDARY DIAGNOSTICS.
             }
         }
     }

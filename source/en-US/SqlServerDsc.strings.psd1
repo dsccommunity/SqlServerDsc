@@ -178,6 +178,7 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
 
     ## StartupParameters
+    StartupParameters_RegistrySnapshot = DSCSQLTEST SQLArg2 write={0} checkpoint={1} bytes={2} terminated={3} (SP0001)
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}
     StartupParameters_DebugParsingStartupParameters = {0}: Parsing the startup parameters: {1}
 

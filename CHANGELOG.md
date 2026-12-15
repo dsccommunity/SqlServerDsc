@@ -28,8 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
-  - Log the SQL Server startup log path from SMO/WMI, the registry, and the
-    parsed result when its command integration test fails.
+  - Check the byte count and null terminator of `SQLArg2` before and after
+    each startup parameter write in the diagnostic CI job.
 - SqlSetup
   - `Get-TargetResource` now returns the failover cluster group name, network
     name and IP address of an Analysis Services-only failover cluster instance,
