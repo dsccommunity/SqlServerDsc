@@ -12,6 +12,7 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\ReportingServicesMedia.psm1') -Force -ErrorAction 'Stop'
 
     $script:dscResourceFriendlyName = 'SqlRSSetup'
 
@@ -20,10 +21,6 @@ BeforeAll {
     # Download Microsoft SQL Server Reporting Services (October 2017) executable
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
     {
-        # By switching to 'SilentlyContinue' should theoretically increase the download speed.
-        $previousProgressPreference = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
-
         if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
         {
             $script:mockSourceMediaDisplayName = 'Microsoft SQL Server Reporting Services (October 2017)'
@@ -59,11 +56,9 @@ BeforeAll {
 
         Write-Verbose -Message ('Start downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
 
-        Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.MediaPath -UseBasicParsing
+        Save-ReportingServicesMedia -Uri $script:mockSourceMediaUrl -DestinationPath $ConfigurationData.AllNodes.MediaPath
 
         Write-Verbose -Message ('{1} executable file has SHA1 hash ''{0}''.' -f (Get-FileHash -Path $ConfigurationData.AllNodes.MediaPath -Algorithm 'SHA1').Hash, $script:mockSourceMediaDisplayName) -Verbose
-
-        $ProgressPreference = $previousProgressPreference
 
         # Double check that the Microsoft SQL Server Reporting Services (October 2017) was downloaded.
         if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
@@ -86,6 +81,7 @@ AfterAll {
     . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
+    Get-Module -Name 'ReportingServicesMedia' -All | Remove-Module -Force
 }
 
 <#
