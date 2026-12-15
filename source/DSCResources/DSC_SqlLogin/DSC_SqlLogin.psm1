@@ -636,53 +636,61 @@ function Test-TargetResource
 
                 try
                 {
-                    Connect-SQL -ServerName $ServerName -InstanceName $InstanceName -SetupCredential $userCredential -LoginType 'SqlLogin' -ErrorAction 'Stop' | Out-Null
+                    <#
+                        Connect to master so that the check does not depend on
+                        the login's default database being available, for
+                        example a database in an availability group on a
+                        secondary replica.
+                    #>
+                    Connect-SQL -ServerName $ServerName -InstanceName $InstanceName -SetupCredential $userCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop' | Out-Null
                 }
                 catch
                 {
-                    # Check to see if the parameter of $Disabled is true
-                    if ($Disabled)
+                    <#
+                        Check the error codes for expected error numbers.
+                        Recursively search the Exception variable and inner
+                        Exceptions for the specific numbers.
+                        18470 - Username and password are correct, but
+                        account is disabled.
+                        18456 - Login failed for user.
+                        18487 - Login failed, the password has expired.
+                        18488 - Login failed, the password must be changed.
+                        Both are handled as before this change: for a login
+                        that is not expected to be disabled the password is
+                        set again, otherwise the error is rethrown.
+                        Any other error does not show that the password is
+                        wrong, so it is not reported as password drift.
+                    #>
+                    if ((Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18470))
                     {
-                        <#
-                            An exception occurred and $Disabled is true, we need
-                            to check the error codes for expected error numbers.
-                            Recursively search the Exception variable and inner
-                            Exceptions for the specific numbers.
-                            18470 - Username and password are correct, but
-                            account is disabled.
-                            18456 - Login failed for user.
-                        #>
-                        if ((Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18470))
-                        {
-                            Write-Verbose -Message (
-                                $script:localizedData.PasswordValidButLoginDisabled -f $Name
+                        Write-Verbose -Message (
+                            $script:localizedData.PasswordValidButLoginDisabled -f $Name
+                        )
+                    }
+                    elseif (
+                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456) -or
+                        (
+                            -not $Disabled -and (
+                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18487) -or
+                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18488)
                             )
-                        }
-                        elseif ((Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456))
-                        {
-                            Write-Verbose -Message (
-                                '{0} {1}' -f
-                                ($script:localizedData.PasswordValidationFailed -f $Name),
-                                ($script:localizedData.PasswordValidationFailedMessage -f $_.Exception.message)
-                            )
+                        )
+                    )
+                    {
+                        Write-Verbose -Message (
+                            '{0} {1}' -f
+                            ($script:localizedData.PasswordValidationFailed -f $Name),
+                            ($script:localizedData.PasswordValidationFailedMessage -f $_.Exception.message)
+                        )
 
-                            # The password was not correct, password validation failed
-                            $testPassed = $false
-                        }
-                        else
-                        {
-                            # Something else went wrong, rethrow error
-                            $errorMessage = $script:localizedData.PasswordValidationError
-                            New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
-                        }
+                        # The password was not correct, has expired or must be changed
+                        $testPassed = $false
                     }
                     else
                     {
-                        Write-Verbose -Message (
-                            $script:localizedData.PasswordValidationFailed -f $Name
-                        )
-
-                        $testPassed = $false
+                        # Something else went wrong, rethrow error
+                        $errorMessage = $script:localizedData.PasswordValidationError
+                        New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
                     }
                 }
             }

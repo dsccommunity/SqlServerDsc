@@ -356,6 +356,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                        $DatabaseName -eq 'master'
+                    } -Exactly -Scope It -Times 1
                 }
             }
 
@@ -386,6 +389,43 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Name = 'Login1'
                         $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
                         $mockTestTargetResourceParameters.Disabled = $true
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeTrue
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is not passed for a SQL login (and the account is disabled)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockAccountDisabledException = New-Object -TypeName 'System.Exception' -ArgumentList 'Account disabled'
+                        $mockAccountDisabledException | Add-Member -Name 'Number' -Value 18470 -MemberType 'NoteProperty'
+
+                        throw $mockAccountDisabledException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $true
+                        }
+                    }
+                }
+
+                It 'Should return $true' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
                         $result = Test-TargetResource @mockTestTargetResourceParameters
@@ -656,6 +696,231 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Name = 'Login1'
                         $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
                         $mockTestTargetResourceParameters.Disabled = $true
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $mockErrorMessage = $script:localizedData.PasswordValidationError
+
+                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to False for a SQL login (and the password must be changed)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account must be changed'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18488 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should return $false' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeFalse
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to False for a SQL login (and the password has expired)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account has expired'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18487 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should return $false' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeFalse
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to True for a SQL login (and the password must be changed)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account must be changed'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18488 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $true
+                        }
+                    }
+                }
+
+                It 'Should throw the correct error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $true
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $mockErrorMessage = $script:localizedData.PasswordValidationError
+
+                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to True for a SQL login (and the password has expired)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockLoginFailedException = New-Object System.Exception 'Login failed. The password of the account has expired'
+                        $mockLoginFailedException | Add-Member -Name 'Number' -Value 18487 -MemberType NoteProperty
+
+                        throw $mockLoginFailedException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $true
+                        }
+                    }
+                }
+
+                It 'Should throw the correct error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $true
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $mockErrorMessage = $script:localizedData.PasswordValidationError
+
+                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to False for a SQL login (and the database cannot be opened)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        $mockException = New-Object System.Exception 'The target database is in an availability group and is not accessible for queries'
+                        $mockException | Add-Member -Name 'Number' -Value 976 -MemberType NoteProperty
+
+                        throw $mockException
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should throw the correct error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
+                        $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
+
+                        $mockErrorMessage = $script:localizedData.PasswordValidationError
+
+                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    }
+
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                }
+            }
+
+            Context 'When the parameter Disabled is set to False for a SQL login (and the connection fails without an error number)' {
+                BeforeAll {
+                    Mock -CommandName Connect-SQL -MockWith {
+                        throw New-Object System.ArgumentException 'Use of key ''Failover Partner'' requires the key ''Initial Catalog'' to be present.'
+                    }
+
+                    Mock -CommandName Get-TargetResource -MockWith {
+                        return @{
+                            Ensure    = 'Present'
+                            LoginType = 'SqlLogin'
+                            Disabled  = $false
+                        }
+                    }
+                }
+
+                It 'Should throw the correct error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
+
+                        $mockTestTargetResourceParameters.Name = 'Login1'
+                        $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockTestTargetResourceParameters.Disabled = $false
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError

@@ -110,6 +110,7 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
                 Add-Member -MemberType NoteProperty -Name ConnectTimeout -Value 600 -PassThru |
                 Add-Member -MemberType NoteProperty -Name EncryptConnection -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name ApplicationName -Value 'SqlServerDsc' -PassThru |
+                Add-Member -MemberType NoteProperty -Name DatabaseName -Value '' -PassThru |
                 Add-Member -MemberType ScriptMethod -Name Disconnect -Value {
                     return $true
                 } -PassThru |
@@ -244,6 +245,18 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
 
             $databaseEngineServerObject.ConnectionContext.ConnectTimeout | Should-Be 30
             $databaseEngineServerObject.ConnectionContext.StatementTimeout | Should-Be 30
+        }
+
+        It 'Should not set the database when DatabaseName is not specified' {
+            $databaseEngineServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -ErrorAction 'Stop'
+
+            $databaseEngineServerObject.ConnectionContext.DatabaseName | Should-BeFalsy
+        }
+
+        It 'Should connect to the specified database when DatabaseName is specified' {
+            $databaseEngineServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop'
+
+            $databaseEngineServerObject.ConnectionContext.DatabaseName | Should-BeString 'master'
         }
     }
 
