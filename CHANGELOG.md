@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Integration tests
+  - Retry transient Reporting Services installer download failures and remove
+    partial downloads before retrying.
+  - Stop resource-test jobs after the first failure so failed setup does not
+    trigger dependent tests. ([issue #2506](https://github.com/dsccommunity/SqlServerDsc/issues/2506))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when

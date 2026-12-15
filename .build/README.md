@@ -2,6 +2,26 @@
 
 Documentation for the SqlServerDsc module build and pipeline scripts.
 
+## `Invoke-ResourceIntegrationTests.ps1`
+
+Runs the ordered resource tests with Pester's
+`Run.SkipRemainingOnFailure = 'Run'` policy. A failed test or setup block stops
+the remaining tests in that job. The job retains a failed result and publishes
+its test results. Other matrix jobs can continue. Normal unit and command tests
+keep their existing failure policy.
+
+The script reads the complete `build.yaml` configuration before setting this
+policy. It preserves test tags, file order, result settings and build tasks.
+
+Reporting Services setup downloads media with at most three attempts and
+5/10-second delays for recognized transient HTTP or transport errors. Each
+request uses `TimeoutSec = 300`; this is not a hard end-to-end download deadline
+on every PowerShell runtime. Failed partial files are removed. Only a completed
+download replaces the installer path. An unencoded response with an advertised content
+length must contain that number of bytes before publication. Permanent and
+unclassified errors fail
+without retry. Installer execution and encryption-key operations are not retried.
+
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
 This script dynamically determines whether DSC resource integration tests
