@@ -53,74 +53,91 @@ $eventFilters = @(
     }
 )
 
+Import-Module -Name "$PSScriptRoot/../../TestHelpers/DscReplay.psm1" -ErrorAction Stop
+$accounts = @{}
+foreach ($name in @('SqlInstall', 'SqlAdmin'))
+{
+    try
+    {
+        $identity = [System.Security.Principal.NTAccount]::new([System.Environment]::MachineName, $name)
+        $accounts[$name] = $identity.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    }
+    catch
+    {
+        Write-Warning -Message "No SID available for $name."
+    }
+}
+
+# The initial queries locate failures. Query the full interval separately so that the
+# 50 most recent events cannot displace the profile loads that preceded a failure.
+$queries = [System.Collections.Generic.Queue[hashtable]]::new()
 foreach ($eventFilter in $eventFilters)
 {
+    $queries.Enqueue($eventFilter)
+}
+
+$lastFailure = $null
+while ($queries.Count -gt 0)
+{
+    $eventFilter = $queries.Dequeue()
     $logName = $eventFilter.LogName
-    Write-Information -InformationAction 'Continue' -MessageData "Recent events in $logName (up to 50)"
+    $window = $eventFilter.ContainsKey('EndTime')
+    $limit = if ($window) { 500 } else { 50 }
+    Write-Information -InformationAction Continue -MessageData (
+        'Events in {0} from {1:o} to {2:o} (up to {3})' -f
+        $logName, $eventFilter.StartTime, $eventFilter.EndTime, $limit
+    )
 
     try
     {
-        $events = Get-WinEvent -FilterHashtable $eventFilter -MaxEvents 50 -ErrorAction 'Stop'
+        $events = Get-WinEvent -FilterHashtable $eventFilter -MaxEvents $limit -ErrorAction Stop
     }
     catch
     {
         if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound,*')
         {
-            Write-Information -InformationAction 'Continue' -MessageData 'No matching events.'
+            Write-Information -InformationAction Continue -MessageData 'No matching events.'
         }
         else
         {
-            Write-Warning -Message "Could not read ${logName}. $($_.Exception.Message)"
+            Write-Warning -Message ('Could not read {0}. {1}' -f $logName, $_.Exception.GetType().Name)
         }
 
         continue
     }
 
-    $eventSummary = $events | Format-Table -Property @(
-        @{ Label = 'Time (UTC)'; Expression = { $_.TimeCreated.ToUniversalTime().ToString('o') } }
-        'Id'
-        'LevelDisplayName'
-        'RecordId'
-        'ProcessId'
-        'ActivityId'
-    ) -AutoSize
-    Write-Information -InformationAction 'Continue' -MessageData ($eventSummary | Out-String -Width 180)
-
-    # BEGIN TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
-    if ($logName -in @('Microsoft-Windows-WinRM/Operational', 'Microsoft-Windows-DSC/Operational'))
+    foreach ($event in $events)
     {
-        foreach ($event in $events)
+        try
         {
-            try
+            $summary = ConvertTo-DscReplayEvent -Event $event -Accounts $accounts
+            $json = $summary | ConvertTo-Json -Compress
+            Write-Information -InformationAction Continue -MessageData "[WINRM-CIM][Event] $logName $json"
+
+            if (-not $window -and $logName -eq 'Microsoft-Windows-WinRM/Operational' -and
+                ($event.Id -eq 12 -or $summary.RegistryKeyDeleted))
             {
-                [xml] $eventXml = $event.ToXml()
-                $eventCodes = foreach ($field in @($eventXml.Event.EventData.Data))
+                $failure = $event.TimeCreated.ToUniversalTime()
+                if ($null -eq $lastFailure -or ($lastFailure - $failure).TotalSeconds -gt 1)
                 {
-                    if ($field -is [System.Xml.XmlElement] -and
-                        $field.GetAttribute('Name') -match '^(ErrorCode|Win32ErrorCode|HResult|ResultCode|StatusCode|FaultCode)$' -and
-                        $field.InnerText -match '^(0[xX][0-9a-fA-F]{1,8}|-?[0-9]{1,10})$')
+                    $lastFailure = $failure
+                    foreach ($channel in $eventFilters)
                     {
-                        '{0}={1}' -f $field.GetAttribute('Name'), $field.InnerText
+                        if ($channel.LogName -ne 'Application')
+                        {
+                            $queries.Enqueue(@{
+                                LogName   = $channel.LogName
+                                StartTime = $failure.AddSeconds(-15)
+                                EndTime   = $failure.AddSeconds(15)
+                            })
+                        }
                     }
                 }
-
-                $registryKeyDeleted = $event.Message -like '*registry key that has been marked for deletion*' -or
-                    $eventXml.OuterXml -match '(?i)(?<![0-9a-f])(?:0x800703fa|2147943418|-2147023878)(?![0-9a-f])'
-
-                Write-Verbose -Verbose -Message (
-                    '[WINRM-CIM][Event] {0:o} log={1} id={2} record={3} codes={4} registryKeyDeleted={5}' -f
-                    $event.TimeCreated.ToUniversalTime(), $logName, $event.Id, $event.RecordId,
-                    ($eventCodes -join ','), $registryKeyDeleted
-                )
-            }
-            catch
-            {
-                Write-Verbose -Verbose -Message (
-                    '[WINRM-CIM][Event] Unable to inspect event id={0} record={1} type={2}' -f
-                    $event.Id, $event.RecordId, $_.Exception.GetType().FullName
-                )
             }
         }
+        catch
+        {
+            Write-Warning -Message ('Could not inspect record {0}. {1}' -f $event.RecordId, $_.Exception.GetType().Name)
+        }
     }
-    # END TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
 }

@@ -949,6 +949,7 @@ stages:
         timeoutInMinutes: '120'
         variables:
           SMODefaultModuleName: 'dbatools'
+          DSC_REPLAY_DELAY_SECONDS: '0'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -970,6 +971,10 @@ stages:
               Remove-Module -Name CommonTestHelper
             name: cleanCIWorker
             displayName: 'Clean CI worker'
+          - powershell: ./tests/TestHelpers/Invoke-DscReplayMonitor.ps1 -Action Prepare
+            displayName: 'Prepare Process Monitor for SqlRS'
+            timeoutInMinutes: 2
+            continueOnError: true
           - powershell: |
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Keep the affected tests and their setup in the original order.
@@ -981,7 +986,7 @@ stages:
                   'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
               )
             name: test
-            displayName: 'Run Integration Test'
+            displayName: 'Run Integration Test (delay $(DSC_REPLAY_DELAY_SECONDS)s)'
           - powershell: ./tests/Integration/Resources/Write-DscFailureDiagnostics.ps1
             displayName: 'Log DSC and WinRM diagnostics'
             condition: succeededOrFailed()

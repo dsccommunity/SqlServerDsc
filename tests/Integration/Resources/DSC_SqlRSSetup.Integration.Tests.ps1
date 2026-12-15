@@ -47,6 +47,14 @@ BeforeAll {
     $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
     . $configFile
 
+    Import-Module -Name "$PSScriptRoot/../../TestHelpers/DscReplay.psm1" -ErrorAction Stop
+    $script:profileWatcher = $null
+    if ($env:DSC_REPLAY_DELAY_SECONDS)
+    {
+        $watcherPath = "$PSScriptRoot/../../TestHelpers/Watch-DscReplayProfile.ps1"
+        $script:profileWatcher = Start-Job -FilePath $watcherPath -ArgumentList 'SqlInstall' -ErrorAction Continue
+    }
+
     # Download Microsoft SQL Server Reporting Services (October 2017) executable
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
     {
@@ -113,6 +121,15 @@ BeforeAll {
 }
 
 AfterAll {
+    if ($script:profileWatcher)
+    {
+        Stop-Job -Job $script:profileWatcher -ErrorAction Continue
+        Receive-Job -Job $script:profileWatcher -ErrorAction Continue | ForEach-Object -Process {
+            Write-Information -InformationAction Continue -MessageData $_
+        }
+        Remove-Job -Job $script:profileWatcher -Force -ErrorAction Continue
+    }
+
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
@@ -167,7 +184,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
+            $script:getEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should have set the resource and all the parameters should match' {
@@ -184,6 +203,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
