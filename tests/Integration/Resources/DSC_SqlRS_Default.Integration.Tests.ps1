@@ -68,6 +68,72 @@ BeforeAll {
 
     Write-Verbose -Message ('Running integration tests for SSRS version {0}' -f $script:sqlVersion) -Verbose
 
+    # BEGIN TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
+    function Write-SqlRSTestTrace
+    {
+        param
+        (
+            [System.String]
+            $ConfigurationName,
+
+            [System.String]
+            $Stage
+        )
+
+        Write-Verbose -Verbose -Message (
+            '[WINRM-CIM][SqlRS.Test] {0:o} pid={1} config={2} {3}' -f
+            [System.DateTime]::UtcNow, $PID, $ConfigurationName, $Stage
+        )
+    }
+
+    function Invoke-SqlRSTestWithDiagnosticTrace
+    {
+        param
+        (
+            [System.String]
+            $ConfigurationName
+        )
+
+        $diagnosticStarted = [System.DateTime]::UtcNow
+        Write-Verbose -Verbose -Message (
+            '[WINRM-CIM][SqlRS.Test] {0:o} pid={1} config={2} Test.begin ps={3} image={4}' -f
+            $diagnosticStarted, $PID, $ConfigurationName, $PSVersionTable.PSVersion, $env:ImageVersion
+        )
+
+        try
+        {
+            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
+        }
+        catch
+        {
+            $diagnosticFailure = $_
+            $diagnosticException = $diagnosticFailure.Exception
+
+            while ($null -ne $diagnosticException)
+            {
+                Write-Verbose -Verbose -Message (
+                    '[WINRM-CIM][SqlRS.Test] {0:o} config={1} Test.error type={2} hresult=0x{3:X8} category={4} registryKeyDeleted={5}' -f
+                    [System.DateTime]::UtcNow, $ConfigurationName, $diagnosticException.GetType().FullName,
+                    $diagnosticException.HResult, $diagnosticFailure.CategoryInfo.Category,
+                    ($diagnosticException.Message -like '*registry key that has been marked for deletion*')
+                )
+
+                $diagnosticException = $diagnosticException.InnerException
+            }
+
+            throw
+        }
+        finally
+        {
+            $diagnosticEnded = [System.DateTime]::UtcNow
+            Write-Verbose -Verbose -Message (
+                '[WINRM-CIM][SqlRS.Test] {0:o} pid={1} config={2} Test.end elapsedMs={3:F0}' -f
+                $diagnosticEnded, $PID, $ConfigurationName, ($diagnosticEnded - $diagnosticStarted).TotalMilliseconds
+            )
+        }
+    }
+    # END TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
+
     $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName)_Default.config.ps1"
     . $configFile
 }
@@ -78,6 +144,7 @@ AfterAll {
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
 
+# The temporary #2524 trace also brackets the existing Apply and Get calls.
 # TODO: SQL Server 2022 has been disabled due to unknown issue with the resource SqlRS. See issue #2009.
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
     BeforeAll {
@@ -113,7 +180,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
     }
 
@@ -146,11 +215,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.end'
         }
 
         It 'Should have set the resource and all the parameters should match' {
@@ -167,7 +240,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
+            Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 
         It 'Should be able to access the ReportServer site without any error' {
@@ -324,11 +397,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.end'
         }
 
         It 'Should have set the resource and all the parameters should match' {
@@ -341,7 +418,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
+            Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 
         <#
@@ -394,11 +471,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.end'
         }
 
         It 'Should have set the resource and all the parameters should match' {
@@ -411,7 +492,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
+            Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 
         It 'Should be able to access the ReportServer site without any error' {
@@ -568,7 +649,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
     }
 }

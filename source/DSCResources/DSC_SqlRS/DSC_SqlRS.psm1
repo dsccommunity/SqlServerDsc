@@ -6,6 +6,22 @@ Import-Module -Name $script:resourceHelperModulePath
 
 $script:localizedData = Get-LocalizedData -DefaultUICulture 'en-US'
 
+# BEGIN TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
+# Remove this helper and all Write-SqlRSDiagnosticTrace calls together.
+function Write-SqlRSDiagnosticTrace
+{
+    param
+    (
+        [System.String]
+        $Stage
+    )
+
+    Write-Verbose -Verbose -Message (
+        '[WINRM-CIM][SqlRS] {0:o} pid={1} {2}' -f [System.DateTime]::UtcNow, $PID, $Stage
+    )
+}
+# END TEMPORARY WINRM/CIM DIAGNOSTICS (#2524)
+
 <#
     .SYNOPSIS
         Gets the SQL Reporting Services initialization status.
@@ -59,6 +75,8 @@ function Get-TargetResource
         $script:localizedData.GetConfiguration -f $InstanceName
     )
 
+    Write-SqlRSDiagnosticTrace -Stage 'Get.enter'
+
     $getTargetResourceResult = @{
         InstanceName                 = $InstanceName
         DatabaseServerName           = $DatabaseServerName
@@ -73,7 +91,9 @@ function Get-TargetResource
         Encrypt                      = $Encrypt
     }
 
+    Write-SqlRSDiagnosticTrace -Stage 'Get.Configuration.begin'
     $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+    Write-SqlRSDiagnosticTrace -Stage ('Get.Configuration.end present={0}' -f ($null -ne $rsConfiguration))
 
     if ($null -ne $rsConfiguration)
     {
@@ -90,7 +110,9 @@ function Get-TargetResource
             $getTargetResourceResult.DatabaseInstanceName = 'MSSQLSERVER'
         }
 
+        Write-SqlRSDiagnosticTrace -Stage 'Get.Initialization.begin'
         $isInitialized = $rsConfiguration | Test-SqlDscRSInitialized
+        Write-SqlRSDiagnosticTrace -Stage ('Get.Initialization.end initialized={0}' -f [System.Boolean] $isInitialized)
 
         [System.Boolean] $getTargetResourceResult.IsInitialized = $isInitialized
 
@@ -108,13 +130,19 @@ function Get-TargetResource
             $getTargetResourceResult.ReportServerVirtualDirectory = $rsConfiguration.VirtualDirectoryReportServer
             $getTargetResourceResult.ReportsVirtualDirectory = $rsConfiguration.VirtualDirectoryReportManager
 
+            Write-SqlRSDiagnosticTrace -Stage 'Get.UrlReservation.begin'
             $reservedUrls = $rsConfiguration | Get-SqlDscRSUrlReservation -ErrorAction 'SilentlyContinue'
+            Write-SqlRSDiagnosticTrace -Stage ('Get.UrlReservation.end present={0}' -f ($null -ne $reservedUrls))
 
             $reportServerReservedUrl = @()
             $reportsReservedUrl = @()
 
+            Write-SqlRSDiagnosticTrace -Stage 'Get.SetupConfiguration.begin'
             $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+            Write-SqlRSDiagnosticTrace -Stage ('Get.SetupConfiguration.end present={0}' -f ($null -ne $rsSetupConfiguration))
+            Write-SqlRSDiagnosticTrace -Stage 'Get.PortalName.begin'
             $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'SilentlyContinue'
+            Write-SqlRSDiagnosticTrace -Stage 'Get.PortalName.end'
 
             for ($i = 0; $i -lt $reservedUrls.Application.Count; ++$i)
             {
@@ -147,6 +175,8 @@ function Get-TargetResource
 
         New-ObjectNotFoundException -Message $errorMessage
     }
+
+    Write-SqlRSDiagnosticTrace -Stage ('Get.return initialized={0} ssl={1}' -f $getTargetResourceResult.IsInitialized, $getTargetResourceResult.UseSsl)
 
     return $getTargetResourceResult
 }
@@ -304,7 +334,9 @@ function Set-TargetResource
         $Encrypt
     )
 
+    Write-SqlRSDiagnosticTrace -Stage ('Set.enter suppressRestart={0} restartTimeout={1} statementTimeout={2}' -f $SuppressRestart, $RestartTimeout, $StatementTimeout)
     $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+    Write-SqlRSDiagnosticTrace -Stage ('Set.Configuration.end present={0}' -f ($null -ne $rsConfiguration))
 
     if ($null -ne $rsConfiguration)
     {
@@ -568,7 +600,9 @@ function Set-TargetResource
                 $setSqlDscRSDatabaseConnectionParameters.InstanceName = $DatabaseInstanceName
             }
 
+            Write-SqlRSDiagnosticTrace -Stage 'Set.DatabaseConnection.begin'
             $rsConfiguration | Set-SqlDscRSDatabaseConnection @setSqlDscRSDatabaseConnectionParameters
+            Write-SqlRSDiagnosticTrace -Stage 'Set.DatabaseConnection.end'
 
             if (-not $isReportingServicesInitialized -or -not $SuppressRestart)
             {
@@ -588,7 +622,9 @@ function Set-TargetResource
                 #>
                 Write-Verbose -Message $script:localizedData.RestartToFinishInitialization
 
+                Write-SqlRSDiagnosticTrace -Stage 'Set.RestartAfterInitialize.begin'
                 Restart-SqlDscRSService -ServiceName $reportingServicesServiceName -WaitTime 30 -Force
+                Write-SqlRSDiagnosticTrace -Stage 'Set.RestartAfterInitialize.end'
 
                 <#
                     Wait for the service to be fully ready after restart before attempting
@@ -805,7 +841,9 @@ function Set-TargetResource
         elseif ( $restartReportingService -and (-not $SuppressRestart) )
         {
             Write-Verbose -Message $script:localizedData.Restart
+            Write-SqlRSDiagnosticTrace -Stage 'Set.RestartAfterChanges.begin'
             Restart-SqlDscRSService -ServiceName $reportingServicesServiceName -WaitTime 30 -Force
+            Write-SqlRSDiagnosticTrace -Stage 'Set.RestartAfterChanges.end'
 
             <#
                 Wait for the service to be fully ready after restart before attempting
@@ -820,6 +858,7 @@ function Set-TargetResource
         }
     }
 
+    Write-SqlRSDiagnosticTrace -Stage 'Set.Verify.begin'
     if ( -not (Test-TargetResource @PSBoundParameters) )
     {
         $errorMessage = $script:localizedData.TestFailedAfterSet
@@ -940,6 +979,8 @@ function Test-TargetResource
         $Encrypt
     )
 
+    Write-SqlRSDiagnosticTrace -Stage ('Test.enter ps={0} sslBound={1} desiredSsl={2} statementTimeout={3}' -f $PSVersionTable.PSVersion, $PSBoundParameters.ContainsKey('UseSsl'), $UseSsl, $StatementTimeout)
+
     $result = $true
 
     $getTargetResourceParameters = @{
@@ -958,7 +999,9 @@ function Test-TargetResource
         $getTargetResourceParameters.DatabaseName = $DatabaseName
     }
 
+    Write-SqlRSDiagnosticTrace -Stage 'Test.GetTargetResource.begin'
     $currentConfig = Get-TargetResource @getTargetResourceParameters
+    Write-SqlRSDiagnosticTrace -Stage ('Test.GetTargetResource.end initialized={0} actualSsl={1}' -f $currentConfig.IsInitialized, $currentConfig.UseSsl)
 
     if ($DatabaseServerName -ine $currentConfig.DatabaseServerName -or $DatabaseInstanceName -ine $currentConfig.DatabaseInstanceName)
     {
@@ -992,7 +1035,9 @@ function Test-TargetResource
         }
     }
 
+    Write-SqlRSDiagnosticTrace -Stage 'Test.ImportPreferredModule.begin'
     Import-SqlDscPreferredModule
+    Write-SqlRSDiagnosticTrace -Stage 'Test.ImportPreferredModule.end'
 
     $invokeSqlDscQueryParameters = @{
         ServerName       = $DatabaseServerName
@@ -1008,7 +1053,9 @@ function Test-TargetResource
         $invokeSqlDscQueryParameters.Encrypt = $true
     }
 
+    Write-SqlRSDiagnosticTrace -Stage 'Test.CatalogState.begin'
     $catalogState = Get-ReportServerCatalogState -DatabaseName $reportingServicesDatabaseName -SqlQueryParameters $invokeSqlDscQueryParameters
+    Write-SqlRSDiagnosticTrace -Stage ('Test.CatalogState.end exists={0} visible={1} markers={2}' -f $catalogState.DatabaseExists, $catalogState.CanViewAnyDatabase, $catalogState.IsReportServerDatabase)
     $databaseExists = $catalogState.DatabaseExists
     $canViewAnyDatabase = $catalogState.CanViewAnyDatabase
 
@@ -1043,7 +1090,9 @@ function Test-TargetResource
     {
         $metadataQueryParameters = $invokeSqlDscQueryParameters.Clone()
         $metadataQueryParameters.DatabaseName = $reportingServicesDatabaseName
+        Write-SqlRSDiagnosticTrace -Stage 'Test.CatalogViewPermission.begin'
         $metadataResult = Invoke-SqlDscQuery @metadataQueryParameters -Query "SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') AS CanInspectCatalog;" -PassThru
+        Write-SqlRSDiagnosticTrace -Stage 'Test.CatalogViewPermission.end'
 
         if (-not [System.Boolean] $metadataResult.Tables[0].Rows[0].CanInspectCatalog)
         {
@@ -1127,6 +1176,7 @@ function Test-TargetResource
         $result = $false
     }
 
+    Write-SqlRSDiagnosticTrace -Stage ('Test.return compliant={0}' -f $result)
     $result
 }
 
@@ -1158,7 +1208,9 @@ function Get-ReportServerCatalogState
 
     $escapedDatabaseName = $DatabaseName.Replace("'", "''")
     $databaseExistsQuery = "SELECT CASE WHEN DB_ID(N'$escapedDatabaseName') IS NULL THEN 0 ELSE 1 END AS DatabaseExists, CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1 OR HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1 THEN 1 ELSE 0 END AS CanViewAnyDatabase, CASE WHEN OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.ConfigurationInfo', N'U') IS NOT NULL AND OBJECT_ID(QUOTENAME(N'$escapedDatabaseName') + N'.dbo.Catalog', N'U') IS NOT NULL THEN 1 ELSE 0 END AS IsReportServerDatabase;"
+    Write-SqlRSDiagnosticTrace -Stage 'Catalog.Query.begin'
     $databaseExistsResult = Invoke-SqlDscQuery @SqlQueryParameters -Query $databaseExistsQuery -PassThru
+    Write-SqlRSDiagnosticTrace -Stage 'Catalog.Query.end'
 
     return @{
         DatabaseExists         = [System.Boolean] $databaseExistsResult.Tables[0].Rows[0].DatabaseExists
