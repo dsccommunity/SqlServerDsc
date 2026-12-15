@@ -591,8 +591,8 @@ function Test-TargetResource
         }
 
         <#
-            The default values of Port and IpAddress are only used when the
-            endpoint is created, so only evaluate them when they are specified.
+            When the endpoint should exist, enforce only the Port and
+            IpAddress values that the user specified.
         #>
         if ($getTargetResourceResult.Ensure -eq 'Present')
         {
