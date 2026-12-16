@@ -47,6 +47,140 @@ AfterAll {
 }
 
 Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
+    Context 'When using the Windows registry' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
+        BeforeAll {
+            $registryType = InModuleScope -ScriptBlock { [StartupLogRegistry] }
+            $argument = '-lC:\Data\mastlog.ldf'
+            $sqlRoot = 'SOFTWARE\Microsoft\Microsoft SQL Server'
+            $parametersPath = "$sqlRoot\MSSQL.TEST\MSSQLServer\Parameters"
+            $testRoot = (Convert-Path -LiteralPath 'TestRegistry:\' -ErrorAction 'Stop') -replace '^HKEY_CURRENT_USER\\'
+
+            # SetValue() always adds the terminator. Only the test fixture needs a raw write.
+            if (-not ('SqlServerDsc.Tests.RegistryWriter' -as [System.Type]))
+            {
+                Add-Type -Namespace SqlServerDsc.Tests -Name RegistryWriter -ErrorAction 'Stop' -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode,
+    ExactSpelling = true)]
+public static extern int RegSetValueExW(
+    Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, uint reserved, uint kind, byte[] bytes, uint length);
+'@
+            }
+        }
+
+        BeforeEach {
+            # Use a separate key for each test. Pester removes the tree after the tests.
+            $fixturePath = "$testRoot\$([System.Guid]::NewGuid())"
+            $hive = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($fixturePath)
+            $instances = $hive.CreateSubKey("$sqlRoot\Instance Names\SQL")
+            $instances.SetValue('TEST', 'MSSQL.TEST')
+            $parameters = $null
+            $reader = $null
+        }
+
+        AfterEach {
+            if ($reader)
+            {
+                $reader.Dispose()
+            }
+            elseif ($hive)
+            {
+                $hive.Dispose()
+            }
+
+            if ($parameters)
+            {
+                $parameters.Dispose()
+            }
+
+            if ($instances)
+            {
+                $instances.Dispose()
+            }
+        }
+
+        Context 'When constructing the reader without a Parameters key' {
+            It 'Should fail before returning a reader' {
+                { $registryType::new($hive, 'TEST') } | Should-Throw -ExceptionMessage '*SLR0004*'
+            }
+        }
+
+        Context 'When Read finds duplicate log arguments' {
+            It 'Should reject the arguments only after construction' {
+                $parameters = $hive.CreateSubKey($parametersPath)
+                $parameters.SetValue('SQLArg2', $argument)
+                $parameters.SetValue('SQLArg4', '-lC:\Other\mastlog.ldf')
+                $reader = $registryType::new($hive, 'TEST')
+
+                { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
+            }
+        }
+
+        Context 'When RestoreTerminator checks an unterminated log argument' {
+            BeforeEach {
+                $parameters = $hive.CreateSubKey($parametersPath)
+                $parameters.SetValue('SQLArg0', '-dmaster.mdf')
+                $bytes = [System.Text.Encoding]::Unicode.GetBytes($argument)
+                $status = [SqlServerDsc.Tests.RegistryWriter]::RegSetValueExW(
+                    $parameters.Handle, 'SQLArg5', 0, 1, $bytes, $bytes.Length
+                )
+            }
+
+            It 'Should restore exactly one UTF-16 terminator on the original value' {
+                $status | Should-Be 0
+                $reader = $registryType::new($hive, 'TEST')
+                $before = $reader.Read()
+                $before.Name | Should-Be 'SQLArg5'
+                $before.Value | Should-BeString -CaseSensitive $argument
+                $before.Terminated | Should-BeFalse
+
+                $reader.RestoreTerminator($argument)
+
+                $expected = [System.Text.Encoding]::Unicode.GetBytes($argument + [System.Char] 0)
+                $actual = [System.Byte[]]::new($expected.Length)
+                [System.UInt32] $length = $actual.Length
+                [System.UInt32] $kind = 0
+                $native = $registryType::GetNativeMethods()
+                $queryStatus = $native::RegQueryValueExW(
+                    $parameters.Handle, 'SQLArg5', [System.IntPtr]::Zero, [ref] $kind, $actual, [ref] $length
+                )
+
+                $queryStatus | Should-Be 0
+                $kind | Should-Be 1
+                $length | Should-Be $expected.Length
+                [System.BitConverter]::ToString($actual) | Should-BeString ([System.BitConverter]::ToString($expected))
+                $reader.Read().Terminated | Should-BeTrue
+                $parameters.GetValue('SQLArg0') | Should-Be '-dmaster.mdf'
+            }
+
+            It 'Should reject a change before the writable reread and preserve the new value' {
+                $status | Should-Be 0
+                $reader = $registryType::new($hive, 'TEST')
+                $before = $reader.Read()
+                $before.Terminated | Should-BeFalse
+                $replacement = '-lC:\Other\mastlog.ldf'
+                $parameters.SetValue('SQLArg5', $replacement)
+
+                { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
+
+                $parameters.GetValue('SQLArg5') | Should-BeString -CaseSensitive $replacement
+            }
+        }
+
+        Context 'When Dispose closes the reader' {
+            It 'Should close the supplied hive handle' {
+                $parameters = $hive.CreateSubKey($parametersPath)
+                $reader = $registryType::new($hive, 'TEST')
+                $handle = $hive.Handle
+                $handle.IsClosed | Should-BeFalse
+
+                $reader.Dispose()
+
+                $handle.IsClosed | Should-BeTrue
+                { $reader.Read() } | Should-Throw
+            }
+        }
+    }
+
     Context 'When loading the registry API' {
         It 'Should expose the Unicode registry query' {
             InModuleScope -ScriptBlock {

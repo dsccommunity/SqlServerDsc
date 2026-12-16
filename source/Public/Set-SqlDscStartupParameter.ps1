@@ -6,6 +6,9 @@
         Sets the trace flags on a Database Engine instance. The command checks
         that the startup log file argument retains its null terminator.
 
+        Do not change startup parameters from another process during this update.
+        A repair can overwrite a change made between the last check and the write.
+
         For remote instances, the check requires Remote Registry access with
         the current credentials. If the registry cannot be opened or the SMO
         connection uses separate credentials, the command warns and continues

@@ -42,6 +42,16 @@ class StartupLogRegistry : System.IDisposable
         }
 
         $this.Path = "$root\$instanceId\MSSQLServer\Parameters"
+
+        # Check access while the caller can still handle an unavailable remote registry.
+        # Read() validates the arguments after the reader has been created.
+        $parameters = $this.Hive.OpenSubKey($this.Path)
+        if ($null -eq $parameters)
+        {
+            New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable
+        }
+
+        $parameters.Dispose()
     }
 
     [void] Dispose()
@@ -161,7 +171,7 @@ public static extern int RegQueryValueExW(
         $key = $this.Hive.OpenSubKey($this.Path, $true)
         try
         {
-            # Recheck on the writable handle. Never replace a different path.
+            # Reject changes visible on the writable handle before the repair.
             $current = $this.Read($key)
             if (-not [System.String]::Equals($current.Value, $Expected, 'Ordinal'))
             {
@@ -170,6 +180,8 @@ public static extern int RegQueryValueExW(
 
             if (-not $current.Terminated)
             {
+                # The read and SetValue() are separate operations. A write between them
+                # can be overwritten and cannot be detected by the final read (#2531).
                 $key.SetValue($current.Name, $Expected, [Microsoft.Win32.RegistryValueKind]::String)
             }
         }

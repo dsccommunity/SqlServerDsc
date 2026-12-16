@@ -181,6 +181,7 @@ ConvertFrom-StringData @'
     StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
     StartupLogRegistry_InvalidArgument = Expected one valid startup log argument in the registry. (SLR0002)
     StartupLogRegistry_ReadFailed = Cannot read registry value '{0}'. Windows returned error {1}. (SLR0003)
+    StartupLogRegistry_ParametersUnavailable = Cannot open the startup Parameters registry key for reading. (SLR0004)
 
     ## StartupParameters
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}

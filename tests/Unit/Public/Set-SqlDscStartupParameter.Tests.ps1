@@ -69,6 +69,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 Terminated = $true
                 DropTerminator = $false
                 ChangePath = $false
+                ChangeAfterRepair = $false
                 RepairSucceeds = $true
                 DenyWrite = $false
                 Repairs = 0
@@ -92,6 +93,10 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 }
 
                 $this.Terminated = $this.RepairSucceeds -and $this.Value -ceq $args[0]
+                if ($this.ChangeAfterRepair)
+                {
+                    $this.Value = '-lC:\Other\mastlog.ldf'
+                }
             }
 
             $mockRegistry | Add-Member -MemberType ScriptMethod -Name Dispose -Value {
@@ -144,6 +149,19 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 Should-Throw -ExceptionMessage '*SSDSP0004*'
 
             $mockRegistry.Repairs | Should-Be 0
+            $mockRegistry.Disposed | Should-BeTrue
+        }
+
+        It 'Should report a different terminated path at final verification' {
+            $mockRegistry.DropTerminator = $true
+            $mockRegistry.ChangeAfterRepair = $true
+
+            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+                Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
+
+            $mockRegistry.Terminated | Should-BeTrue
+            $mockRegistry.Reads | Should-Be 3
+            $mockRegistry.Repairs | Should-Be 1
             $mockRegistry.Disposed | Should-BeTrue
         }
 
