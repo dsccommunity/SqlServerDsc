@@ -3,20 +3,22 @@
         Sets startup parameters on a Database Engine instance.
 
     .DESCRIPTION
-        Sets the trace flags on a Database Engine instance.
+        Sets the trace flags on a Database Engine instance. SqlServerDsc
+        uses SQL Server Management Objects (SMO) to apply the changes.
 
         Do not change startup parameters from another process during this update.
         Wait until this command finishes before you use another tool or script
         to change startup parameters for the same instance.
 
-        The Windows registry stores the path to the master database log file
-        (-l). An invisible character (a null terminator) marks the end of the
-        path. A trace flag update can remove this character. Without it, SQL
-        Server tools can show extra characters after the file name.
+        The command checks the path to the master database log file (-l) in
+        the Windows registry. An invisible character (a null terminator) marks
+        the end of the path. Without it, SQL Server tools can show extra
+        characters after the file name. See NOTES for the known issue.
 
-        If the update removes only the null terminator, the command automatically
-        repairs the registry value. It checks that the path has not changed,
-        writes the original path with the null terminator, and verifies the result.
+        If only the null terminator is lost during the update, the command
+        repairs the registry value automatically. It checks that the path
+        has not changed, writes the original path with the null terminator,
+        and verifies the result.
 
         The time between the check and the write varies. If another tool
         changes the path during that time, the command can overwrite the new
@@ -81,7 +83,15 @@
         This command does not generate any output.
 
     .NOTES
-        This command should support setting the values according to this documentation:
+        In tests, SqlServerDsc passed the correct path to SMO, but the null
+        terminator sometimes disappeared during Service.Alter(). The likely
+        cause is how the SQL Server WMI provider saves the startup parameters,
+        although tests have not confirmed this.
+
+    .LINK
+        https://github.com/dsccommunity/SqlServerDsc/issues/2531
+
+    .LINK
         https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/database-engine-service-startup-options
 #>
 function Set-SqlDscStartupParameter
