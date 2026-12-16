@@ -972,7 +972,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: ./tests/TestHelpers/Invoke-DscReplayMonitor.ps1 -Action Prepare
-            displayName: 'Prepare Process Monitor for SqlRS'
+            displayName: 'Prepare Process Monitor for SqlRSSetup and SqlRS'
             timeoutInMinutes: 2
             continueOnError: true
           - powershell: |
