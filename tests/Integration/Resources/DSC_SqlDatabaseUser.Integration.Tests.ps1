@@ -77,6 +77,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -102,9 +103,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -130,7 +133,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -140,6 +143,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -165,9 +169,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -193,7 +199,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -203,6 +209,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -228,9 +235,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -256,7 +265,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -266,6 +275,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -291,9 +301,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -319,7 +331,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -329,6 +341,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -354,9 +367,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -382,7 +397,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -392,6 +407,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -417,9 +433,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -445,7 +463,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -455,6 +473,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -480,9 +499,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -508,7 +529,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -518,6 +539,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -543,9 +565,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
 
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -571,7 +595,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
