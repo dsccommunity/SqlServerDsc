@@ -10,26 +10,8 @@
         Wait until this command finishes before you use another tool or script
         to change startup parameters for the same instance.
 
-        The command checks the path to the master database log file (-l) in
-        the Windows registry. An invisible character (a null terminator) marks
-        the end of the path. Without it, SQL Server tools can show extra
-        characters after the file name. See NOTES for the known issue.
-
-        If only the null terminator is lost during the update, the command
-        repairs the registry value automatically. It checks that the path
-        has not changed, writes the original path with the null terminator,
-        and verifies the result.
-
-        The time between the check and the write varies. If another tool
-        changes the path during that time, the command can overwrite the new
-        path without warning.
-
-        For remote instances, the registry check requires Remote Registry
-        access with the current credentials. If the command cannot open the
-        registry or the SMO connection uses separate credentials, the command
-        shows a warning. It updates the trace flags without checking or
-        repairing the registry value. Run the command on the target to enable
-        the check.
+        See NOTES for a known issue with the log file path and how the
+        command corrects it.
 
     .PARAMETER ServiceObject
         Specifies the Service object on which to set the startup parameters.
@@ -83,10 +65,31 @@
         This command does not generate any output.
 
     .NOTES
-        In tests, SqlServerDsc passed the correct path to SMO, but the null
-        terminator sometimes disappeared during Service.Alter(). The likely
-        cause is how the SQL Server WMI provider saves the startup parameters,
-        although tests have not confirmed this.
+        The command checks the path to the master database log file (-l) in
+        the Windows registry. An invisible character (a null terminator) marks
+        the end of the path. Without it, SQL Server tools can show extra
+        characters after the file name.
+
+        In the integration tests, SqlServerDsc passed the correct path to SMO,
+        but the null terminator sometimes disappeared during Service.Alter().
+        The likely cause is how the SQL Server WMI provider saves the startup
+        parameters, although tests have not confirmed this.
+
+        If only the null terminator is lost during the update, the command
+        repairs the registry value automatically. It checks that the path
+        has not changed, writes the original path with the null terminator,
+        and verifies the result.
+
+        The time between the check and the write varies. If another tool
+        changes the path during that time, the command can overwrite the new
+        path without warning.
+
+        For remote instances, the registry check requires Remote Registry
+        access with the current credentials. If the command cannot open the
+        registry or the SMO connection uses separate credentials, the command
+        shows a warning. It updates the trace flags without checking or
+        repairing the registry value. Run the command on the target to enable
+        the check.
 
     .LINK
         https://github.com/dsccommunity/SqlServerDsc/issues/2531
