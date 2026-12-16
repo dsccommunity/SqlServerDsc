@@ -1,16 +1,16 @@
 <#
     .SYNOPSIS
-        Captures registry failures for the temporary SqlRS replay on a hosted agent.
+        Captures registry failures for SqlRSSetup and SqlRS on a hosted agent.
 
     .DESCRIPTION
-        Start Process Monitor before Get. Stop it after Test. Export only failed
+        Start Process Monitor before Apply. Stop it after Test. Export only failed
         captures and keep raw data in the agent temporary directory.
 
     .PARAMETER Action
         Prepare the signed binary, start a capture, or finish a capture.
 
     .PARAMETER Failed
-        Inspect a failed Get or Test for registry operations that returned KEY DELETED.
+        Inspect a failed operation for registry operations that returned KEY DELETED.
 
     .EXAMPLE
         ./tests/TestHelpers/Invoke-DscReplayMonitor.ps1 -Action Prepare
@@ -91,7 +91,8 @@ try
             return
         }
 
-        $arguments = '/AcceptEula /Quiet /Minimized /Runtime 60 /BackingFile "{0}"' -f $trace
+        # Cover installation and both delays without starting a process between Apply and Get.
+        $arguments = '/AcceptEula /Quiet /Minimized /Runtime 300 /BackingFile "{0}"' -f $trace
         $capture = Start-Process -FilePath $monitor -ArgumentList $arguments -PassThru
         $env:DSC_REPLAY_MONITOR_PID = $capture.Id
         $ready = Start-Process -FilePath $monitor -ArgumentList '/WaitForIdle' -PassThru
@@ -101,7 +102,7 @@ try
         }
         else
         {
-            Write-Information -InformationAction Continue -MessageData 'Process Monitor started for the SqlRS Get and Test calls.'
+            Write-Information -InformationAction Continue -MessageData 'Process Monitor started before Apply.'
         }
 
         return
@@ -122,6 +123,10 @@ try
             Write-Warning -Message 'Process Monitor did not stop in time.'
             return
         }
+    }
+    else
+    {
+        Write-Warning -Message 'Process Monitor ended before Test finished. The trace can be incomplete.'
     }
 
     if ($Failed -and (Test-Path -LiteralPath $trace))
