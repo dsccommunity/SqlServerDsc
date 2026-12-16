@@ -4,15 +4,25 @@
 
     .DESCRIPTION
         Opens the 64-bit registry on the computer that owns the SMO service.
-        The caller must dispose of the reader after the startup parameter change.
 
     .PARAMETER ServiceObject
         Specifies the Database Engine service to check.
 
     .EXAMPLE
         $registry = Get-StartupLogRegistry -ServiceObject $serviceObject
+        if ($null -ne $registry)
+        {
+            try
+            {
+                $argument = $registry.Read()
+            }
+            finally
+            {
+                $registry.Dispose()
+            }
+        }
 
-        Gets the registry reader for the specified service.
+        Reads the startup log argument and closes the registry handle even if the read fails.
 
     .INPUTS
         None.
@@ -21,6 +31,10 @@
         `StartupLogRegistry`
 
         Returns the reader if the target registry is available.
+
+    .NOTES
+        The returned reader owns the registry handle.
+        The caller must call `Dispose()` on the reader in a `finally` block.
 #>
 function Get-StartupLogRegistry
 {
