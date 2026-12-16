@@ -118,6 +118,9 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
                 # Verify internal trace flags were cleared
                 $result = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
                 $result.InternalTraceFlag | Should-BeFalsy
+
+                # Read through a fresh SMO connection to detect extra characters after the log path (#2531).
+                $result.LogFilePath | Should-BeCollection $script:originalStartupParameters.LogFilePath
             }
         }
 
