@@ -111,26 +111,36 @@ public static extern int RegQueryValueExW(
         }
     }
 
-    hidden [System.Collections.Hashtable] Read([Microsoft.Win32.RegistryKey] $Key)
+    hidden [System.Collections.Hashtable] QueryValue(
+        [Microsoft.Win32.RegistryKey] $Key, [System.String] $Name, [System.Byte[]] $Buffer)
     {
         $native = [StartupLogRegistry]::GetNativeMethods()
+        [System.UInt32] $length = $Buffer.Length
+        [System.UInt32] $kind = 0
+        $status = $native::RegQueryValueExW(
+            $Key.Handle, $Name, [System.IntPtr]::Zero, [ref] $kind, $Buffer, [ref] $length
+        )
+
+        if ($status -ne 0)
+        {
+            $message = $script:localizedData.StartupLogRegistry_ReadFailed -f $Name, $status
+            New-InvalidOperationException -Message $message
+        }
+
+        return @{
+            Kind   = $kind
+            Length = $length
+        }
+    }
+
+    hidden [System.Collections.Hashtable] Read([Microsoft.Win32.RegistryKey] $Key)
+    {
         $buffer = [System.Byte[]]::new(65536)
         $result = $null
         foreach ($name in $Key.GetValueNames() -match '^SQLArg[0-9]+$')
         {
-            [System.UInt32] $length = $buffer.Length
-            [System.UInt32] $kind = 0
-            $status = $native::RegQueryValueExW(
-                $Key.Handle, $name, [System.IntPtr]::Zero, [ref] $kind, $buffer, [ref] $length
-            )
-
-            if ($status -ne 0)
-            {
-                $message = $script:localizedData.StartupLogRegistry_ReadFailed -f $name, $status
-                New-InvalidOperationException -Message $message
-            }
-
-            $argument = [StartupLogRegistry]::Inspect($name, $kind, $buffer, $length)
+            $value = $this.QueryValue($Key, $name, $buffer)
+            $argument = [StartupLogRegistry]::Inspect($name, $value.Kind, $buffer, $value.Length)
             if ($argument)
             {
                 if ($result)
