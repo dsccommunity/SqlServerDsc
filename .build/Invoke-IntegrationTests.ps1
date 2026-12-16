@@ -1,19 +1,19 @@
 <#
     .SYNOPSIS
-        Runs resource tests and skips remaining tests after the first failure.
+        Runs integration tests and skips remaining tests after the first failure.
 
     .DESCRIPTION
         Uses the repository build configuration and Pester failure policy to stop
-        a resource suite after a failed test or setup block. Retains failed results.
+        an integration suite after a failed test or setup block. Retains failed results.
 
     .PARAMETER TestTag
         The integration matrix tag to run. Accepts the alias PesterTag.
 
     .PARAMETER TestPath
-        The ordered test files for the resource job. Accepts the alias PesterPath.
+        The ordered test files for the job. Accepts the alias PesterPath.
 
     .EXAMPLE
-        ./.build/Invoke-ResourceIntegrationTests.ps1 -PesterTag $tag -PesterPath $paths
+        ./.build/Invoke-IntegrationTests.ps1 -PesterTag $tag -PesterPath $paths
 
     .INPUTS
         None.
@@ -35,7 +35,7 @@ param
     $TestPath
 )
 
-function Invoke-ResourceIntegrationTests
+function Invoke-IntegrationTests
 {
     [CmdletBinding()]
     param
@@ -61,5 +61,5 @@ function Invoke-ResourceIntegrationTests
 
 if ($MyInvocation.InvocationName -ne '.')
 {
-    Invoke-ResourceIntegrationTests @PSBoundParameters
+    Invoke-IntegrationTests @PSBoundParameters
 }

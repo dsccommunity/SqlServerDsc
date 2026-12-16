@@ -10,15 +10,15 @@ BeforeDiscovery {
     Import-Module DscResource.Test -ErrorAction 'Stop'
 }
 
-Describe 'Invoke-ResourceIntegrationTests' {
+Describe 'Invoke-IntegrationTests' {
     BeforeAll {
         $script:previousCI = $env:SqlServerDscCI
         $env:SqlServerDscCI = $true
         Import-Module powershell-yaml -ErrorAction 'Stop'
         $mockRoot = Join-Path $TestDrive 'repository'
         $null = New-Item -Path (Join-Path $mockRoot '.build') -ItemType Directory
-        $script:mockRunner = Join-Path $mockRoot '.build/Invoke-ResourceIntegrationTests.ps1'
-        Copy-Item -LiteralPath "$PSScriptRoot/../../.build/Invoke-ResourceIntegrationTests.ps1" -Destination $script:mockRunner
+        $script:mockRunner = Join-Path $mockRoot '.build/Invoke-IntegrationTests.ps1'
+        Copy-Item -LiteralPath "$PSScriptRoot/../../.build/Invoke-IntegrationTests.ps1" -Destination $script:mockRunner
         Copy-Item -LiteralPath "$PSScriptRoot/../../build.yaml" -Destination $mockRoot
         $script:mockBuild = Join-Path $mockRoot 'build.ps1'
         @'
@@ -64,6 +64,6 @@ Invoke-FixtureBuild
         $result | Should-BeNull
         $PesterTag | Should-Be 'PreservedTag'
         $PesterPath | Should-Be 'preserved.Tests.ps1'
-        Get-Command -Name Invoke-ResourceIntegrationTests | Should-NotBeNull
+        Get-Command -Name Invoke-IntegrationTests | Should-NotBeNull
     }
 }

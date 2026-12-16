@@ -27,6 +27,7 @@ BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
     Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
+    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
@@ -139,7 +140,7 @@ Describe 'Prerequisites' {
         It 'Should download SQL Server 2016 media' -Tag @('Integration_SQL2016') {
             $url = 'https://download.microsoft.com/download/9/0/7/907AD35F-9F9C-43A5-9789-52470555DB90/ENU/SQLServer2016SP1-FullSlipstream-x64-ENU.iso'
 
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'media.iso'
         }
@@ -147,7 +148,7 @@ Describe 'Prerequisites' {
         It 'Should download SQL Server 2017 media' -Tag @('Integration_SQL2017', 'Integration_SQL2017_RS') {
             $url = 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU.iso'
 
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'media.iso'
         }
@@ -155,7 +156,7 @@ Describe 'Prerequisites' {
         It 'Should download SQL Server 2019 media' -Tag @('Integration_SQL2019', 'Integration_SQL2019_RS') {
             $url = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
 
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'media.iso'
         }
@@ -163,7 +164,7 @@ Describe 'Prerequisites' {
         It 'Should download SQL Server 2022 media' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2022_RS') {
             $url = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
 
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'media.iso'
         }
@@ -171,7 +172,7 @@ Describe 'Prerequisites' {
         It 'Should download SQL Server 2025 media' -Tag @('Integration_SQL2025') {
             $url = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
 
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'media.iso'
         }
@@ -306,7 +307,7 @@ Describe 'Prerequisites' {
             $url = 'https://download.microsoft.com/download/e/6/4/e6477a2a-9b58-40f7-8ad6-62bb8491ea78/SQLServerReportingServices.exe'
 
             # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -SkipExecution -Url $url -FileName 'SQLServerReportingServices.exe' -DestinationPath (Get-TemporaryFolder) -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
         }
@@ -318,7 +319,7 @@ Describe 'Prerequisites' {
             $url = 'https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe'
 
             # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -SkipExecution -Url $url -FileName 'SQLServerReportingServices.exe' -DestinationPath (Get-TemporaryFolder) -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
         }
@@ -330,7 +331,7 @@ Describe 'Prerequisites' {
             $url = 'https://download.microsoft.com/download/8/3/2/832616ff-af64-42b5-a0b1-5eb07f71dec9/SQLServerReportingServices.exe'
 
             # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -SkipExecution -Url $url -FileName 'SQLServerReportingServices.exe' -DestinationPath (Get-TemporaryFolder) -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
         }
@@ -344,7 +345,7 @@ Describe 'Prerequisites' {
             $url = 'https://download.microsoft.com/download/2/7/3/2739a88a-4769-4700-8748-1a01ddf60974/PowerBIReportServer.exe'
 
             # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlDscSqlServerMediaFile -SkipExecution -Url $url -FileName 'PowerBIReportServer.exe' -DestinationPath (Get-TemporaryFolder) -Force -Quiet -ErrorAction 'Stop'
+            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'PowerBIReportServer.exe') -ErrorAction 'Stop'
 
             $mediaFile.Name | Should-Be 'PowerBIReportServer.exe'
         }

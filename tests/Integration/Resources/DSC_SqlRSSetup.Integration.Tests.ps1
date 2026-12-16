@@ -32,7 +32,7 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\ReportingServicesMedia.psm1') -Force -ErrorAction 'Stop'
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
 
     # Need to define the variables here which will be used in Pester Run.
     $script:moduleName = 'SqlServerDsc'
@@ -86,7 +86,7 @@ BeforeAll {
 
         Write-Verbose -Message ('Start downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
 
-        Save-ReportingServicesMedia -Uri $script:mockSourceMediaUrl -DestinationPath $ConfigurationData.AllNodes.MediaPath
+        $null = Save-SqlIntegrationMediaFile -Uri $script:mockSourceMediaUrl -DestinationPath $ConfigurationData.AllNodes.MediaPath
 
         Write-Verbose -Message ('{1} executable file has SHA1 hash ''{0}''.' -f (Get-FileHash -Path $ConfigurationData.AllNodes.MediaPath -Algorithm 'SHA1').Hash, $script:mockSourceMediaDisplayName) -Verbose
 
@@ -111,7 +111,7 @@ AfterAll {
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
-    Get-Module -Name 'ReportingServicesMedia' -All | Remove-Module -Force
+    Get-Module -Name 'IntegrationMediaDownload' -All | Remove-Module -Force
 }
 
 <#
