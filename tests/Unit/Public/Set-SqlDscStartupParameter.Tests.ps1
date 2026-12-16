@@ -152,17 +152,19 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.Disposed | Should-BeTrue
         }
 
-        It 'Should report a different terminated path at final verification' {
-            $mockRegistry.DropTerminator = $true
-            $mockRegistry.ChangeAfterRepair = $true
+        Context 'When the log path changes after the repair' {
+            It 'Should report a different terminated path at final verification' {
+                $mockRegistry.DropTerminator = $true
+                $mockRegistry.ChangeAfterRepair = $true
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
-                Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
+                { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
 
-            $mockRegistry.Terminated | Should-BeTrue
-            $mockRegistry.Reads | Should-Be 3
-            $mockRegistry.Repairs | Should-Be 1
-            $mockRegistry.Disposed | Should-BeTrue
+                $mockRegistry.Terminated | Should-BeTrue
+                $mockRegistry.Reads | Should-Be 3
+                $mockRegistry.Repairs | Should-Be 1
+                $mockRegistry.Disposed | Should-BeTrue
+            }
         }
 
         It 'Should report a failed repair without retrying' {

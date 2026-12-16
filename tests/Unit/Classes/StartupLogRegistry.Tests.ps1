@@ -125,44 +125,48 @@ public static extern int RegSetValueExW(
                 )
             }
 
-            It 'Should restore exactly one UTF-16 terminator on the original value' {
-                $status | Should-Be 0
-                $reader = $registryType::new($hive, 'TEST')
-                $before = $reader.Read()
-                $before.Name | Should-Be 'SQLArg5'
-                $before.Value | Should-BeString -CaseSensitive $argument
-                $before.Terminated | Should-BeFalse
+            Context 'When the log argument is unchanged' {
+                It 'Should restore exactly one UTF-16 terminator on the original value' {
+                    $status | Should-Be 0
+                    $reader = $registryType::new($hive, 'TEST')
+                    $before = $reader.Read()
+                    $before.Name | Should-Be 'SQLArg5'
+                    $before.Value | Should-BeString -CaseSensitive $argument
+                    $before.Terminated | Should-BeFalse
 
-                $reader.RestoreTerminator($argument)
+                    $reader.RestoreTerminator($argument)
 
-                $expected = [System.Text.Encoding]::Unicode.GetBytes($argument + [System.Char] 0)
-                $actual = [System.Byte[]]::new($expected.Length)
-                [System.UInt32] $length = $actual.Length
-                [System.UInt32] $kind = 0
-                $native = $registryType::GetNativeMethods()
-                $queryStatus = $native::RegQueryValueExW(
-                    $parameters.Handle, 'SQLArg5', [System.IntPtr]::Zero, [ref] $kind, $actual, [ref] $length
-                )
+                    $expected = [System.Text.Encoding]::Unicode.GetBytes($argument + [System.Char] 0)
+                    $actual = [System.Byte[]]::new($expected.Length)
+                    [System.UInt32] $length = $actual.Length
+                    [System.UInt32] $kind = 0
+                    $native = $registryType::GetNativeMethods()
+                    $queryStatus = $native::RegQueryValueExW(
+                        $parameters.Handle, 'SQLArg5', [System.IntPtr]::Zero, [ref] $kind, $actual, [ref] $length
+                    )
 
-                $queryStatus | Should-Be 0
-                $kind | Should-Be 1
-                $length | Should-Be $expected.Length
-                [System.BitConverter]::ToString($actual) | Should-BeString ([System.BitConverter]::ToString($expected))
-                $reader.Read().Terminated | Should-BeTrue
-                $parameters.GetValue('SQLArg0') | Should-Be '-dmaster.mdf'
+                    $queryStatus | Should-Be 0
+                    $kind | Should-Be 1
+                    $length | Should-Be $expected.Length
+                    [System.BitConverter]::ToString($actual) | Should-BeString ([System.BitConverter]::ToString($expected))
+                    $reader.Read().Terminated | Should-BeTrue
+                    $parameters.GetValue('SQLArg0') | Should-Be '-dmaster.mdf'
+                }
             }
 
-            It 'Should reject a change before the writable reread and preserve the new value' {
-                $status | Should-Be 0
-                $reader = $registryType::new($hive, 'TEST')
-                $before = $reader.Read()
-                $before.Terminated | Should-BeFalse
-                $replacement = '-lC:\Other\mastlog.ldf'
-                $parameters.SetValue('SQLArg5', $replacement)
+            Context 'When the log argument changes before the writable reread' {
+                It 'Should reject a change before the writable reread and preserve the new value' {
+                    $status | Should-Be 0
+                    $reader = $registryType::new($hive, 'TEST')
+                    $before = $reader.Read()
+                    $before.Terminated | Should-BeFalse
+                    $replacement = '-lC:\Other\mastlog.ldf'
+                    $parameters.SetValue('SQLArg5', $replacement)
 
-                { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
+                    { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
 
-                $parameters.GetValue('SQLArg5') | Should-BeString -CaseSensitive $replacement
+                    $parameters.GetValue('SQLArg5') | Should-BeString -CaseSensitive $replacement
+                }
             }
         }
 
