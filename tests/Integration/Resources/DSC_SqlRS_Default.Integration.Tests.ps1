@@ -132,7 +132,7 @@ BeforeAll {
                 $diagnosticEnded, $PID, $ConfigurationName, ($diagnosticEnded - $diagnosticStarted).TotalMilliseconds
             )
 
-            $failed = $null -ne $diagnosticFailure -or $null -eq $script:getEnded
+            $failed = $null -ne $diagnosticFailure -or $null -eq $script:getEnded -or $null -eq $script:applyEnded
             & $script:monitorPath -Action Stop -Failed:$failed
         }
     }
@@ -218,6 +218,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -242,13 +243,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            & $script:monitorPath -Action Start
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
-            & $script:monitorPath -Action Start
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
@@ -270,7 +273,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 
@@ -404,6 +407,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -428,13 +432,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            & $script:monitorPath -Action Start
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
-            & $script:monitorPath -Action Start
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
@@ -452,7 +458,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 
@@ -482,6 +488,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
         }
 
         AfterEach {
@@ -506,13 +513,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 ErrorAction  = 'Stop'
             }
 
+            & $script:monitorPath -Action Start
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.begin'
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Apply.end'
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
-            & $script:monitorPath -Action Start
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             Write-SqlRSTestTrace -ConfigurationName $configurationName -Stage 'Get.begin'
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
@@ -530,7 +539,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Invoke-SqlRSTestWithDiagnosticTrace -ConfigurationName $configurationName
         }
 

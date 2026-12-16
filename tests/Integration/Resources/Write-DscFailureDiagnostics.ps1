@@ -76,7 +76,7 @@ foreach ($eventFilter in $eventFilters)
     $queries.Enqueue($eventFilter)
 }
 
-$lastFailure = $null
+$failureTimes = [System.Collections.Generic.List[System.DateTime]]::new()
 while ($queries.Count -gt 0)
 {
     $eventFilter = $queries.Dequeue()
@@ -106,21 +106,25 @@ while ($queries.Count -gt 0)
         continue
     }
 
-    foreach ($event in $events)
+    foreach ($record in $events)
     {
         try
         {
-            $summary = ConvertTo-DscReplayEvent -Event $event -Accounts $accounts
+            $summary = ConvertTo-DscReplayEvent -Event $record -Accounts $accounts
             $json = $summary | ConvertTo-Json -Compress
             Write-Information -InformationAction Continue -MessageData "[WINRM-CIM][Event] $logName $json"
 
-            if (-not $window -and $logName -eq 'Microsoft-Windows-WinRM/Operational' -and
-                ($event.Id -eq 12 -or $summary.RegistryKeyDeleted))
+            $shellFailed = $logName -eq 'Microsoft-Windows-WinRM/Operational' -and $record.Id -eq 12
+            $keyDeleted = $logName -in @('Microsoft-Windows-DSC/Operational', 'Microsoft-Windows-WinRM/Operational') -and
+                $summary.RegistryKeyDeleted
+
+            if (-not $window -and ($shellFailed -or $keyDeleted))
             {
-                $failure = $event.TimeCreated.ToUniversalTime()
-                if ($null -eq $lastFailure -or ($lastFailure - $failure).TotalSeconds -gt 1)
+                $failure = $record.TimeCreated.ToUniversalTime()
+                # The two channels can report the same failure in either order.
+                if (-not $failureTimes.Where({ [System.Math]::Abs(($_ - $failure).TotalSeconds) -le 1 }, 'First'))
                 {
-                    $lastFailure = $failure
+                    $failureTimes.Add($failure)
                     foreach ($channel in $eventFilters)
                     {
                         if ($channel.LogName -ne 'Application')
@@ -137,7 +141,7 @@ while ($queries.Count -gt 0)
         }
         catch
         {
-            Write-Warning -Message ('Could not inspect record {0}. {1}' -f $event.RecordId, $_.Exception.GetType().Name)
+            Write-Warning -Message ('Could not inspect record {0}. {1}' -f $record.RecordId, $_.Exception.GetType().Name)
         }
     }
 }

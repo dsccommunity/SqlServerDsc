@@ -28,8 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added adapted resource manifest generation to the build pipeline.
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
-  - Compare DSC and WinRM events, user profile state, and registry failures
-    across the temporary dbatools integration runs in Azure Pipelines.
+  - Compare DSC, WinRM, profile, and registry events with delays before
+    Get and Test in the temporary dbatools runs. Retry interrupted Reporting
+    Services installer downloads.
 - SqlSetup
   - `Get-TargetResource` now returns the failover cluster group name, network
     name and IP address of an Analysis Services-only failover cluster instance,

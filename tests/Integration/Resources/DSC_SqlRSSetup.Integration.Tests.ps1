@@ -48,6 +48,7 @@ BeforeAll {
     . $configFile
 
     Import-Module -Name "$PSScriptRoot/../../TestHelpers/DscReplay.psm1" -ErrorAction Stop
+    $script:monitorPath = "$PSScriptRoot/../../TestHelpers/Invoke-DscReplayMonitor.ps1"
     $script:profileWatcher = $null
     if ($env:DSC_REPLAY_DELAY_SECONDS)
     {
@@ -55,13 +56,9 @@ BeforeAll {
         $script:profileWatcher = Start-Job -FilePath $watcherPath -ArgumentList 'SqlInstall' -ErrorAction Continue
     }
 
-    # Download Microsoft SQL Server Reporting Services (October 2017) executable
+    # Download the installer for the selected Reporting Services version.
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
     {
-        # By switching to 'SilentlyContinue' should theoretically increase the download speed.
-        $previousProgressPreference = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
-
         if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
         {
             $script:mockSourceMediaDisplayName = 'Microsoft SQL Server Reporting Services (October 2017)'
@@ -97,22 +94,12 @@ BeforeAll {
 
         Write-Verbose -Message ('Start downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
 
-        Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.MediaPath -UseBasicParsing
+        Save-DscReplayMedia -Uri $script:mockSourceMediaUrl -Path $ConfigurationData.AllNodes.MediaPath -ErrorAction Stop
 
-        Write-Verbose -Message ('{1} executable file has SHA1 hash ''{0}''.' -f (Get-FileHash -Path $ConfigurationData.AllNodes.MediaPath -Algorithm 'SHA1').Hash, $script:mockSourceMediaDisplayName) -Verbose
+        $installerHash = Get-FileHash -Path $ConfigurationData.AllNodes.MediaPath -Algorithm SHA256 -ErrorAction Stop
+        Write-Verbose -Message ('Installer SHA256 hash {0}.' -f $installerHash.Hash) -Verbose
 
-        $ProgressPreference = $previousProgressPreference
-
-        # Double check that the Microsoft SQL Server Reporting Services (October 2017) was downloaded.
-        if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
-        {
-            Write-Warning -Message ('{0} executable could not be downloaded, can not run the integration test.' -f $script:mockSourceMediaDisplayName)
-            return
-        }
-        else
-        {
-            Write-Verbose -Message ('Finished downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
-        }
+        Write-Verbose -Message ('Finished downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
     }
     else
     {
@@ -156,6 +143,14 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
     ) {
         BeforeAll {
             $configurationName = $_
+            $script:applyEnded = $null
+            $script:getEnded = $null
+            $script:testPassed = $false
+        }
+
+        AfterAll {
+            $failed = $null -eq $script:applyEnded -or $null -eq $script:getEnded -or -not $script:testPassed
+            & $script:monitorPath -Action Stop -Failed:$failed
         }
 
         AfterEach {
@@ -180,10 +175,13 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
                 ErrorAction  = 'Stop'
             }
 
+            & $script:monitorPath -Action Start
             $null = Start-DscConfiguration @startDscConfigurationParameters
+            $script:applyEnded = [System.DateTime]::UtcNow
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
             $script:getEnded = $null
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
             $script:getEnded = [System.DateTime]::UtcNow
@@ -203,8 +201,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
-            Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+            Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
+            $script:testPassed = $true
         }
     }
 
