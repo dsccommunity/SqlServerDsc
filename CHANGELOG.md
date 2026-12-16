@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
-  - Wait five seconds before `Get-DscConfiguration` and `Test-DscConfiguration`
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
     in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
     reduce intermittent failures with registry error 1018.
     ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))

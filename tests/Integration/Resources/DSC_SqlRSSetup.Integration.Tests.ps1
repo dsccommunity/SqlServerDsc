@@ -130,7 +130,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
 
         # Allow time for RunAs profile cleanup after the LCM becomes idle (issue #2532).
-        $runAsProfileDelaySeconds = 5
+        $runAsProfileDelaySeconds = 1
     }
 
     <#
