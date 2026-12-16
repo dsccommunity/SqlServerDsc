@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when

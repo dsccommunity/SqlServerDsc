@@ -1,0 +1,184 @@
+<#
+    .SYNOPSIS
+        Checks the Database Engine startup log argument in the registry.
+
+    .DESCRIPTION
+        Locates the log argument by its -l prefix. The SQLArg number can
+        change when SQL Server writes the startup parameters.
+
+    .EXAMPLE
+        $registry = Get-StartupLogRegistry -ServiceObject $serviceObject
+        $argument = $registry.Read()
+        $registry.Dispose()
+
+        Gets the stored log argument and its null terminator status.
+#>
+class StartupLogRegistry : System.IDisposable
+{
+    hidden [Microsoft.Win32.RegistryKey] $Hive
+    hidden [System.String] $Path
+
+    StartupLogRegistry([Microsoft.Win32.RegistryKey] $RegistryHive, [System.String] $InstanceName)
+    {
+        $this.Hive = $RegistryHive
+        $root = 'SOFTWARE\Microsoft\Microsoft SQL Server'
+        $instances = $this.Hive.OpenSubKey("$root\Instance Names\SQL")
+        $instanceId = $null
+        try
+        {
+            $instanceId = $instances.GetValue($InstanceName)
+        }
+        finally
+        {
+            if ($instances)
+            {
+                $instances.Dispose()
+            }
+        }
+
+        if (-not $instanceId -or $instanceId.Contains('\'))
+        {
+            New-InvalidDataException -ErrorId 'SLR0001' -Message $script:localizedData.StartupLogRegistry_InstanceMissing
+        }
+
+        $this.Path = "$root\$instanceId\MSSQLServer\Parameters"
+    }
+
+    [void] Dispose()
+    {
+        $this.Hive.Dispose()
+    }
+
+    hidden static [System.Type] GetNativeMethods()
+    {
+        # A PowerShell registry string hides a missing terminator. Read the stored byte count (#2531).
+        if (-not ('SqlServerDsc.StartupRegistryNative' -as [System.Type]))
+        {
+            Add-Type -Namespace SqlServerDsc -Name StartupRegistryNative -ErrorAction 'Stop' -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode,
+    ExactSpelling = true)]
+public static extern int RegQueryValueExW(
+    Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, IntPtr reserved, out uint kind,
+    [System.Runtime.InteropServices.Out] byte[] bytes, ref uint length);
+'@
+        }
+
+        return 'SqlServerDsc.StartupRegistryNative' -as [System.Type]
+    }
+
+    hidden static [System.Collections.Hashtable] Inspect(
+        [System.String] $Name, [System.UInt32] $Kind, [System.Byte[]] $Bytes, [System.Int32] $Length)
+    {
+        if ($Kind -ne [Microsoft.Win32.RegistryValueKind]::String -or
+            $Length -lt 4 -or $Length -gt $Bytes.Length -or $Length % 2 -ne 0)
+        {
+            return $null
+        }
+
+        # Only decode bytes returned by Windows. The unused buffer can contain zeros.
+        $encoding = [System.Text.UnicodeEncoding]::new($false, $false, $true)
+        if ($encoding.GetString($Bytes, 0, 4) -cne '-l')
+        {
+            return $null
+        }
+
+        $terminated = $Bytes[$Length - 2] -eq 0 -and $Bytes[$Length - 1] -eq 0
+        if ($terminated)
+        {
+            $Length -= 2
+        }
+
+        $value = $encoding.GetString($Bytes, 0, $Length)
+        if ($value.Length -le 2 -or $value.Contains([System.Char] 0))
+        {
+            New-InvalidDataException -ErrorId 'SLR0002' -Message $script:localizedData.StartupLogRegistry_InvalidArgument
+        }
+
+        return @{
+            Name       = $Name
+            Value      = $value
+            Terminated = $terminated
+        }
+    }
+
+    hidden [System.Collections.Hashtable] Read([Microsoft.Win32.RegistryKey] $Key)
+    {
+        $native = [StartupLogRegistry]::GetNativeMethods()
+        $buffer = [System.Byte[]]::new(65536)
+        $result = $null
+        foreach ($name in $Key.GetValueNames() -match '^SQLArg[0-9]+$')
+        {
+            [System.UInt32] $length = $buffer.Length
+            [System.UInt32] $kind = 0
+            $status = $native::RegQueryValueExW(
+                $Key.Handle, $name, [System.IntPtr]::Zero, [ref] $kind, $buffer, [ref] $length
+            )
+
+            if ($status -ne 0)
+            {
+                $message = $script:localizedData.StartupLogRegistry_ReadFailed -f $name, $status
+                New-InvalidOperationException -Message $message
+            }
+
+            $argument = [StartupLogRegistry]::Inspect($name, $kind, $buffer, $length)
+            if ($argument)
+            {
+                if ($result)
+                {
+                    New-InvalidDataException -ErrorId 'SLR0002' -Message $script:localizedData.StartupLogRegistry_InvalidArgument
+                }
+
+                $result = $argument
+            }
+        }
+
+        if (-not $result)
+        {
+            New-InvalidDataException -ErrorId 'SLR0002' -Message $script:localizedData.StartupLogRegistry_InvalidArgument
+        }
+
+        return $result
+    }
+
+    [System.Collections.Hashtable] Read()
+    {
+        $key = $this.Hive.OpenSubKey($this.Path)
+        try
+        {
+            return $this.Read($key)
+        }
+        finally
+        {
+            if ($key)
+            {
+                $key.Dispose()
+            }
+        }
+    }
+
+    [void] RestoreTerminator([System.String] $Expected)
+    {
+        $key = $this.Hive.OpenSubKey($this.Path, $true)
+        try
+        {
+            # Recheck on the writable handle. Never replace a different path.
+            $current = $this.Read($key)
+            if (-not [System.String]::Equals($current.Value, $Expected, 'Ordinal'))
+            {
+                New-InvalidDataException -ErrorId 'SSDSP0004' -Message $script:localizedData.StartupParameter_Set_LogVerificationFailed
+            }
+
+            if (-not $current.Terminated)
+            {
+                $key.SetValue($current.Name, $Expected, [Microsoft.Win32.RegistryValueKind]::String)
+            }
+        }
+        finally
+        {
+            if ($key)
+            {
+                $key.Dispose()
+            }
+        }
+    }
+}

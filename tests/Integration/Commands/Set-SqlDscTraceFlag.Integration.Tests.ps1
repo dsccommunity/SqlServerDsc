@@ -161,6 +161,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             # Verify it's set
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
             $result | Should-ContainCollection 1222
+
+            $startup = Get-SqlDscStartupParameter -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
+            $startup.LogFilePath | Should-MatchString '\.ldf$'
         }
     }
 
