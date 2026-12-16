@@ -1,3 +1,5 @@
+$script:localizedData = Import-PowerShellDataFile -Path "$PSScriptRoot/en-US/DscReplay.strings.psd1"
+
 <#
     .SYNOPSIS
         Gets a safe summary of a Windows event for the DSC replay.
@@ -82,19 +84,25 @@ function ConvertTo-DscReplayEvent
 
 <#
     .SYNOPSIS
-        Adds the configured delay immediately before Test-DscConfiguration.
+        Adds the configured delay before the next DSC operation.
 
     .DESCRIPTION
-        Keep the control free of sleeps. Report the actual interval since Get returned.
+        Skip the sleep for the control. Report the time since the preceding operation returned.
 
     .PARAMETER ConfigurationName
         DSC configuration under test.
 
-    .PARAMETER GetEnded
-        UTC time at which Get-DscConfiguration returned.
+    .PARAMETER Before
+        Next DSC operation, either Get or Test.
+
+    .PARAMETER PreviousEnd
+        UTC time at which Apply or Get returned. Use null if the operation failed.
 
     .EXAMPLE
-        Wait-DscReplayTest -ConfigurationName $configurationName -GetEnded $script:getEnded
+        Wait-DscReplayStep -ConfigurationName $configurationName -Before Get -PreviousEnd $script:applyEnded
+
+    .EXAMPLE
+        Wait-DscReplayStep -ConfigurationName $configurationName -Before Test -PreviousEnd $script:getEnded
 
     .INPUTS
         None.
@@ -102,7 +110,7 @@ function ConvertTo-DscReplayEvent
     .OUTPUTS
         None.
 #>
-function Wait-DscReplayTest
+function Wait-DscReplayStep
 {
     [CmdletBinding()]
     [OutputType()]
@@ -112,9 +120,14 @@ function Wait-DscReplayTest
         [System.String]
         $ConfigurationName,
 
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Get', 'Test')]
+        [System.String]
+        $Before,
+
         [Parameter()]
-        [System.Object]
-        $GetEnded
+        [System.Nullable[System.DateTime]]
+        $PreviousEnd
     )
 
     if ($env:DSC_REPLAY_DELAY_SECONDS -notin @('0', '1', '3', '5', '15'))
@@ -129,18 +142,115 @@ function Wait-DscReplayTest
     }
 
     $now = [System.DateTime]::UtcNow
-    $gap = if ($GetEnded -is [System.DateTime])
+    $gap = if ($null -ne $PreviousEnd)
     {
-        [System.Math]::Round(($now - $GetEnded).TotalMilliseconds)
+        [System.Math]::Round(($now - $PreviousEnd).TotalMilliseconds)
     }
     else
     {
         'unknown'
     }
 
+    $interval = if ($Before -eq 'Get') { 'applyToGetMs' } else { 'getToTestMs' }
     Write-Information -InformationAction Continue -MessageData (
-        '[WINRM-CIM][Delay] {0:o} config={1} delaySeconds={2} getToTestMs={3}' -f $now, $ConfigurationName, $seconds, $gap
+        $script:localizedData.Delay -f $now, $ConfigurationName, $seconds, $interval, $gap
     )
 }
 
-Export-ModuleMember -Function ConvertTo-DscReplayEvent, Wait-DscReplayTest
+<#
+    .SYNOPSIS
+        Downloads the Reporting Services installer for the DSC replay.
+
+    .DESCRIPTION
+        Retry a temporary download failure twice. Only move a completed download
+        to the path that the integration tests use for the installer.
+
+    .PARAMETER Uri
+        Installer download address.
+
+    .PARAMETER Path
+        Destination file on the build agent.
+
+    .EXAMPLE
+        Save-DscReplayMedia -Uri $sourceMediaUrl -Path $mediaPath
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+#>
+function Save-DscReplayMedia
+{
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Low')]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Uri]
+        $Uri,
+
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $Path
+    )
+
+    $description = $script:localizedData.Download -f $Path
+    $confirmation = $script:localizedData.ConfirmDownload -f $Path
+    if (-not $PSCmdlet.ShouldProcess($description, $confirmation, $script:localizedData.DownloadCaption))
+    {
+        return
+    }
+
+    $ProgressPreference = 'SilentlyContinue'
+    $ErrorActionPreference = 'Stop'
+    for ($attempt = 1; $attempt -le 3; $attempt++)
+    {
+        $partial = '{0}.{1}.partial' -f $Path, [System.Guid]::NewGuid()
+        try
+        {
+            try
+            {
+                Invoke-WebRequest -Uri $Uri -OutFile $partial -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+                if ((Get-Item -LiteralPath $partial).Length -eq 0)
+                {
+                    throw [System.IO.IOException]::new($script:localizedData.EmptyDownload)
+                }
+            }
+            catch
+            {
+                $exception = $_.Exception
+                $transient = $exception -is [System.IO.IOException] -or
+                    $exception -is [System.Net.Sockets.SocketException] -or
+                    $exception -is [System.TimeoutException] -or
+                    $exception -is [System.Net.WebException] -or
+                    $exception.GetType().FullName -eq 'System.Net.Http.HttpRequestException'
+
+                if ($exception.PSObject.Properties['Response'] -and $null -ne $exception.Response)
+                {
+                    $status = [System.Int32] $exception.Response.StatusCode
+                    $transient = $status -in @(408, 429) -or $status -ge 500
+                }
+
+                if (-not $transient -or $attempt -eq 3)
+                {
+                    throw
+                }
+
+                $seconds = 5 * $attempt
+                Write-Warning -Message ($script:localizedData.Retry -f $attempt, $exception.GetType().Name, $seconds)
+                Start-Sleep -Seconds $seconds
+                continue
+            }
+
+            Move-Item -LiteralPath $partial -Destination $Path
+            return
+        }
+        finally
+        {
+            Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Export-ModuleMember -Function ConvertTo-DscReplayEvent, Wait-DscReplayStep, Save-DscReplayMedia
