@@ -3,16 +3,31 @@
         Sets startup parameters on a Database Engine instance.
 
     .DESCRIPTION
-        Sets the trace flags on a Database Engine instance. The command checks
-        that the startup log file argument retains its null terminator.
+        Sets the trace flags on a Database Engine instance.
 
         Do not change startup parameters from another process during this update.
-        A repair can overwrite a change made between the last check and the write.
+        Wait until this command finishes before you use another tool or script
+        to change startup parameters for the same instance.
 
-        For remote instances, the check requires Remote Registry access with
-        the current credentials. If the registry cannot be opened or the SMO
-        connection uses separate credentials, the command warns and continues
-        with the SMO update. Run the command on the target to enable the check.
+        The Windows registry stores the path to the master database log file
+        (-l). An invisible character (a null terminator) marks the end of the
+        path. A trace flag update can remove this character. Without it, SQL
+        Server tools can show extra characters after the file name.
+
+        If the update removes only the null terminator, the command automatically
+        repairs the registry value. It checks that the path has not changed,
+        writes the original path with the null terminator, and verifies the result.
+
+        The time between the check and the write varies. If another tool
+        changes the path during that time, the command can overwrite the new
+        path without warning.
+
+        For remote instances, the registry check requires Remote Registry
+        access with the current credentials. If the command cannot open the
+        registry or the SMO connection uses separate credentials, the command
+        shows a warning. It updates the trace flags without checking or
+        repairing the registry value. Run the command on the target to enable
+        the check.
 
     .PARAMETER ServiceObject
         Specifies the Service object on which to set the startup parameters.
