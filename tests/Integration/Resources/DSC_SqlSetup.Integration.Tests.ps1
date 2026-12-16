@@ -12,6 +12,7 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
 
     $script:dscResourceFriendlyName = 'SqlSetup'
 
@@ -92,22 +93,9 @@ BeforeAll {
     # Download SQL Server media
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
     {
-        # By switching to 'SilentlyContinue' should theoretically increase the download speed.
-        $previousProgressPreference = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
-
         Write-Verbose -Message "Start downloading the SQL Server media at $(Get-Date -Format 'yyyy-MM-dd hh:mm:ss')" -Verbose
 
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-
-        try
-        {
-            Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.ImagePath -UseBasicParsing -ErrorAction 'Stop'
-        }
-        finally
-        {
-            $ProgressPreference = $previousProgressPreference
-        }
+        $null = Save-SqlIntegrationMediaFile -Uri $script:mockSourceMediaUrl -DestinationPath $ConfigurationData.AllNodes.ImagePath
 
         Write-Verbose -Message ('SQL Server media file has SHA1 hash ''{0}''' -f (Get-FileHash -Path $ConfigurationData.AllNodes.ImagePath -Algorithm 'SHA1').Hash) -Verbose
 
@@ -132,6 +120,7 @@ AfterAll {
     . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
+    Get-Module -Name 'IntegrationMediaDownload' -All | Remove-Module -Force
 }
 
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI') {

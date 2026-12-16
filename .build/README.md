@@ -2,25 +2,33 @@
 
 Documentation for the SqlServerDsc module build and pipeline scripts.
 
-## `Invoke-ResourceIntegrationTests.ps1`
+## `Invoke-IntegrationTests.ps1`
 
-Runs the ordered resource tests with Pester's
+Runs the ordered command and resource integration tests with Pester's
 `Run.SkipRemainingOnFailure = 'Run'` policy. A failed test or setup block stops
 the remaining tests in that job. The job retains a failed result and publishes
-its test results. Other matrix jobs can continue. Normal unit and command tests
-keep their existing failure policy.
+its test results. Other matrix jobs can continue. Unit tests keep their existing
+failure policy.
 
 The script reads the complete `build.yaml` configuration before setting this
 policy. It preserves test tags, file order, result settings and build tasks.
 
-Reporting Services setup downloads media with at most three attempts and
-5/10-second delays for recognized transient HTTP or transport errors. Each
-request uses `TimeoutSec = 300`; this is not a hard end-to-end download deadline
-on every PowerShell runtime. Failed partial files are removed. Only a completed
-download replaces the installer path. An unencoded response with an advertised content
-length must contain that number of bytes before publication. Permanent and
-unclassified errors fail
-without retry. Installer execution and encryption-key operations are not retried.
+SQL and Reporting Services prerequisites download media with at most three
+attempts and 5/10-second delays for recognized transient HTTP or transport
+errors. Each
+request uses 300-second connection/read timeout settings; these are not a hard
+end-to-end download deadline. Responses stream to disk with an 80 KiB buffer,
+so an ISO does not need to fit in memory. Failed partial files are removed.
+Only a completed download replaces the media path. A response with an advertised
+content length must contain that number of bytes before publication. Permanent and
+unclassified errors fail without retry. A server `Retry-After` delay can extend
+backoff up to 60 seconds; longer delays fail without another request.
+Installer execution and encryption-key operations are not retried.
+
+Both command prerequisites and resource setup use
+`tests/TestHelpers/IntegrationMediaDownload.psm1`. It returns the completed
+file for later mount/installation steps. The public media-download command's
+own integration tests still exercise that command directly.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
