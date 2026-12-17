@@ -1750,6 +1750,46 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When the default instance has a standalone Reporting Services installed' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '14.0.0.0' }
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return @(
+                    (
+                        New-Object -TypeName Object |
+                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQLServerReportingServices' -PassThru -Force
+                    )
+                )
+            }
+
+            Mock -CommandName Test-IsFirewallRuleInDesiredState -MockWith {
+                return $true
+            }
+        }
+
+        BeforeEach {
+            InModuleScope -ScriptBlock {
+                $script:mockGetTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $script:mockGetTargetResourceParameters.Features = 'RS'
+            }
+        }
+
+        It 'Should return the feature as installed and the state as present' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Features | Should-Be 'RS'
+                $result.ReportingServicesFirewall | Should-BeTrue
+                $result.Ensure | Should-Be 'Present'
+            }
+        }
+    }
 }
 
 Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
