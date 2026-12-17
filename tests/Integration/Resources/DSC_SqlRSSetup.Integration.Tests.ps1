@@ -124,6 +124,9 @@ AfterAll {
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_PowerBI') -Skip:([System.Boolean] $env:APPVEYOR) {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
+
+        # Allow time for RunAs profile cleanup after the LCM becomes idle (issue #2532).
+        $runAsProfileDelaySeconds = 1
     }
 
     <#
@@ -163,6 +166,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -180,6 +185,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
