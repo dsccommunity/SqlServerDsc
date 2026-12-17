@@ -389,3 +389,25 @@ At line:1 char:1
 + CategoryInfo          : InvalidOperation: (MyObjectOrValue:String) [Get-Something], Exception
 + FullyQualifiedErrorId : GS0001,Get-Something
 ```
+
+##### Stopping a calling function
+
+`$PSCmdlet.ThrowTerminatingError()` stops the command that calls it. If the
+calling function has `$ErrorActionPreference` set to `'Continue'`, that
+function can continue after the failed command. Passing `-ErrorAction 'Stop'`
+to the command does not always stop the calling function.
+
+To stop the calling function, set `$ErrorActionPreference` to `'Stop'` in its
+scope before the call. Restore the previous value after the call succeeds:
+
+```powershell
+$previousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Stop'
+Assert-ElevatedUser -ErrorAction 'Stop'
+$ErrorActionPreference = $previousErrorActionPreference
+```
+
+If the call fails, the function stops before it restores the value. The local
+preference does not change the caller's preference. A `try`/`catch` around the
+call can also handle the error. For the original elevation check issue, see
+[PR #2125](https://github.com/dsccommunity/SqlServerDsc/pull/2125).
