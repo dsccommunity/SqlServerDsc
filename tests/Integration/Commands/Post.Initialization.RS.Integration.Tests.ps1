@@ -40,7 +40,7 @@ BeforeAll {
         Uses URL reservations from the configuration CIM instance via the
         Configuration parameter set of Test-SqlDscRSAccessible.
 #>
-Describe 'Post.Initialization.RS' {
+Describe 'Post.Initialization.RS' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When validating SQL Server 2017 Reporting Services accessibility' -Tag @('Integration_SQL2017_RS') {
         BeforeAll {
             $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'

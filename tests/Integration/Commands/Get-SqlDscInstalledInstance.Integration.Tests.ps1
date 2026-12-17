@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscInstalledInstance' {
+Describe 'Get-SqlDscInstalledInstance' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType 'SqlServer')) {
     Context 'When getting all SQL Server instances' -Tag @('Integration_PowerBI') {
         It 'Should not throw an exception' {
             $null = Get-SqlDscInstalledInstance -ErrorAction 'Stop'

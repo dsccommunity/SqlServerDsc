@@ -2,6 +2,8 @@
 param ()
 
 BeforeDiscovery {
+    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+
     try
     {
         if (-not (Get-Module -Name 'DscResource.Test'))
@@ -27,7 +29,7 @@ BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
     Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
-    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -ErrorAction 'Stop'
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
@@ -179,6 +181,13 @@ Describe 'Prerequisites' {
     }
 
     Context 'Mount SQL Server media' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
+        BeforeEach {
+            if (Test-SqlIntegrationMediaFailure -MediaType 'SqlServer')
+            {
+                Set-ItResult -Skipped -Because 'The SQL Server media download failed.'
+            }
+        }
+
         It 'Should mount the media to a drive letter' {
             Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
 

@@ -29,7 +29,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscRSLogPath' {
+Describe 'Get-SqlDscRSLogPath' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType 'ReportingServices')) {
     Context 'When getting the log path for SQL Server Reporting Services instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should return the correct log path for SSRS instance' {
             $result = Get-SqlDscRSLogPath -InstanceName 'SSRS' -ErrorAction 'Stop'

@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Start-SqlDscRSWindowsService' {
+Describe 'Start-SqlDscRSWindowsService' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When starting Windows service for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         It 'Should start Windows service using pipeline' {
             $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS'

@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscRSIPAddress' {
+Describe 'Get-SqlDscRSIPAddress' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     <#
         Note: CI environments contain dynamic IP addresses that change per run (e.g., 10.1.0.x, 172.x.x.x).
         We validate the command returns expected addresses and structure without checking for specific

@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Restore-SqlDscRSEncryptionKey' {
+Describe 'Restore-SqlDscRSEncryptionKey' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     <#
         .NOTES
             This context is used in the SSL/TLS (Secure) stage service account

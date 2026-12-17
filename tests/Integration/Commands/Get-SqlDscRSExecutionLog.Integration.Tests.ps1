@@ -29,7 +29,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscRSExecutionLog' {
+Describe 'Get-SqlDscRSExecutionLog' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When querying execution log for SQL Server Reporting Services instance' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should query the execution log without errors' {
             # Query may return empty results if no reports have been executed

@@ -2,6 +2,8 @@
 param ()
 
 BeforeDiscovery {
+    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+
     try
     {
         if (-not (Get-Module -Name 'DscResource.Test'))
@@ -32,7 +34,7 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -ErrorAction 'Stop'
 
     # Need to define the variables here which will be used in Pester Run.
     $script:moduleName = 'SqlServerDsc'
@@ -150,7 +152,6 @@ AfterAll {
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
-    Get-Module -Name 'IntegrationMediaDownload' -All | Remove-Module -Force
 }
 
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI') {

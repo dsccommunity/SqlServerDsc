@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscRSConfiguration' {
+Describe 'Get-SqlDscRSConfiguration' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When getting the configuration CIM instance for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         It 'Should return the configuration CIM instance for SSRS instance' {
             $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS'

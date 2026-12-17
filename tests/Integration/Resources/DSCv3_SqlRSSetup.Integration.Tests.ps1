@@ -35,7 +35,7 @@ BeforeAll {
     $script:dscResourceFriendlyName = 'SqlRSSetup'
 }
 
-Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_PowerBI') {
+Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_PowerBI') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When getting the current state of the resource' {
         BeforeAll {
             # Get temporary folder for the test and make sure it exists, if not create it

@@ -40,7 +40,7 @@ BeforeAll {
 
         Uses explicit HTTPS URIs with port 443 to test the configured sites.
 #>
-Describe 'Post.Certificate.RS' {
+Describe 'Post.Certificate.RS' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When validating Power BI Report Server accessibility over HTTPS' -Tag @('Integration_PowerBI') {
         BeforeAll {
             $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'

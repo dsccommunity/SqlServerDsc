@@ -31,7 +31,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Stop-SqlDscRSWebService' {
+Describe 'Stop-SqlDscRSWebService' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When stopping web service for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         It 'Should stop web service using pipeline' {
             $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS'

@@ -32,7 +32,7 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -ErrorAction 'Stop'
 
     # Need to define the variables here which will be used in Pester Run.
     $script:moduleName = 'SqlServerDsc'
@@ -111,7 +111,6 @@ AfterAll {
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
-    Get-Module -Name 'IntegrationMediaDownload' -All | Remove-Module -Force
 }
 
 <#

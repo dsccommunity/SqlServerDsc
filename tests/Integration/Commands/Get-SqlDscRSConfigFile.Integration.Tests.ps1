@@ -29,7 +29,7 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
-Describe 'Get-SqlDscRSConfigFile' {
+Describe 'Get-SqlDscRSConfigFile' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType 'ReportingServices')) {
     Context 'When getting the configuration file for SQL Server Reporting Services instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should return the configuration file as an XML object for SSRS instance' {
             $result = Get-SqlDscRSConfigFile -InstanceName 'SSRS' -ErrorAction 'Stop'
