@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
@@ -59,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
+    in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
+    reduce intermittent failures with registry error 1018.
+    ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
@@ -131,6 +140,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+  - Fixed the private key permission evaluation and setting for certificates
+    whose private key is stored by a CNG key storage provider. The obsolete
+    property `PrivateKey` returns `$null` for such a key, so the key is now
+    read using the method `GetRSAPrivateKey()` and is found in the folder
+    `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+    Added integration tests that apply the resource with a certificate stored
+    by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
+    later.
+  - Now throws an error before changing the encryption settings, any
+    permission or the service when the private key file of the certificate
+    cannot be found, instead of resolving the path to the key folder itself
+    ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
 - SqlEndpoint
   - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
     and `IpAddress` when they are specified. Their default values are only
@@ -162,6 +183,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.
+  - Removed the `gh` workflow for issues and comments from `AGENTS.md`
+    ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
   - Added Windows user credential format guidance to the credential overview
     documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
 - SqlScript
