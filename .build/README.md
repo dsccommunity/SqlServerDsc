@@ -28,6 +28,12 @@ failures keep Pester's normal behavior so independent errors remain visible.
 Run these suites sequentially, in the pipeline order; each job starts with a
 fresh helper module in its first prerequisite suite.
 
+`tests/Unit/IntegrationMediaDependency.Tests.ps1` runs controlled execution
+fixtures in isolated PowerShell processes as part of the existing unit suite.
+They use the real retry helper and integration skip expressions. Checks cover
+three exhausted attempts, skipped dependent setup/mounting, independent work,
+cleanup and the valid path. No SQL instance or external download is required.
+
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
 This script dynamically determines whether DSC resource integration tests
