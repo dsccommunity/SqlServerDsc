@@ -11,7 +11,7 @@ AfterAll {
     $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 }
 
-Describe 'Install-SqlDscFailoverCluster Integration Tests' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
+Describe 'Install-SqlDscFailoverCluster Integration Tests' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType 'SqlServer')) {
     <#
         Integration tests require a Windows Failover Cluster environment
         which is not available in the CI pipeline. Remove -Skip from the
