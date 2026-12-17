@@ -32,7 +32,7 @@ BeforeAll {
         6. Restore-SqlDscRSEncryptionKey (restores from persistent path)
         7. Post.ServiceAccountChange.Secure.RS (this file - URL reservations, re-init, validation)
 #>
-Describe 'Post.ServiceAccountChange.Secure.RS' -Tag @('Integration_PowerBI') {
+Describe 'Post.ServiceAccountChange.Secure.RS' -Tag @('Integration_PowerBI') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     BeforeAll {
         $script:instanceName = 'PBIRS'
         $script:configuration = Get-SqlDscRSConfiguration -InstanceName $script:instanceName -ErrorAction 'Stop'
