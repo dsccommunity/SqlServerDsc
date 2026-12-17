@@ -177,6 +177,12 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
 
+    ## StartupLogRegistry
+    StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
+    StartupLogRegistry_InvalidArgument = Expected one valid startup log argument in the registry. (SLR0002)
+    StartupLogRegistry_ReadFailed = Cannot read registry value '{0}'. Windows returned error {1}. (SLR0003)
+    StartupLogRegistry_ParametersUnavailable = Cannot open the startup Parameters registry key for reading. (SLR0004)
+
     ## StartupParameters
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}
     StartupParameters_DebugParsingStartupParameters = {0}: Parsing the startup parameters: {1}
@@ -198,6 +204,10 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     StartupParameter_Set_ShouldProcessCaption = Set startup parameter on instance
     StartupParameter_Set_FailedToFindServiceObject = Failed to find the service object.
+    StartupParameter_RegistryUnavailable = Cannot check the startup log argument on '{0}' with the current credentials. The SMO update will continue without registry verification. Run the command on the target to enable verification. (GSLR0002)
+    StartupParameter_RegistryOpenFailed = Cannot open the startup parameter registry key for instance '{0}' on '{1}'. (GSLR0001)
+    StartupParameter_Set_InvalidLog = The startup log argument lacks a null terminator or differs from the SMO value. Check the startup parameters before you retry. (SSDSP0003)
+    StartupParameter_Set_LogVerificationFailed = Could not verify the startup log argument after the update. Check the startup parameters before you restart SQL Server. (SSDSP0004)
 
     ## Get-SqlDscTraceFlag
     TraceFlag_Get_ReturnTraceFlags = Returning the trace flags for instance {0} on server {1}.

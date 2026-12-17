@@ -29,6 +29,11 @@ BeforeAll {
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+}
+
+AfterAll {
+    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
 }
 
 Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
@@ -149,18 +154,44 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
             $result | Should-ContainCollection 3226
         }
+    }
 
-        It 'Should accept ServiceObject parameter directly' {
+    Context 'When passing the ServiceObject parameter directly' {
+        AfterEach {
+            if ($script:startupRegistry)
+            {
+                $script:startupRegistry.Dispose()
+            }
+        }
+
+        It 'Should set the trace flag and preserve the startup log path and its terminator' {
             # Get the service object
             $serviceObject = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' -InstanceName $script:mockInstanceName -ServerName $script:mockServerName -ErrorAction 'Stop'
             $serviceObject | Should-BeTruthy
 
+            $readerParameters = @{
+                Service = $serviceObject
+            }
+
+            $script:startupRegistry = InModuleScope -Parameters $readerParameters -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Get-StartupLogRegistry -ServiceObject $Service -ErrorAction 'Stop'
+            }
+
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+            $original = Get-SqlDscStartupParameter -ServiceObject $serviceObject -ErrorAction 'Stop'
+            $original.LogFilePath.Count | Should-Be 1
+
             # Set trace flag using direct parameter
             Set-SqlDscTraceFlag -ServiceObject $serviceObject -TraceFlag 1222 -Force -ErrorAction 'Stop'
 
-            # Verify it's set
-            $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should-ContainCollection 1222
+            # Check the stored terminator before a fresh SMO read (#2531).
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+
+            $startup = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
+            $startup.TraceFlag | Should-ContainCollection 1222
+            $startup.LogFilePath.Count | Should-Be 1
+            $startup.LogFilePath[0] | Should-BeString -CaseSensitive $original.LogFilePath[0]
         }
     }
 

@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
@@ -59,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Preserve initialized instances by refusing to create a missing target catalog.
 
 - SqlServerDsc
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
+    in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
+    reduce intermittent failures with registry error 1018.
+    ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
