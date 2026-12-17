@@ -11,7 +11,7 @@ param ()
         Backup-SqlDscRSEncryptionKey.Integration.Tests.ps1 which runs next
         in the pipeline.
 #>
-Describe 'Pre.ServiceAccountChange.Secure.RS' -Tag @('Integration_PowerBI') {
+Describe 'Pre.ServiceAccountChange.Secure.RS' -Tag @('Integration_PowerBI') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When preparing for service account change with encryption key backup' {
         BeforeAll {
             $script:instanceName = 'PBIRS'

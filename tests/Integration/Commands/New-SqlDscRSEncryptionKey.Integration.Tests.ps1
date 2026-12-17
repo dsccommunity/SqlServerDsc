@@ -24,7 +24,7 @@ param ()
           data in the database. (rsCannotValidateEncryptedData);Keyset does not exist
           (Exception from HRESULT: 0x80090016)"
 #>
-Describe 'New-SqlDscRSEncryptionKey' {
+Describe 'New-SqlDscRSEncryptionKey' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When creating a new encryption key for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') -Skip {
         BeforeAll {
             $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
