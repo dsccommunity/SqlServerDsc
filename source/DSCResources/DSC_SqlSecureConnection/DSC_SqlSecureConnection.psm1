@@ -272,7 +272,10 @@ function Set-TargetResource
             Get-TargetResource does not throw for this, because the function
             Test-CertificatePermission returns $false on any error.
         #>
-        $null = Get-CertificateAcl -Thumbprint $Thumbprint
+        $previousErrorActionPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        $null = Get-CertificateAcl -Thumbprint $Thumbprint -ErrorAction 'Stop'
+        $ErrorActionPreference = $previousErrorActionPreference
 
         if ($ForceEncryption -ne $encryptionState.ForceEncryption -or $Thumbprint -ne $encryptionState.Thumbprint)
         {
@@ -573,7 +576,10 @@ function Get-CertificateAcl
     {
         $errorMessage = $script:localizedData.PrivateKeyFileNotFound -f $Thumbprint, $keyFullPath
 
-        New-InvalidOperationException -Message $errorMessage
+        $previousErrorActionPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Stop'
+        New-InvalidOperationException -Message $errorMessage -ErrorAction 'Stop'
+        $ErrorActionPreference = $previousErrorActionPreference
     }
 
     Write-Verbose -Message (

@@ -1387,6 +1387,19 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
             }
+
+            It 'Should not read the key folder ACL when errors do not stop the caller' {
+                InModuleScope -Parameters @{
+                    MockThumbprint = $script:mockCertificate.Thumbprint
+                } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $ErrorActionPreference = 'Continue'
+                    $null = Get-CertificateAcl -Thumbprint $MockThumbprint -ErrorAction 'SilentlyContinue'
+                }
+
+                Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
+            }
         }
 
         Context 'When the legacy key container name is empty' {
