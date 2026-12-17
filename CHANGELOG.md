@@ -152,6 +152,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     permission or the service when the private key file of the certificate
     cannot be found, instead of resolving the path to the key folder itself
     ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+- SqlEndpoint
+  - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
+    and `IpAddress` when they are specified. Their default values are only
+    used when the endpoint is created, so an endpoint that listens on another
+    port or IP address no longer reports that it is not in the desired state
+    when the parameters are left out ([issue #1099](https://github.com/dsccommunity/SqlServerDsc/issues/1099)).
 - SqlAGListener
   - Fixed `Get-TargetResource` to report the listener as absent instead of
     throwing when its availability group does not exist. `Test-TargetResource`
