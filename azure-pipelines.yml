@@ -310,7 +310,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 0
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -487,7 +487,7 @@ stages:
             name: removeSqlServerComponents
             displayName: 'Remove pre-installed SQL Server components'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order for prepared image workflow.
                   # Group 0
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -557,7 +557,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 0
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -666,7 +666,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 0
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -774,7 +774,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 0
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -879,7 +879,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 1
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
@@ -977,7 +977,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 1
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
@@ -1080,7 +1080,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 1
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
@@ -1147,7 +1147,7 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 1
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
@@ -1233,7 +1233,7 @@ stages:
           - pwsh: |
               # Install-DscExe installed in the path $env:LOCALAPPDATA\dsc
               $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Prerequisites
                   # TODO: Move the prerequisites tests to generic folder than Commands
@@ -1315,7 +1315,7 @@ stages:
           - pwsh: |
               # Install-DscExe installed in the path $env:LOCALAPPDATA\dsc
               $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Prerequisites
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
@@ -1379,7 +1379,7 @@ stages:
               script: 'winrm quickconfig -quiet'
               pwsh: false
           - powershell: |
-              ./.build/Invoke-IntegrationTests.ps1 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
                   # Run the integration tests in a specific group order.
                   # Group 1
                   'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'

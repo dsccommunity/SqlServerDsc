@@ -47,7 +47,7 @@ BeforeAll {
         These tests use a self-signed certificate created in BeforeAll.
         The certificate is not removed after tests to allow inspection.
 #>
-Describe 'Add-SqlDscRSSslCertificateBinding' {
+Describe 'Add-SqlDscRSSslCertificateBinding' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     BeforeAll {
         $script:addSslCertificateBindingParameters = @{
             CertificateHash = $script:testCertificateHash

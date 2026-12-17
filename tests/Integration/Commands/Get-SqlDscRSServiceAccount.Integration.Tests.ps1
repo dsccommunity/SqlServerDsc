@@ -7,7 +7,7 @@ param ()
         Services instances. The tests run after Set-SqlDscRSServiceAccount has
         changed the service account to svc-RS, so we verify that account is set.
 #>
-Describe 'Get-SqlDscRSServiceAccount' {
+Describe 'Get-SqlDscRSServiceAccount' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
     Context 'When getting service account for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         BeforeAll {
             $computerName = Get-ComputerName

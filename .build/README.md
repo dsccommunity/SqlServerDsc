@@ -2,16 +2,7 @@
 
 Documentation for the SqlServerDsc module build and pipeline scripts.
 
-## `Invoke-IntegrationTests.ps1`
-
-Runs the ordered command and resource integration tests with Pester's
-`Run.SkipRemainingOnFailure = 'Run'` policy. A failed test or setup block stops
-the remaining tests in that job. The job retains a failed result and publishes
-its test results. Other matrix jobs can continue. Unit tests keep their existing
-failure policy.
-
-The script reads the complete `build.yaml` configuration before setting this
-policy. It preserves test tags, file order, result settings and build tasks.
+## Integration media downloads
 
 SQL and Reporting Services prerequisites download media with at most three
 attempts and 5/10-second delays for recognized transient HTTP or transport
@@ -29,6 +20,13 @@ Both command prerequisites and resource setup use
 `tests/TestHelpers/IntegrationMediaDownload.psm1`. It returns the completed
 file for later mount/installation steps. The public media-download command's
 own integration tests still exercise that command directly.
+
+Exhausted downloads fail the acquisition test or setup. Dependent suites skip
+before setup, using media-specific failure state shared by the ordered Pester
+files. SQL ISO failure also skips mounting in the prerequisite file. Other test
+failures keep Pester's normal behavior so independent errors remain visible.
+Run these suites sequentially, in the pipeline order; each job starts with a
+fresh helper module in its first prerequisite suite.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 

@@ -22,6 +22,8 @@
         System.IO.FileInfo
         The completed media file.
 #>
+$script:failedMedia = @{}
+
 function Open-SqlIntegrationMediaResponse
 {
     [CmdletBinding()]
@@ -102,6 +104,7 @@ function Save-SqlIntegrationMediaFile
                 }
 
                 Move-Item -LiteralPath $partialPath -Destination $DestinationPath -Force -ErrorAction 'Stop'
+                $script:failedMedia.Remove([System.IO.Path]::GetExtension($DestinationPath).ToLowerInvariant())
                 return Get-Item -LiteralPath $DestinationPath -ErrorAction 'Stop'
             }
             catch
@@ -188,6 +191,11 @@ function Save-SqlIntegrationMediaFile
             }
         }
     }
+    catch
+    {
+        $script:failedMedia[[System.IO.Path]::GetExtension($DestinationPath).ToLowerInvariant()] = $true
+        throw
+    }
     finally
     {
         $ProgressPreference = $previousProgressPreference
@@ -200,4 +208,49 @@ function Save-SqlIntegrationMediaFile
     }
 }
 
-Export-ModuleMember -Function Save-SqlIntegrationMediaFile
+<#
+    .SYNOPSIS
+        Checks whether an integration media prerequisite failed to download.
+
+    .DESCRIPTION
+        Allows later ordered integration suites to skip their setup and tests
+        only if the SQL ISO or Reporting Services installer they need failed.
+
+    .PARAMETER MediaType
+        The prerequisite media required by the suite.
+
+    .EXAMPLE
+        Test-SqlIntegrationMediaFailure -MediaType 'SqlServer'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        System.Boolean
+        Whether a required media download failed.
+#>
+function Test-SqlIntegrationMediaFailure
+{
+    [CmdletBinding()]
+    [OutputType([System.Boolean])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('SqlServer', 'ReportingServices')]
+        [System.String[]]
+        $MediaType
+    )
+
+    foreach ($type in $MediaType)
+    {
+        $extension = if ($type -eq 'SqlServer') { '.iso' } else { '.exe' }
+        if ($script:failedMedia.ContainsKey($extension))
+        {
+            return $true
+        }
+    }
+
+    return $false
+}
+
+Export-ModuleMember -Function Save-SqlIntegrationMediaFile, Test-SqlIntegrationMediaFailure
