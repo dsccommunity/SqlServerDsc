@@ -6,122 +6,81 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
 # Integration Tests Guidelines
 
 ## Requirements
-- Location Commands: `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`
+
+- Put command tests in
+  `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`.
 - Every DSC resource requires an integration test that applies a DSC
   configuration through the Local Configuration Manager (LCM). Place it in
-  `tests/Integration/Resources/{ResourceName}.Integration.Tests.ps1`.
+  `tests/Integration/Resources/DSC_{ResourceFriendlyName}.Integration.Tests.ps1`.
 - DSC v3 integration tests are optional additions to the required LCM test.
 - No mocking - real environment only
 - Cover all scenarios and code paths
 - Use `Get-ComputerName` for computer names in CI
 - Avoid matching exception messages with `-ExceptionMessage` in `Should-Throw`
   assertions
-- Only run integration tests in CI unless explicitly instructed.
+- Run integration tests only in CI.
 - Call commands with `-Force` parameter where applicable (avoids prompting).
 - Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
-## Integration Test Header
+## Integration shared setup
+
+_Pester_ loads `tests/Integration/Pester.BeforeContainer.ps1`
+before it discovers each integration test file. Put dependency setup and
+checks that all integration tests need in this shared script.
+
+_Pester_ also loads `tests/Integration/Commands/Pester.BeforeContainer.ps1`
+before it discovers each command integration test file. Put dependency setup and
+checks that all **public command** integration tests need in this shared
+script.
+
+## Integration test headers
 
 Every new integration test file must begin with the header template for its
 test type, before the first `Describe` block. In both new and existing files,
 extend the header with any setup or cleanup the test requires.
 
-### Class-based and MOF-based resources tested with DSC configurations
+### DSC v3 resource header
 
-Replace `{ModuleName}` with the module under test and
-`{ResourceFriendlyName}` with the resource name without the `DSC_` prefix.
+When creating an integration test for a DSC v3 resource,
+call the Skill tool with "dscv3-integration-tests".
 
-```powershell
-[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
-param ()
+### Class-based and MOF-based resources header
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-
-    <#
-        Need to define that variables here to be used in the Pester Discover to
-        build the ForEach-blocks.
-    #>
-    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-}
-
-BeforeAll {
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = '{ModuleName}'
-    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
-
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
-}
-
-AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
-}
-```
-
-### Commands
-
-Replace every `{ModuleName}` placeholder with the name of the module under
-test.
+Replace `{ResourceFriendlyName}` with the resource name without the `DSC_`
+prefix. Set the friendly name in both `BeforeDiscovery` and `BeforeAll`.
+During discovery, _Pester_ uses the resource names to build the suite
+title and test cases.
 
 ```powershell
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
+    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
+    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 }
 
 BeforeAll {
-    $script:moduleName = '{ModuleName}'
+    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
 
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+    . $initializeResourceTest
 }
 
 AfterAll {
+    . $restoreResourceTest
 }
 ```
+
+### Public command header
+
+```powershell
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+```
+
+## Public Commands
+
+The `BeforeAll` block in `tests/Integration/Commands/Pester.BeforeContainer.ps1`
+sets `$script:moduleName` and imports module being tested before each command
+test file runs. Keep the import in that shared script. Reloading the module with
+**-Force** or unloading it in `AfterAll` breaks class type comparisons.

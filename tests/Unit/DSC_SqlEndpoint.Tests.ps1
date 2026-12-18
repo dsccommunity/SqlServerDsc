@@ -699,6 +699,85 @@ Describe 'DSC_SqlEndpoint\Test-TargetResource' -Tag 'Test' {
             }
         }
 
+        Context 'When the endpoint listens on a port and IP address other than the default values, and those parameters are not specified' {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        ServerName                 = 'localhost'
+                        InstanceName               = 'MSSQLSERVER'
+                        EndpointType               = 'DatabaseMirroring'
+                        Ensure                     = 'Present'
+                        EndpointName               = 'DefaultEndpointMirror'
+                        Port                       = '5023'
+                        IpAddress                  = '192.168.10.2'
+                        Owner                      = 'sa'
+                        State                      = 'Started'
+                        IsMessageForwardingEnabled = $null
+                        MessageForwardingSize      = $null
+                    }
+                }
+            }
+
+            It 'Should return $true' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.EndpointName = 'DefaultEndpointMirror'
+                    $mockTestTargetResourceParameters.EndpointType = 'DatabaseMirroring'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+            }
+
+            It 'Should return $true when only the parameter <MockParameterName> is specified with the current value' -ForEach @(
+                @{
+                    MockParameterName  = 'Port'
+                    MockParameterValue = '5023'
+                }
+                @{
+                    MockParameterName  = 'IpAddress'
+                    MockParameterValue = '192.168.10.2'
+                }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.EndpointName = 'DefaultEndpointMirror'
+                    $mockTestTargetResourceParameters.EndpointType = 'DatabaseMirroring'
+                    $mockTestTargetResourceParameters.$MockParameterName = $MockParameterValue
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+            }
+
+            It 'Should return $false when only the parameter <MockParameterName> is specified with a different value' -ForEach @(
+                @{
+                    MockParameterName  = 'Port'
+                    MockParameterValue = '5022'
+                }
+                @{
+                    MockParameterName  = 'IpAddress'
+                    MockParameterValue = '0.0.0.0'
+                }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.EndpointName = 'DefaultEndpointMirror'
+                    $mockTestTargetResourceParameters.EndpointType = 'DatabaseMirroring'
+                    $mockTestTargetResourceParameters.$MockParameterName = $MockParameterValue
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeFalse
+                }
+            }
+        }
+
         Context 'When the parameter <MockParameterName> is in desired state' -ForEach @(
             @{
                 MockParameterName = 'Owner'
