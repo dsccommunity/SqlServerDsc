@@ -268,9 +268,9 @@ module.
 
 ### Integration tests
 
-Add integration tests for public commands and DSC resources. Follow the
-[integration test guide](tests/Integration/README.md) for shared discovery
-setup, test file headers, and CI selection.
+Add integration tests for public commands and DSC resources. For setup and
+dependencies, see the [command test guide](tests/Integration/Commands/README.md)
+or the [resource test guide](tests/Integration/Resources/README.md).
 
 Each CI job runs tests in dependency order. For example, many resource tests
 use the SQL Server instance that the _SqlSetup_ tests install. Check the
