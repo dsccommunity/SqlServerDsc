@@ -16,10 +16,42 @@
     .OUTPUTS
         None.
 #>
+BeforeDiscovery {
+    if ([System.String]::IsNullOrEmpty($env:TEST_CONFIGURATION))
+    {
+        throw 'Set TEST_CONFIGURATION to a valid category before running command integration tests.'
+    }
+
+    $sqlServerVersionByCategory = @{
+        Integration_SQL2016    = '21.1.18256'
+        Integration_SQL2017    = '21.1.18256'
+        Integration_SQL2019    = '21.1.18256'
+        Integration_SQL2022    = '22.2.0'
+        Integration_SQL2025    = '22.4.5.1'
+        Integration_PowerBI    = '22.2.0'
+        Integration_SQL2017_RS = '22.2.0'
+        Integration_SQL2019_RS = '22.2.0'
+        Integration_SQL2022_RS = '22.2.0'
+    }
+
+    $requiredVersion = $sqlServerVersionByCategory[$env:TEST_CONFIGURATION]
+
+    if (-not $requiredVersion)
+    {
+        throw "Unknown command integration test category '$env:TEST_CONFIGURATION'. The environment variable TEST_CONFIGURATION must be one of: $($sqlServerVersionByCategory.Keys -join ', ')."
+    }
+
+    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+    Install-SqlServerModuleForCI -Version $requiredVersion -ErrorAction 'Stop'
+}
+
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+
+    # Sampler can import SqlServerDsc before discovery installs the SQL module.
+    Import-SqlDscPreferredModule -ErrorAction 'Stop'
 }

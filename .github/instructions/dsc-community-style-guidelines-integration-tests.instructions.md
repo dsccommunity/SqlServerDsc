@@ -29,7 +29,7 @@ before it discovers each integration test file. Put dependency setup and
 checks that all integration tests need in this shared script.
 
 _Pester_ also loads `tests/Integration/Commands/Pester.BeforeContainer.ps1`
-before it discovers each integration test file. Put dependency setup and
+before it discovers each command integration test file. Put dependency setup and
 checks that all **public command** integration tests need in this shared
 script.
 

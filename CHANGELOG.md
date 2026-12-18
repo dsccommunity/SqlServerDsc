@@ -27,10 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Integration tests now share the _DscResource.Test_ import during
-    discovery. Command tests also share the _SqlServerDsc_ import during
-    the run phase. Resource tests that use the LCM share setup and
-    cleanup. Updated the templates and instructions for the latest stable
-    release of _Pester_.
+    discovery. Command tests require `TEST_CONFIGURATION` to select and
+    install the _SqlServer_ version during discovery. They share the
+    _SqlServerDsc_ and preferred SQL module imports at run time. Resource
+    tests that use the LCM share setup and cleanup. Updated the templates
+    and instructions for the latest stable release of _Pester_.
     ([issue #2492](https://github.com/dsccommunity/SqlServerDsc/issues/2492))
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.

@@ -22,8 +22,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
             # Generate and execute database creation script
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
 
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
-
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
             # Generate and execute database rights script
@@ -46,8 +44,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
 
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
-
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
             $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
@@ -69,8 +65,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
 
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
-
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
             $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
@@ -91,8 +85,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
             $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
-
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
 
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
