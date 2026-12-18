@@ -13,6 +13,7 @@ Describe 'Integration media discovery execution' {
     BeforeDiscovery {
         $mockScenarios = @(
             @{ Scenario = 'SqlFailure'; Category = 'Integration_SQL2019'; Passed = 0; Failed = 0; Containers = 2; Requests = 3; Runtime = $false }
+            @{ Scenario = 'IndependentDownload'; Category = 'Integration_SQL2019'; Passed = 1; Failed = 0; Containers = 2; Requests = 3; Runtime = $false }
             @{ Scenario = 'ReportingFailure'; Category = 'Integration_SQL2019_RS'; Passed = 0; Failed = 0; Containers = 2; Requests = 4; Runtime = $false }
             @{ Scenario = 'ResourceReportingFailure'; Category = 'Integration_SQL2019'; Passed = 1; Failed = 0; Containers = 1; Requests = 4; Runtime = $false }
             @{ Scenario = 'UnknownCategory'; Category = 'Unknown'; Passed = 0; Failed = 0; Containers = 2; Requests = 0; Runtime = $false }
@@ -29,6 +30,7 @@ Describe 'Integration media discovery execution' {
         $script:mockPesterPath = (Get-Module -Name Pester).Path
         $script:mockHelperPath = (Resolve-Path "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1").Path
         $script:mockHookPath = (Resolve-Path "$PSScriptRoot/../Integration/Pester.BeforeContainer.ps1").Path
+        $script:mockIndependentHookPath = (Resolve-Path "$PSScriptRoot/../Integration/Commands/Independent/Pester.BeforeContainer.ps1").Path
         $tokens = $null
         $parseErrors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -61,7 +63,7 @@ function Invoke-Fixture
         function script:Open-SqlIntegrationMediaResponse {
             param ([System.Uri] $Uri)
             $script:mockState.Requests++
-            if (($script:mockState.Scenario -eq 'SqlFailure' -and $Uri.AbsolutePath.EndsWith('.iso')) -or
+            if (($script:mockState.Scenario -in @('SqlFailure', 'IndependentDownload') -and $Uri.AbsolutePath.EndsWith('.iso')) -or
                 ($script:mockState.Scenario -in @('ReportingFailure', 'ResourceReportingFailure') -and $Uri.AbsolutePath.EndsWith('.exe')))
             {
                 throw [System.Net.WebException]::new('Fixture receive failure', $null, [System.Net.WebExceptionStatus]::ReceiveFailure, $null)
@@ -142,6 +144,27 @@ Describe 'NAME' {
                     Set-Content -LiteralPath (Join-Path $mockFixturePath "$name.Tests.ps1") -Encoding UTF8
             }
 
+            if ($Scenario -eq 'IndependentDownload')
+            {
+                $mockCommandPath = Join-Path $mockFixturePath 'Commands'
+                $mockIndependentPath = Join-Path $mockCommandPath 'Independent'
+                $null = New-Item -ItemType Directory -Path $mockIndependentPath -Force
+                # Keep the real inheritance boundary; replace only SQL module setup.
+                "BeforeAll { 'bootstrap' | Set-Content '$mockFixturePath/command-bootstrap.txt' }" |
+                    Set-Content -LiteralPath (Join-Path $mockCommandPath 'Pester.BeforeContainer.ps1')
+                Copy-Item -LiteralPath $script:mockIndependentHookPath -Destination $mockIndependentPath
+                @'
+BeforeAll { 'setup' | Set-Content 'MARKERS/independent-setup.txt' }
+AfterAll { 'cleanup' | Set-Content 'MARKERS/independent-cleanup.txt' }
+Describe 'Independent download command' {
+    It 'Should run without prerequisite media' {
+        'body' | Set-Content 'MARKERS/independent-body.txt'
+    }
+}
+'@.Replace('MARKERS', $mockFixturePath.Replace("'", "''")) |
+                    Set-Content -LiteralPath (Join-Path $mockIndependentPath 'Independent.Tests.ps1') -Encoding UTF8
+            }
+
             $mockOutput = & $script:mockPowerShellPath -NoProfile -NonInteractive -File $script:mockRunnerPath -PesterPath $script:mockPesterPath -HelperPath $script:mockHelperPath -FixturePath $mockFixturePath -ResultPath $mockResultPath -Scenario $Scenario -Category $Category 2>&1
             $LASTEXITCODE | Should-Be 0 -Because ($mockOutput -join [System.Environment]::NewLine)
             Test-Path -LiteralPath $mockResultPath | Should-BeTrue
@@ -159,7 +182,15 @@ Describe 'NAME' {
                     Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt") | Should-Be $mockExpectedRuntime
                 }
             }
-            if ($Scenario -in @('SqlFailure', 'ReportingFailure', 'ResourceReportingFailure'))
+            if ($Scenario -eq 'IndependentDownload')
+            {
+                foreach ($phase in @('setup', 'body', 'cleanup'))
+                {
+                    Test-Path -LiteralPath (Join-Path $mockFixturePath "independent-$phase.txt") | Should-BeTrue
+                }
+                Test-Path -LiteralPath (Join-Path $mockFixturePath 'command-bootstrap.txt') | Should-BeTrue
+            }
+            if ($Scenario -in @('SqlFailure', 'IndependentDownload', 'ReportingFailure', 'ResourceReportingFailure'))
             {
                 $mockResult.Delays | Should-BeCollection -Count 2
                 $mockResult.Delays[0] | Should-Be 5

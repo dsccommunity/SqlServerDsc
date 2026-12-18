@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     in command/resource prerequisites, and reject incomplete transfers.
   - Acquire integration media during discovery so unavailable prerequisites fail
     before runtime setup, while honoring configured resource media paths.
+    Independent media-command tests run without prerequisite acquisition.
     ([issue #2535](https://github.com/dsccommunity/SqlServerDsc/issues/2535))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.

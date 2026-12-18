@@ -20,6 +20,9 @@ Both command prerequisites and resource setup use
 `tests/TestHelpers/IntegrationMediaDownload.psm1`. It returns the completed
 file for later mount/installation steps. The public media-download command's
 own integration tests still exercise that command directly.
+The independent suite is in `tests/Integration/Commands/Independent/`.
+Its `#pester:no-inherit` hook reuses the command bootstrap without inheriting
+prerequisite acquisition. A failed prerequisite cannot block its own downloads.
 
 The shared `tests/Integration/Pester.BeforeContainer.ps1` hook acquires media
 in `BeforeDiscovery`, using `TEST_CONFIGURATION` to select the version. The
