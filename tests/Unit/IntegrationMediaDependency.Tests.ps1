@@ -14,7 +14,7 @@ Describe 'Integration media discovery execution' {
         $mockScenarios = @(
             @{ Scenario = 'SqlFailure'; Category = 'Integration_SQL2019'; Passed = 0; Failed = 0; Containers = 2; Requests = 3; Runtime = $false }
             @{ Scenario = 'ReportingFailure'; Category = 'Integration_SQL2019_RS'; Passed = 0; Failed = 0; Containers = 2; Requests = 4; Runtime = $false }
-            @{ Scenario = 'ResourceReportingFailure'; Category = 'Integration_SQL2019'; Passed = 0; Failed = 0; Containers = 2; Requests = 4; Runtime = $false }
+            @{ Scenario = 'ResourceReportingFailure'; Category = 'Integration_SQL2019'; Passed = 1; Failed = 0; Containers = 1; Requests = 4; Runtime = $false }
             @{ Scenario = 'UnknownCategory'; Category = 'Unknown'; Passed = 0; Failed = 0; Containers = 2; Requests = 0; Runtime = $false }
             @{ Scenario = 'IndependentFailure'; Category = 'Integration_SQL2019'; Passed = 1; Failed = 1; Containers = 0; Requests = 1; Runtime = $true }
             @{ Scenario = 'Success'; Category = 'Integration_SQL2019_RS'; Passed = 2; Failed = 0; Containers = 0; Requests = 2; Runtime = $true }
@@ -153,9 +153,10 @@ Describe 'NAME' {
             $mockResult.Result | Should-Be $(if ($Failed -eq 0 -and $Containers -eq 0) { 'Passed' } else { 'Failed' })
             foreach ($name in @('First', 'Second'))
             {
+                $mockExpectedRuntime = $Runtime -or ($Scenario -eq 'ResourceReportingFailure' -and $name -eq 'Second')
                 foreach ($phase in @('setup', 'body', 'cleanup'))
                 {
-                    Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt") | Should-Be $Runtime
+                    Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt") | Should-Be $mockExpectedRuntime
                 }
             }
             if ($Scenario -in @('SqlFailure', 'ReportingFailure', 'ResourceReportingFailure'))
