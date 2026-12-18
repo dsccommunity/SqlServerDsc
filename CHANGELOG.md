@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Documented why the PowerShell instructions set the error action preference
+    before a command that must stop its calling function on failure.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
     `.github/instructions/` that match each file's path.
   - Added guidance for writing documentation in ASD-STE100 Simplified
