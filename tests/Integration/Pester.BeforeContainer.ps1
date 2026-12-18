@@ -40,19 +40,9 @@ BeforeDiscovery {
         throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
     }
 
-    $localizedDataParameters = @{
-        BindingVariable = 'mediaLocalizedData'
-        BaseDirectory = "$PSScriptRoot/../TestHelpers"
-        FileName = 'IntegrationMediaDownload.strings.psd1'
-        ErrorAction = 'Stop'
-    }
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Stop'
-    Import-LocalizedData @localizedDataParameters
-    $ErrorActionPreference = $previousErrorActionPreference
     if ([System.String]::IsNullOrEmpty($env:TEST_CONFIGURATION))
     {
-        throw $mediaLocalizedData.TestConfigurationRequired
+        throw 'Set TEST_CONFIGURATION to a valid category before running integration tests.'
     }
 
     Import-Module -Name "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1" -ErrorAction 'Stop'
