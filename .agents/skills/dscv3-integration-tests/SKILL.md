@@ -34,13 +34,11 @@ configuration, or code path its own `It` case. Keep shared setup in
 `BeforeAll` and each CLI call, exit-code check, verbose result, and assertions
 in the same `It`.
 
-<!-- markdownlint-disable MD013 -->
 | Operation | Assertion |
 | --- | --- |
 | `get` | Compare the object's identity and relevant current properties in `$result.actualState` with their expected values. |
 | `test` | Assert `$result.inDesiredState` with `Should-BeTrue` for compliance or `Should-BeFalse` for drift. |
 | `set` | Compare changed properties in `$result.afterState` with the desired values, or run `test` with the same input and assert compliance. |
-<!-- markdownlint-enable MD013 -->
 
 For a change, choose an object whose initial and desired states differ. For
 creation or removal, run `get` and `test` on both sides of `set`. Assert
