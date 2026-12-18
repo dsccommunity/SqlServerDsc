@@ -51,6 +51,7 @@ Describe 'Save-SqlIntegrationMediaFile' {
     }
 
     BeforeEach {
+        $script:mockDestinationLock = $null
         InModuleScope -Parameters @{ Destination = (Join-Path $TestDrive ([System.IO.Path]::GetRandomFileName())) } -ScriptBlock {
             $script:mockState.Destination = $Destination
             $script:mockState.Failures = 0
@@ -67,6 +68,35 @@ Describe 'Save-SqlIntegrationMediaFile' {
         $PSDefaultParameterValues.Remove('Mock:ModuleName')
         $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
         $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
+    }
+
+    AfterEach {
+        if ($null -ne $script:mockDestinationLock)
+        {
+            $script:mockDestinationLock.Dispose()
+        }
+    }
+
+    Context 'When publishing over existing media' {
+        It 'Should replace the old file after completing the transfer' {
+            Set-Content -LiteralPath $script:mockState.Destination -Value 'previous'
+            $null = Save-SqlIntegrationMediaFile -Uri 'https://example.test/installer.exe' -DestinationPath $script:mockState.Destination
+
+            Get-Content -LiteralPath $script:mockState.Destination | Should-Be 'complete'
+            @(Get-ChildItem -Path ($script:mockState.Destination + '.*.partial')).Count | Should-Be 0
+        }
+
+        It 'Should preserve the existing file if replacement fails' {
+            Set-Content -LiteralPath $script:mockState.Destination -Value 'previous'
+            $script:mockDestinationLock = [System.IO.File]::Open(
+                $script:mockState.Destination, [System.IO.FileMode]::Open,
+                [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+            { Save-SqlIntegrationMediaFile -Uri 'https://example.test/installer.exe' -DestinationPath $script:mockState.Destination } | Should-Throw
+
+            Get-Content -LiteralPath $script:mockState.Destination | Should-Be 'previous'
+            @(Get-ChildItem -Path ($script:mockState.Destination + '.*.partial')).Count | Should-Be 0
+            Should-NotInvoke Start-Sleep -Scope It
+        }
     }
 
     It 'Should publish a completed download without waiting' {
