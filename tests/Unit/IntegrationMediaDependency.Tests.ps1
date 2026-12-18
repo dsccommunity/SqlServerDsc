@@ -194,7 +194,15 @@ Describe 'Independent download command' {
                 $mockExpectedRuntime = $Runtime -or ($Scenario -eq 'ResourceReportingFailure' -and $name -eq 'Second')
                 foreach ($phase in @('setup', 'body', 'cleanup'))
                 {
-                    Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt") | Should-Be $mockExpectedRuntime
+                    $mockMarkerExists = Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt")
+                    if ($mockExpectedRuntime)
+                    {
+                        $mockMarkerExists | Should-BeTrue
+                    }
+                    else
+                    {
+                        $mockMarkerExists | Should-BeFalse
+                    }
                 }
             }
             if ($Scenario -eq 'IndependentDownload')
