@@ -290,8 +290,12 @@ function Save-SqlIntegrationMediaFile
                 $delaySeconds = 5 * $attempt
                 $serverDelay = 0
                 $retryDate = [System.DateTimeOffset]::MinValue
-                if ([int]::TryParse($retryAfter, [ref] $serverDelay))
+                if ($retryAfter -match '^\s*[0-9]+\s*$')
                 {
+                    if (-not [int]::TryParse($retryAfter, [ref] $serverDelay) -or $serverDelay -gt 60)
+                    {
+                        throw
+                    }
                     $delaySeconds = [System.Math]::Max($delaySeconds, $serverDelay)
                 }
                 elseif ([System.DateTimeOffset]::TryParse($retryAfter, [ref] $retryDate))
