@@ -22,7 +22,7 @@
         System.IO.FileInfo
         The completed media file.
 #>
-$script:failedMedia = @{}
+$script:mediaDiscoveryErrors = @{}
 
 function Open-SqlIntegrationMediaResponse
 {
@@ -39,6 +39,109 @@ function Open-SqlIntegrationMediaResponse
     $request.Timeout = 300000
     $request.ReadWriteTimeout = 300000
     return $request.GetResponse()
+}
+
+<#
+    .SYNOPSIS
+        Acquires the media selected by an integration test configuration.
+
+    .DESCRIPTION
+        Runs during discovery before integration setup. Reuses completed files.
+        Remembers terminal errors so later containers fail discovery without
+        repeating the same exhausted download for every test file.
+
+    .PARAMETER Configuration
+        The pipeline TEST_CONFIGURATION category.
+
+    .PARAMETER ReportingServices
+        Acquires the Reporting Services installer instead of the SQL ISO.
+
+    .EXAMPLE
+        Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION
+
+    .EXAMPLE
+        Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        System.IO.FileInfo
+        The completed ISO or installer.
+#>
+function Initialize-SqlIntegrationMedia
+{
+    [CmdletBinding()]
+    [OutputType([System.IO.FileInfo])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019',
+            'Integration_SQL2022', 'Integration_SQL2025', 'Integration_SQL2017_RS',
+            'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI')]
+        [System.String]
+        $Configuration,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $ReportingServices
+    )
+
+    if ($script:mediaDiscoveryErrors.ContainsKey($Configuration))
+    {
+        throw $script:mediaDiscoveryErrors[$Configuration]
+    }
+
+    $year = if ($Configuration -eq 'Integration_PowerBI') { '2022' } else { $Configuration -replace '^Integration_SQL|_RS$', '' }
+    $sqlMediaUrls = @{
+        '2016' = 'https://download.microsoft.com/download/9/0/7/907AD35F-9F9C-43A5-9789-52470555DB90/ENU/SQLServer2016SP1-FullSlipstream-x64-ENU.iso'
+        '2017' = 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU.iso'
+        '2019' = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
+        '2022' = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
+        '2025' = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
+    }
+    $reportingMediaUrls = @{
+        '2017' = 'https://download.microsoft.com/download/e/6/4/e6477a2a-9b58-40f7-8ad6-62bb8491ea78/SQLServerReportingServices.exe'
+        '2019' = 'https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe'
+        '2022' = 'https://download.microsoft.com/download/8/3/2/832616ff-af64-42b5-a0b1-5eb07f71dec9/SQLServerReportingServices.exe'
+        'PowerBI' = 'https://download.microsoft.com/download/2/7/3/2739a88a-4769-4700-8748-1a01ddf60974/PowerBIReportServer.exe'
+    }
+
+    try
+    {
+        if ($ReportingServices)
+        {
+            $key = if ($Configuration -eq 'Integration_PowerBI') { 'PowerBI' } else { $year }
+            $uri = $reportingMediaUrls[$key]
+            if (-not $uri)
+            {
+                throw "No separate Reporting Services installer is configured for $Configuration."
+            }
+            $fileName = if ($key -eq 'PowerBI') { 'PowerBIReportServer.exe' } else { 'SQLServerReportingServices.exe' }
+        }
+        else
+        {
+            $uri = $sqlMediaUrls[$year]
+            $fileName = 'SQL{0}.iso' -f $year
+        }
+
+        $destination = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath $fileName
+        if (Test-Path -LiteralPath $destination -PathType Leaf)
+        {
+            $existing = Get-Item -LiteralPath $destination -ErrorAction 'Stop'
+            if ($existing.Length -gt 0)
+            {
+                return $existing
+            }
+        }
+
+        return Save-SqlIntegrationMediaFile -Uri $uri -DestinationPath $destination
+    }
+    catch
+    {
+        $script:mediaDiscoveryErrors[$Configuration] = $_
+        throw
+    }
 }
 
 function Save-SqlIntegrationMediaFile
@@ -104,7 +207,6 @@ function Save-SqlIntegrationMediaFile
                 }
 
                 Move-Item -LiteralPath $partialPath -Destination $DestinationPath -Force -ErrorAction 'Stop'
-                $script:failedMedia.Remove([System.IO.Path]::GetExtension($DestinationPath).ToLowerInvariant())
                 return Get-Item -LiteralPath $DestinationPath -ErrorAction 'Stop'
             }
             catch
@@ -191,11 +293,6 @@ function Save-SqlIntegrationMediaFile
             }
         }
     }
-    catch
-    {
-        $script:failedMedia[[System.IO.Path]::GetExtension($DestinationPath).ToLowerInvariant()] = $true
-        throw
-    }
     finally
     {
         $ProgressPreference = $previousProgressPreference
@@ -208,49 +305,4 @@ function Save-SqlIntegrationMediaFile
     }
 }
 
-<#
-    .SYNOPSIS
-        Checks whether an integration media prerequisite failed to download.
-
-    .DESCRIPTION
-        Allows later ordered integration suites to skip their setup and tests
-        only if the SQL ISO or Reporting Services installer they need failed.
-
-    .PARAMETER MediaType
-        The prerequisite media required by the suite.
-
-    .EXAMPLE
-        Test-SqlIntegrationMediaFailure -MediaType 'SqlServer'
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        System.Boolean
-        Whether a required media download failed.
-#>
-function Test-SqlIntegrationMediaFailure
-{
-    [CmdletBinding()]
-    [OutputType([System.Boolean])]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [ValidateSet('SqlServer', 'ReportingServices')]
-        [System.String[]]
-        $MediaType
-    )
-
-    foreach ($type in $MediaType)
-    {
-        $extension = if ($type -eq 'SqlServer') { '.iso' } else { '.exe' }
-        if ($script:failedMedia.ContainsKey($extension))
-        {
-            return $true
-        }
-    }
-
-    return $false
-}
-
-Export-ModuleMember -Function Save-SqlIntegrationMediaFile, Test-SqlIntegrationMediaFailure
+Export-ModuleMember -Function Save-SqlIntegrationMediaFile, Initialize-SqlIntegrationMedia

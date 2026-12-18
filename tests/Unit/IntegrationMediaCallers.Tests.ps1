@@ -6,114 +6,116 @@ BeforeDiscovery {
     {
         & "$PSScriptRoot/../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
     }
-
     Import-Module DscResource.Test -ErrorAction 'Stop'
     Import-Module "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1" -Force -ErrorAction 'Stop'
 }
 
-Describe 'Integration media acquisition callers' {
+Describe 'Initialize-SqlIntegrationMedia' {
     BeforeDiscovery {
-        $mockCallers = @()
-        foreach ($path in @(
-            'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-            'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-            'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-        ))
-        {
-            $tokens = $null
-            $parseErrors = $null
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-                (Join-Path "$PSScriptRoot/../.." $path), [ref] $tokens, [ref] $parseErrors)
-            $commands = $ast.FindAll({
-                param ($node)
-                $node -is [System.Management.Automation.Language.CommandAst] -and
-                $node.GetCommandName() -eq 'Save-SqlIntegrationMediaFile'
-            }, $true)
-
-            foreach ($command in $commands)
-            {
-                $mockCallers += @{
-                    Caller = '{0}:{1}' -f (Split-Path $path -Leaf), $command.Extent.StartLineNumber
-                    DownloadCall = $command.Extent.Text
-                }
-            }
-        }
-
-        if ($mockCallers.Count -ne 11)
-        {
-            throw 'Expected nine command prerequisites and two resource media download call sites.'
-        }
+        $mockConfigurations = @(
+            @{ Configuration = 'Integration_SQL2016'; Year = '2016' }
+            @{ Configuration = 'Integration_SQL2017'; Year = '2017' }
+            @{ Configuration = 'Integration_SQL2019'; Year = '2019' }
+            @{ Configuration = 'Integration_SQL2022'; Year = '2022' }
+            @{ Configuration = 'Integration_SQL2025'; Year = '2025' }
+            @{ Configuration = 'Integration_SQL2017_RS'; Year = '2017' }
+            @{ Configuration = 'Integration_SQL2019_RS'; Year = '2019' }
+            @{ Configuration = 'Integration_SQL2022_RS'; Year = '2022' }
+            @{ Configuration = 'Integration_PowerBI'; Year = '2022' }
+        )
+        $mockReportingConfigurations = @(
+            @{ Configuration = 'Integration_SQL2017'; Identifier = 'e6477a2a'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_SQL2019'; Identifier = '1aaa9177'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_SQL2022'; Identifier = '832616ff'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_SQL2017_RS'; Identifier = 'e6477a2a'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_SQL2019_RS'; Identifier = '1aaa9177'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_SQL2022_RS'; Identifier = '832616ff'; FileName = 'SQLServerReportingServices.exe' }
+            @{ Configuration = 'Integration_PowerBI'; Identifier = '2739a88a'; FileName = 'PowerBIReportServer.exe' }
+        )
     }
 
     BeforeAll {
         $script:previousCI = $env:SqlServerDscCI
         $env:SqlServerDscCI = $true
-        $script:previousTemp = $env:TEMP
-        $env:TEMP = $TestDrive
-        $script:mockFolder = $TestDrive
-        function Get-TemporaryFolder { $script:mockFolder }
-
         $PSDefaultParameterValues['Mock:ModuleName'] = 'IntegrationMediaDownload'
         $PSDefaultParameterValues['Should-Invoke:ModuleName'] = 'IntegrationMediaDownload'
+        $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = 'IntegrationMediaDownload'
         $PSDefaultParameterValues['InModuleScope:ModuleName'] = 'IntegrationMediaDownload'
-        $script:mockCallerState = InModuleScope -ScriptBlock {
-            $script:mockCallerState = @{}
-            $script:mockCallerState
+        $script:mockState = InModuleScope -ScriptBlock {
+            $script:mockState = @{}
+            $script:mockState
         }
-
-        Mock Start-Sleep
-        Mock Open-SqlIntegrationMediaResponse {
-            if ($script:mockCallerState.Failures -gt 0)
-            {
-                $script:mockCallerState.Failures--
-                throw $script:mockCallerState.Error
-            }
-
-            $response = [pscustomobject] @{ ContentLength = 8 }
-            $response | Add-Member -MemberType ScriptMethod -Name GetResponseStream -Value {
-                [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('complete'))
-            }
-            $response | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $null = 1 }
-            return $response
+        $mockExistingPath = Join-Path $TestDrive 'SQL2019.iso'
+        Set-Content -LiteralPath $mockExistingPath -Value 'complete'
+        $script:mockExistingFile = Get-Item -LiteralPath $mockExistingPath
+        Mock Test-Path { $script:mockState.Exists }
+        Mock Get-Item { $script:mockState.ExistingFile }
+        Mock Save-SqlIntegrationMediaFile {
+            if ($script:mockState.Fail) { throw 'Fixture exhausted transfer' }
+            $script:mockState.Uri = [string] $Uri
+            return [System.IO.FileInfo]::new($DestinationPath)
         }
     }
 
     BeforeEach {
-        $url = 'https://example.test/media.iso'
-        $script:mockSourceMediaUrl = 'https://example.test/setup.exe'
-        $ConfigurationData = @{ AllNodes = @{
-            ImagePath = (Join-Path $TestDrive 'resource.iso')
-            MediaPath = (Join-Path $TestDrive 'resource.exe')
-        } }
-        $script:mockCallerState.Failures = 1
+        InModuleScope -ScriptBlock { $script:mediaDiscoveryErrors.Clear() }
+        $script:mockState.Exists = $false
+        $script:mockState.Fail = $false
+        $script:mockState.ExistingFile = $script:mockExistingFile
     }
 
     AfterAll {
-        $env:TEMP = $script:previousTemp
         $env:SqlServerDscCI = $script:previousCI
-        $PSDefaultParameterValues.Remove('Mock:ModuleName')
-        $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-        $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
+        foreach ($key in @('Mock:ModuleName', 'Should-Invoke:ModuleName', 'Should-NotInvoke:ModuleName', 'InModuleScope:ModuleName'))
+        {
+            $PSDefaultParameterValues.Remove($key)
+        }
     }
 
-    It 'Should recover a transient failure at <Caller>' -ForEach $mockCallers {
-        $script:mockCallerState.Error = [System.Net.WebException]::new(
-            'Connection closed', $null, [System.Net.WebExceptionStatus]::ReceiveFailure, $null)
-        $result = & ([scriptblock]::Create($DownloadCall))
-
-        $result | Should-HaveType ([System.IO.FileInfo])
-        Get-Content -LiteralPath $result.FullName | Should-Be 'complete'
-        Should-Invoke -CommandName Open-SqlIntegrationMediaResponse -Exactly -Times 2 -Scope It
-        Should-Invoke -CommandName Start-Sleep -Exactly -Times 1 -Scope It
+    Context 'When selecting the SQL ISO for <Configuration>' -ForEach $mockConfigurations {
+        It 'Should preserve the configured SQL version and resource ISO name' {
+            $result = Initialize-SqlIntegrationMedia -Configuration $Configuration
+            $result.Name | Should-Be "SQL$Year.iso"
+            $script:mockState.Uri | Should-BeLikeString "*SQLServer$Year*"
+        }
     }
 
-    It 'Should stop after a permanent failure at <Caller>' -ForEach $mockCallers {
-        $script:mockCallerState.Error = [System.Exception]::new('Unauthorized')
-        $script:mockCallerState.Error | Add-Member -MemberType NoteProperty -Name Response -Value (
-            [pscustomobject] @{ StatusCode = 401; Headers = @{} })
-        { & ([scriptblock]::Create($DownloadCall)) } | Should-Throw
+    Context 'When selecting the installer for <Configuration>' -ForEach $mockReportingConfigurations {
+        It 'Should preserve the Reporting Services download and installer filename' {
+            $result = Initialize-SqlIntegrationMedia -Configuration $Configuration -ReportingServices
+            $result.Name | Should-Be $FileName
+            $script:mockState.Uri | Should-BeLikeString "*$Identifier*"
+        }
+    }
 
-        Should-Invoke -CommandName Open-SqlIntegrationMediaResponse -Exactly -Times 1 -Scope It
-        Should-Invoke -CommandName Start-Sleep -Exactly -Times 0 -Scope It
+    Context 'When discovery visits multiple files' {
+        It 'Should reuse an existing completed media file' {
+            $script:mockState.Exists = $true
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019'
+            $result.FullName | Should-Be $script:mockExistingFile.FullName
+            Should-NotInvoke Save-SqlIntegrationMediaFile -Scope It
+        }
+
+        It 'Should rethrow a terminal error without starting more downloads for the configuration' {
+            $script:mockState.Fail = $true
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' } | Should-Throw
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices } | Should-Throw
+            Should-Invoke Save-SqlIntegrationMediaFile -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should keep a failure in another configuration separate' {
+            $script:mockState.Fail = $true
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' } | Should-Throw
+            $script:mockState.Fail = $false
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2022'
+            $result.Name | Should-Be 'SQL2022.iso'
+        }
+    }
+
+    Context 'When the category is invalid' {
+        It 'Should fail before acquiring any media' {
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_Unknown' } | Should-Throw
+            Should-NotInvoke Save-SqlIntegrationMediaFile -Scope It
+        }
     }
 }

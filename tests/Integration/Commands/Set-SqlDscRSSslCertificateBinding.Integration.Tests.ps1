@@ -18,7 +18,7 @@ BeforeAll {
         It uses the same certificate created by Add-SqlDscRSSslCertificateBinding
         and sets the binding after Remove-SqlDscRSSslCertificateBinding has removed it.
 #>
-Describe 'Set-SqlDscRSSslCertificateBinding' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Set-SqlDscRSSslCertificateBinding' {
     BeforeAll {
         # Get the test certificate that was created by Add-SqlDscRSSslCertificateBinding tests
         $script:testCertificate = Get-ChildItem -Path 'Cert:\LocalMachine\My' |

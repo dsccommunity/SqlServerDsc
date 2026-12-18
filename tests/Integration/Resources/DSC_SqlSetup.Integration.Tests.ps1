@@ -12,7 +12,6 @@ BeforeDiscovery {
 
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
 
     $script:dscResourceFriendlyName = 'SqlSetup'
 
@@ -63,57 +62,30 @@ BeforeAll {
     if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2025')
     {
         $script:sqlVersion = '170'
-        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022', 'Integration_PowerBI')
     {
         $script:sqlVersion = '160'
-        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
     {
         $script:sqlVersion = '150'
-        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
     {
         $script:sqlVersion = '140'
-        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU.iso'
     }
     else
     {
         $script:sqlVersion = '130'
-        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/9/0/7/907AD35F-9F9C-43A5-9789-52470555DB90/ENU/SQLServer2016SP1-FullSlipstream-x64-ENU.iso'
     }
 
     Write-Verbose -Message ('Running integration tests for SQL Server version {0}' -f $script:sqlVersion) -Verbose
 
     . $initializeResourceTest
 
-    # Download SQL Server media
-    if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
-    {
-        Write-Verbose -Message "Start downloading the SQL Server media at $(Get-Date -Format 'yyyy-MM-dd hh:mm:ss')" -Verbose
+    $null = Get-Item -LiteralPath $ConfigurationData.AllNodes.ImagePath -ErrorAction 'Stop'
 
-        $null = Save-SqlIntegrationMediaFile -Uri $script:mockSourceMediaUrl -DestinationPath $ConfigurationData.AllNodes.ImagePath
-
-        Write-Verbose -Message ('SQL Server media file has SHA1 hash ''{0}''' -f (Get-FileHash -Path $ConfigurationData.AllNodes.ImagePath -Algorithm 'SHA1').Hash) -Verbose
-
-        # Double check that the SQL media was downloaded.
-        if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
-        {
-            Write-Warning -Message ('SQL media could not be downloaded, can not run the integration test.')
-            return
-        }
-        else
-        {
-            Write-Verbose -Message "Finished downloading the SQL Server media iso at $(Get-Date -Format 'yyyy-MM-dd hh:mm:ss')" -Verbose
-        }
-    }
-    else
-    {
-        Write-Verbose -Message 'SQL Server media is already downloaded' -Verbose
-    }
 }
 
 AfterAll {
