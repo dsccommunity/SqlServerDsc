@@ -48,7 +48,11 @@ Describe 'Initialize-SqlIntegrationMedia' {
         $mockExistingPath = Join-Path $TestDrive 'SQL2019.iso'
         Set-Content -LiteralPath $mockExistingPath -Value 'complete'
         $script:mockExistingFile = Get-Item -LiteralPath $mockExistingPath
-        Mock Test-Path { $script:mockState.Exists }
+        Mock Test-Path {
+            if ($LiteralPath -like '*.config.json') { return $script:mockState.ConfigurationExists }
+            return $script:mockState.Exists
+        }
+        Mock Get-Content { $script:mockState.ConfigurationJson }
         Mock Get-Item { $script:mockState.ExistingFile }
         Mock Save-SqlIntegrationMediaFile {
             if ($script:mockState.Fail) { throw 'Fixture exhausted transfer' }
@@ -61,6 +65,7 @@ Describe 'Initialize-SqlIntegrationMedia' {
         InModuleScope -ScriptBlock { $script:mediaDiscoveryErrors.Clear() }
         $script:mockState.Exists = $false
         $script:mockState.Fail = $false
+        $script:mockState.ConfigurationExists = $false
         $script:mockState.ExistingFile = $script:mockExistingFile
     }
 
@@ -109,6 +114,34 @@ Describe 'Initialize-SqlIntegrationMedia' {
             $script:mockState.Fail = $false
             $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2022'
             $result.Name | Should-Be 'SQL2022.iso'
+        }
+    }
+
+    Context 'When resource configuration overrides the media path' {
+        BeforeDiscovery {
+            $mockMediaKinds = @(
+                @{ Reporting = $false; Property = 'ImagePath'; FileName = 'custom.iso' }
+                @{ Reporting = $true; Property = 'MediaPath'; FileName = 'custom.exe' }
+            )
+        }
+
+        It 'Should acquire missing media at the configured <Property>' -ForEach $mockMediaKinds {
+            $mockPath = Join-Path $TestDrive $FileName
+            $script:mockState.ConfigurationExists = $true
+            $script:mockState.ConfigurationJson = @{ AllNodes = @(@{ $Property = $mockPath }) } | ConvertTo-Json
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices:$Reporting
+
+            $result.FullName | Should-Be $mockPath
+        }
+
+        It 'Should reuse completed media at the configured <Property>' -ForEach $mockMediaKinds {
+            $script:mockState.ConfigurationExists = $true
+            $script:mockState.ConfigurationJson = @{ AllNodes = @(@{ $Property = $script:mockExistingFile.FullName }) } | ConvertTo-Json
+            $script:mockState.Exists = $true
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices:$Reporting
+
+            $result.FullName | Should-Be $script:mockExistingFile.FullName
+            Should-NotInvoke Save-SqlIntegrationMediaFile -Scope It
         }
     }
 
