@@ -8,17 +8,17 @@ BeforeDiscovery {
     }
 
     Import-Module DscResource.Test -ErrorAction 'Stop'
-    Import-Module (Join-Path $PSScriptRoot '../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
+    Import-Module (Join-Path $PSScriptRoot '../TestHelpers/CommonTestHelper.psm1') -Force -ErrorAction 'Stop'
 }
 
 Describe 'Save-SqlIntegrationMediaFile' {
     BeforeAll {
         $script:previousCI = $env:SqlServerDscCI
         $env:SqlServerDscCI = $true
-        $PSDefaultParameterValues['InModuleScope:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['Mock:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['Should-Invoke:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = 'IntegrationMediaDownload'
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['Mock:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['Should-Invoke:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = 'CommonTestHelper'
 
         $script:mockState = InModuleScope -ScriptBlock {
             $script:mockState = @{}

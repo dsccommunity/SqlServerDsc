@@ -17,7 +17,7 @@ backoff up to 60 seconds; longer delays fail without another request.
 Installer execution and encryption-key operations are not retried.
 
 Both command prerequisites and resource setup use
-`tests/TestHelpers/IntegrationMediaDownload.psm1`. It returns the completed
+`tests/TestHelpers/CommonTestHelper.psm1`. It returns the completed
 file for later mount/installation steps. The public media-download command's
 own integration tests still exercise that command directly.
 The independent suite is in `tests/Integration/Commands/Independent/`.

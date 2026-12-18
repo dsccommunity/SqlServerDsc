@@ -45,7 +45,7 @@ BeforeDiscovery {
         throw 'Set TEST_CONFIGURATION to a valid category before running integration tests.'
     }
 
-    Import-Module -Name "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1" -ErrorAction 'Stop'
+    Import-Module -Name "$PSScriptRoot/../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     $env:IsoImagePath = (Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION).FullName
 
     if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI' -or $env:TEST_CONFIGURATION -like '*_RS')

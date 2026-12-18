@@ -49,7 +49,7 @@ Describe 'Integration media discovery execution' {
         $env:SqlServerDscCI = $true
         $script:mockPowerShellPath = (Get-Process -Id $PID).Path
         $script:mockPesterPath = (Get-Module -Name Pester).Path
-        $script:mockHelperPath = (Resolve-Path "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1").Path
+        $script:mockHelperPath = (Resolve-Path "$PSScriptRoot/../TestHelpers/CommonTestHelper.psm1").Path
         $script:mockHookPath = (Resolve-Path "$PSScriptRoot/../Integration/Pester.BeforeContainer.ps1").Path
         $script:mockIndependentHookPath = (Resolve-Path "$PSScriptRoot/../Integration/Commands/Independent/Pester.BeforeContainer.ps1").Path
         $tokens = $null
@@ -103,7 +103,7 @@ function Invoke-Fixture
     $mockState = @{ Scenario = $Scenario; Requests = 0; Delays = @() }
     # Install the transport stub before Pester enters discovery. No Pester
     # internals or real downloads are involved, and the child is disposable.
-    & (Get-Module IntegrationMediaDownload) {
+    & (Get-Module CommonTestHelper) {
         param ($state)
         $script:mockState = $state
         function script:Open-SqlIntegrationMediaResponse {
@@ -172,7 +172,7 @@ exit 0
                 $null = New-Item -ItemType Directory -Path $mockHelperDirectory, $mockResourceDirectory
                 Copy-Item -LiteralPath $script:mockHelperPath -Destination $mockHelperDirectory
                 Copy-Item -LiteralPath $script:mockHookPath -Destination $mockIntegrationDirectory
-                $mockScenarioHelperPath = Join-Path $mockHelperDirectory 'IntegrationMediaDownload.psm1'
+                $mockScenarioHelperPath = Join-Path $mockHelperDirectory 'CommonTestHelper.psm1'
                 $mockScenarioHookPath = Join-Path $mockIntegrationDirectory 'Pester.BeforeContainer.ps1'
                 $mockCustomPath = Join-Path $mockFixturePath 'configured-installer.exe'
                 @{ AllNodes = @(@{ NodeName = 'localhost'; MediaPath = $mockCustomPath }) } | ConvertTo-Json |
