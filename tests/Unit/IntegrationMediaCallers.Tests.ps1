@@ -2,11 +2,27 @@
 param ()
 
 BeforeDiscovery {
-    if (-not (Get-Module -Name DscResource.Test -ListAvailable))
+    try
     {
-        & "$PSScriptRoot/../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
+        if (-not (Get-Module -Name 'DscResource.Test'))
+        {
+            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
+            {
+                # Resolve dependencies if the noop task has not run.
+                & "$PSScriptRoot/../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
+            }
+
+            $previousErrorActionPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Stop'
+            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
     }
-    Import-Module DscResource.Test -ErrorAction 'Stop'
+    catch [System.IO.FileNotFoundException]
+    {
+        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
+    }
+
     Import-Module "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1" -Force -ErrorAction 'Stop'
 }
 
