@@ -23,7 +23,7 @@ BeforeDiscovery {
         throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
     }
 
-    Import-Module "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1" -Force -ErrorAction 'Stop'
+    Import-Module "$PSScriptRoot/../TestHelpers/CommonTestHelper.psm1" -Force -ErrorAction 'Stop'
 }
 
 Describe 'Initialize-SqlIntegrationMedia' {
@@ -53,10 +53,10 @@ Describe 'Initialize-SqlIntegrationMedia' {
     BeforeAll {
         $script:previousCI = $env:SqlServerDscCI
         $env:SqlServerDscCI = $true
-        $PSDefaultParameterValues['Mock:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['Should-Invoke:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = 'IntegrationMediaDownload'
-        $PSDefaultParameterValues['InModuleScope:ModuleName'] = 'IntegrationMediaDownload'
+        $PSDefaultParameterValues['Mock:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['Should-Invoke:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = 'CommonTestHelper'
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = 'CommonTestHelper'
         $script:mockState = InModuleScope -ScriptBlock {
             $script:mockState = @{}
             $script:mockState
