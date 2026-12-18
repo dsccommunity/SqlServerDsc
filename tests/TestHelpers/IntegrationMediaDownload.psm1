@@ -87,9 +87,11 @@ function Initialize-SqlIntegrationMedia
         $ReportingServices
     )
 
-    if ($script:mediaDiscoveryErrors.ContainsKey($Configuration))
+    $mediaKind = if ($ReportingServices) { 'ReportingServices' } else { 'SqlIso' }
+    $cacheKey = '{0}/{1}' -f $Configuration, $mediaKind
+    if ($script:mediaDiscoveryErrors.ContainsKey($cacheKey))
     {
-        throw $script:mediaDiscoveryErrors[$Configuration]
+        throw $script:mediaDiscoveryErrors[$cacheKey]
     }
 
     $year = if ($Configuration -eq 'Integration_PowerBI') { '2022' } else { $Configuration -replace '^Integration_SQL|_RS$', '' }
@@ -152,7 +154,7 @@ function Initialize-SqlIntegrationMedia
     }
     catch
     {
-        $script:mediaDiscoveryErrors[$Configuration] = $_
+        $script:mediaDiscoveryErrors[$cacheKey] = $_
         throw
     }
 }

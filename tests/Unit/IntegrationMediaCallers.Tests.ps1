@@ -101,11 +101,32 @@ Describe 'Initialize-SqlIntegrationMedia' {
             Should-NotInvoke Save-SqlIntegrationMediaFile -Scope It
         }
 
-        It 'Should rethrow a terminal error without starting more downloads for the configuration' {
+        It 'Should rethrow a terminal error without downloading the failed media again' {
             $script:mockState.Fail = $true
             { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' } | Should-Throw
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' } | Should-Throw
+            Should-Invoke Save-SqlIntegrationMediaFile -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should reuse an existing ISO after the installer fails' {
+            $script:mockState.Fail = $true
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices } | Should-Throw
+            $script:mockState.Exists = $true
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019'
+
+            $result.FullName | Should-Be $script:mockExistingFile.FullName
             { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices } | Should-Throw
             Should-Invoke Save-SqlIntegrationMediaFile -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should acquire an installer after an independent ISO failure' {
+            $script:mockState.Fail = $true
+            { Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' } | Should-Throw
+            $script:mockState.Fail = $false
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019' -ReportingServices
+
+            $result.Name | Should-Be 'SQLServerReportingServices.exe'
+            Should-Invoke Save-SqlIntegrationMediaFile -Exactly -Times 2 -Scope It
         }
 
         It 'Should keep a failure in another configuration separate' {
