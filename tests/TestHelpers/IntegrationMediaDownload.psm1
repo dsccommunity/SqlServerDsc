@@ -127,7 +127,7 @@ function Initialize-SqlIntegrationMedia
             $fileName = 'SQL{0}.iso' -f $year
         }
 
-        $destination = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath $fileName
+        $destination = Join-Path -Path $env:TEMP -ChildPath $fileName
         $resourceName = if ($ReportingServices) { 'SqlRSSetup' } else { 'SqlSetup' }
         $configurationPath = Join-Path -Path $PSScriptRoot -ChildPath "../Integration/Resources/DSC_$resourceName.config.json"
         if (Test-Path -LiteralPath $configurationPath -PathType Leaf)

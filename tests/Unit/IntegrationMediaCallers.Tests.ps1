@@ -166,6 +166,24 @@ Describe 'Initialize-SqlIntegrationMedia' {
         }
     }
 
+    Context 'When TMP differs from the consumer TEMP directory' {
+        BeforeAll {
+            $script:mockPreviousTmp = $env:TMP
+            $env:TMP = $TestDrive
+        }
+
+        AfterAll {
+            $env:TMP = $script:mockPreviousTmp
+        }
+
+        It 'Should acquire media in the directory used by resource configuration' {
+            $result = Initialize-SqlIntegrationMedia -Configuration 'Integration_SQL2019'
+
+            $mockExpectedFile = [System.IO.FileInfo]::new((Join-Path $env:TEMP 'SQL2019.iso'))
+            $result.FullName | Should-Be $mockExpectedFile.FullName
+        }
+    }
+
     Context 'When the category is invalid' {
         It 'Should fail before acquiring any media' {
             { Initialize-SqlIntegrationMedia -Configuration 'Integration_Unknown' } | Should-Throw
