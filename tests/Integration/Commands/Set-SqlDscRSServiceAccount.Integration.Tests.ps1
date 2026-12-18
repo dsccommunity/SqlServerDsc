@@ -7,7 +7,7 @@ param ()
         account that was created in the Prerequisites tests. The Get-SqlDscRSServiceAccount
         tests run after this and verify the account was changed successfully.
 #>
-Describe 'Set-SqlDscRSServiceAccount' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Set-SqlDscRSServiceAccount' {
     Context 'When setting service account for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         BeforeAll {
             $computerName = Get-ComputerName

@@ -2,31 +2,23 @@
 param ()
 
 BeforeDiscovery {
-    try
+    if (-not (Get-Module -Name DscResource.Test -ListAvailable))
     {
-        if (-not (Get-Module -Name DscResource.Test))
-        {
-            if (-not (Get-Module -Name DscResource.Test -ListAvailable))
-            {
-                & "$PSScriptRoot/../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            Import-Module -Name DscResource.Test -Force -ErrorAction 'Stop'
-        }
+        & "$PSScriptRoot/../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
     }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
+    Import-Module DscResource.Test -ErrorAction 'Stop'
 }
 
-Describe 'Integration media dependency execution' {
+Describe 'Integration media discovery execution' {
     BeforeDiscovery {
         $mockScenarios = @(
-            @{ Scenario = 'SqlFailure'; Passed = 2; Failed = 1; Skipped = 3; Requests = 3; SqlSetup = $false; ReportingSetup = $true; BothSetup = $false }
-            @{ Scenario = 'ReportingFailure'; Passed = 3; Failed = 1; Skipped = 2; Requests = 3; SqlSetup = $true; ReportingSetup = $false; BothSetup = $false }
-            @{ Scenario = 'IndependentFailure'; Passed = 5; Failed = 1; Skipped = 0; Requests = 1; SqlSetup = $true; ReportingSetup = $true; BothSetup = $true }
-            @{ Scenario = 'Success'; Passed = 6; Failed = 0; Skipped = 0; Requests = 1; SqlSetup = $true; ReportingSetup = $true; BothSetup = $true }
+            @{ Scenario = 'SqlFailure'; Category = 'Integration_SQL2019'; Passed = 0; Failed = 0; Containers = 2; Requests = 3; Runtime = $false }
+            @{ Scenario = 'ReportingFailure'; Category = 'Integration_SQL2019_RS'; Passed = 0; Failed = 0; Containers = 2; Requests = 4; Runtime = $false }
+            @{ Scenario = 'ResourceReportingFailure'; Category = 'Integration_SQL2019'; Passed = 0; Failed = 0; Containers = 2; Requests = 4; Runtime = $false }
+            @{ Scenario = 'UnknownCategory'; Category = 'Unknown'; Passed = 0; Failed = 0; Containers = 2; Requests = 0; Runtime = $false }
+            @{ Scenario = 'IndependentFailure'; Category = 'Integration_SQL2019'; Passed = 1; Failed = 1; Containers = 0; Requests = 1; Runtime = $true }
+            @{ Scenario = 'Success'; Category = 'Integration_SQL2019_RS'; Passed = 2; Failed = 0; Containers = 0; Requests = 2; Runtime = $true }
+            @{ Scenario = 'PowerBISuccess'; Category = 'Integration_PowerBI'; Passed = 2; Failed = 0; Containers = 0; Requests = 2; Runtime = $true }
         )
     }
 
@@ -36,68 +28,75 @@ Describe 'Integration media dependency execution' {
         $script:mockPowerShellPath = (Get-Process -Id $PID).Path
         $script:mockPesterPath = (Get-Module -Name Pester).Path
         $script:mockHelperPath = (Resolve-Path "$PSScriptRoot/../TestHelpers/IntegrationMediaDownload.psm1").Path
-        $script:mockGuards = @{}
-
-        foreach ($media in @('SqlServer', 'ReportingServices', 'Both', 'Mount'))
-        {
-            $relativePath = switch ($media)
-            {
-                'SqlServer' { '../Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1' }
-                'ReportingServices' { '../Integration/Commands/Install-SqlDscReportingService.Integration.Tests.ps1' }
-                'Both' { '../Integration/Resources/DSC_SqlRS_Default.Integration.Tests.ps1' }
-                'Mount' { '../Integration/Commands/Prerequisites.Integration.Tests.ps1' }
-            }
-            $tokens = $null
-            $parseErrors = $null
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-                (Join-Path $PSScriptRoot $relativePath), [ref] $tokens, [ref] $parseErrors)
-
-            if ($media -eq 'Mount')
-            {
-                $script:mockGuards[$media] = $ast.Find({
-                    param ($node)
-                    $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'BeforeEach'
-                }, $true).Extent.Text
-            }
-            else
-            {
-                $describe = $ast.Find({
-                    param ($node)
-                    $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'Describe'
-                }, $true)
-                $skipParameter = $describe.CommandElements | Where-Object {
-                    $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq 'Skip'
-                }
-                $script:mockGuards[$media] = $skipParameter.Argument.Extent.Text
-            }
-
-            if (-not $script:mockGuards[$media])
-            {
-                throw "Missing integration media guard for $media."
-            }
-        }
+        $script:mockHookPath = (Resolve-Path "$PSScriptRoot/../Integration/Pester.BeforeContainer.ps1").Path
+        $tokens = $null
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            "$PSScriptRoot/../Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1", [ref] $tokens, [ref] $parseErrors)
+        $script:mockResourceRequest = $ast.Find({
+            param ($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Initialize-SqlIntegrationMedia'
+        }, $true).Extent.Text
+        if (-not $script:mockResourceRequest) { throw 'Missing Reporting Services discovery acquisition.' }
 
         $script:mockRunnerPath = Join-Path $TestDrive 'Invoke-Fixture.ps1'
         @'
-param ($PesterPath, $FixturePath, $ResultPath)
+param ($PesterPath, $HelperPath, $FixturePath, $ResultPath, $Scenario, $Category)
 function Invoke-Fixture
 {
     $ErrorActionPreference = 'Stop'
+    $env:TEST_CONFIGURATION = $Category
+    $env:TEMP = $FixturePath
+    $env:TMP = $FixturePath
+    $env:TMPDIR = $FixturePath
     Import-Module -Name $PesterPath -ErrorAction Stop
-    $configuration = New-PesterConfiguration
-    $configuration.Run.Path = $FixturePath
-    $configuration.Run.PassThru = $true
-    $configuration.Run.Exit = $false
-    $configuration.Run.Throw = $false
-    $configuration.Should.DisableV5 = $true
-    $configuration.TestRegistry.Enabled = $false
-    $configuration.Output.Verbosity = 'None'
-    $configuration.Output.CIFormat = 'None'
-    $result = Invoke-Pester -Configuration $configuration
-    $result | Select-Object PassedCount, FailedCount, SkippedCount, FailedContainersCount |
-        ConvertTo-Json | Set-Content -LiteralPath $ResultPath -Encoding UTF8
+    Import-Module -Name $HelperPath -Force -ErrorAction Stop
+    $mockState = @{ Scenario = $Scenario; Requests = 0; Delays = @() }
+    # Install the transport stub before Pester enters discovery. No Pester
+    # internals or real downloads are involved, and the child is disposable.
+    & (Get-Module IntegrationMediaDownload) {
+        param ($state)
+        $script:mockState = $state
+        function script:Open-SqlIntegrationMediaResponse {
+            param ([System.Uri] $Uri)
+            $script:mockState.Requests++
+            if (($script:mockState.Scenario -eq 'SqlFailure' -and $Uri.AbsolutePath.EndsWith('.iso')) -or
+                ($script:mockState.Scenario -in @('ReportingFailure', 'ResourceReportingFailure') -and $Uri.AbsolutePath.EndsWith('.exe')))
+            {
+                throw [System.Net.WebException]::new('Fixture receive failure', $null, [System.Net.WebExceptionStatus]::ReceiveFailure, $null)
+            }
+            $response = [pscustomobject] @{ ContentLength = 8 }
+            $response | Add-Member -MemberType ScriptMethod -Name GetResponseStream -Value {
+                [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('complete'))
+            }
+            $response | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $null = 1 }
+            return $response
+        }
+        function script:Start-Sleep {
+            param ($Seconds)
+            $script:mockState.Delays += $Seconds
+        }
+    } $mockState
+    $pesterConfiguration = New-PesterConfiguration
+    $pesterConfiguration.Run.Path = $FixturePath
+    $pesterConfiguration.Run.RepoRoot = $FixturePath
+    $pesterConfiguration.Run.PassThru = $true
+    $pesterConfiguration.Run.Exit = $false
+    $pesterConfiguration.Run.Throw = $false
+    $pesterConfiguration.Should.DisableV5 = $true
+    $pesterConfiguration.TestRegistry.Enabled = $false
+    $pesterConfiguration.Output.Verbosity = 'None'
+    $pesterConfiguration.Output.CIFormat = 'None'
+    $result = Invoke-Pester -Configuration $pesterConfiguration
+    [pscustomobject]@{
+        Result = $result.Result
+        Passed = $result.PassedCount
+        Failed = $result.FailedCount
+        Containers = $result.FailedContainersCount
+        Requests = $mockState.Requests
+        Delays = @($mockState.Delays)
+    } | ConvertTo-Json | Set-Content -LiteralPath $ResultPath -Encoding UTF8
 }
 Invoke-Fixture
 exit 0
@@ -109,110 +108,67 @@ exit 0
     }
 
     Context 'When running the <Scenario> fixture' -ForEach $mockScenarios {
-        It 'Should preserve failure and run only work with available media' {
+        It 'Should stop unavailable media before setup and preserve ordinary test execution' {
             $mockFixturePath = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Path $mockFixturePath
             $mockResultPath = Join-Path $mockFixturePath 'result.json'
-            $mockFailures = if ($Scenario -in @('SqlFailure', 'ReportingFailure')) { 3 } else { 0 }
-            $mockExtension = if ($Scenario -eq 'ReportingFailure') { '.exe' } else { '.iso' }
-            $mockBootstrap = @'
-BeforeDiscovery { Import-Module -Name 'HELPER' -Force -ErrorAction Stop }
-Describe 'Acquisition' {
-    BeforeAll {
-        $PSDefaultParameterValues['Mock:ModuleName'] = 'IntegrationMediaDownload'
-        $script:mockFixtureState = InModuleScope -ModuleName IntegrationMediaDownload -ScriptBlock {
-            $script:mockFixtureState = @{ Failures = FAILURES; Requests = 0; Delays = @() }
-            $script:mockFixtureState
-        }
-        Mock Open-SqlIntegrationMediaResponse {
-            $script:mockFixtureState.Requests++
-            if ($script:mockFixtureState.Failures -gt 0)
-            {
-                $script:mockFixtureState.Failures--
-                throw [System.Net.WebException]::new('Fixture receive failure', $null, [System.Net.WebExceptionStatus]::ReceiveFailure, $null)
-            }
-            $response = [pscustomobject] @{ ContentLength = 8 }
-            $response | Add-Member -MemberType ScriptMethod -Name GetResponseStream -Value {
-                [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('complete'))
-            }
-            $response | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $null = 1 }
-            return $response
-        }
-        Mock Start-Sleep { $script:mockFixtureState.Delays += $Seconds }
-    }
-    It 'Should acquire prerequisites' {
-        $null = Save-SqlIntegrationMediaFile -Uri 'https://example.test/media' -DestinationPath 'DESTINATION'
-        INDEPENDENT_FAILURE
-    }
-    Context 'Mount' {
-        MOUNT_GUARD
-        It 'Should execute mounting' { 'mount' | Set-Content 'MARKERS/mount.txt' }
-    }
-    AfterAll {
-        $script:mockFixtureState | ConvertTo-Json | Set-Content 'MARKERS/requests.json'
-        'cleanup' | Set-Content 'MARKERS/cleanup.txt'
-        $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    }
-}
-'@
-            $mockIndependentFailure = if ($Scenario -eq 'IndependentFailure') { "throw 'Fixture unrelated failure'" } else { '' }
-            $mockBootstrap.Replace('HELPER', $script:mockHelperPath.Replace("'", "''")).
-                Replace('FAILURES', [string] $mockFailures).
-                Replace('DESTINATION', (Join-Path $mockFixturePath "media$mockExtension").Replace("'", "''")).
-                Replace('INDEPENDENT_FAILURE', $mockIndependentFailure).
-                Replace('MOUNT_GUARD', $script:mockGuards.Mount).
-                Replace('MARKERS', $mockFixturePath.Replace("'", "''")) |
-                Set-Content -LiteralPath (Join-Path $mockFixturePath '01-Acquisition.Tests.ps1') -Encoding UTF8
+            (". '" + $script:mockHookPath.Replace("'", "''") + "'") |
+                Set-Content -LiteralPath (Join-Path $mockFixturePath 'Pester.BeforeContainer.ps1') -Encoding UTF8
 
-            foreach ($media in @('SqlServer', 'ReportingServices', 'Both'))
+            foreach ($name in @('First', 'Second'))
             {
+                $mockDiscovery = if ($Scenario -eq 'ResourceReportingFailure' -and $name -eq 'First')
+                {
+                    'BeforeDiscovery { ' + $script:mockResourceRequest + ' }'
+                }
+                else { '' }
+                $mockFailure = if ($Scenario -eq 'IndependentFailure' -and $name -eq 'First')
+                {
+                    "throw 'Fixture unrelated failure'"
+                }
+                else { '' }
                 @'
-BeforeAll { 'setup' | Set-Content 'MARKERS/MEDIA-setup.txt' }
-Describe 'MEDIA' -Skip:GUARD {
-    It 'Should execute dependent work' { 'body' | Set-Content 'MARKERS/MEDIA-body.txt' }
+DISCOVERY
+BeforeAll { 'setup' | Set-Content 'MARKERS/NAME-setup.txt' }
+AfterAll { 'cleanup' | Set-Content 'MARKERS/NAME-cleanup.txt' }
+Describe 'NAME' {
+    It 'Should run with available media' {
+        'body' | Set-Content 'MARKERS/NAME-body.txt'
+        FAILURE
+    }
 }
-'@.Replace('GUARD', $script:mockGuards[$media]).Replace('MEDIA', $media).
+'@.Replace('DISCOVERY', $mockDiscovery).Replace('FAILURE', $mockFailure).Replace('NAME', $name).
                     Replace('MARKERS', $mockFixturePath.Replace("'", "''")) |
-                    Set-Content -LiteralPath (Join-Path $mockFixturePath "02-$media.Tests.ps1") -Encoding UTF8
+                    Set-Content -LiteralPath (Join-Path $mockFixturePath "$name.Tests.ps1") -Encoding UTF8
             }
-            @'
-Describe 'Independent' {
-    It 'Should continue independent work' { 'independent' | Set-Content 'MARKERS/independent.txt' }
-}
-'@.Replace('MARKERS', $mockFixturePath.Replace("'", "''")) |
-                Set-Content -LiteralPath (Join-Path $mockFixturePath '03-Independent.Tests.ps1') -Encoding UTF8
 
-            # Isolate intentional fixture failures from this unit run and its reports.
-            $mockOutput = & $script:mockPowerShellPath -NoProfile -NonInteractive -File $script:mockRunnerPath -PesterPath $script:mockPesterPath -FixturePath $mockFixturePath -ResultPath $mockResultPath 2>&1
+            $mockOutput = & $script:mockPowerShellPath -NoProfile -NonInteractive -File $script:mockRunnerPath -PesterPath $script:mockPesterPath -HelperPath $script:mockHelperPath -FixturePath $mockFixturePath -ResultPath $mockResultPath -Scenario $Scenario -Category $Category 2>&1
             $LASTEXITCODE | Should-Be 0 -Because ($mockOutput -join [System.Environment]::NewLine)
             Test-Path -LiteralPath $mockResultPath | Should-BeTrue
             $mockResult = Get-Content -LiteralPath $mockResultPath -Raw | ConvertFrom-Json
-            $mockResult.PassedCount | Should-Be $Passed
-            $mockResult.FailedCount | Should-Be $Failed
-            $mockResult.SkippedCount | Should-Be $Skipped
-            $mockResult.FailedContainersCount | Should-Be 0
-
-            foreach ($media in @('SqlServer', 'ReportingServices', 'Both'))
+            $mockResult.Passed | Should-Be $Passed
+            $mockResult.Failed | Should-Be $Failed
+            $mockResult.Containers | Should-Be $Containers
+            $mockResult.Requests | Should-Be $Requests
+            $mockResult.Result | Should-Be $(if ($Failed -eq 0 -and $Containers -eq 0) { 'Passed' } else { 'Failed' })
+            foreach ($name in @('First', 'Second'))
             {
-                $mockExpected = switch ($media) { 'SqlServer' { $SqlSetup }; 'ReportingServices' { $ReportingSetup }; 'Both' { $BothSetup } }
-                Test-Path -LiteralPath (Join-Path $mockFixturePath "$media-setup.txt") | Should-Be $mockExpected
-                Test-Path -LiteralPath (Join-Path $mockFixturePath "$media-body.txt") | Should-Be $mockExpected
+                foreach ($phase in @('setup', 'body', 'cleanup'))
+                {
+                    Test-Path -LiteralPath (Join-Path $mockFixturePath "$name-$phase.txt") | Should-Be $Runtime
+                }
             }
-            Test-Path -LiteralPath (Join-Path $mockFixturePath 'mount.txt') | Should-Be $SqlSetup
-            Test-Path -LiteralPath (Join-Path $mockFixturePath 'cleanup.txt') | Should-BeTrue
-            Test-Path -LiteralPath (Join-Path $mockFixturePath 'independent.txt') | Should-BeTrue
-            $mockTransfers = Get-Content -LiteralPath (Join-Path $mockFixturePath 'requests.json') -Raw | ConvertFrom-Json
-            $mockTransfers.Requests | Should-Be $Requests
-            if ($mockFailures -gt 0)
+            if ($Scenario -in @('SqlFailure', 'ReportingFailure', 'ResourceReportingFailure'))
             {
-                $mockTransfers.Delays | Should-BeCollection -Count 2
-                $mockTransfers.Delays[0] | Should-Be 5
-                $mockTransfers.Delays[1] | Should-Be 10
+                $mockResult.Delays | Should-BeCollection -Count 2
+                $mockResult.Delays[0] | Should-Be 5
+                $mockResult.Delays[1] | Should-Be 10
             }
             else
             {
-                $mockTransfers.Delays | Should-BeCollection -Count 0
+                $mockResult.Delays | Should-BeCollection -Count 0
             }
+            @(Get-ChildItem -LiteralPath $mockFixturePath -Filter '*.partial').Count | Should-Be 0
         }
     }
 }

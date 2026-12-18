@@ -27,7 +27,7 @@ BeforeAll {
         9. Restart-SqlDscRSService - Final service restart
         10. Test-SqlDscRSAccessible - Validate site accessibility
 #>
-Describe 'Post.ServiceAccountChange.SQL2019-2022.RS' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Post.ServiceAccountChange.SQL2019-2022.RS' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
     BeforeAll {
         $script:instanceName = 'SSRS'
         $script:configuration = Get-SqlDscRSConfiguration -InstanceName $script:instanceName -ErrorAction 'Stop'

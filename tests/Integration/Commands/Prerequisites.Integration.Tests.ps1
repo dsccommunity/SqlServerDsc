@@ -3,7 +3,6 @@ param ()
 
 BeforeAll {
     Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
-    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaDownload.psm1') -Force -ErrorAction 'Stop'
 }
 
 # CSpell: ignore Remoting
@@ -107,46 +106,11 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Download correct SQL Server media' {
-        # Download the ISO directly so a stalled SSEI installer cannot block setup.
-        It 'Should download SQL Server 2016 media' -Tag @('Integration_SQL2016') {
-            $url = 'https://download.microsoft.com/download/9/0/7/907AD35F-9F9C-43A5-9789-52470555DB90/ENU/SQLServer2016SP1-FullSlipstream-x64-ENU.iso'
-
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'media.iso'
-        }
-
-        It 'Should download SQL Server 2017 media' -Tag @('Integration_SQL2017', 'Integration_SQL2017_RS') {
-            $url = 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU.iso'
-
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'media.iso'
-        }
-
-        It 'Should download SQL Server 2019 media' -Tag @('Integration_SQL2019', 'Integration_SQL2019_RS') {
-            $url = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
-
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'media.iso'
-        }
-
-        It 'Should download SQL Server 2022 media' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2022_RS') {
-            $url = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
-
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'media.iso'
-        }
-
-        It 'Should download SQL Server 2025 media' -Tag @('Integration_SQL2025') {
-            $url = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
-
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path $env:TEMP -ChildPath 'media.iso') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'media.iso'
+    Context 'Verify SQL Server media' {
+        It 'Should have a completed SQL Server ISO' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
+            $script:mediaFile = Get-Item -LiteralPath $env:IsoImagePath -ErrorAction 'Stop'
+            $mediaFile.Extension | Should-Be '.iso'
+            $mediaFile.Length | Should-BeGreaterThan 0
         }
     }
 
@@ -249,53 +213,15 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Download correct SQL Server 2017 Reporting Services installation executable' {
-        It 'Should download SQL Server 2017 Reporting Services installation executable' -Tag @('Integration_SQL2017_RS') {
-            # Microsoft SQL Server 2017 Reporting Services (14.0.601.20 - 2023-02-14) - https://www.microsoft.com/en-us/download/details.aspx?id=55252
-            $url = 'https://download.microsoft.com/download/e/6/4/e6477a2a-9b58-40f7-8ad6-62bb8491ea78/SQLServerReportingServices.exe'
-
-            # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
+    Context 'Verify Reporting Services media' {
+        It 'Should have a completed Reporting Services installer' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
+            $fileName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI') { 'PowerBIReportServer.exe' } else { 'SQLServerReportingServices.exe' }
+            $mediaFile = Get-Item -LiteralPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath $fileName) -ErrorAction 'Stop'
+            $mediaFile.Length | Should-BeGreaterThan 0
         }
     }
 
-    Context 'Download correct SQL Server 2019 Reporting Services installation executable' {
-        It 'Should download SQL Server 2019 Reporting Services installation executable' -Tag @('Integration_SQL2019_RS') {
-            # Microsoft SQL Server 2017 Reporting Services (15.0.1103.41 - 2025-01-06) - https://www.microsoft.com/en-us/download/details.aspx?id=100122
-            $url = 'https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe'
 
-            # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
 
-            $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
-        }
-    }
 
-    Context 'Download correct SQL Server 2022 Reporting Services installation executable' {
-        It 'Should download SQL Server 2022 Reporting Services installation executable' -Tag @('Integration_SQL2022_RS') {
-            # Microsoft SQL Server 2017 Reporting Services (16.0.1116.38 - 2025-01-06) - https://www.microsoft.com/en-us/download/details.aspx?id=104502
-            $url = 'https://download.microsoft.com/download/8/3/2/832616ff-af64-42b5-a0b1-5eb07f71dec9/SQLServerReportingServices.exe'
-
-            # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'SQLServerReportingServices.exe') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'SQLServerReportingServices.exe'
-        }
-    }
-
-    Context 'Download correct Power BI Report Server installation executable' {
-        # This should always use the latest version of Power BI Report Server, and use the latest tag used in pipeline.
-        It 'Should download Power BI Report Server installation executable' -Tag @('Integration_PowerBI') {
-            # https://sqlserverbuilds.blogspot.com/2021/04/power-bi-report-server-versions.html
-            # 15.0.1117.98 - 2025-01-22
-            $url = 'https://download.microsoft.com/download/2/7/3/2739a88a-4769-4700-8748-1a01ddf60974/PowerBIReportServer.exe'
-
-            # Put the executable in a temporary folder that can be accessed by other tests
-            $script:mediaFile = Save-SqlIntegrationMediaFile -Uri $url -DestinationPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath 'PowerBIReportServer.exe') -ErrorAction 'Stop'
-
-            $mediaFile.Name | Should-Be 'PowerBIReportServer.exe'
-        }
-    }
 }
