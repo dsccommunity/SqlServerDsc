@@ -221,7 +221,15 @@ function Save-SqlIntegrationMediaFile
                     $response.Dispose()
                 }
 
-                Move-Item -LiteralPath $partialPath -Destination $DestinationPath -Force -ErrorAction 'Stop'
+                if ([System.IO.File]::Exists($DestinationPath))
+                {
+                    [System.IO.File]::Replace($partialPath, $DestinationPath,
+                        [System.Management.Automation.Language.NullString]::Value)
+                }
+                else
+                {
+                    [System.IO.File]::Move($partialPath, $DestinationPath)
+                }
                 return Get-Item -LiteralPath $DestinationPath -ErrorAction 'Stop'
             }
             catch
