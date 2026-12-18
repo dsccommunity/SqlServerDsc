@@ -8,14 +8,8 @@ BeforeAll {
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    $env:SqlServerDscCI = $true
-
     # Integration tests are run on the DSCSQLTEST instance
     $script:sqlServerInstance = 'DSCSQLTEST'
-}
-
-AfterAll {
-    $env:SqlServerDscCI = $null
 }
 
 Describe 'Test-SqlDscIsAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025' {
