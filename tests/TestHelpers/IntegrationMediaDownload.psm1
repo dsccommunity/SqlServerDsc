@@ -16,16 +16,6 @@
         None.
 #>
 $script:mediaDiscoveryErrors = @{}
-$localizedDataParameters = @{
-    BindingVariable = 'localizedData'
-    BaseDirectory = $PSScriptRoot
-    FileName = 'IntegrationMediaDownload.strings.psd1'
-    ErrorAction = 'Stop'
-}
-$previousErrorActionPreference = $ErrorActionPreference
-$ErrorActionPreference = 'Stop'
-Import-LocalizedData @localizedDataParameters
-$ErrorActionPreference = $previousErrorActionPreference
 
 <#
     .SYNOPSIS
@@ -141,7 +131,7 @@ function Initialize-SqlIntegrationMedia
             $uri = $reportingMediaUrls[$key]
             if (-not $uri)
             {
-                throw ($script:localizedData.NoReportingInstaller -f $Configuration)
+                throw ('No separate Reporting Services installer is configured for {0}.' -f $Configuration)
             }
             $fileName = if ($key -eq 'PowerBI') { 'PowerBIReportServer.exe' } else { 'SQLServerReportingServices.exe' }
         }
@@ -165,7 +155,7 @@ function Initialize-SqlIntegrationMedia
             $configuredPaths = @($configurationData.AllNodes.$pathProperty | Select-Object -Unique)
             if ($configuredPaths.Count -ne 1 -or [System.String]::IsNullOrWhiteSpace($configuredPaths[0]))
             {
-                throw ($script:localizedData.InvalidMediaConfiguration -f $pathProperty, $configurationPath)
+                throw ('Specify one {0} in {1}.' -f $pathProperty, $configurationPath)
             }
             $destination = $configuredPaths[0]
         }
@@ -259,13 +249,13 @@ function Save-SqlIntegrationMediaFile
                     if ($response.ContentLength -ge 0 -and $receivedLength -ne $response.ContentLength)
                     {
                         throw [System.Net.WebException]::new(
-                            $script:localizedData.IncompleteDownload,
+                            'Integration media download did not receive the expected number of bytes.',
                             [System.Net.WebExceptionStatus]::ReceiveFailure)
                     }
 
                     if ($receivedLength -eq 0)
                     {
-                        throw [System.IO.InvalidDataException]::new($script:localizedData.EmptyDownload)
+                        throw [System.IO.InvalidDataException]::new('Integration media download was empty.')
                     }
                 }
                 finally
@@ -367,7 +357,9 @@ function Save-SqlIntegrationMediaFile
                     Remove-Item -LiteralPath $partialPath -Force -ErrorAction 'Stop'
                 }
 
-                Write-Warning -Message ($script:localizedData.RetryingDownload -f $attempt, $delaySeconds)
+                Write-Warning -Message (
+                    'Integration media download attempt {0}/3 failed transiently; retrying in {1} seconds.' -f
+                    $attempt, $delaySeconds)
                 Start-Sleep -Seconds $delaySeconds
             }
         }
