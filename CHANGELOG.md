@@ -63,7 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Retry transient SQL ISO and Reporting Services installer download failures
     in command/resource prerequisites, and reject incomplete transfers.
   - Acquire integration media during discovery so unavailable prerequisites fail
-    before runtime setup. ([issue #2535](https://github.com/dsccommunity/SqlServerDsc/issues/2535))
+    before runtime setup, while honoring configured resource media paths.
+    ([issue #2535](https://github.com/dsccommunity/SqlServerDsc/issues/2535))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
