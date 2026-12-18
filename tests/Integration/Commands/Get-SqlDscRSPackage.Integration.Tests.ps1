@@ -10,8 +10,7 @@ Describe 'Get-SqlDscRSPackage' {
 
     Context 'When getting package information for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         BeforeAll {
-            $script:temporaryFolder = Get-TemporaryFolder
-            $script:reportingServicesExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'SQLServerReportingServices.exe'
+            $script:reportingServicesExecutable = $env:ReportingServicesMediaPath
         }
 
         It 'Should return the package information for SSRS' {
@@ -26,8 +25,7 @@ Describe 'Get-SqlDscRSPackage' {
 
     Context 'When getting package information for Power BI Report Server' -Tag @('Integration_PowerBI') {
         BeforeAll {
-            $script:temporaryFolder = Get-TemporaryFolder
-            $script:powerBIReportServerExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'PowerBIReportServer.exe'
+            $script:powerBIReportServerExecutable = $env:ReportingServicesMediaPath
         }
 
         It 'Should return the package information for PBIRS' {
@@ -56,8 +54,7 @@ Describe 'Get-SqlDscRSPackage' {
 
     Context 'When using Force parameter to bypass validation' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         BeforeAll {
-            $script:temporaryFolder = Get-TemporaryFolder
-            $script:reportingServicesExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'SQLServerReportingServices.exe'
+            $script:reportingServicesExecutable = $env:ReportingServicesMediaPath
         }
 
         It 'Should return file version information with Force parameter' {

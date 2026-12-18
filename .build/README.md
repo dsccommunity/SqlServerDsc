@@ -29,6 +29,10 @@ in `BeforeDiscovery`, using `TEST_CONFIGURATION` to select the version. The
 Reporting Services resource setup requests its installer in `BeforeDiscovery`
 because its SQL categories are also used by jobs that do not need that installer.
 Prerequisite tests verify the files and mount the ISO during normal execution.
+Acquisition shares the selected paths through `IsoImagePath` and
+`ReportingServicesMediaPath`. Command tests use these paths, including resource
+JSON overrides, instead of reconstructing default file locations. Resource-led
+Reporting Services discovery also sets the installer path for later commands.
 
 Completed files are reused when the hook runs for the next container. An
 exhausted transfer fails discovery before runtime setup. The helper retains

@@ -4,7 +4,9 @@ param ()
 BeforeDiscovery {
     if ($env:TEST_CONFIGURATION -in @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_PowerBI'))
     {
-        $null = Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        $env:ReportingServicesMediaPath = (
+            Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        ).FullName
     }
 
     <#
