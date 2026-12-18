@@ -33,6 +33,9 @@ AfterAll {
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
+
+        # Allow time for RunAs profile cleanup after the LCM becomes idle (issue #2532).
+        $runAsProfileDelaySeconds = 1
     }
 
     Context ('When using configuration <_>') -ForEach @(
@@ -68,6 +71,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -91,6 +96,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -128,6 +135,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -151,6 +160,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -188,6 +199,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -211,6 +224,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -248,6 +263,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -271,6 +288,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -308,6 +327,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -331,6 +352,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -368,6 +391,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -391,6 +416,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -428,6 +455,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -451,6 +480,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
@@ -488,6 +519,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -511,6 +544,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }

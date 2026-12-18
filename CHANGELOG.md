@@ -7,14 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- DSC_SqlRS
+  - Added the optional parameter `DatabaseName` to configure a custom-named or
+    existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
+    Catalog existence is checked for both explicitly configured and automatically
+    derived database names before any catalog-creation script is executed. The
+    resource fails closed when the SQL login cannot safely determine absence.
+    Existing databases must contain the core Reporting Services catalog schema;
+    incomplete or unverifiable databases are preserved rather than recreated.
+    When an existing catalog requires scale-out activation, the resource now
+    reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
+    `.github/instructions/` that match each file's path.
+  - Added guidance for writing documentation in ASD-STE100 Simplified
+    Technical English, including resource descriptions and parameter help
+    for MOF-based and class-based resources. The guidance covers how to
+    document the minimum permissions for each operation.
+    ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Share the integration-test discovery bootstrap through a folder-level
     Pester setup file, using the latest stable Pester release.
+  - Log ISO mount, volume, and drive details in the SQL Server command
+    integration tests to help diagnose missing drive letters in CI.
+- SqlSetup
+  - `Get-TargetResource` now returns the failover cluster group name, network
+    name and IP address of an Analysis Services-only failover cluster instance,
+    from the cluster resource of its Analysis Services service, so that
+    `Test-TargetResource` can evaluate the `FailoverCluster*` parameters when
+    `Features` contains `AS` and no clustered Database Engine is installed. It
+    connects to such an instance through the virtual network name of the
+    cluster resource, without an instance name, and does not connect when the
+    configured network name does not match it.
+    ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
+- SqlRS
+  - Added parameter `StatementTimeout` to configure the SQL connection and query
+    timeout used when creating the Reporting Services databases.
+    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 
 ### Fixed
 
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
+- DSC_SqlRS
+  - Honor `StatementTimeout` during desired-state catalog and metadata checks.
+  - Preserve existing URL reservations during catalog or endpoint changes when
+    URL reservation parameters are omitted.
+  - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
+  - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
+  - Clarify marker-table checks and metadata permissions for existing catalogs.
+  - Verify SQL connectivity and catalog existence on every desired-state test.
+  - Preserve initialized catalog names when `DatabaseName` is omitted, while
+    continuing to check connectivity and catalog existence.
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
+
 - SqlServerDsc
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
+    in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
+    reduce intermittent failures with registry error 1018.
+    ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
+  - Wait for mounted integration media to expose a drive letter and accessible
+    setup.exe before exporting the ISO drive path.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
   - Download SQL Server Developer ISOs directly in integration prerequisites
     so an unresponsive media bootstrapper cannot block the test matrix.
   - Restore build dependencies from the configured repository so that
@@ -27,12 +85,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Several integration tests wrongly said that the command `Test-DscConfiguration`
     return `$true` when it is in fact return the string value `'True'`.
   - Some integration tests still wasn't converted correctly to Pester 6 syntax
+  - Limited integration jobs to 120 minutes so stalled media downloads do not
+    occupy a Microsoft-hosted agent for approximately six hours.
+    ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
   - The build script `Test-ShouldRunDscResourceIntegrationTests.ps1` now
     checks for changed DSC resource integration test files before returning
     early when no changes exist under the source folder, so changes that only
     affect the integration tests trigger the DSC resource integration tests.
+- SqlSetup
+  - The test for the Replication feature now also treats the registry value
+    `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
+    as installed, so the feature is no longer reported as missing after a
+    successful install.
+    ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
 - DSC_SqlRS and DSC_SqlWindowsFirewall
   - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
+- SqlWindowsFirewall
+  - The resource now recognizes the standalone SQL Server Reporting Services
+    (SQL Server 2017 and later) on the default instance, which uses the service
+    name `SQLServerReportingServices`, so the feature `RS` firewall rules are
+    created and verified.
+    ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
@@ -52,19 +125,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
 - SqlRole
   - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
+- SqlSetup
+  - `Get-TargetResource` no longer connects to Analysis Services when `AS` is
+    not one of the desired features, so `Test-TargetResource` and
+    `Set-TargetResource` no longer fail when Analysis Services is installed
+    but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+  - `Get-TargetResource` now also reads the Database Engine properties
+    (connecting to the instance for service accounts, TempDB and sysadmin
+    members) only when `SQLENGINE` is one of the desired features, so
+    installing or testing other features no longer fails when the Database
+    Engine is installed but its service is stopped or disabled. A failover
+    cluster still reads them to compare the cluster parameters.
+    ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
 - SqlSecureConnection
   - Re-enabled the integration tests for SQL Server 2025. The test helper
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+  - Fixed the private key permission evaluation and setting for certificates
+    whose private key is stored by a CNG key storage provider. The obsolete
+    property `PrivateKey` returns `$null` for such a key, so the key is now
+    read using the method `GetRSAPrivateKey()` and is found in the folder
+    `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+    Added integration tests that apply the resource with a certificate stored
+    by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
+    later.
+  - Now throws an error before changing the encryption settings, any
+    permission or the service when the private key file of the certificate
+    cannot be found, instead of resolving the path to the key folder itself
+    ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+- SqlEndpoint
+  - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
+    and `IpAddress` when they are specified. Their default values are only
+    used when the endpoint is created, so an endpoint that listens on another
+    port or IP address no longer reports that it is not in the desired state
+    when the parameters are left out ([issue #1099](https://github.com/dsccommunity/SqlServerDsc/issues/1099)).
+- SqlAGListener
+  - Fixed `Get-TargetResource` to report the listener as absent instead of
+    throwing when its availability group does not exist. `Test-TargetResource`
+    now returns `$true` for `Ensure = 'Absent'` and `$false` for
+    `Ensure = 'Present'` in this case
+    ([issue #1708](https://github.com/dsccommunity/SqlServerDsc/issues/1708)).
+  - Fixed `Get-TargetResource` to return the port as `0` instead of throwing
+    when SMO returns `-1` as the port number of the listener, so the resource
+    can set the port again ([issue #1360](https://github.com/dsccommunity/SqlServerDsc/issues/1360)).
 
 ### Changed
 
+- SqlAudit
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
+- SqlRS
+  - Updated the resource README with guidance on choosing a catalog,
+    granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
   - Bump codeql-action/upload-sarif to v4.37.4
   - Update tests to Pester 6 syntax where supported.
+  - Moved the repository instructions to `AGENTS.md` and updated the test
+    guidelines and examples to use Pester 6 syntax.
+  - Removed the `gh` workflow for issues and comments from `AGENTS.md`
+    ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
   - Added Windows user credential format guidance to the credential overview
     documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
 - SqlScript

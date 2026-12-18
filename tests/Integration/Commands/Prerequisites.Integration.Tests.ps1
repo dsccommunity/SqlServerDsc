@@ -4,6 +4,8 @@ param ()
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
+    Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
+
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
@@ -155,16 +157,33 @@ Describe 'Prerequisites' {
 
     Context 'Mount SQL Server media' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should mount the media to a drive letter' {
+            Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
+
             $mountedImage = Mount-DiskImage -ImagePath $script:mediaFile
+
+            if ($null -eq $mountedImage)
+            {
+                Write-Verbose -Message 'Mount-DiskImage returned no image object.' -Verbose
+            }
+            elseif ($mountedImage -is [Microsoft.Management.Infrastructure.CimInstance])
+            {
+                Write-Verbose -Message ('Mount-DiskImage: Attached={0}; DevicePath="{1}".' -f $mountedImage.Attached, $mountedImage.DevicePath) -Verbose
+            }
+            else
+            {
+                Write-Verbose -Message ('Mount-DiskImage returned an unexpected type: {0}.' -f $mountedImage.GetType().FullName) -Verbose
+            }
+
             $mountedImage | Should-HaveType 'Microsoft.Management.Infrastructure.CimInstance'
 
-            $mountedVolume = Get-Volume -DiskImage $mountedImage
-            $mountedVolume.DriveLetter | Should-BeTruthy
+            # Attachment can complete before volume discovery and setup media access.
+            $mediaVolume = Wait-SqlIntegrationMediaVolume -DiskImage $mountedImage -Verbose
 
-            $env:IsoDriveLetter = $mountedVolume.DriveLetter
+            $env:IsoDriveLetter = $mediaVolume.DriveLetter
             $env:IsoDriveLetter | Should-BeTruthy
 
-            $env:IsoDrivePath = (Get-PSDrive -Name $env:IsoDriveLetter).Root
+            $env:IsoDrivePath = $mediaVolume.DrivePath
+
             $env:IsoDrivePath | Should-Be ('{0}:\' -f $env:IsoDriveLetter)
         }
 

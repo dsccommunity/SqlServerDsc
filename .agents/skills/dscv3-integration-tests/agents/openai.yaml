@@ -1,0 +1,5 @@
+interface:
+  display_name: "DSC v3 Integration Tests"
+  short_description: "Create a DSC v3 resource integration test"
+policy:
+  allow_implicit_invocation: true
