@@ -1,26 +1,19 @@
 <#
     .SYNOPSIS
-        Downloads SQL Server and Reporting Services test media with bounded retries.
+        Provides discovery-time acquisition of integration test media.
 
     .DESCRIPTION
-        Retries recognized transient HTTP and transport failures. Publishes the
-        destination only after a download completes, and removes partial files.
-
-    .PARAMETER Uri
-        The Microsoft ISO or installer download URI.
-
-    .PARAMETER DestinationPath
-        The full path of the downloaded media file.
+        Selects SQL Server and Reporting Services media, reuses completed files
+        and caches terminal acquisition errors for each media dependency.
 
     .EXAMPLE
-        Save-SqlIntegrationMediaFile -Uri $mediaUri -DestinationPath $mediaPath
+        Import-Module ./tests/TestHelpers/IntegrationMediaDownload.psm1
 
     .INPUTS
         None.
 
     .OUTPUTS
-        System.IO.FileInfo
-        The completed media file.
+        None.
 #>
 $script:mediaDiscoveryErrors = @{}
 $localizedDataParameters = @{
@@ -34,6 +27,27 @@ $ErrorActionPreference = 'Stop'
 Import-LocalizedData @localizedDataParameters
 $ErrorActionPreference = $previousErrorActionPreference
 
+<#
+    .SYNOPSIS
+        Opens a response for an integration media download.
+
+    .DESCRIPTION
+        Creates a streaming web response with bounded connection and read timeouts.
+        The caller must dispose the returned response after reading its stream.
+
+    .PARAMETER Uri
+        The Microsoft ISO or installer download URI.
+
+    .EXAMPLE
+        $response = Open-SqlIntegrationMediaResponse -Uri $mediaUri
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        System.Net.WebResponse
+        The transport response that owns the download stream.
+#>
 function Open-SqlIntegrationMediaResponse
 {
     [CmdletBinding()]
@@ -169,6 +183,30 @@ function Initialize-SqlIntegrationMedia
     }
 }
 
+<#
+    .SYNOPSIS
+        Downloads SQL Server and Reporting Services test media with bounded retries.
+
+    .DESCRIPTION
+        Retries recognized transient HTTP and transport failures. Publishes the
+        destination only after a download completes, and removes partial files.
+
+    .PARAMETER Uri
+        The Microsoft ISO or installer download URI.
+
+    .PARAMETER DestinationPath
+        The full path of the downloaded media file.
+
+    .EXAMPLE
+        Save-SqlIntegrationMediaFile -Uri $mediaUri -DestinationPath $mediaPath
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        System.IO.FileInfo
+        The completed media file.
+#>
 function Save-SqlIntegrationMediaFile
 {
     [CmdletBinding()]
