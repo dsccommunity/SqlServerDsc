@@ -41,12 +41,7 @@ without repeating the download attempts. No per-suite skip declarations or
 global first-failure policy are required. Unrelated runtime failures keep
 Pester's normal behavior. Keep the existing sequential pipeline file order.
 
-`tests/Unit/IntegrationMediaDependency.Tests.ps1` runs controlled execution
-fixtures in isolated PowerShell processes as part of the existing unit suite.
-They use the real shared discovery hook and retry helper. Checks cover three
-exhausted attempts, no runtime setup after discovery errors, no additional
-requests in later containers, ordinary failure/cleanup and the valid path.
-No SQL instance or external download is required.
+The hosted integration tests exercise media acquisition and dependent execution.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
