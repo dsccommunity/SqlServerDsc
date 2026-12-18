@@ -11,23 +11,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlDatabaseDefaultLocation'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
-
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 }
 
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {

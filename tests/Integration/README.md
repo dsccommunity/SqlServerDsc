@@ -16,6 +16,15 @@ During the Run phase, _Pester_ runs the `BeforeAll` block in
 once for each selected command test file. It sets `$script:moduleName` and
 imports _SqlServerDsc_ before the file's own `BeforeAll` block.
 
+## Resource test setup and cleanup
+
+During the Run phase, the `BeforeAll` block in
+[`Resources/Pester.BeforeContainer.ps1`](Resources/Pester.BeforeContainer.ps1)
+defines two script blocks for tests that use the Local Configuration
+Manager (LCM).
+
+DSC v3 tests do not use these script blocks.
+
 ## CI selection
 
 Add the test file to the appropriate job in `azure-pipelines.yml`

@@ -13,16 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlSecureConnection'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
 
     <#
         This will create a new self signed certificate an write the path to the new
@@ -34,12 +25,11 @@ BeforeAll {
     Import-PfxCertificate -FilePath $env:SqlPrivateCertificatePath -Password $mockSqlPrivateKeyPassword -Exportable -CertStoreLocation 'Cert:\LocalMachine\Root'
     Import-PfxCertificate -FilePath $env:SqlPrivateCertificatePath -Password $mockSqlPrivateKeyPassword -Exportable -CertStoreLocation 'Cert:\LocalMachine\My'
 
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }

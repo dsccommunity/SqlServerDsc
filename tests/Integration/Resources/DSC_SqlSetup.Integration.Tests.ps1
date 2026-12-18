@@ -13,16 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlSetup'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
 
     <#
     .SYNOPSIS
@@ -96,8 +87,7 @@ BeforeAll {
 
     Write-Verbose -Message ('Running integration tests for SQL Server version {0}' -f $script:sqlVersion) -Verbose
 
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 
     # Download SQL Server media
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
@@ -139,7 +129,7 @@ BeforeAll {
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
