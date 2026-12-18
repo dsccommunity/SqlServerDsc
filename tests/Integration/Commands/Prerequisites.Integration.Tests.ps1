@@ -106,7 +106,7 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Verify SQL Server media' {
+    Context 'When checking SQL Server media' {
         It 'Should have a completed SQL Server ISO' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
             $script:mediaFile = Get-Item -LiteralPath $env:IsoImagePath -ErrorAction 'Stop'
             $mediaFile.Extension | Should-Be '.iso'
@@ -213,7 +213,7 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Verify Reporting Services media' {
+    Context 'When checking Reporting Services media' {
         It 'Should have a completed Reporting Services installer' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
             $fileName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI') { 'PowerBIReportServer.exe' } else { 'SQLServerReportingServices.exe' }
             $mediaFile = Get-Item -LiteralPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath $fileName) -ErrorAction 'Stop'
