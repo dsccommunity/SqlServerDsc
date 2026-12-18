@@ -2,12 +2,6 @@
 param ()
 
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
     Import-Module -Name 'PSPKI' -ErrorAction 'Stop'
 
     $script:computerName = Get-ComputerName

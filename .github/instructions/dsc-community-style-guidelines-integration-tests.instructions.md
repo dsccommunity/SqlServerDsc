@@ -37,7 +37,7 @@ Keep runtime setup in `BeforeAll` and cleanup in `AfterAll`.
 When creating an integration test for a DSC v3 resource,
 call the Skill tool with "dscv3-integration-tests".
 
-### Class-based and MOF-based resources tested with DSC configurations
+### Class-based and MOF-based resources
 
 Replace `{ModuleName}` with the module under test and
 `{ResourceFriendlyName}` with the resource name without the `DSC_` prefix.
@@ -76,17 +76,20 @@ AfterAll {
 
 ### Commands
 
-Replace `{ModuleName}` with the name of the module under test. Add a
-`BeforeDiscovery` block only if the file needs data during discovery, such
-as test cases for **-ForEach**.
+_Pester_ also loads `tests/Integration/Commands/Pester.BeforeContainer.ps1`
+before it discovers each integration test file. Put dependency setup and
+checks that all command integration tests need in this shared script.
+
+The `BeforeAll` block in `tests/Integration/Commands/Pester.BeforeContainer.ps1`
+sets `$script:moduleName` and imports _SqlServerDsc_ before each command test
+file runs. Keep the import in that shared script. Reloading the module with
+**-Force** or unloading it in `AfterAll` breaks class type comparisons.
+
+Start each command test file with the following header. Add a local
+`BeforeAll` only for setup specific to that file. Use `BeforeDiscovery`
+for data needed during discovery, such as test cases for **-ForEach**.
 
 ```powershell
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
-
-BeforeAll {
-    $script:moduleName = '{ModuleName}'
-
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-}
 ```

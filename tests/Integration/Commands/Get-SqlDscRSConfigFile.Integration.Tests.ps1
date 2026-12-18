@@ -1,12 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-}
-
 Describe 'Get-SqlDscRSConfigFile' {
     Context 'When getting the configuration file for SQL Server Reporting Services instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should return the configuration file as an XML object for SSRS instance' {

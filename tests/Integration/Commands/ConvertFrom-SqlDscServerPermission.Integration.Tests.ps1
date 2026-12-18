@@ -1,14 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-}
-
 # NOTE: This integration test focuses on validating the ConvertFrom-SqlDscServerPermission command
 # in a realistic environment. Since this is a conversion utility that doesn't directly interact
 # with SQL Server, it tests the command's functionality with real ServerPermission objects

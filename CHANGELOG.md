@@ -26,10 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     document the minimum permissions for each operation.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
-  - Moved the _DscResource.Test_ import for integration tests to
-    `tests/Integration/Pester.BeforeContainer.ps1`. Updated the test templates
-    and instructions to use this shared setup with the latest stable release
-    of _Pester_.
+  - Integration tests now share the _DscResource.Test_ import during
+    discovery. Command tests also share the _SqlServerDsc_ import during
+    the run phase. Updated the templates and instructions for the latest
+    stable release of _Pester_.
     ([issue #2492](https://github.com/dsccommunity/SqlServerDsc/issues/2492))
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
