@@ -52,7 +52,6 @@ Describe 'Save-SqlIntegrationMediaFile' {
 
     BeforeEach {
         InModuleScope -Parameters @{ Destination = (Join-Path $TestDrive ([System.IO.Path]::GetRandomFileName())) } -ScriptBlock {
-            $script:failedMedia.Clear()
             $script:mockState.Destination = $Destination
             $script:mockState.Failures = 0
             $script:mockState.TruncatedResponses = 0
@@ -68,48 +67,6 @@ Describe 'Save-SqlIntegrationMediaFile' {
         $PSDefaultParameterValues.Remove('Mock:ModuleName')
         $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
         $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-    }
-
-    Context 'When prerequisite media is unavailable' {
-        It 'Should record only the failed <MediaType> dependency' -ForEach @(
-            @{ MediaType = 'SqlServer'; OtherType = 'ReportingServices'; Extension = '.iso' }
-            @{ MediaType = 'ReportingServices'; OtherType = 'SqlServer'; Extension = '.exe' }
-        ) {
-            InModuleScope -Parameters @{ MediaType = $MediaType; OtherType = $OtherType; Extension = $Extension } -ScriptBlock {
-                $script:mockState.Destination += $Extension
-                $script:mockState.Failures = 3
-                Set-StrictMode -Version 1.0
-                { Save-SqlIntegrationMediaFile -Uri 'https://example.test/media' -DestinationPath $script:mockState.Destination } | Should-Throw
-
-                Test-SqlIntegrationMediaFailure -MediaType $MediaType | Should-BeTrue
-                Test-SqlIntegrationMediaFailure -MediaType $OtherType | Should-BeFalse
-                Test-SqlIntegrationMediaFailure -MediaType @($MediaType, $OtherType) | Should-BeTrue
-            }
-        }
-
-        It 'Should clear a failed dependency after a later successful download' {
-            InModuleScope -ScriptBlock {
-                $script:mockState.Destination += '.iso'
-                $script:mockState.Failures = 3
-                Set-StrictMode -Version 1.0
-                { Save-SqlIntegrationMediaFile -Uri 'https://example.test/media.iso' -DestinationPath $script:mockState.Destination } | Should-Throw
-
-                $null = Save-SqlIntegrationMediaFile -Uri 'https://example.test/media.iso' -DestinationPath $script:mockState.Destination
-
-                Test-SqlIntegrationMediaFailure -MediaType 'SqlServer' | Should-BeFalse
-            }
-        }
-
-        It 'Should keep a recovered transient transfer available to dependent tests' {
-            InModuleScope -ScriptBlock {
-                $script:mockState.Destination += '.iso'
-                $script:mockState.Failures = 1
-                Set-StrictMode -Version 1.0
-                $null = Save-SqlIntegrationMediaFile -Uri 'https://example.test/media.iso' -DestinationPath $script:mockState.Destination
-
-                Test-SqlIntegrationMediaFailure -MediaType 'SqlServer' | Should-BeFalse
-            }
-        }
     }
 
     It 'Should publish a completed download without waiting' {

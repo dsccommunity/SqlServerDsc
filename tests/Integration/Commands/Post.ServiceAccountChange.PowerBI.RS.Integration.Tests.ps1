@@ -27,7 +27,7 @@ BeforeAll {
         9. Restart-SqlDscRSService - Final service restart
         10. Test-SqlDscRSAccessible - Validate site accessibility
 #>
-Describe 'Post.ServiceAccountChange.PowerBI.RS' -Tag @('Integration_PowerBI') -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Post.ServiceAccountChange.PowerBI.RS' -Tag @('Integration_PowerBI') {
     BeforeAll {
         $script:instanceName = 'PBIRS'
         $script:configuration = Get-SqlDscRSConfiguration -InstanceName $script:instanceName -ErrorAction 'Stop'

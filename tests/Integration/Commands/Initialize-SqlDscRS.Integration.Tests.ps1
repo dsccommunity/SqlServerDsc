@@ -8,7 +8,7 @@ param ()
         instance may already be initialized. The test verifies the command can be
         called without throwing, even if initialization is already complete.
 #>
-Describe 'Initialize-SqlDscRS' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Initialize-SqlDscRS' {
     Context 'When initializing SQL Server 2017 Reporting Services' -Tag @('Integration_SQL2017_RS') {
         BeforeAll {
             $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'

@@ -21,18 +21,25 @@ Both command prerequisites and resource setup use
 file for later mount/installation steps. The public media-download command's
 own integration tests still exercise that command directly.
 
-Exhausted downloads fail the acquisition test or setup. Dependent suites skip
-before setup, using media-specific failure state shared by the ordered Pester
-files. SQL ISO failure also skips mounting in the prerequisite file. Other test
-failures keep Pester's normal behavior so independent errors remain visible.
-Run these suites sequentially, in the pipeline order; each job starts with a
-fresh helper module in its first prerequisite suite.
+The shared `tests/Integration/Pester.BeforeContainer.ps1` hook acquires media
+in `BeforeDiscovery`, using `TEST_CONFIGURATION` to select the version. The
+Reporting Services resource setup requests its installer in `BeforeDiscovery`
+because its SQL categories are also used by jobs that do not need that installer.
+Prerequisite tests verify the files and mount the ISO during normal execution.
+
+Completed files are reused when the hook runs for the next container. An
+exhausted transfer fails discovery before runtime setup. The helper retains
+that terminal error for the configuration, so later containers fail immediately
+without repeating the download attempts. No per-suite skip declarations or
+global first-failure policy are required. Unrelated runtime failures keep
+Pester's normal behavior. Keep the existing sequential pipeline file order.
 
 `tests/Unit/IntegrationMediaDependency.Tests.ps1` runs controlled execution
 fixtures in isolated PowerShell processes as part of the existing unit suite.
-They use the real retry helper and integration skip expressions. Checks cover
-three exhausted attempts, skipped dependent setup/mounting, independent work,
-cleanup and the valid path. No SQL instance or external download is required.
+They use the real shared discovery hook and retry helper. Checks cover three
+exhausted attempts, no runtime setup after discovery errors, no additional
+requests in later containers, ordinary failure/cleanup and the valid path.
+No SQL instance or external download is required.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
