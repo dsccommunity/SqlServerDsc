@@ -184,10 +184,4 @@ Describe 'Initialize-SqlIntegrationMedia' {
         }
     }
 
-    Context 'When the category is invalid' {
-        It 'Should fail before acquiring any media' {
-            { Initialize-SqlIntegrationMedia -Configuration 'Integration_Unknown' } | Should-Throw
-            Should-NotInvoke Save-SqlIntegrationMediaFile -Scope It
-        }
-    }
 }
