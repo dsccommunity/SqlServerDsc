@@ -1,36 +1,8 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
     Import-Module -Name (Join-Path $PSScriptRoot '../../TestHelpers/IntegrationMediaReadiness.psm1') -ErrorAction 'Stop'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 }
 
 # CSpell: ignore Remoting
@@ -218,7 +190,7 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Install correct version of module SqlServer' {
+    Context 'When checking the SqlServer module prerequisites' {
         It 'Should have the minimum required version of Microsoft.PowerShell.PSResourceGet' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
             $module = Get-Module -Name 'Microsoft.PowerShell.PSResourceGet' -ListAvailable
 
@@ -233,14 +205,6 @@ Describe 'Prerequisites' {
             $resourceRepository.Uri | Should-Be 'https://www.powershellgallery.com/api/v2'
         }
 
-        It 'Should install SqlServer module version 21.1.18256' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '21.1.18256' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '21.1.18256' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
-
-            $module | Should-BeCollection -Count 1
-            $module.Version -eq '21.1.18256' | Should-BeTrue
-        }
-
         It 'Should have SqlServer module version 21.1.18256 available' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019') {
             $module = Get-Module -Name 'SqlServer' -ListAvailable
 
@@ -248,27 +212,11 @@ Describe 'Prerequisites' {
             $module.Version -eq '21.1.18256' | Should-BeTrue
         }
 
-        It 'Should install SqlServer module version 22.2.0' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '22.2.0' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '22.2.0' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
-
-            $module | Should-BeCollection -Count 1
-            $module.Version -eq '22.2.0' | Should-BeTrue
-        }
-
         It 'Should have SqlServer module version 22.2.0 available' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
             $module = Get-Module -Name 'SqlServer' -ListAvailable
 
             $module | Should-BeCollection -Count 1
             $module.Version -eq '22.2.0' | Should-BeTrue
-        }
-
-        It 'Should install SqlServer module version 22.4.5.1' -Tag @('Integration_SQL2025') {
-            #Install-Module -Name 'SqlServer' -RequiredVersion '22.4.5.1' -Force -ErrorAction 'Stop'
-            $module = Install-PSResource -Name 'SqlServer' -Version '22.4.5.1' -Scope 'AllUsers' -Repository 'PSGallery' -TrustRepository -ErrorAction 'Stop' -Confirm:$false -PassThru
-
-            $module | Should-BeCollection -Count 1
-            $module.Version -eq '22.4.5.1' | Should-BeTrue
         }
 
         It 'Should have SqlServer module version 22.4.5.1 available' -Tag @('Integration_SQL2025') {

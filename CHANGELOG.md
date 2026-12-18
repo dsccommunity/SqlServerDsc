@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     document the minimum permissions for each operation.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
+  - Integration tests now share the _DscResource.Test_ import during
+    discovery. Command tests require `TEST_CONFIGURATION` to select and
+    install the _SqlServer_ version during discovery. They share the
+    _SqlServerDsc_ and preferred SQL module imports at run time. Resource
+    tests that use the LCM share setup and cleanup. Updated the templates
+    and instructions for the latest stable release of _Pester_.
+    ([issue #2492](https://github.com/dsccommunity/SqlServerDsc/issues/2492))
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
 - SqlSetup
@@ -86,10 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Limited integration jobs to 120 minutes so stalled media downloads do not
     occupy a Microsoft-hosted agent for approximately six hours.
     ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
-  - The build script `Test-ShouldRunDscResourceIntegrationTests.ps1` now
-    checks for changed DSC resource integration test files before returning
-    early when no changes exist under the source folder, so changes that only
-    affect the integration tests trigger the DSC resource integration tests.
+  - `Test-ShouldRunDscResourceIntegrationTests.ps1` now selects the DSC
+    resource integration tests when files under `tests/Integration/Resources/`
+    or `tests/Integration/Pester.BeforeContainer.ps1` change, even if no
+    source files change.
 - SqlSetup
   - The test for the Replication feature now also treats the registry value
     `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
@@ -185,6 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     guidelines and examples to use Pester 6 syntax.
   - Removed the `gh` workflow for issues and comments from `AGENTS.md`
     ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
+  - Excluded `.agents/` and `.github/instructions/` from _markdownlint_
+    checks in _VS Code_ and `markdownlint-cli2`.
   - Added Windows user credential format guidance to the credential overview
     documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
 - SqlScript

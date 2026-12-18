@@ -458,6 +458,65 @@ function Test-SetupArgument
 
 <#
     .SYNOPSIS
+        Installs the requested SqlServer module version for CI.
+
+    .DESCRIPTION
+        Installs the requested version from PSGallery if it is missing.
+        Verifies that PowerShell can find that version after installation.
+
+    .PARAMETER Version
+        Specifies the exact version of SqlServer to install.
+
+    .EXAMPLE
+        Install-SqlServerModuleForCI -Version '22.4.5.1' -ErrorAction 'Stop'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+#>
+function Install-SqlServerModuleForCI
+{
+    [CmdletBinding()]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Version]
+        $Version
+    )
+
+    $moduleSpecification = @{
+        ModuleName      = 'SqlServer'
+        RequiredVersion = $Version
+    }
+
+    if (Get-Module -FullyQualifiedName $moduleSpecification -ListAvailable)
+    {
+        return
+    }
+
+    $installParameters = @{
+        Name            = 'SqlServer'
+        Version         = $Version
+        Scope           = 'AllUsers'
+        Repository      = 'PSGallery'
+        TrustRepository = $true
+        Confirm         = $false
+        ErrorAction     = 'Stop'
+    }
+
+    Install-PSResource @installParameters
+
+    if (-not (Get-Module -FullyQualifiedName $moduleSpecification -ListAvailable))
+    {
+        throw "SqlServer $Version is unavailable after installation."
+    }
+}
+
+<#
+    .SYNOPSIS
         Remove installed module.
 
     .PARAMETER Name
