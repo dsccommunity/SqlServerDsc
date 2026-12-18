@@ -2,7 +2,7 @@
 param ()
 
 # cSpell: ignore RSDB
-Describe 'Set-SqlDscRSDatabaseConnection' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Set-SqlDscRSDatabaseConnection' {
     Context 'When setting database connection for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
         BeforeAll {
             $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'

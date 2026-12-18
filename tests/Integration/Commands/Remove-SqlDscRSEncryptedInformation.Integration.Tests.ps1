@@ -8,7 +8,7 @@ param ()
         Use with caution in test environments only.
 #>
 
-Describe 'Remove-SqlDscRSEncryptedInformation' -Skip:((Get-Module -Name IntegrationMediaDownload) -and (Test-SqlIntegrationMediaFailure -MediaType @('SqlServer', 'ReportingServices'))) {
+Describe 'Remove-SqlDscRSEncryptedInformation' {
     BeforeAll {
         <#
             Wait for SQL Server Reporting Services to be fully operational after we
