@@ -248,12 +248,16 @@ Describe 'Save-SqlIntegrationMediaFile' {
         }
     }
 
-    It 'Should fail without an early retry if the server delay exceeds the cap' {
-        InModuleScope -ScriptBlock {
+    BeforeDiscovery {
+        $mockExcessiveDelays = @('120', '2147483648', '999999999999999999999999999999')
+    }
+
+    It 'Should reject excessive server delay <_> without an early retry' -ForEach $mockExcessiveDelays {
+        InModuleScope -Parameters @{ RetryAfter = $_ } -ScriptBlock {
             $script:mockState.Failures = 1
             $script:mockState.Error = [System.Exception]::new('Throttled')
             $script:mockState.Error | Add-Member -MemberType NoteProperty -Name Response -Value (
-                [pscustomobject] @{ StatusCode = 429; Headers = @{ 'Retry-After' = '120' } })
+                [pscustomobject] @{ StatusCode = 429; Headers = @{ 'Retry-After' = $RetryAfter } })
             Set-StrictMode -Version 1.0
             { Save-SqlIntegrationMediaFile -Uri 'https://example.test/installer.exe' -DestinationPath $script:mockState.Destination } | Should-Throw
 
