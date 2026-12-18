@@ -126,6 +126,19 @@ function Initialize-SqlIntegrationMedia
         }
 
         $destination = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath $fileName
+        $resourceName = if ($ReportingServices) { 'SqlRSSetup' } else { 'SqlSetup' }
+        $configurationPath = Join-Path -Path $PSScriptRoot -ChildPath "../Integration/Resources/DSC_$resourceName.config.json"
+        if (Test-Path -LiteralPath $configurationPath -PathType Leaf)
+        {
+            $configurationData = Get-Content -LiteralPath $configurationPath -Raw -ErrorAction 'Stop' | ConvertFrom-Json
+            $pathProperty = if ($ReportingServices) { 'MediaPath' } else { 'ImagePath' }
+            $configuredPaths = @($configurationData.AllNodes.$pathProperty | Select-Object -Unique)
+            if ($configuredPaths.Count -ne 1 -or [System.String]::IsNullOrWhiteSpace($configuredPaths[0]))
+            {
+                throw "Specify one $pathProperty in $configurationPath."
+            }
+            $destination = $configuredPaths[0]
+        }
         if (Test-Path -LiteralPath $destination -PathType Leaf)
         {
             $existing = Get-Item -LiteralPath $destination -ErrorAction 'Stop'
