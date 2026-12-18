@@ -171,7 +171,6 @@ exit 0
                 $mockResourceDirectory = Join-Path $mockIntegrationDirectory 'Resources'
                 $null = New-Item -ItemType Directory -Path $mockHelperDirectory, $mockResourceDirectory
                 Copy-Item -LiteralPath $script:mockHelperPath -Destination $mockHelperDirectory
-                Copy-Item -LiteralPath (Join-Path (Split-Path $script:mockHelperPath) 'en-US') -Destination $mockHelperDirectory -Recurse
                 Copy-Item -LiteralPath $script:mockHookPath -Destination $mockIntegrationDirectory
                 $mockScenarioHelperPath = Join-Path $mockHelperDirectory 'IntegrationMediaDownload.psm1'
                 $mockScenarioHookPath = Join-Path $mockIntegrationDirectory 'Pester.BeforeContainer.ps1'
