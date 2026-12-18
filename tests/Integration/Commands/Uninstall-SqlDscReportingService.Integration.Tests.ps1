@@ -11,7 +11,7 @@ Describe 'Uninstall-SqlDscReportingService' -Tag @('Integration_SQL2017', 'Integ
         $script:temporaryFolder = Get-TemporaryFolder
 
         # Get the path to the Reporting Services executable
-        $reportingServicesExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'SQLServerReportingServices.exe'
+        $reportingServicesExecutable = $env:ReportingServicesMediaPath
     }
 
     It 'Should have the Reporting Services service running' {

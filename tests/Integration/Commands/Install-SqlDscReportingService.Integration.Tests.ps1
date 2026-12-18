@@ -8,7 +8,7 @@ Describe 'Install-SqlDscReportingService' -Tag @('Integration_SQL2017_RS', 'Inte
         $script:temporaryFolder = Get-TemporaryFolder
 
         # Get the path to the Reporting Services executable
-        $reportingServicesExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'SQLServerReportingServices.exe'
+        $reportingServicesExecutable = $env:ReportingServicesMediaPath
     }
 
     Context 'When installing Reporting Services' {

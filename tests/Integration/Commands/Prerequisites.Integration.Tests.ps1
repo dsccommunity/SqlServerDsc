@@ -215,8 +215,7 @@ Describe 'Prerequisites' {
 
     Context 'When checking Reporting Services media' {
         It 'Should have a completed Reporting Services installer' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
-            $fileName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI') { 'PowerBIReportServer.exe' } else { 'SQLServerReportingServices.exe' }
-            $mediaFile = Get-Item -LiteralPath (Join-Path -Path (Get-TemporaryFolder) -ChildPath $fileName) -ErrorAction 'Stop'
+            $mediaFile = Get-Item -LiteralPath $env:ReportingServicesMediaPath -ErrorAction 'Stop'
             $mediaFile.Length | Should-BeGreaterThan 0
         }
     }

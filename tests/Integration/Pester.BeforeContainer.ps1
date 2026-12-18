@@ -60,6 +60,8 @@ BeforeDiscovery {
 
     if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI' -or $env:TEST_CONFIGURATION -like '*_RS')
     {
-        $null = Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        $env:ReportingServicesMediaPath = (
+            Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        ).FullName
     }
 }
