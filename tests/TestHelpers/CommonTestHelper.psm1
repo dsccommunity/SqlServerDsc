@@ -883,9 +883,9 @@ function Save-SqlIntegrationMediaFile
                         )
                     }
 
-                    if ($exception -is [System.Net.Sockets.SocketException])
+                    if (-not $retryable -and $exception -is [System.Net.Sockets.SocketException])
                     {
-                        $retryable = $retryable -or $exception.SocketErrorCode -in @(
+                        $retryable = $exception.SocketErrorCode -in @(
                             [System.Net.Sockets.SocketError]::ConnectionReset
                             [System.Net.Sockets.SocketError]::ConnectionAborted
                             [System.Net.Sockets.SocketError]::NetworkReset
