@@ -873,9 +873,9 @@ function Save-SqlIntegrationMediaFile
                         $retryable = $true
                     }
 
-                    if ($exception -is [System.Net.WebException])
+                    if (-not $retryable -and $exception -is [System.Net.WebException])
                     {
-                        $retryable = $retryable -or $exception.Status -in @(
+                        $retryable = $exception.Status -in @(
                             [System.Net.WebExceptionStatus]::ConnectionClosed
                             [System.Net.WebExceptionStatus]::ConnectFailure
                             [System.Net.WebExceptionStatus]::ReceiveFailure
