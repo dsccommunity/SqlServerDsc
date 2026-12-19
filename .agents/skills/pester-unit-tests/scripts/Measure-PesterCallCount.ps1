@@ -103,10 +103,28 @@ function Test-PrecedingStrictMode
                     {
                         $setterName = $setter.GetCommandName() -replace '^Microsoft\.PowerShell\.Core\\', ''
 
-                        return $setterName -eq 'Set-StrictMode' -and
-                            $setter.CommandElements.Count -eq 3 -and
-                            $setter.CommandElements[1].Extent.Text -eq '-Version' -and
-                            $setter.CommandElements[2].Extent.Text -eq '1.0'
+                        $null, $parameter, $argument, $remaining = $setter.CommandElements
+
+                        if ($setterName -ne 'Set-StrictMode' -or
+                            $parameter -isnot [CommandParameterAst] -or
+                            $parameter.ParameterName -ne 'Version' -or
+                            $null -ne $remaining)
+                        {
+                            return $false
+                        }
+
+                        # A colon attaches the argument to the parameter.
+                        if ($null -ne $parameter.Argument)
+                        {
+                            if ($null -ne $argument)
+                            {
+                                return $false
+                            }
+
+                            $argument = $parameter.Argument
+                        }
+
+                        return $argument -is [ConstantExpressionAst] -and $argument.Value -eq '1.0'
                     }
                 }
 
@@ -326,7 +344,8 @@ $findings = foreach ($command in $commands)
 
     if ($name -eq 'Mock')
     {
-        if ('It' -in $blocks -or 'InModuleScope' -in $blocks)
+        if ('It' -in $blocks -or 'InModuleScope' -in $blocks -or
+            ('BeforeAll' -notin $blocks -and 'BeforeEach' -notin $blocks))
         {
             [PSCustomObject] @{
                 Line     = $line
