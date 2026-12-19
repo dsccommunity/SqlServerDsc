@@ -2,47 +2,6 @@
 
 Documentation for the SqlServerDsc module build and pipeline scripts.
 
-## Integration media downloads
-
-SQL and Reporting Services prerequisites download media with at most three
-attempts and 5/10-second delays for recognized transient HTTP or transport
-errors. Each
-request uses 300-second connection/read timeout settings; these are not a hard
-end-to-end download deadline. Responses stream to disk with an 80 KiB buffer,
-so an ISO does not need to fit in memory. Failed partial files are removed.
-Only a completed download replaces the media path. A response with an advertised
-content length must contain that number of bytes before publication. Permanent and
-unclassified errors fail without retry. A server `Retry-After` delay can extend
-backoff up to 60 seconds; longer delays fail without another request.
-Installer execution and encryption-key operations are not retried.
-
-Both command prerequisites and resource setup use
-`tests/TestHelpers/CommonTestHelper.psm1`. It returns the completed
-file for later mount/installation steps. The public media-download command's
-own integration tests still exercise that command directly.
-The independent suite is in `tests/Integration/Commands/Independent/`.
-Its `#pester:no-inherit` hook reuses the command bootstrap without inheriting
-prerequisite acquisition. A failed prerequisite cannot block its own downloads.
-
-The shared `tests/Integration/Pester.BeforeContainer.ps1` hook acquires media
-in `BeforeDiscovery`, using `TEST_CONFIGURATION` to select the version. The
-Reporting Services resource setup requests its installer in `BeforeDiscovery`
-because its SQL categories are also used by jobs that do not need that installer.
-Prerequisite tests verify the files and mount the ISO during normal execution.
-Acquisition shares the selected paths through `IsoImagePath` and
-`ReportingServicesMediaPath`. Command tests use these paths, including resource
-JSON overrides, instead of reconstructing default file locations. Resource-led
-Reporting Services discovery also sets the installer path for later commands.
-
-Completed files are reused when the hook runs for the next container. An
-exhausted transfer fails discovery before runtime setup. The helper retains
-that terminal error for the configuration, so later containers fail immediately
-without repeating the download attempts. No per-suite skip declarations or
-global first-failure policy are required. Unrelated runtime failures keep
-Pester's normal behavior. Keep the existing sequential pipeline file order.
-
-The hosted integration tests exercise media acquisition and dependent execution.
-
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
 This script dynamically determines whether DSC resource integration tests
