@@ -13,6 +13,8 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
   configuration through the Local Configuration Manager (LCM). Place it in
   `tests/Integration/Resources/DSC_{ResourceFriendlyName}.Integration.Tests.ps1`.
 - DSC v3 integration tests are optional additions to the required LCM test.
+- By default, group all scenarios in a DSC resource integration test file
+  under one `Describe` block.
 - No mocking - real environment only
 - Cover all scenarios and code paths
 - Use `Get-ComputerName` for computer names in CI
