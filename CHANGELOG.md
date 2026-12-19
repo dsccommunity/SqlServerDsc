@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `.github/instructions/` that match each file's path.
     Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
+  - Clarified that `.build/README.md` covers only scripts in `.build/` and
+    specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
     for MOF-based and class-based resources. The guidance covers how to
