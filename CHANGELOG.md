@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Retry transient SQL ISO and Reporting Services installer download failures
     in command/resource prerequisites, and reject incomplete transfers.
     Use stopping error preferences for media file operations and helper imports.
+    Preserve original error records when raising terminal download errors.
   - Acquire integration media during discovery so unavailable prerequisites fail
     before runtime setup, while honoring configured resource media paths across
     acquisition and dependent command tests.

@@ -911,7 +911,7 @@ function Save-SqlIntegrationMediaFile
 
                 if (-not $retryable -or $attempt -eq 3)
                 {
-                    throw
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
 
                 $delaySeconds = 5 * $attempt
