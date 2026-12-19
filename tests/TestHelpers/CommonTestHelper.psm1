@@ -507,7 +507,8 @@ function Install-SqlServerModuleForCI
         ErrorAction     = 'Stop'
     }
 
-    Install-PSResource @installParameters
+    . (Join-Path $PSScriptRoot '../../.build/Invoke-PSResourceAcquisition.ps1')
+    Invoke-PSResourceAcquisition -Operation Install -Parameters $installParameters
 
     if (-not (Get-Module -FullyQualifiedName $moduleSpecification -ListAvailable))
     {

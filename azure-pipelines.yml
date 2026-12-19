@@ -48,7 +48,15 @@ stages:
               Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
               Remove-Module -Name CommonTestHelper
               Write-Information -MessageData 'Installing latest SqlServer on the CI worker' -InformationAction Continue
-              Install-PSResource -Name SqlServer -Repository PSGallery -TrustRepository -Scope CurrentUser -Confirm:$false -Verbose
+              . ./.build/Invoke-PSResourceAcquisition.ps1
+              Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                  Name = 'SqlServer'
+                  Repository = 'PSGallery'
+                  TrustRepository = $true
+                  Scope = 'CurrentUser'
+                  Confirm = $false
+                  Verbose = $true
+              }
               Get-Module -Name SqlServer -ListAvailable |
                   Select-Object -Property Name,Version,@{Name='Prerelease'; Expression={$_.PrivateData.PSData.Prerelease}}, Path
             displayName: Install SqlServer module
@@ -1205,7 +1213,14 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - pwsh: |
-              Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
+              . ./.build/Invoke-PSResourceAcquisition.ps1
+              Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                  Name = 'PSDSC'
+                  Repository = 'PSGallery'
+                  TrustRepository = $true
+                  Quiet = $true
+                  Confirm = $false
+              }
               #Install-DscExe -Force -Verbose
               Install-DscExe -IncludePrerelease -Force -Verbose
             name: installDSCv3
@@ -1293,7 +1308,14 @@ stages:
             name: cleanCIWorker
             displayName: 'Clean CI worker'
           - pwsh: |
-              Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
+              . ./.build/Invoke-PSResourceAcquisition.ps1
+              Invoke-PSResourceAcquisition -Operation Install -Parameters @{
+                  Name = 'PSDSC'
+                  Repository = 'PSGallery'
+                  TrustRepository = $true
+                  Quiet = $true
+                  Confirm = $false
+              }
               Install-DscExe -IncludePrerelease -Force -Verbose
             name: installDSCv3
             displayName: 'Install DSCv3'
