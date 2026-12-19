@@ -6,6 +6,15 @@ Import-Module -Name $script:resourceHelperModulePath
 
 $script:localizedData = Get-LocalizedData -DefaultUICulture 'en-US'
 
+$script:firewallRuleDisplayNames = @{
+    DatabaseEngine                 = 'SQL Server Database Engine instance {0}'
+    AnalysisServices               = 'SQL Server Analysis Services instance {0}'
+    ReportingServicesHttp          = 'SQL Server Reporting Services 80'
+    ReportingServicesHttps         = 'SQL Server Reporting Services 443'
+    IntegrationServicesApplication = 'SQL Server Integration Services Application'
+    IntegrationServicesPort        = 'SQL Server Integration Services Port'
+}
+
 <#
     .SYNOPSIS
         Returns the current state of the firewall rules.
@@ -132,7 +141,7 @@ function Get-TargetResource
             $featuresInstalled += 'SQLENGINE,'
 
             $pathToDatabaseEngineExecutable = Join-Path -Path (Get-SQLPath -Feature 'SQLENGINE' -InstanceName $InstanceName) -ChildPath 'sqlservr.exe'
-            $databaseEngineFirewallRuleDisplayName = "SQL Server Database Engine instance $InstanceName"
+            $databaseEngineFirewallRuleDisplayName = $script:firewallRuleDisplayNames.DatabaseEngine -f $InstanceName
 
             $databaseEngineFirewallRuleParameters = @{
                 DisplayName = $databaseEngineFirewallRuleDisplayName
@@ -180,7 +189,7 @@ function Get-TargetResource
 
             $reportingServicesNoSslProtocol = 'TCP'
             $reportingServicesNoSslLocalPort = '80'
-            $reportingServicesNoSslFirewallRuleDisplayName = 'SQL Server Reporting Services 80'
+            $reportingServicesNoSslFirewallRuleDisplayName = $script:firewallRuleDisplayNames.ReportingServicesHttp
 
             $reportingServicesNoSslFirewallRuleParameters = @{
                 DisplayName = $reportingServicesNoSslFirewallRuleDisplayName
@@ -193,7 +202,7 @@ function Get-TargetResource
 
             $reportingServicesSslProtocol = 'TCP'
             $reportingServicesSslLocalPort = '443'
-            $reportingServicesSslFirewallRuleDisplayName = 'SQL Server Reporting Services 443'
+            $reportingServicesSslFirewallRuleDisplayName = $script:firewallRuleDisplayNames.ReportingServicesHttps
 
             $reportingServicesSslFirewallRuleParameters = @{
                 DisplayName = $reportingServicesSslFirewallRuleDisplayName
@@ -222,7 +231,7 @@ function Get-TargetResource
         {
             $featuresInstalled += 'AS,'
 
-            $analysisServicesFirewallRuleDisplayName = "SQL Server Analysis Services instance $InstanceName"
+            $analysisServicesFirewallRuleDisplayName = $script:firewallRuleDisplayNames.AnalysisServices -f $InstanceName
 
             $analysisServicesFirewallRuleParameters = @{
                 DisplayName = $analysisServicesFirewallRuleDisplayName
@@ -268,7 +277,7 @@ function Get-TargetResource
         {
             $featuresInstalled += 'IS,'
 
-            $integrationServicesRuleApplicationDisplayName = 'SQL Server Integration Services Application'
+            $integrationServicesRuleApplicationDisplayName = $script:firewallRuleDisplayNames.IntegrationServicesApplication
             $pathToIntegrationServicesExecutable = (Join-Path -Path (Join-Path -Path (Get-SQLPath -Feature 'IS' -SQLVersion $sqlVersion) -ChildPath 'Binn') -ChildPath 'MsDtsSrvr.exe')
 
             $integrationServicesFirewallRuleApplicationParameters = @{
@@ -281,7 +290,7 @@ function Get-TargetResource
 
             $integrationServicesProtocol = 'TCP'
             $integrationServicesLocalPort = '135'
-            $integrationServicesFirewallRuleDisplayName = 'SQL Server Integration Services Port'
+            $integrationServicesFirewallRuleDisplayName = $script:firewallRuleDisplayNames.IntegrationServicesPort
 
             $integrationServicesFirewallRulePortParameters = @{
                 DisplayName = $integrationServicesFirewallRuleDisplayName
@@ -386,6 +395,23 @@ function Set-TargetResource
         $script:localizedData.ModifyFirewallRules -f $InstanceName
     )
 
+    if ($Ensure -eq 'Absent')
+    {
+        $firewallRules = @(Get-SqlFeatureFirewallRule -Features $Features -InstanceName $InstanceName)
+
+        if ($firewallRules.Count -gt 0)
+        {
+            Remove-NetFirewallRule -InputObject $firewallRules -ErrorAction 'Stop'
+
+            if (-not (Test-TargetResource -Ensure 'Absent' -Features $Features -InstanceName $InstanceName))
+            {
+                New-InvalidResultException -Message $script:localizedData.TestFailedAfterSet
+            }
+        }
+
+        return
+    }
+
     $SourcePath = [Environment]::ExpandEnvironmentVariables($SourcePath)
 
     if ($SourceCredential)
@@ -444,7 +470,7 @@ function Set-TargetResource
                 if (-not ($getTargetResourceResult.DatabaseEngineFirewall))
                 {
                     $pathToDatabaseEngineExecutable = Join-Path -Path (Get-SQLPath -Feature $_ -InstanceName $InstanceName) -ChildPath 'sqlservr.exe'
-                    $databaseEngineFirewallRuleDisplayName = "SQL Server Database Engine instance $InstanceName"
+                    $databaseEngineFirewallRuleDisplayName = $script:firewallRuleDisplayNames.DatabaseEngine -f $InstanceName
 
                     $databaseEngineFirewallRuleParameters = @{
                         DisplayName = $databaseEngineFirewallRuleDisplayName
@@ -491,7 +517,7 @@ function Set-TargetResource
                 {
                     $reportingServicesNoSslProtocol = 'TCP'
                     $reportingServicesNoSslLocalPort = '80'
-                    $reportingServicesNoSslFirewallRuleDisplayName = 'SQL Server Reporting Services 80'
+                    $reportingServicesNoSslFirewallRuleDisplayName = $script:firewallRuleDisplayNames.ReportingServicesHttp
 
                     $reportingServicesNoSslFirewallRuleParameters = @{
                         DisplayName = $reportingServicesNoSslFirewallRuleDisplayName
@@ -506,7 +532,7 @@ function Set-TargetResource
 
                     $reportingServicesSslProtocol = 'TCP'
                     $reportingServicesSslLocalPort = '443'
-                    $reportingServicesSslFirewallRuleDisplayName = 'SQL Server Reporting Services 443'
+                    $reportingServicesSslFirewallRuleDisplayName = $script:firewallRuleDisplayNames.ReportingServicesHttps
 
                     $reportingServicesSslFirewallRuleParameters = @{
                         DisplayName = $reportingServicesSslFirewallRuleDisplayName
@@ -525,7 +551,7 @@ function Set-TargetResource
             {
                 if (-not ($getTargetResourceResult.AnalysisServicesFirewall))
                 {
-                    $analysisServicesFirewallRuleDisplayName = "SQL Server Analysis Services instance $InstanceName"
+                    $analysisServicesFirewallRuleDisplayName = $script:firewallRuleDisplayNames.AnalysisServices -f $InstanceName
 
                     $analysisServicesFirewallRuleParameters = @{
                         DisplayName = $analysisServicesFirewallRuleDisplayName
@@ -559,7 +585,7 @@ function Set-TargetResource
             {
                 if (!($getTargetResourceResult.IntegrationServicesFirewall))
                 {
-                    $integrationServicesRuleApplicationDisplayName = 'SQL Server Integration Services Application'
+                    $integrationServicesRuleApplicationDisplayName = $script:firewallRuleDisplayNames.IntegrationServicesApplication
                     $pathToIntegrationServicesExecutable = (Join-Path -Path (Join-Path -Path (Get-SQLPath -Feature 'IS' -SQLVersion $sqlVersion) -ChildPath 'Binn') -ChildPath 'MsDtsSrvr.exe')
 
                     $integrationServicesFirewallRuleApplicationParameters = @{
@@ -574,7 +600,7 @@ function Set-TargetResource
 
                     $integrationServicesProtocol = 'TCP'
                     $integrationServicesLocalPort = '135'
-                    $integrationServicesFirewallRuleDisplayName = 'SQL Server Integration Services Port'
+                    $integrationServicesFirewallRuleDisplayName = $script:firewallRuleDisplayNames.IntegrationServicesPort
 
                     $integrationServicesFirewallRulePortParameters = @{
                         DisplayName = $integrationServicesFirewallRuleDisplayName
@@ -653,9 +679,15 @@ function Test-TargetResource
         $script:localizedData.EvaluatingFirewallRules -f $InstanceName
     )
 
-    $getTargetResourceResult = Get-TargetResource -SourcePath $SourcePath -Features $Features -InstanceName $InstanceName
-
-    $isInDesiredState = $getTargetResourceResult.Ensure -eq $Ensure
+    if ($Ensure -eq 'Absent')
+    {
+        $isInDesiredState = -not (Get-SqlFeatureFirewallRule -Features $Features -InstanceName $InstanceName)
+    }
+    else
+    {
+        $getTargetResourceResult = Get-TargetResource -SourcePath $SourcePath -Features $Features -InstanceName $InstanceName
+        $isInDesiredState = $getTargetResourceResult.Ensure -eq $Ensure
+    }
 
     if ($isInDesiredState)
     {
@@ -671,6 +703,64 @@ function Test-TargetResource
     }
 
     return $isInDesiredState
+}
+
+<#
+    .SYNOPSIS
+        Gets the local firewall rules for the requested SQL Server features.
+
+    .PARAMETER Features
+        A comma-separated list of SQL Server features.
+
+    .PARAMETER InstanceName
+        The name of the SQL Server instance.
+#>
+function Get-SqlFeatureFirewallRule
+{
+    [CmdletBinding()]
+    [OutputType([Microsoft.Management.Infrastructure.CimInstance])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $Features,
+
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $InstanceName
+    )
+
+    $InstanceName = $InstanceName.ToUpper()
+
+    # The Browser rule is shared across instances.
+    $ruleDisplayNames = switch (($Features -split ',').Trim())
+    {
+        'SQLENGINE'
+        {
+            $script:firewallRuleDisplayNames.DatabaseEngine -f $InstanceName
+        }
+        'AS'
+        {
+            $script:firewallRuleDisplayNames.AnalysisServices -f $InstanceName
+        }
+        'RS'
+        {
+            $script:firewallRuleDisplayNames.ReportingServicesHttp
+            $script:firewallRuleDisplayNames.ReportingServicesHttps
+        }
+        'IS'
+        {
+            $script:firewallRuleDisplayNames.IntegrationServicesApplication
+            $script:firewallRuleDisplayNames.IntegrationServicesPort
+        }
+    }
+
+    if ($ruleDisplayNames)
+    {
+        Get-NetFirewallRule -ErrorAction 'Stop' | Where-Object -FilterScript {
+            $_.DisplayName -in $ruleDisplayNames
+        }
+    }
 }
 
 <#
