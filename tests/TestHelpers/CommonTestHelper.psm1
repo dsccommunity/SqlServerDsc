@@ -738,7 +738,10 @@ function Initialize-SqlIntegrationMedia
         }
         if (Test-Path -LiteralPath $destination -PathType Leaf)
         {
+            $previousErrorActionPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Stop'
             $existing = Get-Item -LiteralPath $destination -ErrorAction 'Stop'
+            $ErrorActionPreference = $previousErrorActionPreference
             if ($existing.Length -gt 0)
             {
                 return $existing
@@ -849,7 +852,12 @@ function Save-SqlIntegrationMediaFile
                 {
                     [System.IO.File]::Move($partialPath, $DestinationPath)
                 }
-                return Get-Item -LiteralPath $DestinationPath -ErrorAction 'Stop'
+                $previousErrorActionPreference = $ErrorActionPreference
+                $ErrorActionPreference = 'Stop'
+                $mediaFile = Get-Item -LiteralPath $DestinationPath -ErrorAction 'Stop'
+                $ErrorActionPreference = $previousErrorActionPreference
+
+                return $mediaFile
             }
             catch
             {
@@ -931,7 +939,10 @@ function Save-SqlIntegrationMediaFile
                 # Discard partial data before another full download.
                 if (Test-Path -LiteralPath $partialPath)
                 {
+                    $previousErrorActionPreference = $ErrorActionPreference
+                    $ErrorActionPreference = 'Stop'
                     Remove-Item -LiteralPath $partialPath -Force -ErrorAction 'Stop'
+                    $ErrorActionPreference = $previousErrorActionPreference
                 }
 
                 Write-Warning -Message (
@@ -948,7 +959,10 @@ function Save-SqlIntegrationMediaFile
 
         if (Test-Path -LiteralPath $partialPath)
         {
+            $previousErrorActionPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Stop'
             Remove-Item -LiteralPath $partialPath -Force -ErrorAction 'Stop'
+            $ErrorActionPreference = $previousErrorActionPreference
         }
     }
 }
