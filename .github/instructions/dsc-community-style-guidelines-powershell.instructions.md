@@ -27,7 +27,8 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - One space between type and variable: `[String] $name`
 - One space between keyword and parenthesis: `if ($condition)`
 - No spaces on empty lines
-- Try to limit lines to 120 characters
+- Aim for 120 characters or fewer per line. Flag or wrap a longer line only
+  when a line break improves readability.
 
 ### Braces
 

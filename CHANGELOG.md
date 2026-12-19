@@ -195,7 +195,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - SqlReplication
-  - Updated unit test names and formatting. Each `Should-Invoke` assertion
+  - Updated unit test names and formatting. Tests now specify the script
+    scope for shared test parameters. Each `Should-Invoke` assertion
     now checks the exact call count for the current test. Remote setup tests
     check total and per-server connection counts. SQL Agent tests
     use localized messages for pending inspection and invalid state errors.
@@ -232,6 +233,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     They also explain how to check localized errors and errors from mocks,
     and exclude test files from _PSScriptAnalyzer_ reviews.
     Clarified that only production code requires message localization.
+    Clarified that the 120-character guideline applies to all PowerShell
+    code and that readability takes priority.
     The unit test requirement applies to production code in `source/`.
     Use temporary inputs to verify code outside `source/`.
   - Removed the `gh` workflow for issues and comments from `AGENTS.md`
