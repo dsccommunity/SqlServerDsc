@@ -71,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     continuing to check connectivity and catalog existence.
   - Detect SQL server and instance changes even when the catalog name is unchanged.
   - Preserve initialized instances by refusing to create a missing target catalog.
+- SqlReplication
+  - Wait for SQL Agent readiness under the resource execution identity before
+    configuring distribution, including both instances for remote distribution.
+    Wait for Agent XPs availability before calling the Agent startup check.
+    Fail before replication changes when readiness cannot be established.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
 
 - SqlServerDsc
   - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
