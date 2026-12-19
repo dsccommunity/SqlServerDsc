@@ -350,7 +350,10 @@ $findings = foreach ($command in $commands)
 
     if ($name -eq 'Mock')
     {
-        if ($insideFunction)
+        $hasForbiddenAncestor = 'It' -in $blocks -or 'InModuleScope' -in $blocks
+        $hasSetupAncestor = 'BeforeAll' -in $blocks -or 'BeforeEach' -in $blocks
+
+        if (-not $hasForbiddenAncestor -and $insideFunction -and -not $hasSetupAncestor)
         {
             [PSCustomObject] @{
                 Line     = $line
@@ -359,8 +362,7 @@ $findings = foreach ($command in $commands)
                 Review   = 'Check that the function runs in BeforeAll or BeforeEach outside InModuleScope.'
             }
         }
-        elseif ('It' -in $blocks -or 'InModuleScope' -in $blocks -or
-            ('BeforeAll' -notin $blocks -and 'BeforeEach' -notin $blocks))
+        elseif ($hasForbiddenAncestor -or -not $hasSetupAncestor)
         {
             [PSCustomObject] @{
                 Line     = $line
