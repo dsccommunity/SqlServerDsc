@@ -2,6 +2,13 @@
 param ()
 
 BeforeDiscovery {
+    if ($env:TEST_CONFIGURATION -in @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_PowerBI'))
+    {
+        $env:ReportingServicesMediaPath = (
+            Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        ).FullName
+    }
+
     <#
         Need to define that variables here to be used in the Pester Discover to
         build the ForEach-blocks.
@@ -17,69 +24,8 @@ BeforeAll {
 
     . $initializeResourceTest
 
-    # Download Microsoft SQL Server Reporting Services (October 2017) executable
-    if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
-    {
-        # By switching to 'SilentlyContinue' should theoretically increase the download speed.
-        $previousProgressPreference = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
+    $null = Get-Item -LiteralPath $ConfigurationData.AllNodes.MediaPath -ErrorAction 'Stop'
 
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
-        {
-            $script:mockSourceMediaDisplayName = 'Microsoft SQL Server Reporting Services (October 2017)'
-            $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/E/6/4/E6477A2A-9B58-40F7-8AD6-62BB8491EA78/SQLServerReportingServices.exe'
-        }
-
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
-        {
-            <#
-                The version below is what the MS download page said, but the .exe is
-                reporting 15.0.8434.2956 when used in the integration test.
-            #>
-            $script:mockSourceMediaDisplayName = 'Microsoft SQL Server 2019 Reporting Services (15.0.1102.1047 - 2/6/2023)'
-            $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe'
-        }
-
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022')
-        {
-            <#
-                The version below is what the MS download page said, but the .exe is
-                reporting 15.0.7842.32355 when used in the integration test.
-            #>
-            $script:mockSourceMediaDisplayName = 'Microsoft SQL Server 2022 Reporting Services (16.0.1113.11 - 11/23/2022)'
-            $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/8/3/2/832616ff-af64-42b5-a0b1-5eb07f71dec9/SQLServerReportingServices.exe'
-        }
-
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_PowerBI')
-        {
-            # https://sqlserverbuilds.blogspot.com/2021/04/power-bi-report-server-versions.html
-            $script:mockSourceMediaDisplayName = 'Power BI Report Server 15.0.1117.98 - 2025-01-22'
-            $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/2/7/3/2739a88a-4769-4700-8748-1a01ddf60974/PowerBIReportServer.exe'
-        }
-
-        Write-Verbose -Message ('Start downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
-
-        Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.MediaPath -UseBasicParsing
-
-        Write-Verbose -Message ('{1} executable file has SHA1 hash ''{0}''.' -f (Get-FileHash -Path $ConfigurationData.AllNodes.MediaPath -Algorithm 'SHA1').Hash, $script:mockSourceMediaDisplayName) -Verbose
-
-        $ProgressPreference = $previousProgressPreference
-
-        # Double check that the Microsoft SQL Server Reporting Services (October 2017) was downloaded.
-        if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
-        {
-            Write-Warning -Message ('{0} executable could not be downloaded, can not run the integration test.' -f $script:mockSourceMediaDisplayName)
-            return
-        }
-        else
-        {
-            Write-Verbose -Message ('Finished downloading the {1} executable at {0}.' -f (Get-Date -Format 'yyyy-MM-dd hh:mm:ss'), $script:mockSourceMediaDisplayName) -Verbose
-        }
-    }
-    else
-    {
-        Write-Verbose -Message ('{0} executable is already downloaded' -f $script:mockSourceMediaDisplayName) -Verbose
-    }
 }
 
 AfterAll {

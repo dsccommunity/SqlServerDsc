@@ -61,6 +61,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     startup log file argument unchanged except for its terminator. This
     prevents extra characters in **LogFilePath** on subsequent reads.
     ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
+- Integration tests
+  - Retry transient SQL ISO and Reporting Services installer download failures
+    in command/resource prerequisites with at most three attempts, two minutes
+    apart. Reject incomplete transfers.
+    Use stopping error preferences for media file operations and helper imports.
+    Preserve original error records when raising terminal download errors.
+  - Acquire integration media during discovery so unavailable prerequisites fail
+    before runtime setup, while honoring configured resource media paths across
+    acquisition and dependent command tests.
+    Independent media-command tests run without prerequisite acquisition.
+    ([issue #2535](https://github.com/dsccommunity/SqlServerDsc/issues/2535))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when

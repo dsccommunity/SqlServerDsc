@@ -8,7 +8,7 @@ Describe 'Install-SqlDscPowerBIReportServer' -Tag @('Integration_PowerBI') {
         $script:temporaryFolder = Get-TemporaryFolder
 
         # Get the path to the Power BI Report Server executable
-        $powerBIReportServerExecutable = Join-Path -Path $script:temporaryFolder -ChildPath 'PowerBIReportServer.exe'
+        $powerBIReportServerExecutable = $env:ReportingServicesMediaPath
     }
 
     Context 'When installing Power BI Report Server' {
