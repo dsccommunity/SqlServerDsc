@@ -895,7 +895,10 @@ function Save-SqlIntegrationMediaFile
 
                     if ($null -ne $exception.PSObject.Properties['Response'] -and $null -ne $exception.Response)
                     {
-                        $retryable = $retryable -or [int] $exception.Response.StatusCode -in @(408, 429, 500, 502, 503, 504)
+                        if (-not $retryable)
+                        {
+                            $retryable = [int] $exception.Response.StatusCode -in @(408, 429, 500, 502, 503, 504)
+                        }
                         if ($null -ne $exception.Response.Headers)
                         {
                             $retryAfter = [string] $exception.Response.Headers['Retry-After']
