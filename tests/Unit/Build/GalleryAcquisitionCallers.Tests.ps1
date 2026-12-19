@@ -23,31 +23,30 @@ BeforeDiscovery {
     $script:mockCallerCases = @()
     $mockTokens = $null
     $mockParseErrors = $null
-    $mockPrerequisitePath = Join-Path $PSScriptRoot '../../Integration/Commands/Prerequisites.Integration.Tests.ps1'
+    $mockPrerequisitePath = Join-Path $PSScriptRoot '../../TestHelpers/CommonTestHelper.psm1'
     $mockAst = [System.Management.Automation.Language.Parser]::ParseFile(
         $mockPrerequisitePath, [ref] $mockTokens, [ref] $mockParseErrors
     )
-    $mockInstallTests = $mockAst.FindAll({
+    $mockInstallFunction = $mockAst.Find({
         param ($Node)
-        $Node -is [System.Management.Automation.Language.CommandAst] -and
-        $Node.GetCommandName() -eq 'It' -and
-        $Node.CommandElements[-1] -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -and
-        $Node.CommandElements[-1].Extent.Text -match '\bInvoke-PSResourceAcquisition\b'
+        $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $Node.Name -eq 'Install-SqlServerModuleForCI'
     }, $true)
+    $mockInstallCode = ($mockInstallFunction.Body.EndBlock.Statements.Extent.Text) -join [System.Environment]::NewLine
     $mockVersions = @('21.1.18256', '22.2.0', '22.4.5.1')
-    $mockIndex = 0
-    foreach ($mockInstallTest in $mockInstallTests)
+    foreach ($mockVersion in $mockVersions)
     {
         $script:mockCallerCases += @{
-            MockLabel = $mockInstallTest.CommandElements[1].Value
-            MockCode = $mockInstallTest.CommandElements[-1].ScriptBlock.EndBlock.Extent.Text
+            MockLabel = "Install-SqlServerModuleForCI $mockVersion"
+            MockCode = '$Version = [System.Version] ''{0}''; $PSScriptRoot = ''{1}''; {2}' -f $mockVersion,
+                (Split-Path -Path $mockPrerequisitePath -Parent), $mockInstallCode
             MockName = 'SqlServer'
-            MockVersion = $mockVersions[$mockIndex++]
+            MockVersion = $mockVersion
             MockScope = 'AllUsers'
-            MockPassThru = $true
+            MockPassThru = $false
             MockQuiet = $false
             MockVerbose = $false
-            MockVersionReads = 1
+            MockVersionReads = 0
             MockDscCalls = 0
         }
     }
@@ -101,7 +100,7 @@ BeforeAll {
         function Remove-PowerShellModuleFromCI { param ($Name) }
         function Import-Module { param ($Name) }
         function Remove-Module { param ($Name) }
-        function Get-Module { param ($Name, [switch] $ListAvailable) }
+        function Get-Module { param ($Name, $FullyQualifiedName, [switch] $ListAvailable) }
 
         . $MockHelperPath
         Export-ModuleMember -Function Invoke-PSResourceAcquisition
@@ -149,7 +148,12 @@ Describe 'GalleryAcquisitionCallers' {
         Mock -CommandName Start-Sleep -MockWith { $script:mockState.Delays += $Seconds }
         Mock -CommandName Write-Warning
         Mock -CommandName Install-DscExe -MockWith { $script:mockState.DscCalls++ }
-        Mock -CommandName Get-Module -MockWith { $script:mockResource }
+        Mock -CommandName Get-Module -MockWith {
+            if (-not $FullyQualifiedName -or $script:mockState.Attempts -gt 1)
+            {
+                $script:mockResource
+            }
+        }
     }
 
     It 'Should discover all six required installation callers' -ForEach $script:mockCallerCount {

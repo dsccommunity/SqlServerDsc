@@ -56,6 +56,8 @@ Describe 'Install-SqlServerModuleForCI' {
         Mock -CommandName Install-PSResource -MockWith {
             $mockState.AvailableVersion = [System.Version] $Version
         }
+        Mock -CommandName Start-Sleep
+        Mock -CommandName Write-Warning
     }
 
     Context 'When the requested version is missing' {
@@ -83,6 +85,26 @@ Describe 'Install-SqlServerModuleForCI' {
     }
 
     Context 'When installation fails' {
+        It 'Should recover a transient Gallery failure before verifying the installed version' {
+            Mock -CommandName Install-PSResource -MockWith {
+                if (-not $mockState.Attempted)
+                {
+                    $mockState.Attempted = $true
+                    $mockException = [System.Exception]::new('Injected Gallery failure.')
+                    $mockException | Add-Member -NotePropertyName StatusCode -NotePropertyValue 503
+                    throw $mockException
+                }
+
+                $mockState.AvailableVersion = [System.Version] $Version
+            }
+
+            Install-SqlServerModuleForCI -Version '22.4.5.1' -ErrorAction 'Stop'
+
+            $mockState.AvailableVersion | Should-Be ([System.Version] '22.4.5.1')
+            Should-Invoke -CommandName Install-PSResource -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Start-Sleep -Exactly -Times 1 -Scope It -ParameterFilter { $Seconds -eq 5 }
+        }
+
         It 'Should propagate the error and allow a later call to retry' {
             Mock -CommandName Install-PSResource -MockWith {
                 if (-not $mockState.Attempted)

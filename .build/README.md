@@ -6,8 +6,9 @@ Documentation for the SqlServerDsc module build and pipeline scripts.
 
 This helper retries individual `Save-PSResource` and `Install-PSResource`
 operations after identified transient HTTP failures. It is used by the
-PSResourceGet dependency restore paths, the pinned SqlServer integration
-prerequisites, and the SqlServer and PSDSC installations in Azure Pipelines.
+PSResourceGet dependency restore paths, the pinned SqlServer installation in
+`Install-SqlServerModuleForCI`, and the SqlServer and PSDSC installations in
+Azure Pipelines.
 
 ### Retry policy
 
