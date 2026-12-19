@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     before a command that must stop its calling function on failure.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
     `.github/instructions/` that match each file's path.
+    Added the `pester-unit-tests` skill to review, write, and update unit
+    tests. Its static checker reports style issues without running the tests.
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
     for MOF-based and class-based resources. The guidance covers how to
@@ -77,7 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Wait for Agent XPs availability before calling the Agent startup check.
     Fail before replication changes when readiness cannot be established.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
-
+  - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
+    when distribution is absent.
 - SqlServerDsc
   - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
     in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
@@ -189,6 +192,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- SqlReplication
+  - Updated unit test names and formatting. Each `Should-Invoke` assertion
+    now checks the exact call count for the current test. Remote setup tests
+    check total and per-server connection counts. SQL Agent tests
+    use localized messages for pending inspection and invalid state errors.
+    New tests verify that `Wait-SqlReplicationAgent` rejects a null result,
+    multiple tables, an empty table, or multiple rows without retrying.
+    Tests verify that all four distribution keys exist and have `$null`
+    values when distribution is absent. They also verify that
+    `Test-TargetResource` returns `$false` for a remote request when the
+    distributor is local.
+    The SQL Server 2022 test verifies the connection type and
+    instance name with the stub in `SMO.cs`.
+  - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
+    `BeforeEach` into each affected `It` block. Unit tests enable strict mode
+    version 1.0 before calling the functions under test in `InModuleScope`.
+    SQL Agent readiness scenarios have separate `Context` blocks with
+    `BeforeAll` mocks for local timeouts and remote access failures. Tests
+    restore the previous value of `SqlServerDscCI` during cleanup.
 - SqlAudit
   - Clarified how to choose an audit destination, enable auditing, manage
     files, and replace an audit. Updated the property help and examples.
@@ -202,6 +224,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.
+    The updated _Pester_ rules allow multiple `Describe` blocks per test file.
+    DSC resource integration tests typically use one block per file.
+    The guidelines now specify `Should-NotInvoke` for zero matching calls.
+    They also explain how to check localized errors and errors from mocks,
+    and exclude test files from _PSScriptAnalyzer_ reviews.
+    Clarified that only production code requires message localization.
+    The unit test requirement applies to production code in `source/`.
+    Use temporary inputs to verify code outside `source/`.
   - Removed the `gh` workflow for issues and comments from `AGENTS.md`
     ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
   - Excluded `.agents/` and `.github/instructions/` from _markdownlint_

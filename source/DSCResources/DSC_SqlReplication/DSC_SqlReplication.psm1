@@ -102,6 +102,10 @@ function Get-TargetResource
     $localReplicationServer = New-ReplicationServer -SqlMajorVersion $sqlMajorVersion -ServerConnection $localServerConnection
 
     $currentEnsure = 'Present'
+    $currentDistributorMode = $null
+    $currentDistributionDBName = $null
+    $currentRemoteDistributor = $null
+    $currentWorkingDirectory = $null
 
     if ($localReplicationServer.IsDistributor -eq $true)
     {
