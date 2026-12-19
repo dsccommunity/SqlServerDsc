@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     name `SQLServerReportingServices`, so the feature `RS` firewall rules are
     created and verified.
     ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
+  - Fixed `Ensure = 'Absent'` to remove rules for the requested features, keep
+    the shared SQL Server Browser rule, and report compliance only when all
+    targeted rules are gone
+    ([issue #1276](https://github.com/dsccommunity/SqlServerDsc/issues/1276)).
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
