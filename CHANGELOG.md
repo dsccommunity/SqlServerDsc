@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     before a command that must stop its calling function on failure.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
     `.github/instructions/` that match each file's path.
-  - Added the `pester-unit-tests` skill to review, write, and update unit
+    Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
@@ -194,8 +194,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     use localized messages for pending inspection and invalid state errors.
     New tests verify that `Wait-SqlReplicationAgent` rejects a null result,
     multiple tables, an empty table, or multiple rows without retrying.
-    Tests now check for `$null` in distribution properties when distribution
-    is absent. The SQL Server 2022 test verifies the connection type and
+    Tests verify that all four distribution keys exist and have `$null`
+    values when distribution is absent.
+    The SQL Server 2022 test verifies the connection type and
     instance name with the stub in `SMO.cs`.
   - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
     `BeforeEach` into each affected `It` block. Unit tests enable strict mode
@@ -216,7 +217,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.
-  - Clarified that _Pester_ test files can contain multiple `Describe` blocks.
+    The updated _Pester_ rules allow multiple `Describe` blocks per test file.
     DSC resource integration tests typically use one block per file.
     The guidelines now specify `Should-NotInvoke` for zero matching calls.
     They also explain how to check localized errors and errors from mocks,

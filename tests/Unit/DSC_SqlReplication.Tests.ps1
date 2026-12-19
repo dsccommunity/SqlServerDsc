@@ -709,49 +709,49 @@ Describe 'Get-SqlLocalServerName' {
     }
 }
 
-Describe 'DSC_SqlReplication - Local distribution is absent and should be present' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+Describe 'DSC_SqlReplication' {
+    Context 'When local distribution is absent and should be present' {
+        BeforeAll {
+            InModuleScope -ScriptBlock {
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
 
-            $script:mockTestParameters = @{
-                InstanceName         = 'MSSQLSERVER'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Local'
-                WorkingDirectory     = 'C:\Temp'
+                $script:mockTestParameters = @{
+                    InstanceName         = 'MSSQLSERVER'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Local'
+                    WorkingDirectory     = 'C:\Temp'
+                }
             }
+
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $false
+                    IsPublisher          = $false
+                    DistributionDatabase = ''
+                    DistributionServer   = 'SERVERNAME'
+                    WorkingDirectory     = ''
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
         }
 
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $false
-                IsPublisher          = $false
-                DistributionDatabase = ''
-                DistributionServer   = 'SERVERNAME'
-                WorkingDirectory     = ''
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When distribution is not configured' {
         Context 'When calling Get-TargetResource' {
             It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
                 InModuleScope -ScriptBlock {
@@ -865,6 +865,7 @@ Describe 'DSC_SqlReplication - Local distribution is absent and should be presen
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('DistributorMode') | Should-BeTrue
                     $result.DistributorMode | Should-BeNull
                 }
             }
@@ -874,6 +875,7 @@ Describe 'DSC_SqlReplication - Local distribution is absent and should be presen
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('DistributionDBName') | Should-BeTrue
                     $result.DistributionDBName | Should-BeNull
                 }
             }
@@ -883,6 +885,7 @@ Describe 'DSC_SqlReplication - Local distribution is absent and should be presen
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('RemoteDistributor') | Should-BeTrue
                     $result.RemoteDistributor | Should-BeNull
                 }
             }
@@ -892,164 +895,163 @@ Describe 'DSC_SqlReplication - Local distribution is absent and should be presen
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('WorkingDirectory') | Should-BeTrue
                     $result.WorkingDirectory | Should-BeNull
                 }
             }
         }
-    }
 
-    Context 'When calling Test-TargetResource' {
-        It 'Should return false' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeFalse
+        Context 'When calling Test-TargetResource' {
+            It 'Should return false' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeFalse
+                }
+            }
+        }
+
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call New-DistributionDatabase with DistributionDBName distribution' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-DistributionDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $DistributionDBName -eq 'distribution'
+                }
+            }
+
+            It 'Should call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Install-LocalDistributor -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ReplicationServer.DistributionServer -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $PublisherName -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
             }
         }
     }
 
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+    Context 'When remote distribution is absent and should be present' {
+        BeforeAll {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'INSTANCENAME'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Remote'
+                    RemoteDistributor    = 'REMOTESERVER'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Present'
+                }
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
             }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $false
+                    IsPublisher          = $false
+                    DistributionDatabase = ''
+                    DistributionServer   = ''
+                    WorkingDirectory     = ''
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
         }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-DistributionDatabase with DistributionDBName distribution' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-DistributionDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
-                $DistributionDBName -eq 'distribution'
-            }
-        }
-
-        It 'Should call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Install-LocalDistributor -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ReplicationServer.DistributionServer -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
-                $PublisherName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-    }
-}
-
-Describe 'DSC_SqlReplication - Remote distribution is absent and should be present' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'INSTANCENAME'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Remote'
-                RemoteDistributor    = 'REMOTESERVER'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Present'
-            }
-        }
-
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $false
-                IsPublisher          = $false
-                DistributionDatabase = ''
-                DistributionServer   = ''
-                WorkingDirectory     = ''
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When distribution is not configured' {
         Context 'When calling Get-TargetResource' {
             It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
                 InModuleScope -ScriptBlock {
@@ -1163,6 +1165,7 @@ Describe 'DSC_SqlReplication - Remote distribution is absent and should be prese
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('DistributorMode') | Should-BeTrue
                     $result.DistributorMode | Should-BeNull
                 }
             }
@@ -1172,6 +1175,7 @@ Describe 'DSC_SqlReplication - Remote distribution is absent and should be prese
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('DistributionDBName') | Should-BeTrue
                     $result.DistributionDBName | Should-BeNull
                 }
             }
@@ -1181,6 +1185,7 @@ Describe 'DSC_SqlReplication - Remote distribution is absent and should be prese
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('RemoteDistributor') | Should-BeTrue
                     $result.RemoteDistributor | Should-BeNull
                 }
             }
@@ -1190,1585 +1195,1590 @@ Describe 'DSC_SqlReplication - Remote distribution is absent and should be prese
                     Set-StrictMode -Version 1.0
                     $result = Get-TargetResource @mockTestParameters
 
+                    $result.ContainsKey('WorkingDirectory') | Should-BeTrue
                     $result.WorkingDirectory | Should-BeNull
+                }
+            }
+        }
+
+        Context 'When calling Test-TargetResource' {
+            It 'Should return false' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeFalse
+                }
+            }
+        }
+
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName ''REMOTESERVER''' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'REMOTESERVER'
+                }
+            }
+
+            It 'Should call Register-DistributorPublisher with the remote connection' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $PublisherName -eq 'SERVERNAME\INSTANCENAME' `
+                    -and $ServerConnection.ServerInstance -eq 'REMOTESERVER'
+                }
+            }
+
+            It 'Should call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Install-RemoteDistributor -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $RemoteDistributor -eq 'REMOTESERVER'
+                }
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+        }
+
+        Context 'When Set-TargetResource receives remote mode without RemoteDistributor' {
+            BeforeAll {
+                InModuleScope -ScriptBlock {
+                    $mockTestParameters.Remove('RemoteDistributor')
+                }
+            }
+
+            It 'Should report the missing remote distributor' {
+                InModuleScope -ScriptBlock {
+                    $mockErrorMessage = '{0} (Parameter ''RemoteDistributor'')' -f $script:localizedData.NoRemoteDistributor
+
+                    Set-StrictMode -Version 1.0
+
+                    { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
         }
     }
 
-    Context 'When calling Test-TargetResource' {
-        It 'Should return false' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeFalse
-            }
-        }
-    }
-
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
-
-        It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName ''REMOTESERVER''' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'REMOTESERVER'
-            }
-        }
-
-        It 'Should call Register-DistributorPublisher with the remote connection' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
-                $PublisherName -eq 'SERVERNAME\INSTANCENAME' `
-                -and $ServerConnection.ServerInstance -eq 'REMOTESERVER'
-            }
-        }
-
-        It 'Should call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Install-RemoteDistributor -Exactly -Times 1 -Scope It -ParameterFilter {
-                $RemoteDistributor -eq 'REMOTESERVER'
-            }
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-    }
-
-    Context 'When Set-TargetResource receives remote mode without RemoteDistributor' {
+    Context 'When local distribution is already present' {
         BeforeAll {
             InModuleScope -ScriptBlock {
-                $mockTestParameters.Remove('RemoteDistributor')
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'MSSQLSERVER'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Local'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Present'
+                }
+            }
+
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $true
+                    IsPublisher          = $true
+                    DistributionDatabase = 'distribution'
+                    DistributionServer   = 'SERVERNAME'
+                    WorkingDirectory     = 'C:\temp'
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
+        }
+
+        Context 'When calling Get-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+
+            It 'Should return Present for Ensure' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return ''MSSQLSERVER'' for InstanceName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                }
+            }
+
+            It 'Should return ''Local'' for DistributorMode' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
+                }
+            }
+
+            It 'Should return ''distribution'' for DistributionDBName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributionDBName | Should-Be 'distribution'
+                }
+            }
+
+            It 'Should return ''SERVERNAME'' for RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.RemoteDistributor | Should-Be 'SERVERNAME'
+                }
+            }
+
+            It 'Should return ''C:\temp'' for WorkingDirectory' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.WorkingDirectory | Should-Be 'C:\temp'
+                }
             }
         }
 
-        It 'Should report the missing remote distributor' {
-            InModuleScope -ScriptBlock {
-                $mockErrorMessage = '{0} (Parameter ''RemoteDistributor'')' -f $script:localizedData.NoRemoteDistributor
-
-                Set-StrictMode -Version 1.0
-
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
-            }
-        }
-    }
-}
-
-Describe 'DSC_SqlReplication - Local distribution is already present' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'MSSQLSERVER'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Local'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Present'
+        Context 'When calling Test-TargetResource' {
+            It 'Should return true' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeTrue
+                }
             }
         }
 
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $true
-                IsPublisher          = $true
-                DistributionDatabase = 'distribution'
-                DistributionServer   = 'SERVERNAME'
-                WorkingDirectory     = 'C:\temp'
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When calling Get-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
             }
 
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
             }
 
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName New-DistributionDatabase
             }
 
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Install-LocalDistributor
             }
 
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Install-RemoteDistributor
             }
 
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should return Present for Ensure' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.Ensure | Should-Be 'Present'
-            }
-        }
-
-        It 'Should return ''MSSQLSERVER'' for InstanceName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.InstanceName | Should-Be $mockTestParameters.InstanceName
-            }
-        }
-
-        It 'Should return ''Local'' for DistributorMode' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
-            }
-        }
-
-        It 'Should return ''distribution'' for DistributionDBName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributionDBName | Should-Be 'distribution'
-            }
-        }
-
-        It 'Should return ''SERVERNAME'' for RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.RemoteDistributor | Should-Be 'SERVERNAME'
-            }
-        }
-
-        It 'Should return ''C:\temp'' for WorkingDirectory' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.WorkingDirectory | Should-Be 'C:\temp'
-            }
-        }
-    }
-
-    Context 'When calling Test-TargetResource' {
-        It 'Should return true' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeTrue
-            }
-        }
-    }
-
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Register-DistributorPublisher
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-    }
-}
-
-Describe 'DSC_SqlReplication - Remote distribution is already present' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'INSTANCENAME'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Remote'
-                RemoteDistributor    = 'REMOTESERVER'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Present'
-            }
-        }
-
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $false
-                IsPublisher          = $true
-                DistributionDatabase = 'distribution'
-                DistributionServer   = 'REMOTESERVER'
-                WorkingDirectory     = 'C:\temp'
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When calling Get-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
-
-        It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-
-        It 'Should return Present for Ensure' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.Ensure | Should-Be 'Present'
-            }
-        }
-
-        It 'Should return ''INSTANCENAME'' for InstanceName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.InstanceName | Should-Be $mockTestParameters.InstanceName
-            }
-        }
-
-        It 'Should return ''Remote'' for DistributorMode' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
-            }
-        }
-
-        It 'Should return distribution for DistributionDBName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributionDBName | Should-Be 'distribution'
-            }
-        }
-
-        It 'Should return ''REMOTESERVER'' for RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.RemoteDistributor | Should-Be $mockTestParameters.RemoteDistributor
-            }
-        }
-
-        It 'Should return C:\temp for WorkingDirectory' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.WorkingDirectory | Should-Be 'C:\temp'
+                Should-NotInvoke -CommandName Uninstall-Distributor
             }
         }
     }
 
-    Context 'When calling Test-TargetResource' {
-        It 'Should return true' {
+    Context 'When remote distribution is already present' {
+        BeforeAll {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeTrue
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'INSTANCENAME'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Remote'
+                    RemoteDistributor    = 'REMOTESERVER'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Present'
+                }
+            }
+
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $false
+                    IsPublisher          = $true
+                    DistributionDatabase = 'distribution'
+                    DistributionServer   = 'REMOTESERVER'
+                    WorkingDirectory     = 'C:\temp'
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
+        }
+
+        Context 'When calling Get-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+
+            It 'Should return Present for Ensure' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return ''INSTANCENAME'' for InstanceName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                }
+            }
+
+            It 'Should return ''Remote'' for DistributorMode' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
+                }
+            }
+
+            It 'Should return distribution for DistributionDBName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributionDBName | Should-Be 'distribution'
+                }
+            }
+
+            It 'Should return ''REMOTESERVER'' for RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.RemoteDistributor | Should-Be $mockTestParameters.RemoteDistributor
+                }
+            }
+
+            It 'Should return C:\temp for WorkingDirectory' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.WorkingDirectory | Should-Be 'C:\temp'
+                }
+            }
+        }
+
+        Context 'When calling Test-TargetResource' {
+            It 'Should return true' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeTrue
+                }
+            }
+        }
+
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
             }
         }
     }
 
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+    Context 'When local distribution is present and should be absent' {
+        BeforeAll {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'MSSQLSERVER'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Local'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Absent'
+                }
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $true
+                    IsPublisher          = $true
+                    DistributionDatabase = 'distribution'
+                    DistributionServer   = 'SERVERNAME'
+                    WorkingDirectory     = 'C:\temp'
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
+        }
+
+        Context 'When calling Get-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+
+            It 'Should return Present for Ensure' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return ''MSSQLSERVER'' for InstanceName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                }
+            }
+
+            It 'Should return ''Local'' for DistributorMode' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
+                }
+            }
+
+            It 'Should return distribution for DistributionDBName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributionDBName | Should-Be 'distribution'
+                }
+            }
+
+            It 'Should return SERVERNAME as the remote distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.RemoteDistributor | Should-Be 'SERVERNAME'
+                }
+            }
+
+            It 'Should return C:\temp for WorkingDirectory' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.WorkingDirectory | Should-Be 'C:\temp'
+                }
             }
         }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
+        Context 'When calling Test-TargetResource' {
+            It 'Should return false' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeFalse
+                }
             }
         }
 
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-    }
-}
-
-Describe 'DSC_SqlReplication - Local distribution is present and should be absent' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'MSSQLSERVER'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Local'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Absent'
-            }
-        }
-
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $true
-                IsPublisher          = $true
-                DistributionDatabase = 'distribution'
-                DistributionServer   = 'SERVERNAME'
-                WorkingDirectory     = 'C:\temp'
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When calling Get-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-
-        It 'Should return Present for Ensure' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.Ensure | Should-Be 'Present'
-            }
-        }
-
-        It 'Should return ''MSSQLSERVER'' for InstanceName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.InstanceName | Should-Be $mockTestParameters.InstanceName
-            }
-        }
-
-        It 'Should return ''Local'' for DistributorMode' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
-            }
-        }
-
-        It 'Should return distribution for DistributionDBName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributionDBName | Should-Be 'distribution'
-            }
-        }
-
-        It 'Should return SERVERNAME as the remote distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.RemoteDistributor | Should-Be 'SERVERNAME'
-            }
-        }
-
-        It 'Should return C:\temp for WorkingDirectory' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.WorkingDirectory | Should-Be 'C:\temp'
-            }
-        }
-    }
-
-    Context 'When calling Test-TargetResource' {
-        It 'Should return false' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeFalse
-            }
-        }
-    }
-
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call Uninstall-Distributor with DistributionServer SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ReplicationServer.DistributionServer -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-    }
-}
-
-Describe 'DSC_SqlReplication - Remote distribution is present and should be absent' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'INSTANCENAME'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Remote'
-                RemoteDistributor    = 'REMOTESERVER'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Absent'
-            }
-        }
-
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $false
-                IsPublisher          = $true
-                DistributionDatabase = 'distribution'
-                DistributionServer   = 'REMOTESERVER'
-                WorkingDirectory     = 'C:\temp'
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When calling Get-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
             }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
 
-        It 'Should return Present for Ensure' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.Ensure | Should-Be 'Present'
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
             }
-        }
 
-        It 'Should return ''INSTANCENAME'' for InstanceName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should call Uninstall-Distributor with DistributionServer SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ReplicationServer.DistributionServer -eq 'SERVERNAME'
+                }
             }
-        }
 
-        It 'Should return ''Remote'' for DistributorMode' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
+                Should-NotInvoke -CommandName New-DistributionDatabase
             }
-        }
 
-        It 'Should return distribution for DistributionDBName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.DistributionDBName | Should-Be 'distribution'
+                Should-NotInvoke -CommandName Install-LocalDistributor
             }
-        }
 
-        It 'Should return ''REMOTESERVER'' for RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.RemoteDistributor | Should-Be $mockTestParameters.RemoteDistributor
+                Should-NotInvoke -CommandName Install-RemoteDistributor
             }
-        }
 
-        It 'Should return C:\temp for WorkingDirectory' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-                $result.WorkingDirectory | Should-Be 'C:\temp'
+                Should-NotInvoke -CommandName Register-DistributorPublisher
             }
         }
     }
 
-    Context 'When calling Test-TargetResource' {
-        It 'Should return false' {
+    Context 'When remote distribution is present and should be absent' {
+        BeforeAll {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeFalse
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'INSTANCENAME'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Remote'
+                    RemoteDistributor    = 'REMOTESERVER'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Absent'
+                }
+            }
+
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME\INSTANCENAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $false
+                    IsPublisher          = $true
+                    DistributionDatabase = 'distribution'
+                    DistributionServer   = 'REMOTESERVER'
+                    WorkingDirectory     = 'C:\temp'
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
+        }
+
+        Context 'When calling Get-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+
+            It 'Should return Present for Ensure' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return ''INSTANCENAME'' for InstanceName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                }
+            }
+
+            It 'Should return ''Remote'' for DistributorMode' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributorMode | Should-Be $mockTestParameters.DistributorMode
+                }
+            }
+
+            It 'Should return distribution for DistributionDBName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.DistributionDBName | Should-Be 'distribution'
+                }
+            }
+
+            It 'Should return ''REMOTESERVER'' for RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.RemoteDistributor | Should-Be $mockTestParameters.RemoteDistributor
+                }
+            }
+
+            It 'Should return C:\temp for WorkingDirectory' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.WorkingDirectory | Should-Be 'C:\temp'
+                }
+            }
+        }
+
+        Context 'When calling Test-TargetResource' {
+            It 'Should return false' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeFalse
+                }
+            }
+        }
+
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
+                }
+            }
+
+            It 'Should call Uninstall-Distributor with DistributionServer REMOTESERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ReplicationServer.DistributionServer -eq 'REMOTESERVER'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
             }
         }
     }
 
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName INSTANCENAME' {
+    Context 'When distribution is already absent' {
+        BeforeAll {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
+                $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
+
+                $script:mockTestParameters = @{
+                    InstanceName         = 'MSSQLSERVER'
+                    AdminLinkCredentials = $mockCredentials
+                    DistributorMode      = 'Local'
+                    WorkingDirectory     = 'C:\temp'
+                    Ensure               = 'Absent'
+                }
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
+            Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
+            Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
+
+            Mock -CommandName New-ServerConnection -MockWith {
+                return [PSCustomObject] @{
+                    ServerInstance = $SqlServerName
+                }
+            }
+
+            Mock -CommandName New-ReplicationServer -MockWith {
+                return [PSCustomObject] @{
+                    IsDistributor        = $false
+                    IsPublisher          = $false
+                    DistributionDatabase = ''
+                    DistributionServer   = ''
+                    WorkingDirectory     = ''
+                }
+            }
+
+            Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
+            Mock -CommandName Install-LocalDistributor
+            Mock -CommandName Install-RemoteDistributor
+            Mock -CommandName Register-DistributorPublisher
+            Mock -CommandName Uninstall-Distributor
+            Mock -CommandName Wait-SqlReplicationAgent
+            Mock -CommandName Import-SqlDscPreferredModule
+        }
+
+        Context 'When calling Get-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
+            }
+
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
+            }
+
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName New-DistributionDatabase
+            }
+
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-LocalDistributor
+            }
+
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Install-RemoteDistributor
+            }
+
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Register-DistributorPublisher
+            }
+
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = Get-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
+            }
+
+            It 'Should return Absent for Ensure' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.Ensure | Should-Be 'Absent'
+                }
+            }
+
+            It 'Should return ''MSSQLSERVER'' for InstanceName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.InstanceName | Should-Be $mockTestParameters.InstanceName
+                }
+            }
+
+            It 'Should return $null for DistributorMode' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.ContainsKey('DistributorMode') | Should-BeTrue
+                    $result.DistributorMode | Should-BeNull
+                }
+            }
+
+            It 'Should return $null for DistributionDBName' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.ContainsKey('DistributionDBName') | Should-BeTrue
+                    $result.DistributionDBName | Should-BeNull
+                }
+            }
+
+            It 'Should return $null for RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.ContainsKey('RemoteDistributor') | Should-BeTrue
+                    $result.RemoteDistributor | Should-BeNull
+                }
+            }
+
+            It 'Should return $null for WorkingDirectory' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $result = Get-TargetResource @mockTestParameters
+
+                    $result.ContainsKey('WorkingDirectory') | Should-BeTrue
+                    $result.WorkingDirectory | Should-BeNull
+                }
             }
         }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'INSTANCENAME'
+        Context 'When calling Test-TargetResource' {
+            It 'Should return true' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Test-TargetResource @mockTestParameters | Should-BeTrue
+                }
             }
         }
 
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+        Context 'When calling Set-TargetResource' {
+            It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
+            It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME\INSTANCENAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME\INSTANCENAME'
-            }
-        }
-
-        It 'Should call Uninstall-Distributor with DistributionServer REMOTESERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'MSSQLSERVER'
+                }
             }
 
-            Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ReplicationServer.DistributionServer -eq 'REMOTESERVER'
-            }
-        }
+            It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'SERVERNAME'
+                }
             }
 
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
+            It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerConnection.ServerInstance -eq 'SERVERNAME'
+                }
             }
 
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
+            It 'Should not call New-DistributionDatabase' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName New-DistributionDatabase
             }
 
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-    }
-}
+            It 'Should not call Install-LocalDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-Describe 'DSC_SqlReplication - Distribution is already absent' {
-    BeforeAll {
-        InModuleScope -ScriptBlock {
-            $mockPassword = ConvertTo-SecureString -String 'P@$$w0rd1' -AsPlainText -Force
-            $mockCredentials = [System.Management.Automation.PSCredential]::new('AdminLink', $mockPassword)
-
-            $script:mockTestParameters = @{
-                InstanceName         = 'MSSQLSERVER'
-                AdminLinkCredentials = $mockCredentials
-                DistributorMode      = 'Local'
-                WorkingDirectory     = 'C:\temp'
-                Ensure               = 'Absent'
-            }
-        }
-
-        Mock -CommandName Get-SqlInstanceMajorVersion -MockWith { return '99' }
-        Mock -CommandName Get-SqlLocalServerName -MockWith { return 'SERVERNAME' }
-
-        Mock -CommandName New-ServerConnection -MockWith {
-            return [PSCustomObject] @{
-                ServerInstance = $SqlServerName
-            }
-        }
-
-        Mock -CommandName New-ReplicationServer -MockWith {
-            return [PSCustomObject] @{
-                IsDistributor        = $false
-                IsPublisher          = $false
-                DistributionDatabase = ''
-                DistributionServer   = ''
-                WorkingDirectory     = ''
-            }
-        }
-
-        Mock -CommandName New-DistributionDatabase -MockWith { return [PSCustomObject] @{} }
-        Mock -CommandName Install-LocalDistributor
-        Mock -CommandName Install-RemoteDistributor
-        Mock -CommandName Register-DistributorPublisher
-        Mock -CommandName Uninstall-Distributor
-        Mock -CommandName Wait-SqlReplicationAgent
-        Mock -CommandName Import-SqlDscPreferredModule
-    }
-
-    Context 'When calling Get-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Install-LocalDistributor
             }
 
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
+            It 'Should not call Install-RemoteDistributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Install-RemoteDistributor
             }
 
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
+            It 'Should not call Register-DistributorPublisher' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
 
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
+                Should-NotInvoke -CommandName Register-DistributorPublisher
             }
 
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
+            It 'Should not call Uninstall-Distributor' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    Set-TargetResource @mockTestParameters
+                }
+
+                Should-NotInvoke -CommandName Uninstall-Distributor
             }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Get-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
-        }
-
-        It 'Should return Absent for Ensure' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.Ensure | Should-Be 'Absent'
-            }
-        }
-
-        It 'Should return ''MSSQLSERVER'' for InstanceName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.InstanceName | Should-Be $mockTestParameters.InstanceName
-            }
-        }
-
-        It 'Should return $null for DistributorMode' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributorMode | Should-BeNull
-            }
-        }
-
-        It 'Should return $null for DistributionDBName' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.DistributionDBName | Should-BeNull
-            }
-        }
-
-        It 'Should return $null for RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.RemoteDistributor | Should-BeNull
-            }
-        }
-
-        It 'Should return $null for WorkingDirectory' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $result = Get-TargetResource @mockTestParameters
-
-                $result.WorkingDirectory | Should-BeNull
-            }
-        }
-    }
-
-    Context 'When calling Test-TargetResource' {
-        It 'Should return true' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Test-TargetResource @mockTestParameters | Should-BeTrue
-            }
-        }
-    }
-
-    Context 'When calling Set-TargetResource' {
-        It 'Should call Get-SqlInstanceMajorVersion with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlInstanceMajorVersion -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call Get-SqlLocalServerName with InstanceName MSSQLSERVER' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName Get-SqlLocalServerName -Exactly -Times 1 -Scope It -ParameterFilter {
-                $InstanceName -eq 'MSSQLSERVER'
-            }
-        }
-
-        It 'Should call New-ServerConnection with SqlServerName SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlServerName -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should call New-ReplicationServer with ServerInstance SERVERNAME' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-Invoke -CommandName New-ReplicationServer -Exactly -Times 1 -Scope It -ParameterFilter {
-                $ServerConnection.ServerInstance -eq 'SERVERNAME'
-            }
-        }
-
-        It 'Should not call New-DistributionDatabase' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName New-DistributionDatabase
-        }
-
-        It 'Should not call Install-LocalDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-LocalDistributor
-        }
-
-        It 'Should not call Install-RemoteDistributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Install-RemoteDistributor
-        }
-
-        It 'Should not call Register-DistributorPublisher' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Register-DistributorPublisher
-        }
-
-        It 'Should not call Uninstall-Distributor' {
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                Set-TargetResource @mockTestParameters
-            }
-
-            Should-NotInvoke -CommandName Uninstall-Distributor
         }
     }
 }

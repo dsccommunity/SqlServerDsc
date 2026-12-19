@@ -4,7 +4,7 @@
 
     .DESCRIPTION
         Parses the file without running it. Checks block names, mock placement,
-        call counts, setup calls, and strict mode in module scope. Flags
+        call counts, calls outside It, and strict mode in module scope. Flags
         literal exception messages for review against the localized strings.
 
     .PARAMETER Path
@@ -346,6 +346,15 @@ $findings = foreach ($command in $commands)
                 Review   = "Call $name inside It. Moving the call can change setup timing."
             }
         }
+        elseif ('It' -notin $blocks)
+        {
+            [PSCustomObject] @{
+                Line     = $line
+                Rule     = 'CallPlacement'
+                Severity = 'Violation'
+                Review   = "Call $name inside It."
+            }
+        }
 
         if ('InModuleScope' -in $blocks -and -not (Test-PrecedingStrictMode -Command $command))
         {
@@ -386,11 +395,6 @@ $findings = foreach ($command in $commands)
         }
     }
 
-    if ($parameters.ContainsKey('Verifiable') -or $parameters.ContainsKey('ExclusiveFilter'))
-    {
-        continue
-    }
-
     $issues = @()
     $uncertain = @()
 
@@ -402,6 +406,16 @@ $findings = foreach ($command in $commands)
     if ($hasSplat)
     {
         $uncertain += 'Review splatted arguments'
+    }
+
+    if ($parameters.ContainsKey('Verifiable'))
+    {
+        $uncertain += 'Check which mocks -Verifiable covers'
+    }
+
+    if ($parameters.ContainsKey('ExclusiveFilter'))
+    {
+        $uncertain += 'Check the expected calls and the calls excluded by -ExclusiveFilter'
     }
 
     if ($name -eq 'Should-NotInvoke')
@@ -430,11 +444,15 @@ $findings = foreach ($command in $commands)
                 $uncertain += 'Review the value of -Times'
             }
 
-            foreach ($parameter in @('CommandName', 'Times', 'Exactly', 'Scope'))
+            # The Verifiable parameter set does not accept explicit call counts.
+            if (-not $hasSplat -and -not $parameters.ContainsKey('Verifiable'))
             {
-                if (-not $hasSplat -and -not $parameters.ContainsKey($parameter))
+                foreach ($parameter in @('CommandName', 'Times', 'Exactly', 'Scope'))
                 {
-                    $issues += "Missing explicit -$parameter"
+                    if (-not $parameters.ContainsKey($parameter))
+                    {
+                        $issues += "Missing explicit -$parameter"
+                    }
                 }
             }
         }
