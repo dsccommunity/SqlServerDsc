@@ -190,12 +190,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - SqlReplication
   - Updated unit test names and formatting. Each `Should-Invoke` assertion
-    now checks the exact call count for the current test. SQL Agent tests
+    now checks the exact call count for the current test. Remote setup tests
+    check total and per-server connection counts. SQL Agent tests
     use localized messages for pending inspection and invalid state errors.
     New tests verify that `Wait-SqlReplicationAgent` rejects a null result,
     multiple tables, an empty table, or multiple rows without retrying.
     Tests verify that all four distribution keys exist and have `$null`
-    values when distribution is absent.
+    values when distribution is absent. They also verify that
+    `Test-TargetResource` returns `$false` for a remote request when the
+    distributor is local.
     The SQL Server 2022 test verifies the connection type and
     instance name with the stub in `SMO.cs`.
   - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
@@ -222,6 +225,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     The guidelines now specify `Should-NotInvoke` for zero matching calls.
     They also explain how to check localized errors and errors from mocks,
     and exclude test files from _PSScriptAnalyzer_ reviews.
+    Clarified that only production code requires message localization.
   - Removed the `gh` workflow for issues and comments from `AGENTS.md`
     ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
   - Excluded `.agents/` and `.github/instructions/` from _markdownlint_

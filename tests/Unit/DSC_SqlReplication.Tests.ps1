@@ -562,6 +562,8 @@ Describe 'Set-TargetResource - SQL Agent readiness' {
 
                 ($script:mockAgentEvents -join ',') | Should-Be 'wait:PUBLISHER,database,install-local,register'
             }
+
+            Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It
         }
     }
 
@@ -577,6 +579,17 @@ Describe 'Set-TargetResource - SQL Agent readiness' {
                 ($script:mockAgentEvents -join ',') |
                     Should-Be 'wait:PUBLISHER,wait:DISTRIBUTOR\NAMED,register,install-remote'
             }
+
+            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                $SqlServerName -eq 'PUBLISHER'
+            }
+
+            Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                $SqlServerName -eq 'DISTRIBUTOR\NAMED'
+            }
+
+            Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It
         }
     }
 
@@ -983,6 +996,7 @@ Describe 'DSC_SqlReplication' {
                     Set-TargetResource @mockTestParameters
                 }
 
+                Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
                     $PublisherName -eq 'SERVERNAME'
                 }
@@ -1233,14 +1247,19 @@ Describe 'DSC_SqlReplication' {
                 }
             }
 
-            It 'Should call New-ServerConnection with SqlServerName SERVERNAME\INSTANCENAME' {
+            It 'Should open one connection to the publisher and one to the remote distributor' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
                     Set-TargetResource @mockTestParameters
                 }
 
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 2 -Scope It
                 Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
                     $SqlServerName -eq 'SERVERNAME\INSTANCENAME'
+                }
+
+                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $SqlServerName -eq 'REMOTESERVER'
                 }
             }
 
@@ -1255,23 +1274,13 @@ Describe 'DSC_SqlReplication' {
                 }
             }
 
-            It 'Should call New-ServerConnection with SqlServerName ''REMOTESERVER''' {
-                InModuleScope -ScriptBlock {
-                    Set-StrictMode -Version 1.0
-                    Set-TargetResource @mockTestParameters
-                }
-
-                Should-Invoke -CommandName New-ServerConnection -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $SqlServerName -eq 'REMOTESERVER'
-                }
-            }
-
             It 'Should call Register-DistributorPublisher with the remote connection' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
                     Set-TargetResource @mockTestParameters
                 }
 
+                Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Register-DistributorPublisher -Exactly -Times 1 -Scope It -ParameterFilter {
                     $PublisherName -eq 'SERVERNAME\INSTANCENAME' `
                     -and $ServerConnection.ServerInstance -eq 'REMOTESERVER'
@@ -1520,6 +1529,18 @@ Describe 'DSC_SqlReplication' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
                     Test-TargetResource @mockTestParameters | Should-BeTrue
+                }
+            }
+
+            Context 'When the requested distributor mode is Remote' {
+                It 'Should return false for a remote request with a local distributor' {
+                    InModuleScope -ScriptBlock {
+                        $remoteParameters = $mockTestParameters.Clone()
+                        $remoteParameters.DistributorMode = 'Remote'
+
+                        Set-StrictMode -Version 1.0
+                        Test-TargetResource @remoteParameters | Should-BeFalse
+                    }
                 }
             }
         }
@@ -2154,6 +2175,7 @@ Describe 'DSC_SqlReplication' {
                     Set-TargetResource @mockTestParameters
                 }
 
+                Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
                     $ReplicationServer.DistributionServer -eq 'SERVERNAME'
                 }
@@ -2446,6 +2468,7 @@ Describe 'DSC_SqlReplication' {
                     Set-TargetResource @mockTestParameters
                 }
 
+                Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Uninstall-Distributor -Exactly -Times 1 -Scope It -ParameterFilter {
                     $ReplicationServer.DistributionServer -eq 'REMOTESERVER'
                 }

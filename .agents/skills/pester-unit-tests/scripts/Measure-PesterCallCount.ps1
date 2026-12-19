@@ -46,7 +46,7 @@ param
 
     .DESCRIPTION
         Looks through assignments, pipelines, and exception assertion blocks.
-        Stops at the enclosing InModuleScope command.
+        Stops at the nearest It, Context, Describe, or InModuleScope block.
 
     .PARAMETER Command
         Specifies the invocation of the tested command.
@@ -77,9 +77,14 @@ function Test-PrecedingStrictMode
     {
         $parent = $statement.Parent
 
-        if ($parent -is [CommandAst] -and $parent.GetCommandName() -eq 'InModuleScope')
+        if ($parent -is [CommandAst])
         {
-            break
+            $blockName = $parent.GetCommandName() -replace '^.*\\', ''
+
+            if ($blockName -in @('It', 'Context', 'Describe', 'InModuleScope'))
+            {
+                return $false
+            }
         }
 
         if ($parent -is [NamedBlockAst] -or $parent -is [StatementBlockAst])
@@ -301,12 +306,16 @@ $findings = foreach ($command in $commands)
         }
 
         $block = $parent.GetCommandName() -replace '^.*\\', ''
-        $blocks += $block
 
-        if ($block -eq 'Describe')
+        # InModuleScope can enclose the entire Describe block.
+        if ($null -eq $describe -or $block -eq 'InModuleScope')
         {
-            $describe = $parent
-            break
+            $blocks += $block
+
+            if ($block -eq 'Describe')
+            {
+                $describe = $parent
+            }
         }
     }
 

@@ -28,7 +28,6 @@ applyTo: "**"
 - Follow instructions over existing code patterns
 - Follow PowerShell style and test guideline instructions strictly
 - Always update CHANGELOG.md Unreleased section
-- Localize all strings using string keys; remove any orphaned string keys
 - Check DscResource.Common before creating private functions
 - Separate reusable logic into private functions
 - DSC resources should always be created as class-based resources

@@ -94,9 +94,15 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Use `Write-Verbose` for: High-level execution flow only; User-actionable information
 - Use `Write-Information` for: User-facing status updates; Important operational messages; Non-error state changes
 - Use `Write-Warning` for: Non-fatal issues requiring attention; Deprecated functionality usage; Configuration problems that don't block execution
-- Use `$PSCmdlet.ThrowTerminatingError()` for terminating errors (except for classes), use relevant error category, in try-catch include exception with localized message
-- Use `Write-Error` for non-terminating errors
-  - Always include `-Message` (localized string), `-Category` (relevant error category), `-ErrorId` (unique ID matching localized string ID), `-TargetObject` (object causing error)
+- Localize messages only in production code. Use inline messages for
+  diagnostics in tests, examples, build scripts, and agent skills.
+- Use `$PSCmdlet.ThrowTerminatingError()` for terminating errors outside
+  classes. Select the applicable error category. In a `catch` block, include
+  the original exception.
+- Use `Write-Error` for non-terminating errors.
+  - Supply **-Message**, **-Category**, a unique **-ErrorId**, and
+    **-TargetObject** for the object that caused the error.
+  - In production code, use the localized message ID for **-ErrorId**.
   - In catch blocks, pass original exception using `-Exception`
   - Always use `return` after `Write-Error` to avoid further processing
 
@@ -105,6 +111,10 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Ensure `$descriptionMessage` explains what will happen
 - Ensure `$confirmationMessage` succinctly asks for confirmation
 - Keep `$captionMessage` short and descriptive (no trailing `.`)
+
+This production code example uses localized messages. Use the same
+`ShouldProcess` call with inline messages in tools and scripts outside the
+module.
 
 ```powershell
 $descriptionMessage = $script:localizedData.FunctionName_Action_ShouldProcessDescription -f $param1, $param2
