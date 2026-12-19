@@ -230,6 +230,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     They also explain how to check localized errors and errors from mocks,
     and exclude test files from _PSScriptAnalyzer_ reviews.
     Clarified that only production code requires message localization.
+    The unit test requirement applies to production code in `source/`.
+    Use temporary inputs to verify code outside `source/`.
   - Removed the `gh` workflow for issues and comments from `AGENTS.md`
     ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
   - Excluded `.agents/` and `.github/instructions/` from _markdownlint_

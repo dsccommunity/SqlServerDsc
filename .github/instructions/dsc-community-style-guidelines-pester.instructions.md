@@ -7,7 +7,6 @@ applyTo: "**/*.[Tt]ests.ps1"
 
 ## Core Requirements
 - Do not run _PSScriptAnalyzer_ on test files.
-- All public commands, private functions and classes must have unit tests
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
 - Test code only inside `Describe` blocks
