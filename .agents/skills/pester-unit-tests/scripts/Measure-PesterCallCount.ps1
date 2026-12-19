@@ -99,9 +99,14 @@ function Test-PrecedingStrictMode
                 {
                     $setter = $previous.PipelineElements[0]
 
-                    if ($setter -is [CommandAst] -and $setter.GetCommandName() -eq 'Set-StrictMode')
+                    if ($setter -is [CommandAst])
                     {
-                        return ($setter.CommandElements.Extent.Text -join ' ') -match '^Set-StrictMode -Version 1\.0$'
+                        $setterName = $setter.GetCommandName() -replace '^Microsoft\.PowerShell\.Core\\', ''
+
+                        return $setterName -eq 'Set-StrictMode' -and
+                            $setter.CommandElements.Count -eq 3 -and
+                            $setter.CommandElements[1].Extent.Text -eq '-Version' -and
+                            $setter.CommandElements[2].Extent.Text -eq '1.0'
                     }
                 }
 

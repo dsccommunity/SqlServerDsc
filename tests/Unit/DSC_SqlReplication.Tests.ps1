@@ -1537,6 +1537,7 @@ Describe 'DSC_SqlReplication' {
                     InModuleScope -ScriptBlock {
                         $remoteParameters = $mockTestParameters.Clone()
                         $remoteParameters.DistributorMode = 'Remote'
+                        $remoteParameters.RemoteDistributor = 'REMOTESERVER'
 
                         Set-StrictMode -Version 1.0
                         Test-TargetResource @remoteParameters | Should-BeFalse
