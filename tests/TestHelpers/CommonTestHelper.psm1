@@ -764,6 +764,8 @@ function Initialize-SqlIntegrationMedia
     .DESCRIPTION
         Retries recognized transient HTTP and transport failures. Publishes the
         destination only after a download completes, and removes partial files.
+        Makes at most three attempts, waiting 120 seconds between attempts.
+        Server Retry-After headers do not change this delay.
 
     .PARAMETER Uri
         The Microsoft ISO or installer download URI.
@@ -863,7 +865,6 @@ function Save-SqlIntegrationMediaFile
             {
                 $exception = $_.Exception
                 $retryable = $false
-                $retryAfter = $null
 
                 while ($null -ne $exception)
                 {
@@ -899,10 +900,6 @@ function Save-SqlIntegrationMediaFile
                         {
                             $retryable = [int] $exception.Response.StatusCode -in @(408, 429, 500, 502, 503, 504)
                         }
-                        if ($null -ne $exception.Response.Headers)
-                        {
-                            $retryAfter = [string] $exception.Response.Headers['Retry-After']
-                        }
                         if ($exception.Response -is [System.IDisposable])
                         {
                             $exception.Response.Dispose()
@@ -917,27 +914,7 @@ function Save-SqlIntegrationMediaFile
                     $PSCmdlet.ThrowTerminatingError($_)
                 }
 
-                $delaySeconds = 5 * $attempt
-                $serverDelay = 0
-                $retryDate = [System.DateTimeOffset]::MinValue
-                if ($retryAfter -match '^\s*[0-9]+\s*$')
-                {
-                    if (-not [int]::TryParse($retryAfter, [ref] $serverDelay) -or $serverDelay -gt 60)
-                    {
-                        throw
-                    }
-                    $delaySeconds = [System.Math]::Max($delaySeconds, $serverDelay)
-                }
-                elseif ([System.DateTimeOffset]::TryParse($retryAfter, [ref] $retryDate))
-                {
-                    $delaySeconds = [System.Math]::Max($delaySeconds,
-                        [System.Math]::Ceiling(($retryDate - [System.DateTimeOffset]::UtcNow).TotalSeconds))
-                }
-
-                if ($delaySeconds -gt 60)
-                {
-                    throw
-                }
+                $delaySeconds = 120
 
                 # Discard partial data before another full download.
                 if (Test-Path -LiteralPath $partialPath)
