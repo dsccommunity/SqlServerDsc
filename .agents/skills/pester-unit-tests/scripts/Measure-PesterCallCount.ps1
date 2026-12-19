@@ -320,9 +320,15 @@ $findings = foreach ($command in $commands)
 
     $blocks = @()
     $describe = $null
+    $insideFunction = $false
 
     for ($parent = $command.Parent; $null -ne $parent; $parent = $parent.Parent)
     {
+        if ($parent -is [FunctionDefinitionAst])
+        {
+            $insideFunction = $true
+        }
+
         if ($parent -isnot [CommandAst])
         {
             continue
@@ -344,7 +350,16 @@ $findings = foreach ($command in $commands)
 
     if ($name -eq 'Mock')
     {
-        if ('It' -in $blocks -or 'InModuleScope' -in $blocks -or
+        if ($insideFunction)
+        {
+            [PSCustomObject] @{
+                Line     = $line
+                Rule     = 'MockPlacement'
+                Severity = 'Review'
+                Review   = 'Check that the function runs in BeforeAll or BeforeEach outside InModuleScope.'
+            }
+        }
+        elseif ('It' -in $blocks -or 'InModuleScope' -in $blocks -or
             ('BeforeAll' -notin $blocks -and 'BeforeEach' -notin $blocks))
         {
             [PSCustomObject] @{
