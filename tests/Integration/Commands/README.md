@@ -92,6 +92,10 @@ Get-SqlDscDatabase | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTES
 ConvertFrom-SqlDscDatabasePermission | 4 | 0 (Prerequisites) | - | -
 New-SqlDscDatabase | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | SqlDscIntegrationTestDatabase_Persistent database
 New-SqlDscDatabaseSnapshot | 5 | 4 (New-SqlDscDatabase), 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Backup-SqlDscDatabase | 5 | 4 (New-SqlDscDatabase), 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Test-SqlDscBackupFile | 5 | 5 (Backup-SqlDscDatabase), 4 (New-SqlDscDatabase), 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Get-SqlDscBackupFileList | 5 | 5 (Backup-SqlDscDatabase), 4 (New-SqlDscDatabase), 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Restore-SqlDscDatabase | 6 | 5 (Backup-SqlDscDatabase), 4 (New-SqlDscDatabase), 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Get-SqlDscCompatibilityLevel | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscDatabaseProperty | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscDatabaseOwner | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
@@ -155,13 +159,52 @@ Tests for SQL Server Reporting Services commands.
 Command | Run order # | Depends on # | Use instance | Creates persistent objects
 --- | --- | --- | --- | ---
 Prerequisites | 0 | - | - | Sets up dependencies
+Prerequisites.RSDB | 0 | - | - | Installs RSDB SQL Server instance for RS database tests
 Save-SqlDscSqlServerMediaFile | 0 | - | - | Downloads SQL Server media files
 Import-SqlDscPreferredModule | 0 | - | - | -
 Install-SqlDscReportingService | 1 | 0 (Prerequisites) | - | SSRS instance
 Get-SqlDscInstalledInstance | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSPackage | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
 Get-SqlDscRSSetupConfiguration | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
 Test-SqlDscRSInstalled | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Request-SqlDscRSDatabaseScript | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Request-SqlDscRSDatabaseRightsScript | 2 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSConfiguration | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Enable-SqlDscRsSecureConnection | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Disable-SqlDscRsSecureConnection | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSVirtualDirectory | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Add-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSDatabaseConnection | 3 | 2 (Request-SqlDscRSDatabaseScript, Request-SqlDscRSDatabaseRightsScript), 1 (Install-SqlDscReportingService), 0 (Prerequisites, Prerequisites.RSDB) | SSRS, RSDB | ReportServer, ReportServerTempDB databases
+Request-SqlDscRSDatabaseUpgradeScript | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Restart-SqlDscRSService | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Test-SqlDscRSInitialized | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSLogPath | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSConfigFile | 3 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Initialize-SqlDscRS | 4 | 3 (Set-SqlDscRSDatabaseConnection), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Post.Initialization.RS | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSUrl | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSIPAddress | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSDatabaseInstallation | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Get-SqlDscRSExecutionLog | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSServiceAccount | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | Changes service account to svc-RS
+Get-SqlDscRSServiceAccount | 6 | 6 (Set-SqlDscRSServiceAccount), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Post.ServiceAccountChange.SQL2017.RS | 6 | 6 (Get-SqlDscRSServiceAccount), 6 (Set-SqlDscRSServiceAccount), 0 (Prerequisites) | SSRS | Validates sites accessible after service account change (SQL2017)
+Post.ServiceAccountChange.SQL2019-2022.RS | 6 | 6 (Get-SqlDscRSServiceAccount), 6 (Set-SqlDscRSServiceAccount), 0 (Prerequisites) | SSRS | Validates sites accessible after service account change (SQL2019-2022)
+Set-SqlDscRSUnattendedExecutionAccount | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSSmtpConfiguration | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Remove-SqlDscRSUnattendedExecutionAccount | 7 | 7 (Set-SqlDscRSUnattendedExecutionAccount), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
 Repair-SqlDscReportingService | 8 | 1 (Install-SqlDscReportingService) | SSRS | -
+Remove-SqlDscRSUrlReservation | 8 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Remove-SqlDscRSEncryptionKey | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | Removes encrypted content
+New-SqlDscRSEncryptionKey | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | Destroys encrypted content
+Remove-SqlDscRSEncryptedInformation | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Stop-SqlDscRSWindowsService | 9 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Start-SqlDscRSWindowsService | 9 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Stop-SqlDscRSWebService | 9 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Start-SqlDscRSWebService | 9 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
+Set-SqlDscRSDatabaseTimeout | 9 | 1 (Install-SqlDscReportingService), 0 (Prerequisites) | SSRS | -
 Uninstall-SqlDscReportingService | 9 | 8 (Repair-SqlDscReportingService) | - | -
 <!-- markdownlint-enable MD013 -->
 
@@ -173,14 +216,91 @@ Tests for Power BI Report Server commands.
 Command | Run order # | Depends on # | Use instance | Creates persistent objects
 --- | --- | --- | --- | ---
 Prerequisites | 0 | - | - | Sets up dependencies
+Prerequisites.RSDB | 0 | - | - | Installs RSDB SQL Server instance for RS database tests
 Save-SqlDscSqlServerMediaFile | 0 | - | - | Downloads SQL Server media files
 Import-SqlDscPreferredModule | 0 | - | - | -
-Install-SqlDscBIReportServer | 1 | 0 (Prerequisites) | - | PBIRS instance
-Get-SqlDscInstalledInstance | 2 | 1 (Install-SqlDscBIReportServer), 0 (Prerequisites) | PBIRS | -
-Get-SqlDscRSSetupConfiguration | 2 | 1 (Install-SqlDscBIReportServer), 0 (Prerequisites) | PBIRS | -
-Test-SqlDscRSInstalled | 2 | 1 (Install-SqlDscBIReportServer), 0 (Prerequisites) | PBIRS | -
-Repair-SqlDscBIReportServer | 8 | 1 (Install-SqlDscBIReportServer) | PBIRS | -
-Uninstall-SqlDscBIReportServer | 9 | 8 (Repair-SqlDscBIReportServer) | - | -
+Install-SqlDscPowerBIReportServer | 1 | 0 (Prerequisites) | - | PBIRS instance
+Get-SqlDscInstalledInstance | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSPackage | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSSetupConfiguration | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Test-SqlDscRSInstalled | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Request-SqlDscRSDatabaseScript | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Request-SqlDscRSDatabaseRightsScript | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSConfiguration | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Enable-SqlDscRsSecureConnection | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Disable-SqlDscRsSecureConnection | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSVirtualDirectory | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Add-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSDatabaseConnection | 3 | 2 (Request-SqlDscRSDatabaseScript, Request-SqlDscRSDatabaseRightsScript), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites, Prerequisites.RSDB) | PBIRS, RSDB | ReportServer, ReportServerTempDB databases
+Request-SqlDscRSDatabaseUpgradeScript | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Restart-SqlDscRSService | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Test-SqlDscRSInitialized | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSLogPath | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSConfigFile | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Initialize-SqlDscRS | 4 | 3 (Set-SqlDscRSDatabaseConnection), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Post.Initialization.RS | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSUrl | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSIPAddress | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSDatabaseInstallation | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSExecutionLog | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSServiceAccount | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Changes service account to svc-RS
+Get-SqlDscRSServiceAccount | 6 | 6 (Set-SqlDscRSServiceAccount), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Post.ServiceAccountChange.PowerBI.RS | 6 | 6 (Get-SqlDscRSServiceAccount), 6 (Set-SqlDscRSServiceAccount), 0 (Prerequisites) | PBIRS | Validates sites accessible after service account change
+Set-SqlDscRSUnattendedExecutionAccount | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSSmtpConfiguration | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Remove-SqlDscRSUnattendedExecutionAccount | 7 | 7 (Set-SqlDscRSUnattendedExecutionAccount), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Repair-SqlDscPowerBIReportServer | 8 | 1 (Install-SqlDscPowerBIReportServer) | PBIRS | -
+Remove-SqlDscRSUrlReservation | 8 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Remove-SqlDscRSEncryptionKey | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Removes encrypted content
+New-SqlDscRSEncryptionKey | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Destroys encrypted content
+Remove-SqlDscRSEncryptedInformation | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Stop-SqlDscRSWindowsService | 9 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Start-SqlDscRSWindowsService | 9 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Stop-SqlDscRSWebService | 9 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Start-SqlDscRSWebService | 9 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSDatabaseTimeout | 9 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Uninstall-SqlDscPowerBIReportServer | 9 | 8 (Repair-SqlDscPowerBIReportServer) | - | -
+<!-- markdownlint-enable MD013 -->
+
+### Integration_Test_Commands_BIReportServer_Secure
+
+Tests for Power BI Report Server SSL/TLS commands. This test suite focuses on
+secure connection configuration including SSL certificate bindings and service
+account changes with encryption key backup/restore.
+
+<!-- markdownlint-disable MD013 -->
+Command | Run order # | Depends on # | Use instance | Creates persistent objects
+--- | --- | --- | --- | ---
+Prerequisites | 0 | - | - | Sets up dependencies
+Prerequisites.RSDB | 0 | - | - | Installs RSDB SQL Server instance for RS database tests
+Save-SqlDscSqlServerMediaFile | 0 | - | - | Downloads SQL Server media files
+Import-SqlDscPreferredModule | 0 | - | - | -
+Install-SqlDscPowerBIReportServer | 1 | 0 (Prerequisites) | - | PBIRS instance
+Request-SqlDscRSDatabaseScript | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Request-SqlDscRSDatabaseRightsScript | 2 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Enable-SqlDscRsSecureConnection | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSVirtualDirectory | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Pre.Set-SqlDscRSUrlReservation | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Configures URL reservations for secure connection
+Add-SqlDscRSSslCertificateBinding | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSDatabaseConnection | 3 | 2 (Request-SqlDscRSDatabaseScript, Request-SqlDscRSDatabaseRightsScript), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites, Prerequisites.RSDB) | PBIRS, RSDB | ReportServer, ReportServerTempDB databases
+Restart-SqlDscRSService | 3 | 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Initialize-SqlDscRS | 4 | 3 (Set-SqlDscRSDatabaseConnection), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Post.Certificate.RS | 5 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Validates SSL/TLS configuration
+Get-SqlDscRSSslCertificate | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Get-SqlDscRSSslCertificateBinding | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Remove-SqlDscRSSslCertificateBinding | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSSslCertificateBinding | 6 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSUnattendedExecutionAccount | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSSmtpConfiguration | 7 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Remove-SqlDscRSUnattendedExecutionAccount | 7 | 7 (Set-SqlDscRSUnattendedExecutionAccount), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Pre.ServiceAccountChange.Secure.RS | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Prepares for service account change
+Backup-SqlDscRSEncryptionKey | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Set-SqlDscRSServiceAccount | 8 | 4 (Initialize-SqlDscRS), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Changes service account to svc-RS
+Mid.ServiceAccountChange.Secure.RS | 8 | 8 (Set-SqlDscRSServiceAccount), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Validates state after service account change
+Restore-SqlDscRSEncryptionKey | 8 | 8 (Backup-SqlDscRSEncryptionKey, Set-SqlDscRSServiceAccount), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | -
+Post.ServiceAccountChange.Secure.RS | 8 | 8 (Restore-SqlDscRSEncryptionKey), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Validates sites accessible after service account change
 <!-- markdownlint-enable MD013 -->
 
 ## Integration Tests
@@ -228,16 +348,32 @@ with Simple recovery model that remains on the instance for other tests to use.
 
 ### SqlServer module
 
-There is different module version of [_SqlServer_](https://www.powershellgallery.com/packages/SqlServer)
-used depending on SQL Server release. The integration tests installs the
-required module version according to the below table.
+Azure Pipelines sets `TEST_CONFIGURATION` and passes the same value to
+**-PesterTag**. During discovery, `Pester.BeforeContainer.ps1` uses the
+environment variable to select the required version of
+[_SqlServer_](https://www.powershellgallery.com/packages/SqlServer).
 
-SQL Server release | SqlServer module version
---- | ---
-SQL Server 2016 | 21.1.18256
-SQL Server 2017 | 21.1.18256
-SQL Server 2019 | 21.1.18256
-SQL Server 2022 | 22.2.0
+`TEST_CONFIGURATION` | SQL Server release | _SqlServer_ version
+--- | --- | ---
+`Integration_SQL2016` | SQL Server 2016 | `21.1.18256`
+`Integration_SQL2017` | SQL Server 2017 | `21.1.18256`
+`Integration_SQL2019` | SQL Server 2019 | `21.1.18256`
+`Integration_SQL2022` | SQL Server 2022 | `22.2.0`
+`Integration_PowerBI` | Power BI | `22.2.0`
+`Integration_SQL2017_RS` | SQL Server 2017 Reporting Services | `22.2.0`
+`Integration_SQL2019_RS` | SQL Server 2019 Reporting Services | `22.2.0`
+`Integration_SQL2022_RS` | SQL Server 2022 Reporting Services | `22.2.0`
+`Integration_SQL2025` | SQL Server 2025 | `22.4.5.1`
+
+If the version is missing, discovery installs it from `PSGallery` for all
+users. This can occur even if a tag filter excludes the tests. If the
+installation fails, discovery fails for that file. The next command file
+tries again if the required version is still missing.
+
+Command test discovery fails if `TEST_CONFIGURATION` is missing, empty,
+or set to an unknown category. When you call `Invoke-Pester` directly,
+set `$env:TEST_CONFIGURATION` to the same category as **-TagFilter**.
+This is required even if the module is already installed.
 
 ### Instances
 
@@ -247,7 +383,7 @@ These instances is available for integration tests.
 
 Instance | Feature | State
 --- | --- | ---
-DSCSQLTEST | SQLENGINE |  Running
+DSCSQLTEST | SQLENGINE | Running
 MSSQLSERVER | SQLENGINE | Stopped
 
 All running Database Engine instances also have a SQL Server Agent that is started.
@@ -258,6 +394,23 @@ both Named Pipes and TCP/IP protocol enabled.
 > [!NOTE]
 > Some services are stopped to save memory on the build worker. See the
 > column _State_.
+
+#### Reporting Services Instances
+
+These additional instances are available for Reporting Services integration tests.
+
+<!-- cSpell:ignore RSDB -->
+<!-- markdownlint-disable MD013 -->
+Instance | Feature | State | Description
+--- | --- | --- | ---
+RSDB | SQLENGINE | Running | Hosts report server databases for SSRS/PBIRS configuration tests
+SSRS | ReportingServices | Running | SQL Server Reporting Services instance
+PBIRS | ReportingServices | Running | Power BI Report Server instance
+<!-- markdownlint-enable MD013 -->
+
+> [!NOTE]
+> The RSDB instance is installed by the `Prerequisites.RSDB.Integration.Tests.ps1`
+> and is only available in the ReportingServices and BIReportServer test stages.
 
 #### Instance properties
 
@@ -279,6 +432,7 @@ User | Password | Permission | Description
 .\svc-SqlAgentPri | yig-C^Equ3 | Local Windows user. | Runs the SQL Server Agent service.
 .\svc-SqlSecondary | yig-C^Equ3 | Local Windows user. | Runs the SQL Server service in multi node scenarios.
 .\svc-SqlAgentSec | yig-C^Equ3 | Local Windows user. | Runs the SQL Server Agent service in multi node scenarios.
+.\svc-RS | yig-C^Equ3 | Local Windows user. | Runs the Reporting Services service for integration testing.
 
 ### Groups
 

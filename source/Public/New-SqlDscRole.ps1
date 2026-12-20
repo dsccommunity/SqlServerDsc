@@ -38,8 +38,15 @@
         Creates a new server role named **MyCustomRole** with the specified owner
         without prompting for confirmation.
 
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.Server`
+
+        Accepts input via the pipeline.
+
     .OUTPUTS
-        `[Microsoft.SqlServer.Management.Smo.ServerRole]`
+        `Microsoft.SqlServer.Management.Smo.ServerRole`
+
+        Returns the newly created server role.
 #>
 function New-SqlDscRole
 {
@@ -85,8 +92,6 @@ function New-SqlDscRole
             # Refresh the server object's roles collection
             $ServerObject.Roles.Refresh()
         }
-
-        Write-Verbose -Message ($script:localizedData.Role_Create -f $Name, $ServerObject.InstanceName)
 
         # Check if the role already exists
         if ($ServerObject.Roles[$Name])

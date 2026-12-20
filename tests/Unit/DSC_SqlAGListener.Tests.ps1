@@ -32,13 +32,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceName = 'DSC_SqlAGListener'
 
     $env:SqlServerDscCI = $true
 
     $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
+        -DSCModuleName $script:moduleName `
         -DSCResourceName $script:dscResourceName `
         -ResourceType 'Mof' `
         -TestType 'Unit'
@@ -53,13 +53,15 @@ BeforeAll {
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscResourceName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscResourceName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:dscResourceName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
@@ -113,7 +115,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Ensure | Should -Be 'Absent'
+                    $result.Ensure | Should-Be 'Absent'
                 }
             }
 
@@ -121,10 +123,10 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.ServerName | Should -Be $mockGetTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
-                    $result.Name | Should -Be $mockGetTargetResourceParameters.Name
-                    $result.AvailabilityGroup | Should -Be $mockGetTargetResourceParameters.AvailabilityGroup
+                    $result.ServerName | Should-Be $mockGetTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
+                    $result.Name | Should-Be $mockGetTargetResourceParameters.Name
+                    $result.AvailabilityGroup | Should-Be $mockGetTargetResourceParameters.AvailabilityGroup
                 }
             }
 
@@ -132,7 +134,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.IpAddress | Should -BeNullOrEmpty
+                    $result.IpAddress | Should-BeFalsy
                 }
             }
 
@@ -140,7 +142,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Port | Should -Be 0
+                    $result.Port | Should-Be 0
                 }
             }
 
@@ -148,7 +150,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.DHCP | Should -BeFalse
+                    $result.DHCP | Should-BeFalse
                 }
             }
 
@@ -157,7 +159,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                     $null = Get-TargetResource @mockGetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Scope It -Times 1
             }
         }
 
@@ -187,7 +189,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Ensure | Should -Be 'Present'
+                    $result.Ensure | Should-Be 'Present'
                 }
             }
 
@@ -195,10 +197,10 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.ServerName | Should -Be $mockGetTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
-                    $result.Name | Should -Be $mockGetTargetResourceParameters.Name
-                    $result.AvailabilityGroup | Should -Be $mockGetTargetResourceParameters.AvailabilityGroup
+                    $result.ServerName | Should-Be $mockGetTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
+                    $result.Name | Should-Be $mockGetTargetResourceParameters.Name
+                    $result.AvailabilityGroup | Should-Be $mockGetTargetResourceParameters.AvailabilityGroup
                 }
             }
 
@@ -206,7 +208,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.IpAddress | Should -Be '192.168.0.1/255.255.255.0'
+                    $result.IpAddress | Should-Be '192.168.0.1/255.255.255.0'
                 }
             }
 
@@ -214,7 +216,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Port | Should -Be 5031
+                    $result.Port | Should-Be 5031
                 }
             }
 
@@ -224,7 +226,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.DHCP | Should -BeFalse
+                    $result.DHCP | Should-BeFalse
                 }
             }
 
@@ -234,8 +236,8 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
 
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.ProcessOnlyOnActiveNode | Should -BeTrue
-                    $result.IsActiveNode | Should -BeFalse
+                    $result.ProcessOnlyOnActiveNode | Should-BeTrue
+                    $result.IsActiveNode | Should-BeFalse
                 }
             }
 
@@ -244,7 +246,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                     $null = Get-TargetResource @mockGetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Scope It -Times 1
             }
         }
 
@@ -274,7 +276,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Ensure | Should -Be 'Present'
+                    $result.Ensure | Should-Be 'Present'
                 }
             }
 
@@ -282,10 +284,10 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.ServerName | Should -Be $mockGetTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
-                    $result.Name | Should -Be $mockGetTargetResourceParameters.Name
-                    $result.AvailabilityGroup | Should -Be $mockGetTargetResourceParameters.AvailabilityGroup
+                    $result.ServerName | Should-Be $mockGetTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
+                    $result.Name | Should-Be $mockGetTargetResourceParameters.Name
+                    $result.AvailabilityGroup | Should-Be $mockGetTargetResourceParameters.AvailabilityGroup
                 }
             }
 
@@ -293,7 +295,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.IpAddress | Should -Be '192.168.0.1/255.255.255.0'
+                    $result.IpAddress | Should-Be '192.168.0.1/255.255.255.0'
                 }
             }
 
@@ -301,7 +303,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Port | Should -Be 5031
+                    $result.Port | Should-Be 5031
                 }
             }
 
@@ -309,7 +311,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.DHCP | Should -BeTrue
+                    $result.DHCP | Should-BeTrue
                 }
             }
 
@@ -318,7 +320,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                     $null = Get-TargetResource @mockGetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Scope It -Times 1
             }
         }
 
@@ -348,7 +350,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Ensure | Should -Be 'Present'
+                    $result.Ensure | Should-Be 'Present'
                 }
             }
 
@@ -356,10 +358,10 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.ServerName | Should -Be $mockGetTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
-                    $result.Name | Should -Be $mockGetTargetResourceParameters.Name
-                    $result.AvailabilityGroup | Should -Be $mockGetTargetResourceParameters.AvailabilityGroup
+                    $result.ServerName | Should-Be $mockGetTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
+                    $result.Name | Should-Be $mockGetTargetResourceParameters.Name
+                    $result.AvailabilityGroup | Should-Be $mockGetTargetResourceParameters.AvailabilityGroup
                 }
             }
 
@@ -367,7 +369,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.IpAddress | Should -Be '192.168.0.1'
+                    $result.IpAddress | Should-Be '192.168.0.1'
                 }
             }
 
@@ -375,7 +377,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.Port | Should -Be 5031
+                    $result.Port | Should-Be 5031
                 }
             }
 
@@ -383,7 +385,7 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                    $result.DHCP | Should -BeFalse
+                    $result.DHCP | Should-BeFalse
                 }
             }
 
@@ -392,7 +394,82 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                     $null = Get-TargetResource @mockGetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When listener is present but SMO returns -1 as the port number' {
+            BeforeAll {
+                Mock -CommandName Connect-SQL -MockWith {
+                    return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+                }
+
+                Mock -CommandName Test-ActiveNode -MockWith {
+                    return $false
+                }
+
+                Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
+                    return @{
+                        PortNumber                           = -1
+                        AvailabilityGroupListenerIPAddresses = @{
+                            IsDHCP     = $false
+                            IPAddress  = '192.168.0.1'
+                            SubnetMask = '255.255.255.0'
+                        }
+                    }
+                }
+            }
+
+            It 'Should return the desired state as present' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.Ensure | Should-Be 'Present'
+                }
+            }
+
+            It 'Should return the port as 0' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.Port | Should-Be 0
+                }
+            }
+
+            It 'Should return correct IP address' {
+                InModuleScope -ScriptBlock {
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.IpAddress | Should-Be '192.168.0.1/255.255.255.0'
+                }
+            }
+        }
+    }
+
+    <#
+        Calls the real helper function Get-SQLAlwaysOnAvailabilityGroupListener,
+        which uses [System.Security.Principal.WindowsIdentity], so this can only
+        run on Windows.
+    #>
+    Context 'When the availability group does not exist' -Skip:($IsLinux -or $IsMacOS) {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+            }
+
+            Mock -CommandName Test-ActiveNode -MockWith {
+                return $true
+            }
+        }
+
+        It 'Should return the desired state as absent' {
+            InModuleScope -ScriptBlock {
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Ensure | Should-Be 'Absent'
+                $result.Port | Should-Be 0
+                $result.IpAddress | Should-BeNull
+                $result.DHCP | Should-BeFalse
             }
         }
     }
@@ -433,10 +510,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -453,10 +530,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
                 InModuleScope -ScriptBlock {
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -497,10 +574,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
     }
@@ -519,10 +596,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
                 InModuleScope -ScriptBlock {
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -541,10 +618,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -581,10 +658,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                         $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
 
@@ -606,10 +683,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                             $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                            $result | Should -BeFalse
+                            $result | Should-BeFalse
                         }
 
-                        Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                        Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                     }
                 }
 
@@ -621,10 +698,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                             $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                            $result | Should -BeFalse
+                            $result | Should-BeFalse
                         }
 
-                        Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                        Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                     }
                 }
             }
@@ -653,10 +730,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                         $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
 
@@ -677,10 +754,10 @@ Describe 'SqlAGListener\Test-TargetResource' {
 
                         $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -702,10 +779,47 @@ Describe 'SqlAGListener\Test-TargetResource' {
                     $mockTestTargetResourceParameters.DHCP = $true
                     $mockTestTargetResourceParameters.ProcessOnlyOnActiveNode = $true
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+    }
+
+    <#
+        Calls the real helper function Get-SQLAlwaysOnAvailabilityGroupListener,
+        which uses [System.Security.Principal.WindowsIdentity], so this can only
+        run on Windows.
+    #>
+    Context 'When the availability group does not exist' -Skip:($IsLinux -or $IsMacOS) {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                return New-Object -TypeName Microsoft.SqlServer.Management.Smo.Server
+            }
+
+            Mock -CommandName Test-ActiveNode -MockWith {
+                return $true
+            }
+        }
+
+        It 'Should return $false when the listener should be present' {
+            InModuleScope -ScriptBlock {
+                $mockTestTargetResourceParameters.Ensure = 'Present'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeFalse
+            }
+        }
+
+        It 'Should return $true when the listener should be absent' {
+            InModuleScope -ScriptBlock {
+                $mockTestTargetResourceParameters.Ensure = 'Absent'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
             }
         }
     }
@@ -747,7 +861,7 @@ Describe 'SqlAGListener\Set-TargetResource' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -794,8 +908,8 @@ Describe 'SqlAGListener\Set-TargetResource' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
             }
         }
 
@@ -871,8 +985,8 @@ Describe 'SqlAGListener\Set-TargetResource' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
             }
         }
     }
@@ -905,11 +1019,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupNotFound -f 'UnknownAG', 'MSSQLSERVER'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                 }
             }
 
@@ -939,11 +1053,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupNotFound -f 'UnknownAG', 'MSSQLSERVER'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                 }
             }
 
@@ -974,11 +1088,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupNotFound -f 'UnknownAG', 'MSSQLSERVER'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1017,11 +1131,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupListenerNotFound -f 'UnknownListener', 'AG01'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                 }
             }
 
@@ -1059,11 +1173,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupListenerNotFound -f 'UnknownListener', 'AG01'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1102,9 +1216,9 @@ Describe 'SqlAGListener\Set-TargetResource' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName New-SqlAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName New-SqlAvailabilityGroupListener -Exactly -Scope It -Times 1
                 }
             }
 
@@ -1137,11 +1251,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName New-SqlAvailabilityGroupListener -ParameterFilter {
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName New-SqlAvailabilityGroupListener -Exactly -ParameterFilter {
                         $DhcpSubnet -eq '192.168.10.45/255.255.252.0'
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
 
@@ -1173,11 +1287,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName New-SqlAvailabilityGroupListener -ParameterFilter {
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName New-SqlAvailabilityGroupListener -Exactly -ParameterFilter {
                         $Port -eq 5031
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
 
@@ -1209,11 +1323,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName New-SqlAvailabilityGroupListener -ParameterFilter {
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName New-SqlAvailabilityGroupListener -Exactly -ParameterFilter {
                         $StaticIp -eq '192.168.10.45/255.255.252.0'
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1261,11 +1375,11 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                    $mockMethodDropWasRunCount | Should -Be 1
+                    $mockMethodDropWasRunCount | Should-Be 1
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
             }
         }
 
@@ -1306,9 +1420,9 @@ Describe 'SqlAGListener\Set-TargetResource' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Set-SqlAvailabilityGroupListener -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Set-SqlAvailabilityGroupListener -Exactly -Scope It -Times 1
             }
         }
 
@@ -1329,10 +1443,10 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                         $mockErrorMessage = $script:localizedData.AvailabilityGroupListenerIPChangeError -f '192.168.10.45/255.255.255.0', '192.168.0.1/255.255.252.0'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
 
@@ -1387,9 +1501,9 @@ Describe 'SqlAGListener\Set-TargetResource' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Add-SqlAvailabilityGroupListenerStaticIp -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Add-SqlAvailabilityGroupListenerStaticIp -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1410,10 +1524,10 @@ Describe 'SqlAGListener\Set-TargetResource' {
 
                     $mockErrorMessage = $script:localizedData.AvailabilityGroupListenerDHCPChangeError -f $true, $false
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
     }
@@ -1463,10 +1577,10 @@ Describe 'SqlAGListener\Get-SQLAlwaysOnAvailabilityGroupListener' -Skip:($IsLinu
 
                 $result = Get-SQLAlwaysOnAvailabilityGroupListener @mockGetSQLAlwaysOnAvailabilityGroupListenerParameters
 
-                $result.PortNumber | Should -Be 5031
-                $result.AvailabilityGroupListenerIPAddresses.IsDHCP | Should -BeTrue
-                $result.AvailabilityGroupListenerIPAddresses.IPAddress | Should -Be '192.168.0.1'
-                $result.AvailabilityGroupListenerIPAddresses.SubnetMask | Should -Be '255.255.255.0'
+                $result.PortNumber | Should-Be 5031
+                $result.AvailabilityGroupListenerIPAddresses.IsDHCP | Should-BeTrue
+                $result.AvailabilityGroupListenerIPAddresses.IPAddress | Should-Be '192.168.0.1'
+                $result.AvailabilityGroupListenerIPAddresses.SubnetMask | Should-Be '255.255.255.0'
             }
         }
     }
@@ -1483,13 +1597,13 @@ Describe 'SqlAGListener\Get-SQLAlwaysOnAvailabilityGroupListener' -Skip:($IsLinu
 
                 $result = Get-SQLAlwaysOnAvailabilityGroupListener @mockGetSQLAlwaysOnAvailabilityGroupListenerParameters
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
             }
         }
     }
 
     Context 'When the Availability Group does not exist' {
-        It 'Should throw the correct error message' {
+        It 'Should return $null' {
             InModuleScope -ScriptBlock {
                 $mockGetSQLAlwaysOnAvailabilityGroupListenerParameters = @{
                     Name              = 'AGListener'
@@ -1498,9 +1612,9 @@ Describe 'SqlAGListener\Get-SQLAlwaysOnAvailabilityGroupListener' -Skip:($IsLinu
                     ServerName        = 'localhost'
                 }
 
-                $mockErrorMessage = $script:localizedData.AvailabilityGroupNotFound -f 'UnknownAG', 'MSSQLSERVER'
+                $result = Get-SQLAlwaysOnAvailabilityGroupListener @mockGetSQLAlwaysOnAvailabilityGroupListenerParameters
 
-                { $result = Get-SQLAlwaysOnAvailabilityGroupListener @mockGetSQLAlwaysOnAvailabilityGroupListenerParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                $result | Should-BeNull
             }
         }
     }

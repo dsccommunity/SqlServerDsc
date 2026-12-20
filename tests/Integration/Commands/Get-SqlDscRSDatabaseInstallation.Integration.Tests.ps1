@@ -1,0 +1,108 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Get-SqlDscRSDatabaseInstallation' {
+    Context 'When getting database installation status for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:expectedMachineName = Get-ComputerName
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            # Strip braces as Get-SqlDscRSDatabaseInstallation returns IDs without braces
+            $script:expectedInstallationID = $script:configuration.InstallationID -replace '[{}]'
+        }
+
+        It 'Should return database installation information' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result | Should-BeTruthy
+            $result | Should-BeCollection -Count 1
+            $result[0].MachineName | Should-Be $script:expectedMachineName
+            $result[0].InstanceName | Should-Be 'SSRS'
+            $result[0].IsInitialized | Should-BeTrue
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+
+        It 'Should return the same installation ID on subsequent calls' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+    }
+
+    Context 'When getting database installation status for SQL Server Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:expectedMachineName = Get-ComputerName
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            # Strip braces as Get-SqlDscRSDatabaseInstallation returns IDs without braces
+            $script:expectedInstallationID = $script:configuration.InstallationID -replace '[{}]'
+        }
+
+        It 'Should return database installation information' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result | Should-BeTruthy
+            $result | Should-BeCollection -Count 1
+            $result[0].MachineName | Should-Be $script:expectedMachineName
+            $result[0].InstanceName | Should-Be 'SSRS'
+            $result[0].IsInitialized | Should-BeTrue
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+
+        It 'Should return the same installation ID on subsequent calls' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+    }
+
+    Context 'When getting database installation status for SQL Server Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:expectedMachineName = Get-ComputerName
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            # Strip braces as Get-SqlDscRSDatabaseInstallation returns IDs without braces
+            $script:expectedInstallationID = $script:configuration.InstallationID -replace '[{}]'
+        }
+
+        It 'Should return database installation information' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result | Should-BeTruthy
+            $result | Should-BeCollection -Count 1
+            $result[0].MachineName | Should-Be $script:expectedMachineName
+            $result[0].InstanceName | Should-Be 'SSRS'
+            $result[0].IsInitialized | Should-BeTrue
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+
+        It 'Should return the same installation ID on subsequent calls' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+    }
+
+    Context 'When getting database installation status for Power BI Report Server' -Tag @('Integration_PowerBI') {
+        BeforeAll {
+            $script:expectedMachineName = Get-ComputerName
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            # Strip braces as Get-SqlDscRSDatabaseInstallation returns IDs without braces
+            $script:expectedInstallationID = $script:configuration.InstallationID -replace '[{}]'
+        }
+
+        It 'Should return database installation information' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result | Should-BeTruthy
+            $result | Should-BeCollection -Count 1
+            $result[0].MachineName | Should-Be $script:expectedMachineName
+            $result[0].InstanceName | Should-Be 'PBIRS'
+            $result[0].IsInitialized | Should-BeTrue
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+
+        It 'Should return the same installation ID on subsequent calls' {
+            $result = @($script:configuration | Get-SqlDscRSDatabaseInstallation -ErrorAction 'Stop')
+
+            $result[0].InstallationID | Should-Be $script:expectedInstallationID
+        }
+    }
+}

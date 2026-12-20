@@ -25,27 +25,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -55,12 +56,12 @@ Describe 'Connect-SqlDscDatabaseEngine' -Tag 'Public' {
         @{
             MockParameterSetName   = 'SqlServer'
             # cSpell: disable-next
-            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
         }
         @{
             MockParameterSetName   = 'SqlServerWithCredential'
             # cSpell: disable-next
-            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
         }
     ) {
         $result = (Get-Command -Name 'Connect-SqlDscDatabaseEngine').ParameterSets |
@@ -78,8 +79,8 @@ Describe 'Connect-SqlDscDatabaseEngine' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When connecting to an instance' {
@@ -103,12 +104,62 @@ Describe 'Connect-SqlDscDatabaseEngine' -Tag 'Public' {
 
             Connect-SqlDscDatabaseEngine @mockConnectSqlDscDatabaseEngineParameters
 
-            Should -Invoke -CommandName Connect-Sql -ParameterFilter {
+            Should-Invoke -CommandName Connect-Sql -ParameterFilter {
                 $ServerName -eq 'MyServer' -and
                 $InstanceName -eq 'MyInstance' -and
                 $Credential -eq $mockCredentials -and
                 $LoginType -eq 'WindowsUser' -and
                 $StatementTimeout -eq 800
+            }
+        }
+
+        It 'Should pass Protocol parameter to Connect-Sql' {
+            $mockConnectSqlDscDatabaseEngineParameters = @{
+                ServerName   = 'MyServer'
+                InstanceName = 'MyInstance'
+                Protocol     = 'tcp'
+            }
+
+            Connect-SqlDscDatabaseEngine @mockConnectSqlDscDatabaseEngineParameters
+
+            Should-Invoke -CommandName Connect-Sql -ParameterFilter {
+                $ServerName -eq 'MyServer' -and
+                $InstanceName -eq 'MyInstance' -and
+                $Protocol -eq 'tcp'
+            }
+        }
+
+        It 'Should pass Port parameter to Connect-Sql' {
+            $mockConnectSqlDscDatabaseEngineParameters = @{
+                ServerName   = 'MyServer'
+                InstanceName = 'MSSQLSERVER'
+                Port         = 1433
+            }
+
+            Connect-SqlDscDatabaseEngine @mockConnectSqlDscDatabaseEngineParameters
+
+            Should-Invoke -CommandName Connect-Sql -ParameterFilter {
+                $ServerName -eq 'MyServer' -and
+                $InstanceName -eq 'MSSQLSERVER' -and
+                $Port -eq 1433
+            }
+        }
+
+        It 'Should pass both Protocol and Port parameters to Connect-Sql' {
+            $mockConnectSqlDscDatabaseEngineParameters = @{
+                ServerName   = '192.168.1.1'
+                InstanceName = 'MyInstance'
+                Protocol     = 'tcp'
+                Port         = 50200
+            }
+
+            Connect-SqlDscDatabaseEngine @mockConnectSqlDscDatabaseEngineParameters
+
+            Should-Invoke -CommandName Connect-Sql -ParameterFilter {
+                $ServerName -eq '192.168.1.1' -and
+                $InstanceName -eq 'MyInstance' -and
+                $Protocol -eq 'tcp' -and
+                $Port -eq 50200
             }
         }
     }

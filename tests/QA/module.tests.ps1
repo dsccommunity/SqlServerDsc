@@ -93,7 +93,7 @@ Describe 'Changelog Management' -Tag 'Changelog' {
         # Only check if there are any changed files.
         if ($filesChanged)
         {
-            $filesChanged | Should -Contain 'CHANGELOG.md' -Because 'the CHANGELOG.md must be updated with at least one entry in the Unreleased section for each PR'
+            $filesChanged | Should-ContainCollection 'CHANGELOG.md' -Because 'the CHANGELOG.md must be updated with at least one entry in the Unreleased section for each PR'
         }
     }
 
@@ -102,21 +102,23 @@ Describe 'Changelog Management' -Tag 'Changelog' {
     }
 
     It 'Changelog should have an Unreleased header' -Skip:$skipTest {
-        (Get-ChangelogData -Path (Join-Path -Path $ProjectPath -ChildPath 'CHANGELOG.md') -ErrorAction 'Stop').Unreleased | Should -Not -BeNullOrEmpty
+        (Get-ChangelogData -Path (Join-Path -Path $ProjectPath -ChildPath 'CHANGELOG.md') -ErrorAction 'Stop').Unreleased | Should-BeTruthy
     }
 }
 
 Describe 'General module control' -Tags 'FunctionalQuality' {
     It 'Should import without errors' {
-        $null = Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+        # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+        # PowerShell class types to get new identities, breaking type comparisons.
+        $null = Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-        Get-Module -Name $script:moduleName | Should -Not -BeNullOrEmpty
+        Get-Module -Name $script:moduleName | Should-BeTruthy
     }
 
     It 'Should remove without error' {
         $null = Remove-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-        Get-Module $script:moduleName | Should -BeNullOrEmpty
+        Get-Module $script:moduleName | Should-BeFalsy
     }
 }
 
@@ -125,22 +127,18 @@ BeforeDiscovery {
     $allModuleFunctions = & $mut { Get-Command -Module $args[0] -CommandType Function } $script:moduleName
 
     # Build test cases.
-    $testCasesAllModuleFunction = @()
-
-    foreach ($function in $allModuleFunctions)
+    $testCasesAllModuleFunction = foreach ($function in $allModuleFunctions)
     {
-        $testCasesAllModuleFunction += @{
+        @{
             Name = $function.Name
         }
     }
 
     $allPublicCommand = (Get-Command -Module $script:moduleName).Name
 
-    $testCasesPublicCommand = @()
-
-    foreach ($command in $allPublicCommand)
+    $testCasesPublicCommand = foreach ($command in $allPublicCommand)
     {
-        $testCasesPublicCommand += @{
+        @{
             Name = $command
         }
     }
@@ -166,7 +164,7 @@ Describe 'Quality for module' -Tags 'TestQuality' {
     }
 
     It 'Should have a unit test for <Name>' -ForEach $testCasesAllModuleFunction {
-        Get-ChildItem -Path 'tests\' -Recurse -Include "$Name.Tests.ps1" | Should -Not -BeNullOrEmpty
+        Get-ChildItem -Path 'tests\' -Recurse -Include "$Name.Tests.ps1" | Should-BeTruthy
     }
 
     It 'Should pass Script Analyzer for <Name>' -ForEach $testCasesAllModuleFunction -Skip:(-not $scriptAnalyzerRules) {
@@ -174,8 +172,7 @@ Describe 'Quality for module' -Tags 'TestQuality' {
 
         $pssaResult = (Invoke-ScriptAnalyzer -Path $functionFile.FullName)
         $report = $pssaResult | Format-Table -AutoSize | Out-String -Width 110
-        $pssaResult | Should -BeNullOrEmpty -Because `
-            "some rule triggered.`r`n`r`n $report"
+        $pssaResult | Should-BeFalsy -Because "some rule triggered.`r`n`r`n $report"
     }
 }
 
@@ -216,9 +213,7 @@ Describe 'Comment-based help structure' -Tags 'helpQuality' {
                 # Split into lines to check each one
                 $helpLines = $helpBlock -split "`n"
 
-                $invalidDirectives = @()
-
-                foreach ($line in $helpLines)
+                $invalidDirectives = foreach ($line in $helpLines)
                 {
                     # Check if line starts with whitespace followed by a period and text
                     if ($line -match '^\s+\.([a-zA-Z]+)')
@@ -228,12 +223,109 @@ Describe 'Comment-based help structure' -Tags 'helpQuality' {
                         # Check if it's a valid directive
                         if ($directive -notin $validDirectives)
                         {
-                            $invalidDirectives += $directive
+                            $directive
                         }
                     }
                 }
 
-                $invalidDirectives | Should -BeNullOrEmpty -Because ('invalid help directives found that will break help parsing: {0}' -f ($invalidDirectives -join ', '))
+                $invalidDirectives | Should-BeFalsy -Because ('invalid help directives found that will break help parsing: {0}' -f ($invalidDirectives -join ', '))
+            }
+        }
+
+        It 'Should not have comments within multi-line example code blocks for <Name>' {
+            <#
+                PlatyPS expects .EXAMPLE blocks to have: code (no comments) → blank line → description.
+                Comments (lines starting with #) within the code portion cause "Expect Heading" errors
+                during documentation generation because PlatyPS interprets them incorrectly.
+            #>
+            if ($scriptFileRawContent -match '(?s)<#(.*?)#>')
+            {
+                $helpBlock = $Matches[1]
+
+                # Find all .EXAMPLE blocks
+                $exampleMatches = [regex]::Matches($helpBlock, '(?s)\.EXAMPLE\s*\r?\n(.*?)(?=\r?\n\s*\.(?:EXAMPLE|PARAMETER|SYNOPSIS|DESCRIPTION|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT|ROLE|FUNCTIONALITY)|$)')
+
+                $examplesWithComments = @()
+
+                foreach ($exampleMatch in $exampleMatches)
+                {
+                    $exampleContent = $exampleMatch.Groups[1].Value
+                    $exampleLines = $exampleContent -split '\r?\n'
+
+                    # Find where the description starts (first line after a blank line that follows code)
+                    $inCodeBlock = $true
+
+                    foreach ($line in $exampleLines)
+                    {
+                        $trimmedLine = $line.Trim()
+
+                        if ($inCodeBlock)
+                        {
+                            if ([string]::IsNullOrEmpty($trimmedLine))
+                            {
+                                # Blank line - marks end of code block
+                                $inCodeBlock = $false
+                            }
+                            elseif ($trimmedLine -match '^#(?!region|endregion)')
+                            {
+                                # Found a comment in the code block (excluding #region/#endregion)
+                                $examplesWithComments += $trimmedLine
+                            }
+                        }
+                    }
+                }
+
+                $examplesWithComments | Should-BeFalsy -Because ('comments within example code blocks break PlatyPS documentation generation: {0}' -f ($examplesWithComments -join ', '))
+            }
+        }
+
+        It 'Should not have blank lines within multi-line example code blocks for <Name>' {
+            <#
+                PlatyPS expects .EXAMPLE blocks to have: code → blank line → description.
+                Blank lines within the code portion (before the description separator) cause
+                the documentation generator to incorrectly interpret the code block structure.
+            #>
+            if ($scriptFileRawContent -match '(?s)<#(.*?)#>')
+            {
+                $helpBlock = $Matches[1]
+
+                # Find all .EXAMPLE blocks
+                $exampleMatches = [regex]::Matches($helpBlock, '(?s)\.EXAMPLE\s*\r?\n(.*?)(?=\r?\n\s*\.(?:EXAMPLE|PARAMETER|SYNOPSIS|DESCRIPTION|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT|ROLE|FUNCTIONALITY)|$)')
+
+                $examplesWithBlankLines = @()
+
+                foreach ($exampleMatch in $exampleMatches)
+                {
+                    $exampleContent = $exampleMatch.Groups[1].Value
+                    $exampleLines = $exampleContent -split '\r?\n'
+                    $inCodeBlock = $true
+                    $lineNum = 0
+
+                    foreach ($line in $exampleLines)
+                    {
+                        $lineNum++
+                        $trimmedLine = $line.Trim()
+
+                        if ($inCodeBlock)
+                        {
+                            if ([string]::IsNullOrEmpty($trimmedLine))
+                            {
+                                # Check if next non-empty line looks like code (starts with $, command, [, or @{)
+                                $remainingLines = $exampleLines[$lineNum..($exampleLines.Length - 1)]
+                                $nextNonEmpty = $remainingLines | Where-Object -FilterScript { $_.Trim() } | Select-Object -First 1
+
+                                if ($nextNonEmpty -and ($nextNonEmpty.Trim() -match '^\$|^[A-Z][a-z]+-|^\[|^@\{'))
+                                {
+                                    $examplesWithBlankLines += "blank line at position $lineNum followed by: $($nextNonEmpty.Trim().Substring(0, [Math]::Min(30, $nextNonEmpty.Trim().Length)))..."
+                                }
+
+                                $inCodeBlock = $false
+                            }
+                        }
+                    }
+                }
+
+                $examplesWithBlankLines | Should-BeFalsy -Because ('blank lines within example code blocks break PlatyPS documentation generation: {0}' -f ($examplesWithBlankLines -join '; '))
             }
         }
     }
@@ -268,17 +360,17 @@ Describe 'Help for module' -Tags 'helpQuality' {
         }
 
         It 'Should have .SYNOPSIS' {
-            $functionHelp.Synopsis | Should -Not -BeNullOrEmpty
+            $functionHelp.Synopsis | Should-BeTruthy
         }
 
         It 'Should have a .DESCRIPTION with length greater than 40 characters for <Name>' {
-            $functionHelp.Description.Length | Should -BeGreaterThan 40
+            $functionHelp.Description.Length | Should-BeGreaterThan 40
         }
 
         It 'Should have at least one (1) example for <Name>' {
-            $functionHelp.Examples.Count | Should -BeGreaterThan 0
-            $functionHelp.Examples[0] | Should -Match ([regex]::Escape($function.Name))
-            $functionHelp.Examples[0].Length | Should -BeGreaterThan ($function.Name.Length + 10)
+            $functionHelp.Examples.Count | Should-BeGreaterThan 0
+            $functionHelp.Examples[0] | Should-MatchString ([regex]::Escape($function.Name))
+            $functionHelp.Examples[0].Length | Should-BeGreaterThan ($function.Name.Length + 10)
         }
 
         It 'Should have described all parameters for <Name>' {
@@ -286,8 +378,8 @@ Describe 'Help for module' -Tags 'helpQuality' {
 
             foreach ($parameter in $parameters)
             {
-                $functionHelp.Parameters.($parameter.ToUpper()) | Should -Not -BeNullOrEmpty -Because ('the parameter {0} must have a description' -f $parameter)
-                $functionHelp.Parameters.($parameter.ToUpper()).Length | Should -BeGreaterThan 25 -Because ('the parameter {0} must have descriptive description' -f $parameter)
+                $functionHelp.Parameters.($parameter.ToUpper()) | Should-BeTruthy -Because ('the parameter {0} must have a description' -f $parameter)
+                $functionHelp.Parameters.($parameter.ToUpper()).Length | Should-BeGreaterThan 25 -Because ('the parameter {0} must have descriptive description' -f $parameter)
             }
         }
     }

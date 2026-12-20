@@ -140,11 +140,8 @@ class SqlAgentAlert : SqlResourceBase
 
     SqlAgentAlert () : base ()
     {
-        # Property names that cannot be enforced
-        $this.ExcludeDscProperties = @(
-            'InstanceName',
-            'ServerName',
-            'Credential',
+        # Append to the properties set in SqlResourceBase that will not be enforced.
+        $this.ExcludeDscProperties += @(
             'Name'
         )
     }
@@ -152,17 +149,13 @@ class SqlAgentAlert : SqlResourceBase
     [SqlAgentAlert] Get()
     {
         # Call base implementation to get current state
-        $currentState = ([ResourceBase] $this).Get()
-
-        return $currentState
+        return ([ResourceBase] $this).Get()
     }
 
     [System.Boolean] Test()
     {
         # Call base implementation to test current state
-        $inDesiredState = ([ResourceBase] $this).Test()
-
-        return $inDesiredState
+        return ([ResourceBase] $this).Test()
     }
 
     [void] Set()

@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -49,9 +21,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # The result should be either null/empty or an array of UInt32 values
             if ($result) {
-                @($result) | Should -BeOfType [System.UInt32]
+                @($result) | Should-HaveType ([System.UInt32])
             } else {
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
             }
         }
     }
@@ -62,9 +34,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # The result should be either null/empty or an array of UInt32 values
             if ($result) {
-                @($result) | Should -BeOfType [System.UInt32]
+                @($result) | Should-HaveType ([System.UInt32])
             } else {
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
             }
         }
 
@@ -73,9 +45,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # The result should be either null/empty or an array of UInt32 values
             if ($result) {
-                @($result) | Should -BeOfType [System.UInt32]
+                @($result) | Should-HaveType ([System.UInt32])
             } else {
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
             }
         }
     }
@@ -86,9 +58,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # The result should be either null/empty or an array of UInt32 values
             if ($result) {
-                @($result) | Should -BeOfType [System.UInt32]
+                @($result) | Should-HaveType ([System.UInt32])
             } else {
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
             }
         }
     }
@@ -104,13 +76,13 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
     Context 'When testing error handling' {
         It 'Should throw an error when specifying an invalid instance name' {
             { Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
 
         It 'Should return empty result when specifying an invalid instance name with SilentlyContinue' {
             $result = Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'SilentlyContinue'
 
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 
@@ -121,14 +93,14 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # Both results should be of the same type (both null or both arrays)
             if ($null -eq $resultByServerName) {
-                $resultByServiceObject | Should -BeNullOrEmpty
+                $resultByServiceObject | Should-BeFalsy
             } else {
-                $resultByServiceObject | Should -Not -BeNullOrEmpty
-                @($resultByServerName).Count | Should -Be @($resultByServiceObject).Count
+                $resultByServiceObject | Should-BeTruthy
+                @($resultByServerName).Count | Should-Be @($resultByServiceObject).Count
 
                 # If both have trace flags, they should be the same
                 if (@($resultByServerName).Count -gt 0) {
-                    Compare-Object -ReferenceObject @($resultByServerName) -DifferenceObject @($resultByServiceObject) | Should -BeNullOrEmpty
+                    Compare-Object -ReferenceObject @($resultByServerName) -DifferenceObject @($resultByServiceObject) | Should-BeFalsy
                 }
             }
         }

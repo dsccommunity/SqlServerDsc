@@ -107,7 +107,12 @@
         "varchar",
         "maxdop",
         "hotfixes",
-        "checkpointing"
+        "checkpointing",
+        "HRESULT",
+        "RSDB",
+        "RSIP",
+        "contoso",
+        "PSDSC"
     ],
     "cSpell.ignorePaths": [
         ".git"
@@ -144,9 +149,6 @@
     "pester.pesterModulePath": "./output/RequiredModules/Pester",
     "powershell.pester.codeLens": true,
     "pester.suppressCodeLensNotice": true,
-    "markdownlint.ignore": [
-        ".github/CODEOWNERS"
-    ],
     "github.copilot.chat.codeGeneration.useInstructionFiles": true,
     "terminal.integrated.defaultProfile.osx": "pwsh",
     "terminal.integrated.profiles.osx": {

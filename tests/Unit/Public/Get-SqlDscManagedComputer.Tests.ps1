@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -62,9 +63,9 @@ Describe 'Get-SqlDscManagedComputer' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputer
 
-            $result | Should -Be 'MockManagedComputer'
+            $result | Should-Be 'MockManagedComputer'
 
-            Should -Invoke -CommandName New-Object -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName New-Object -Exactly -Scope It -Times 1
         }
     }
 
@@ -81,9 +82,9 @@ Describe 'Get-SqlDscManagedComputer' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputer -ServerName 'localhost'
 
-            $result | Should -Be 'MockManagedComputer'
+            $result | Should-Be 'MockManagedComputer'
 
-            Should -Invoke -CommandName New-Object -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName New-Object -Exactly -Scope It -Times 1
         }
     }
 }

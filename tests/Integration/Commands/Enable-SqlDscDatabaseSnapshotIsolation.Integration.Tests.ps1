@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -78,11 +50,11 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
             $null = Disable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name $script:testDatabaseName -Force -ErrorAction 'Stop'
 
             $resultDb = Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name $script:testDatabaseName -Force -PassThru -ErrorAction 'Stop'
-            $resultDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $resultDb.SnapshotIsolationState | Should-Be 'Enabled'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $updatedDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
 
         It 'Should be idempotent when snapshot isolation is already enabled' {
@@ -94,12 +66,12 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
 
             # Verify the value is still correct
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $updatedDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
 
         It 'Should throw error when trying to enable snapshot isolation on non-existent database' {
             { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name 'NonExistentDatabase' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
     }
 
@@ -114,7 +86,7 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $updatedDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $updatedDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
 
         It 'Should support pipeline input with database object' {
@@ -127,7 +99,7 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $updatedDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $updatedDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
     }
 
@@ -140,7 +112,7 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $updatedDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
     }
 
@@ -151,9 +123,9 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017', 
 
             $resultDb = Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name $script:testDatabaseName -Force -PassThru -ErrorAction 'Stop'
 
-            $resultDb | Should -Not -BeNullOrEmpty
-            $resultDb.Name | Should -Be $script:testDatabaseName
-            $resultDb.SnapshotIsolationState | Should -Be 'Enabled'
+            $resultDb | Should-BeTruthy
+            $resultDb.Name | Should-Be $script:testDatabaseName
+            $resultDb.SnapshotIsolationState | Should-Be 'Enabled'
         }
     }
 }

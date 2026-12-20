@@ -32,27 +32,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading SMO stub classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -67,10 +68,10 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
 
         It 'Should add a single FileGroup to the Database without returning output' {
-            { Add-SqlDscFileGroup -Database $mockDatabaseObject -FileGroup $mockFileGroupObject1 } | Should -Not -Throw
+            $null = Add-SqlDscFileGroup -Database $mockDatabaseObject -FileGroup $mockFileGroupObject1
 
-            $mockDatabaseObject.FileGroups.Count | Should -Be 1
-            $mockDatabaseObject.FileGroups[0].Name | Should -Be 'FG1'
+            $mockDatabaseObject.FileGroups.Count | Should-Be 1
+            $mockDatabaseObject.FileGroups[0].Name | Should-Be 'FG1'
         }
 
         It 'Should add a FileGroup and return it when PassThru is specified' {
@@ -79,10 +80,10 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
 
             $result = Add-SqlDscFileGroup -Database $mockDatabaseObject2 -FileGroup $mockFileGroupObject3 -PassThru
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.FileGroup'
-            $result.Name | Should -Be 'FG3'
-            $mockDatabaseObject2.FileGroups.Count | Should -Be 1
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.FileGroup'
+            $result.Name | Should-Be 'FG3'
+            $mockDatabaseObject2.FileGroups.Count | Should-Be 1
         }
 
         It 'Should add multiple FileGroups from an array' {
@@ -91,11 +92,11 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
             $mockFileGroupObject5 = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.FileGroup' -ArgumentList @($mockDatabaseObject3, 'FG5')
             $fileGroupArray = @($mockFileGroupObject4, $mockFileGroupObject5)
 
-            { Add-SqlDscFileGroup -Database $mockDatabaseObject3 -FileGroup $fileGroupArray } | Should -Not -Throw
+            $null = Add-SqlDscFileGroup -Database $mockDatabaseObject3 -FileGroup $fileGroupArray
 
-            $mockDatabaseObject3.FileGroups.Count | Should -Be 2
-            $mockDatabaseObject3.FileGroups[0].Name | Should -Be 'FG4'
-            $mockDatabaseObject3.FileGroups[1].Name | Should -Be 'FG5'
+            $mockDatabaseObject3.FileGroups.Count | Should-Be 2
+            $mockDatabaseObject3.FileGroups[0].Name | Should-Be 'FG4'
+            $mockDatabaseObject3.FileGroups[1].Name | Should-Be 'FG5'
         }
 
         It 'Should accept FileGroups from pipeline' {
@@ -103,11 +104,11 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
             $mockFileGroupObject6 = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.FileGroup' -ArgumentList @($mockDatabaseObject4, 'FG6')
             $mockFileGroupObject7 = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.FileGroup' -ArgumentList @($mockDatabaseObject4, 'FG7')
 
-            { @($mockFileGroupObject6, $mockFileGroupObject7) | Add-SqlDscFileGroup -Database $mockDatabaseObject4 } | Should -Not -Throw
+            $null = @($mockFileGroupObject6, $mockFileGroupObject7) | Add-SqlDscFileGroup -Database $mockDatabaseObject4
 
-            $mockDatabaseObject4.FileGroups.Count | Should -Be 2
-            $mockDatabaseObject4.FileGroups[0].Name | Should -Be 'FG6'
-            $mockDatabaseObject4.FileGroups[1].Name | Should -Be 'FG7'
+            $mockDatabaseObject4.FileGroups.Count | Should-Be 2
+            $mockDatabaseObject4.FileGroups[0].Name | Should-Be 'FG6'
+            $mockDatabaseObject4.FileGroups[1].Name | Should-Be 'FG7'
         }
 
         It 'Should accept FileGroups from pipeline with PassThru' {
@@ -117,33 +118,33 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
 
             $result = @($mockFileGroupObject8, $mockFileGroupObject9) | Add-SqlDscFileGroup -Database $mockDatabaseObject5 -PassThru
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Count | Should -Be 2
-            $result[0].Name | Should -Be 'FG8'
-            $result[1].Name | Should -Be 'FG9'
-            $mockDatabaseObject5.FileGroups.Count | Should -Be 2
+            $result | Should-BeTruthy
+            $result.Count | Should-Be 2
+            $result[0].Name | Should-Be 'FG8'
+            $result[1].Name | Should-Be 'FG9'
+            $mockDatabaseObject5.FileGroups.Count | Should-Be 2
         }
     }
 
     Context 'Parameter validation' {
         It 'Should have Database as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['Database'].Attributes.Mandatory | Should -BeTrue
+            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['Database'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have FileGroup as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.Mandatory | Should -BeTrue
+            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have PassThru as an optional parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['PassThru'].Attributes.Mandatory | Should -BeFalse
+            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['PassThru'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
 
         It 'Should have FileGroup parameter accept pipeline input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.ValueFromPipeline | Should -BeTrue
+            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have FileGroup parameter accept array input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].ParameterType.Name | Should -Be 'FileGroup[]'
+            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].ParameterType.Name | Should-Be 'FileGroup[]'
         }
     }
 }

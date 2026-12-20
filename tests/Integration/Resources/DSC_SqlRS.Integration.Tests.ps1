@@ -2,26 +2,6 @@
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-
     <#
         Need to define that variables here to be used in the Pester Discover to
         build the ForEach-blocks.
@@ -33,16 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlRS'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
 
     <#
         This is used in both the configuration file and in this script file
@@ -68,12 +39,11 @@ BeforeAll {
 
     Write-Verbose -Message ('Running integration tests for SSRS version {0}' -f $script:sqlVersion) -Verbose
 
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
@@ -159,25 +129,22 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 -and $_.ResourceId -eq $resourceId
             }
 
-            $resourceCurrentState.InstanceName | Should -Be $ConfigurationData.AllNodes.InstanceName
-            $resourceCurrentState.DatabaseServerName | Should -Be $ConfigurationData.AllNodes.DatabaseServerName
-            $resourceCurrentState.DatabaseInstanceName | Should -Be $ConfigurationData.AllNodes.DatabaseInstanceName
-            $resourceCurrentState.IsInitialized | Should -BeTrue
-            $resourceCurrentState.UseSsl | Should -BeFalse
-            $resourceCurrentState.ReportServerReservedUrl | Should -Contain 'http://+:80'
+            $resourceCurrentState.InstanceName | Should-Be $ConfigurationData.AllNodes.InstanceName
+            $resourceCurrentState.DatabaseServerName | Should-Be $ConfigurationData.AllNodes.DatabaseServerName
+            $resourceCurrentState.DatabaseInstanceName | Should-Be $ConfigurationData.AllNodes.DatabaseInstanceName
+            $resourceCurrentState.IsInitialized | Should-BeTrue
+            $resourceCurrentState.UseSsl | Should-BeFalse
+            $resourceCurrentState.ReportServerReservedUrl | Should-ContainCollection 'http://+:80'
         }
 
-        It 'Should return $true when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should -Be 'True'
+        It 'Should return True when Test-DscConfiguration is run' {
+            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
 
         It 'Should be able to access the ReportServer site without any error' {
-            # Wait for 1 minute for the ReportServer to be ready.
-            Start-Sleep -Seconds 30
-
             if ($script:sqlVersion -in @('140', '150', '160'))
             {
-                # SSRS 2017 and 2019 do not support multiple instances
+                # SSRS 2017 and later do not support multiple instances
                 $reportServerUri = 'http://{0}/ReportServer' -f $env:COMPUTERNAME
             }
             else
@@ -185,29 +152,16 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportServerUri = 'http://{0}/ReportServer_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
-            {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
-            }
+            $result = Test-SqlDscRSAccessible -ReportServerUri $reportServerUri -Detailed -ErrorAction 'Stop'
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $result.Accessible | Should-BeTrue -Because 'the ReportServer web service should be accessible'
+            $result.StatusCode | Should-Be 200
         }
 
         It 'Should be able to access the Reports site without any error' {
             if ($script:sqlVersion -in @('140', '150', '160'))
             {
-                # SSRS 2017 and 2019 do not support multiple instances
+                # SSRS 2017 and later do not support multiple instances
                 $reportsUri = 'http://{0}/Reports' -f $env:COMPUTERNAME
             }
             else
@@ -215,23 +169,10 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportsUri = 'http://{0}/Reports_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
-            {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportsUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
-            }
+            $result = Test-SqlDscRSAccessible -ReportsUri $reportsUri -Detailed -ErrorAction 'Stop'
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $result.Accessible | Should-BeTrue -Because 'the Reports web portal should be accessible'
+            $result.StatusCode | Should-Be 200
         }
     }
 

@@ -3,7 +3,15 @@
         Sets startup parameters on a Database Engine instance.
 
     .DESCRIPTION
-        Sets startup parameters on a Database Engine instance.
+        Sets the trace flags on a Database Engine instance. SqlServerDsc
+        uses SQL Server Management Objects (SMO) to apply the changes.
+
+        Do not change startup parameters from another process during this update.
+        Wait until this command finishes before you use another tool or script
+        to change startup parameters for the same instance.
+
+        See NOTES for a known issue with the log file path and how the
+        command corrects it.
 
     .PARAMETER ServiceObject
         Specifies the Service object on which to set the startup parameters.
@@ -28,29 +36,65 @@
         Specifies that the startup parameters should be set without any confirmation.
 
     .EXAMPLE
-        Set-SqlDscStartupParameters -TraceFlag 4199
+        Set-SqlDscStartupParameter -TraceFlag 4199
 
         Replaces the trace flags with 4199 on the Database Engine default instance
         on the server where the command in run.
 
     .EXAMPLE
         $serviceObject = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine'
-        Set-SqlDscTraceFlag -ServiceObject $serviceObject -TraceFlag 4199
+        Set-SqlDscStartupParameter -ServiceObject $serviceObject -TraceFlag 4199
 
         Replaces the trace flags with 4199 on the Database Engine default instance
         on the server where the command in run.
 
     .EXAMPLE
-        Set-SqlDscTraceFlag -InstanceName 'SQL2022' -TraceFlag @()
+        Set-SqlDscStartupParameter -InstanceName 'SQL2022' -TraceFlag @()
 
         Removes all the trace flags from the Database Engine instance 'SQL2022'
         on the server where the command in run.
 
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.Wmi.Service`
+
+        Accepts input via the pipeline.
+
     .OUTPUTS
         None.
 
+        This command does not generate any output.
+
     .NOTES
-        This command should support setting the values according to this documentation:
+        The command checks the path to the master database log file (-l) in
+        the Windows registry. An invisible character (a null terminator) marks
+        the end of the path. Without it, SQL Server tools can show extra
+        characters after the file name.
+
+        In the integration tests, SqlServerDsc passed the correct path to SMO,
+        but the null terminator sometimes disappeared during Service.Alter().
+        The likely cause is how the SQL Server WMI provider saves the startup
+        parameters, although tests have not confirmed this.
+
+        If only the null terminator is lost during the update, the command
+        repairs the registry value automatically. It checks that the path
+        has not changed, writes the original path with the null terminator,
+        and verifies the result.
+
+        The time between the check and the write varies. If another tool
+        changes the path during that time, the command can overwrite the new
+        path without warning.
+
+        For remote instances, the registry check requires Remote Registry
+        access with the current credentials. If the command cannot open the
+        registry or the SMO connection uses separate credentials, the command
+        shows a warning. It updates the trace flags without checking or
+        repairing the registry value. Run the command on the target to enable
+        the check.
+
+    .LINK
+        https://github.com/dsccommunity/SqlServerDsc/issues/2531
+
+    .LINK
         https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/database-engine-service-startup-options
 #>
 function Set-SqlDscStartupParameter
@@ -146,20 +190,87 @@ function Set-SqlDscStartupParameter
 
             if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
             {
-                $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+                $ErrorActionPreference = 'Stop'
+                $registry = Get-StartupLogRegistry -ServiceObject $ServiceObject -ErrorAction 'Stop'
+                $ErrorActionPreference = $originalErrorActionPreference
 
-                if ($PSBoundParameters.ContainsKey('TraceFlag'))
+                try
                 {
-                    $startupParameters.TraceFlag = $TraceFlag
-                }
+                    # Check the stored value before SMO reads a potentially unterminated string (#2531).
+                    if ($registry)
+                    {
+                        $before = $registry.Read()
+                        if (-not $before.Terminated)
+                        {
+                            $exception = New-Exception -Message $script:localizedData.StartupParameter_Set_InvalidLog
+                            $PSCmdlet.ThrowTerminatingError(
+                                (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData')
+                            )
+                        }
+                    }
 
-                if ($PSBoundParameters.ContainsKey('InternalTraceFlag'))
+                    $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+                    if ($registry -and ($startupParameters.LogFilePath.Count -ne 1 -or
+                        -not [System.String]::Equals($before.Value, ('-l' + $startupParameters.LogFilePath[0]), 'Ordinal')))
+                    {
+                        $exception = New-Exception -Message $script:localizedData.StartupParameter_Set_InvalidLog
+                        $PSCmdlet.ThrowTerminatingError(
+                            (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData')
+                        )
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('TraceFlag'))
+                    {
+                        $startupParameters.TraceFlag = $TraceFlag
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('InternalTraceFlag'))
+                    {
+                        $startupParameters.InternalTraceFlag = $InternalTraceFlag
+                    }
+
+                    $ServiceObject.StartupParameters = $startupParameters.ToString()
+                    $ServiceObject.Alter()
+
+                    # Alter() can drop the final UTF-16 NUL. Only restore an otherwise identical -l value (#2531).
+                    if ($registry)
+                    {
+                        $verificationError = $null
+                        try
+                        {
+                            $after = $registry.Read()
+                            if (-not $after.Terminated -and [System.String]::Equals($before.Value, $after.Value, 'Ordinal'))
+                            {
+                                $registry.RestoreTerminator($before.Value)
+                                $after = $registry.Read()
+                            }
+
+                            if (-not $after.Terminated -or -not [System.String]::Equals($before.Value, $after.Value, 'Ordinal'))
+                            {
+                                $verificationError = New-Exception -Message $script:localizedData.StartupParameter_Set_LogVerificationFailed
+                            }
+                        }
+                        catch
+                        {
+                            $message = $script:localizedData.StartupParameter_Set_LogVerificationFailed
+                            $verificationError = New-Exception -Message $message -ErrorRecord $_
+                        }
+
+                        if ($verificationError)
+                        {
+                            $PSCmdlet.ThrowTerminatingError(
+                                (New-ErrorRecord -Exception $verificationError -ErrorId 'SSDSP0004' -ErrorCategory 'InvalidData')
+                            )
+                        }
+                    }
+                }
+                finally
                 {
-                    $startupParameters.InternalTraceFlag = $InternalTraceFlag
+                    if ($registry)
+                    {
+                        $registry.Dispose()
+                    }
                 }
-
-                $ServiceObject.StartupParameters = $startupParameters.ToString()
-                $ServiceObject.Alter()
             }
         }
     }

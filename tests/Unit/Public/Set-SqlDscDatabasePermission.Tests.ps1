@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -71,7 +72,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
-                Should -Throw -ExpectedMessage ($mockErrorMessage -f 'MissingDatabase')
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }
 
@@ -100,7 +101,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
-                Should -Throw -ExpectedMessage ($mockErrorMessage -f 'MissingDatabase')
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }
 
@@ -132,7 +133,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
-                Should -Throw -ExpectedMessage ($mockErrorMessage -f 'UnknownUser', 'AdventureWorks')
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'UnknownUser', 'AdventureWorks')
         }
     }
 
@@ -172,7 +173,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodDenyCallCount | Should -Be 1
+                $script:mockMethodDenyCallCount | Should-Be 1
             }
         }
 
@@ -211,7 +212,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodDenyCallCount | Should -Be 1
+                $script:mockMethodDenyCallCount | Should-Be 1
             }
         }
 
@@ -250,7 +251,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should not call the mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodDenyCallCount | Should -Be 0
+                $script:mockMethodDenyCallCount | Should-Be 0
             }
         }
 
@@ -289,14 +290,14 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodGrantCallCount | Should -Be 1
+                $script:mockMethodGrantCallCount | Should-Be 1
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should call the correct mocked method' {
                     $null = $mockServerObject | Set-SqlDscDatabasePermission @mockDefaultParameters
 
-                    $script:mockMethodGrantCallCount | Should -Be 1
+                    $script:mockMethodGrantCallCount | Should-Be 1
                 }
             }
         }
@@ -352,14 +353,14 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodGrantUsingWithGrantCallCount | Should -Be 1
+                $script:mockMethodGrantUsingWithGrantCallCount | Should-Be 1
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should call the correct mocked method' {
                     $null = $mockServerObject | Set-SqlDscDatabasePermission @mockDefaultParameters
 
-                    $script:mockMethodGrantUsingWithGrantCallCount | Should -Be 1
+                    $script:mockMethodGrantUsingWithGrantCallCount | Should-Be 1
                 }
             }
         }
@@ -399,14 +400,14 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodRevokeCallCount | Should -Be 1
+                $script:mockMethodRevokeCallCount | Should-Be 1
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should call the correct mocked method' {
                     $null = $mockServerObject | Set-SqlDscDatabasePermission @mockDefaultParameters
 
-                    $script:mockMethodRevokeCallCount | Should -Be 1
+                    $script:mockMethodRevokeCallCount | Should-Be 1
                 }
             }
         }
@@ -465,14 +466,14 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodRevokeUsingWithGrantCallCount | Should -Be 1
+                $script:mockMethodRevokeUsingWithGrantCallCount | Should-Be 1
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should call the correct mocked method' {
                     $null = $mockServerObject | Set-SqlDscDatabasePermission @mockDefaultParameters
 
-                    $script:mockMethodGrantUsingWithGrantCallCount | Should -Be 1
+                    $script:mockMethodGrantUsingWithGrantCallCount | Should-Be 1
                 }
             }
         }
@@ -512,14 +513,14 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
             It 'Should call the correct mocked method' {
                 $null = Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters
 
-                $script:mockMethodDenyCallCount | Should -Be 1
+                $script:mockMethodDenyCallCount | Should-Be 1
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should call the correct mocked method' {
                     $null = $mockServerObject | Set-SqlDscDatabasePermission @mockDefaultParameters
 
-                    $script:mockMethodDenyCallCount | Should -Be 1
+                    $script:mockMethodDenyCallCount | Should-Be 1
                 }
             }
 
@@ -535,9 +536,9 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
 
                     $null = $mockServerObject | Set-SqlDscDatabasePermission -WithGrant @mockDefaultParameters
 
-                    $script:mockMethodDenyCallCount | Should -Be 1
+                    $script:mockMethodDenyCallCount | Should-Be 1
 
-                    Should -Invoke -CommandName 'Write-Warning' -ParameterFilter {
+                    Should-Invoke -CommandName 'Write-Warning' -ParameterFilter {
                         $Message -eq $mockWarningMessage
                     }
                 }

@@ -30,11 +30,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/CommonTestHelper.psm1')
 
@@ -44,18 +46,17 @@ BeforeAll {
     # Load the correct SQL Module stub
     $script:stubModuleName = Import-SQLModuleStub -PassThru
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     # Unload the stub module.
     Remove-SqlModuleStub -Name $script:stubModuleName
@@ -77,14 +78,14 @@ Describe 'SqlDatabasePermission' {
         It 'Should have a default or empty constructor' {
             InModuleScope -ScriptBlock {
                 $instance = [SqlDatabasePermission]::new()
-                $instance | Should -Not -BeNullOrEmpty
+                $instance | Should-BeTruthy
             }
         }
 
         It 'Should be the correct type' {
             InModuleScope -ScriptBlock {
                 $instance = [SqlDatabasePermission]::new()
-                $instance.GetType().Name | Should -Be 'SqlDatabasePermission'
+                $instance.GetType().Name | Should-Be 'SqlDatabasePermission'
             }
         }
     }
@@ -148,17 +149,17 @@ Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $currentState = $script:mockSqlDatabasePermissionInstance.Get()
 
-                    $currentState.InstanceName | Should -Be 'NamedInstance'
-                    $currentState.DatabaseName | Should -Be 'MockDatabaseName'
-                    $currentState.Name | Should -Be 'MockUserName'
-                    $currentState.ServerName | Should -Be (Get-ComputerName)
-                    $currentState.Credential | Should -BeNullOrEmpty
-                    $currentState.Reasons | Should -BeNullOrEmpty
+                    $currentState.InstanceName | Should-Be 'NamedInstance'
+                    $currentState.DatabaseName | Should-Be 'MockDatabaseName'
+                    $currentState.Name | Should-Be 'MockUserName'
+                    $currentState.ServerName | Should-Be (Get-ComputerName)
+                    $currentState.Credential | Should-BeFalsy
+                    $currentState.Reasons | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
 
-                    $currentState.Permission[0].State | Should -Be 'Grant'
-                    $currentState.Permission[0].Permission | Should -Be 'Connect'
+                    $currentState.Permission[0].State | Should-Be 'Grant'
+                    $currentState.Permission[0].Permission | Should-Be 'Connect'
                 }
             }
         }
@@ -224,21 +225,21 @@ Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $currentState = $script:mockSqlDatabasePermissionInstance.Get()
 
-                    $currentState.InstanceName | Should -Be 'NamedInstance'
-                    $currentState.DatabaseName | Should -Be 'MockDatabaseName'
-                    $currentState.Name | Should -Be 'MockUserName'
-                    $currentState.ServerName | Should -Be (Get-ComputerName)
+                    $currentState.InstanceName | Should-Be 'NamedInstance'
+                    $currentState.DatabaseName | Should-Be 'MockDatabaseName'
+                    $currentState.Name | Should-Be 'MockUserName'
+                    $currentState.ServerName | Should-Be (Get-ComputerName)
 
-                    $currentState.Credential | Should -BeOfType [System.Management.Automation.PSCredential]
+                    $currentState.Credential | Should-HaveType ([System.Management.Automation.PSCredential])
 
-                    $currentState.Credential.UserName | Should -Be 'MyCredentialUserName'
+                    $currentState.Credential.UserName | Should-Be 'MyCredentialUserName'
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
 
-                    $currentState.Permission[0].State | Should -Be 'Grant'
-                    $currentState.Permission[0].Permission | Should -Be 'Connect'
+                    $currentState.Permission[0].State | Should-Be 'Grant'
+                    $currentState.Permission[0].Permission | Should-Be 'Connect'
 
-                    $currentState.Reasons | Should -BeNullOrEmpty
+                    $currentState.Reasons | Should-BeFalsy
                 }
             }
         }
@@ -301,21 +302,21 @@ Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     $currentState = $script:mockSqlDatabasePermissionInstance.Get()
 
-                    $currentState.InstanceName | Should -Be 'NamedInstance'
-                    $currentState.DatabaseName | Should -Be 'MockDatabaseName'
-                    $currentState.Name | Should -Be 'MockUserName'
-                    $currentState.ServerName | Should -Be (Get-ComputerName)
-                    $currentState.Credential | Should -BeNullOrEmpty
+                    $currentState.InstanceName | Should-Be 'NamedInstance'
+                    $currentState.DatabaseName | Should-Be 'MockDatabaseName'
+                    $currentState.Name | Should-Be 'MockUserName'
+                    $currentState.ServerName | Should-Be (Get-ComputerName)
+                    $currentState.Credential | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
 
-                    $currentState.Permission[0].State | Should -Be 'Grant'
-                    $currentState.Permission[0].Permission | Should -Contain 'Connect'
-                    $currentState.Permission[0].Permission | Should -Contain 'Update'
+                    $currentState.Permission[0].State | Should-Be 'Grant'
+                    $currentState.Permission[0].Permission | Should-ContainCollection 'Connect'
+                    $currentState.Permission[0].Permission | Should-ContainCollection 'Update'
 
-                    $currentState.Reasons | Should -HaveCount 1
-                    $currentState.Reasons[0].Code | Should -Be 'SqlDatabasePermission:SqlDatabasePermission:Permission'
-                    $currentState.Reasons[0].Phrase | Should -Be 'The property Permission should be [{"State":"Grant","Permission":["Connect"]},{"State":"GrantWithGrant","Permission":[]},{"State":"Deny","Permission":[]}], but was [{"State":"Grant","Permission":["Connect","Update"]},{"State":"GrantWithGrant","Permission":[]},{"State":"Deny","Permission":[]}]'
+                    $currentState.Reasons | Should-BeCollection -Count 1
+                    $currentState.Reasons[0].Code | Should-Be 'SqlDatabasePermission:SqlDatabasePermission:Permission'
+                    $currentState.Reasons[0].Phrase | Should-Be 'The property Permission should be [{"State":"Grant","Permission":["Connect"]},{"State":"GrantWithGrant","Permission":[]},{"State":"Deny","Permission":[]}], but was [{"State":"Grant","Permission":["Connect","Update"]},{"State":"GrantWithGrant","Permission":[]},{"State":"Deny","Permission":[]}]'
                 }
             }
         }
@@ -348,28 +349,28 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                         InstanceName = 'NamedInstance'
                     })
 
-                $currentState.Credential | Should -BeNullOrEmpty
+                $currentState.Credential | Should-BeFalsy
 
-                $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                $currentState.Permission | Should -HaveCount 3
+                $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                $currentState.Permission | Should-BeCollection -Count 3
 
                 $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                $grantState | Should -Not -BeNullOrEmpty
-                $grantState.State | Should -Be 'Grant'
-                $grantState.Permission | Should -BeNullOrEmpty
+                $grantState | Should-BeTruthy
+                $grantState.State | Should-Be 'Grant'
+                $grantState.Permission | Should-BeFalsy
 
                 $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                $grantWithGrantState | Should -Not -BeNullOrEmpty
-                $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                $grantWithGrantState | Should-BeTruthy
+                $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                $grantWithGrantState.Permission | Should-BeFalsy
 
                 $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                $denyState | Should -Not -BeNullOrEmpty
-                $denyState.State | Should -Be 'Deny'
-                $denyState.Permission | Should -BeNullOrEmpty
+                $denyState | Should-BeTruthy
+                $denyState.State | Should-Be 'Deny'
+                $denyState.Permission | Should-BeFalsy
             }
         }
 
@@ -387,30 +388,30 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                             InstanceName = 'NamedInstance'
                         })
 
-                    $currentState.Credential | Should -BeOfType [System.Management.Automation.PSCredential]
+                    $currentState.Credential | Should-HaveType ([System.Management.Automation.PSCredential])
 
-                    $currentState.Credential.UserName | Should -Be 'MyCredentialUserName'
+                    $currentState.Credential.UserName | Should-Be 'MyCredentialUserName'
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                    $currentState.Permission | Should -HaveCount 3
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                    $currentState.Permission | Should-BeCollection -Count 3
 
                     $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                    $grantState | Should -Not -BeNullOrEmpty
-                    $grantState.State | Should -Be 'Grant'
-                    $grantState.Permission | Should -BeNullOrEmpty
+                    $grantState | Should-BeTruthy
+                    $grantState.State | Should-Be 'Grant'
+                    $grantState.Permission | Should-BeFalsy
 
                     $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                    $grantWithGrantState | Should -Not -BeNullOrEmpty
-                    $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                    $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                    $grantWithGrantState | Should-BeTruthy
+                    $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                    $grantWithGrantState.Permission | Should-BeFalsy
 
                     $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                    $denyState | Should -Not -BeNullOrEmpty
-                    $denyState.State | Should -Be 'Deny'
-                    $denyState.Permission | Should -BeNullOrEmpty
+                    $denyState | Should-BeTruthy
+                    $denyState.State | Should-Be 'Deny'
+                    $denyState.Permission | Should-BeFalsy
                 }
             }
         }
@@ -463,30 +464,30 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                         InstanceName = 'NamedInstance'
                     })
 
-                $currentState.Credential | Should -BeNullOrEmpty
+                $currentState.Credential | Should-BeFalsy
 
-                $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                $currentState.Permission | Should -HaveCount 3
+                $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                $currentState.Permission | Should-BeCollection -Count 3
 
                 $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                $grantState | Should -Not -BeNullOrEmpty
-                $grantState.State | Should -Be 'Grant'
-                $grantState.Permission | Should -HaveCount 2
-                $grantState.Permission | Should -Contain 'Connect'
-                $grantState.Permission | Should -Contain 'Update'
+                $grantState | Should-BeTruthy
+                $grantState.State | Should-Be 'Grant'
+                $grantState.Permission | Should-BeCollection -Count 2
+                $grantState.Permission | Should-ContainCollection 'Connect'
+                $grantState.Permission | Should-ContainCollection 'Update'
 
                 $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                $grantWithGrantState | Should -Not -BeNullOrEmpty
-                $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                $grantWithGrantState | Should-BeTruthy
+                $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                $grantWithGrantState.Permission | Should-BeFalsy
 
                 $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                $denyState | Should -Not -BeNullOrEmpty
-                $denyState.State | Should -Be 'Deny'
-                $denyState.Permission | Should -BeNullOrEmpty
+                $denyState | Should-BeTruthy
+                $denyState.State | Should-Be 'Deny'
+                $denyState.Permission | Should-BeFalsy
             }
         }
     }
@@ -539,29 +540,29 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                         InstanceName = 'NamedInstance'
                     })
 
-                $currentState.Credential | Should -BeNullOrEmpty
+                $currentState.Credential | Should-BeFalsy
 
-                $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                $currentState.Permission | Should -HaveCount 3
+                $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                $currentState.Permission | Should-BeCollection -Count 3
 
                 $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                $grantState | Should -Not -BeNullOrEmpty
-                $grantState.State | Should -Be 'Grant'
-                $grantState.Permission | Should -Contain 'Connect'
-                $grantState.Permission | Should -Contain 'Update'
+                $grantState | Should-BeTruthy
+                $grantState.State | Should-Be 'Grant'
+                $grantState.Permission | Should-ContainCollection 'Connect'
+                $grantState.Permission | Should-ContainCollection 'Update'
 
                 $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                $grantWithGrantState | Should -Not -BeNullOrEmpty
-                $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                $grantWithGrantState | Should-BeTruthy
+                $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                $grantWithGrantState.Permission | Should-BeFalsy
 
                 $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                $denyState | Should -Not -BeNullOrEmpty
-                $denyState.State | Should -Be 'Deny'
-                $denyState.Permission | Should -Contain 'Select'
+                $denyState | Should-BeTruthy
+                $denyState.State | Should-Be 'Deny'
+                $denyState.Permission | Should-ContainCollection 'Select'
             }
         }
     }
@@ -619,33 +620,33 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                             InstanceName = 'NamedInstance'
                         })
 
-                    $currentState.Credential | Should -BeNullOrEmpty
+                    $currentState.Credential | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                    $currentState.Permission | Should -HaveCount 3
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                    $currentState.Permission | Should-BeCollection -Count 3
 
                     $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                    $grantState | Should -Not -BeNullOrEmpty
-                    $grantState.State | Should -Be 'Grant'
-                    $grantState.Permission | Should -Contain 'Connect'
-                    $grantState.Permission | Should -Contain 'Update'
+                    $grantState | Should-BeTruthy
+                    $grantState.State | Should-Be 'Grant'
+                    $grantState.Permission | Should-ContainCollection 'Connect'
+                    $grantState.Permission | Should-ContainCollection 'Update'
 
                     $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                    $grantWithGrantState | Should -Not -BeNullOrEmpty
-                    $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                    $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                    $grantWithGrantState | Should-BeTruthy
+                    $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                    $grantWithGrantState.Permission | Should-BeFalsy
 
                     $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                    $denyState | Should -Not -BeNullOrEmpty
-                    $denyState.State | Should -Be 'Deny'
-                    $denyState.Permission | Should -Contain 'Select'
+                    $denyState | Should-BeTruthy
+                    $denyState.State | Should-Be 'Deny'
+                    $denyState.Permission | Should-ContainCollection 'Select'
 
-                    $currentState.PermissionToInclude | Should -HaveCount 1
-                    $currentState.PermissionToInclude[0].State | Should -Be 'Grant'
-                    $currentState.PermissionToInclude[0].Permission | Should -Be 'Update'
+                    $currentState.PermissionToInclude | Should-BeCollection -Count 1
+                    $currentState.PermissionToInclude[0].State | Should-Be 'Grant'
+                    $currentState.PermissionToInclude[0].Permission | Should-Be 'Update'
                 }
             }
         }
@@ -702,33 +703,33 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                             InstanceName = 'NamedInstance'
                         })
 
-                    $currentState.Credential | Should -BeNullOrEmpty
+                    $currentState.Credential | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                    $currentState.Permission | Should -HaveCount 3
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                    $currentState.Permission | Should-BeCollection -Count 3
 
                     $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                    $grantState | Should -Not -BeNullOrEmpty
-                    $grantState.State | Should -Be 'Grant'
-                    $grantState.Permission | Should -Contain 'Connect'
-                    $grantState.Permission | Should -Contain 'Update'
+                    $grantState | Should-BeTruthy
+                    $grantState.State | Should-Be 'Grant'
+                    $grantState.Permission | Should-ContainCollection 'Connect'
+                    $grantState.Permission | Should-ContainCollection 'Update'
 
                     $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                    $grantWithGrantState | Should -Not -BeNullOrEmpty
-                    $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                    $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                    $grantWithGrantState | Should-BeTruthy
+                    $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                    $grantWithGrantState.Permission | Should-BeFalsy
 
                     $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                    $denyState | Should -Not -BeNullOrEmpty
-                    $denyState.State | Should -Be 'Deny'
-                    $denyState.Permission | Should -Contain 'Select'
+                    $denyState | Should-BeTruthy
+                    $denyState.State | Should-Be 'Deny'
+                    $denyState.Permission | Should-ContainCollection 'Select'
 
-                    $currentState.PermissionToInclude | Should -HaveCount 1
-                    $currentState.PermissionToInclude[0].State | Should -Be 'Grant'
-                    $currentState.PermissionToInclude[0].Permission | Should -BeNullOrEmpty
+                    $currentState.PermissionToInclude | Should-BeCollection -Count 1
+                    $currentState.PermissionToInclude[0].State | Should-Be 'Grant'
+                    $currentState.PermissionToInclude[0].Permission | Should-BeFalsy
                 }
             }
         }
@@ -787,33 +788,33 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                             InstanceName = 'NamedInstance'
                         })
 
-                    $currentState.Credential | Should -BeNullOrEmpty
+                    $currentState.Credential | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                    $currentState.Permission | Should -HaveCount 3
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                    $currentState.Permission | Should-BeCollection -Count 3
 
                     $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                    $grantState | Should -Not -BeNullOrEmpty
-                    $grantState.State | Should -Be 'Grant'
-                    $grantState.Permission | Should -Contain 'Connect'
-                    $grantState.Permission | Should -Contain 'Update'
+                    $grantState | Should-BeTruthy
+                    $grantState.State | Should-Be 'Grant'
+                    $grantState.Permission | Should-ContainCollection 'Connect'
+                    $grantState.Permission | Should-ContainCollection 'Update'
 
                     $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                    $grantWithGrantState | Should -Not -BeNullOrEmpty
-                    $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                    $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                    $grantWithGrantState | Should-BeTruthy
+                    $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                    $grantWithGrantState.Permission | Should-BeFalsy
 
                     $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                    $denyState | Should -Not -BeNullOrEmpty
-                    $denyState.State | Should -Be 'Deny'
-                    $denyState.Permission | Should -Contain 'Select'
+                    $denyState | Should-BeTruthy
+                    $denyState.State | Should-Be 'Deny'
+                    $denyState.Permission | Should-ContainCollection 'Select'
 
-                    $currentState.PermissionToExclude | Should -HaveCount 1
-                    $currentState.PermissionToExclude[0].State | Should -Be 'Grant'
-                    $currentState.PermissionToExclude[0].Permission | Should -Be 'Alter'
+                    $currentState.PermissionToExclude | Should-BeCollection -Count 1
+                    $currentState.PermissionToExclude[0].State | Should-Be 'Grant'
+                    $currentState.PermissionToExclude[0].Permission | Should-Be 'Alter'
                 }
             }
         }
@@ -870,33 +871,33 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                             InstanceName = 'NamedInstance'
                         })
 
-                    $currentState.Credential | Should -BeNullOrEmpty
+                    $currentState.Credential | Should-BeFalsy
 
-                    $currentState.Permission.GetType().FullName | Should -Be 'DatabasePermission[]'
-                    $currentState.Permission | Should -HaveCount 3
+                    $currentState.Permission.GetType().FullName | Should-Be 'DatabasePermission[]'
+                    $currentState.Permission | Should-BeCollection -Count 3
 
                     $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
 
-                    $grantState | Should -Not -BeNullOrEmpty
-                    $grantState.State | Should -Be 'Grant'
-                    $grantState.Permission | Should -Contain 'Connect'
-                    $grantState.Permission | Should -Contain 'Update'
+                    $grantState | Should-BeTruthy
+                    $grantState.State | Should-Be 'Grant'
+                    $grantState.Permission | Should-ContainCollection 'Connect'
+                    $grantState.Permission | Should-ContainCollection 'Update'
 
                     $grantWithGrantState = $currentState.Permission.Where({ $_.State -eq 'GrantWithGrant' })
 
-                    $grantWithGrantState | Should -Not -BeNullOrEmpty
-                    $grantWithGrantState.State | Should -Be 'GrantWithGrant'
-                    $grantWithGrantState.Permission | Should -BeNullOrEmpty
+                    $grantWithGrantState | Should-BeTruthy
+                    $grantWithGrantState.State | Should-Be 'GrantWithGrant'
+                    $grantWithGrantState.Permission | Should-BeFalsy
 
                     $denyState = $currentState.Permission.Where({ $_.State -eq 'Deny' })
 
-                    $denyState | Should -Not -BeNullOrEmpty
-                    $denyState.State | Should -Be 'Deny'
-                    $denyState.Permission | Should -Contain 'Select'
+                    $denyState | Should-BeTruthy
+                    $denyState.State | Should-Be 'Deny'
+                    $denyState.Permission | Should-ContainCollection 'Select'
 
-                    $currentState.PermissionToExclude | Should -HaveCount 1
-                    $currentState.PermissionToExclude[0].State | Should -Be 'Grant'
-                    $currentState.PermissionToExclude[0].Permission | Should -BeNullOrEmpty
+                    $currentState.PermissionToExclude | Should-BeCollection -Count 1
+                    $currentState.PermissionToExclude[0].State | Should-Be 'Grant'
+                    $currentState.PermissionToExclude[0].Permission | Should-BeFalsy
                 }
             }
         }
@@ -925,6 +926,15 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
                     }
                 )
             } |
+                # Mock method GetCurrentState() which is called by the base method Get()
+                Add-Member -Force -MemberType 'ScriptMethod' -Name 'GetCurrentState' -Value {
+                    return [System.Collections.Hashtable] @{
+                        Name         = 'MockUserName'
+                        DatabaseName = 'MockDatabaseName'
+                        InstanceName = 'NamedInstance'
+                        ServerName   = Get-ComputerName
+                    }
+                } -PassThru |
                 # Mock method Modify which is called by the base method Set().
                 Add-Member -Force -MemberType 'ScriptMethod' -Name 'Modify' -Value {
                     $script:mockMethodModifyCallCount += 1
@@ -935,6 +945,7 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
     BeforeEach {
         InModuleScope -ScriptBlock {
             $script:mockMethodModifyCallCount = 0
+            $script:mockMethodTestCallCount = 0
         }
     }
 
@@ -942,9 +953,10 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return $null
+                    # Mock method Test() which is called by the base method Set()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Test' -Value {
+                        $script:mockMethodTestCallCount += 1
+                        return $true
                     }
             }
         }
@@ -953,7 +965,8 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance.Set()
 
-                $script:mockMethodModifyCallCount | Should -Be 0
+                $script:mockMethodModifyCallCount | Should-Be 0
+                $script:mockMethodTestCallCount | Should-Be 1
             }
         }
     }
@@ -962,32 +975,38 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return @{
-                            Property      = 'Permission'
-                            ExpectedValue = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    Permission = @('Connect', 'Update')
-                                }
-                            )
-                            ActualValue   = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    Permission = @('Connect')
-                                }
-                            )
-                        }
+                    # Mock method Test() which is called by the base method Set()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Test' -Value {
+                        $script:mockMethodTestCallCount += 1
+                        return $false
                     }
+
+                $script:mockSqlDatabasePermissionInstance.PropertiesNotInDesiredState = @(
+                    @{
+                        Property      = 'Permission'
+                        ExpectedValue = [DatabasePermission[]] @(
+                            [DatabasePermission] @{
+                                State      = 'Grant'
+                                Permission = @('Connect', 'Update')
+                            }
+                        )
+                        ActualValue   = [DatabasePermission[]] @(
+                            [DatabasePermission] @{
+                                State      = 'Grant'
+                                Permission = @('Connect')
+                            }
+                        )
+                    }
+                )
             }
         }
 
-        It 'Should not call method Modify()' {
+        It 'Should call method Modify()' {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance.Set()
 
-                $script:mockMethodModifyCallCount | Should -Be 1
+                $script:mockMethodModifyCallCount | Should-Be 1
+                $script:mockMethodTestCallCount | Should-Be 1
             }
         }
     }
@@ -1014,7 +1033,22 @@ Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
                         Permission = @()
                     }
                 )
-            }
+            } |
+                # Mock method GetCurrentState() which is called by the base method Get()
+                Add-Member -Force -MemberType 'ScriptMethod' -Name 'GetCurrentState' -Value {
+                    return [System.Collections.Hashtable] @{
+                        Name         = 'MockUserName'
+                        DatabaseName = 'MockDatabaseName'
+                        InstanceName = 'NamedInstance'
+                        ServerName   = Get-ComputerName
+                    }
+                } -PassThru
+        }
+    }
+
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            $script:mockMethodGetCallCount = 0
         }
     }
 
@@ -1022,16 +1056,18 @@ Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return $null
+                    # Mock method Get() which is called by the base method Test()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                        $script:mockMethodGetCallCount += 1
                     }
             }
         }
 
         It 'Should return $true' {
             InModuleScope -ScriptBlock {
-                $script:mockSqlDatabasePermissionInstance.Test() | Should -BeTrue
+                $script:mockSqlDatabasePermissionInstance.Test() | Should-BeTrue
+
+                $script:mockMethodGetCallCount | Should-Be 1
             }
         }
     }
@@ -1040,30 +1076,36 @@ Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabasePermissionInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return @{
-                            Property      = 'Permission'
-                            ExpectedValue = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    Permission = @('Connect', 'Update')
-                                }
-                            )
-                            ActualValue   = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    Permission = @('Connect')
-                                }
-                            )
-                        }
+                    # Mock method Get() which is called by the base method Test()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                        $script:mockMethodGetCallCount += 1
                     }
+
+                $script:mockSqlDatabasePermissionInstance.PropertiesNotInDesiredState = @(
+                    @{
+                        Property      = 'Permission'
+                        ExpectedValue = [DatabasePermission[]] @(
+                            [DatabasePermission] @{
+                                State      = 'Grant'
+                                Permission = @('Connect', 'Update')
+                            }
+                        )
+                        ActualValue   = [DatabasePermission[]] @(
+                            [DatabasePermission] @{
+                                State      = 'Grant'
+                                Permission = @('Connect')
+                            }
+                        )
+                    }
+                )
             }
         }
 
         It 'Should return $false' {
             InModuleScope -ScriptBlock {
-                $script:mockSqlDatabasePermissionInstance.Test() | Should -BeFalse
+                $script:mockSqlDatabasePermissionInstance.Test() | Should-BeFalse
+
+                $script:mockMethodGetCallCount | Should-Be 1
             }
         }
     }
@@ -1096,25 +1138,23 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
         }
 
         It 'Should throw the correct error' {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.NameIsMissing
-            }
-
-            $mockErrorRecord = Get-InvalidOperationRecord -Message (
-                $mockErrorMessage -f @(
-                    'MockUserName'
-                    'MockDatabaseName'
-                    'NamedInstance'
-                )
-            )
-
             InModuleScope -ScriptBlock {
-                {
-                    # This test does not pass any properties to set as it is not necessary for this test.
-                    $null = $mockSqlDatabasePermissionInstance.Modify(@{
-                            Permission = [DatabasePermission[]] @()
-                        })
-                } | Should -Throw -ExpectedMessage $mockErrorRecord
+                Set-StrictMode -Version 1.0
+
+                $mockErrorRecord = Get-InvalidOperationRecord -Message (
+                    $mockSqlDatabasePermissionInstance.localizedData.NameIsMissing -f @(
+                        'MockUserName'
+                        'MockDatabaseName'
+                        'NamedInstance'
+                    )
+                )
+
+                $mockParameters = @{
+                    Permission = [DatabasePermission[]] @()
+                }
+
+                # This test does not pass any properties to set as it is not necessary for this test.
+                { $null = $mockSqlDatabasePermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }
     }
@@ -1197,14 +1237,14 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                 }
 
                 # Grants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Grant' -and $Permission.Connect -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # GrantWithGrants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Grant' -and $Permission.Update -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -1285,24 +1325,24 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                 }
 
                 # Revoking Grants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Revoke' -and $Permission.Alter -eq $true -and $Permission.Select -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # Revoking GrantWithGrants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Revoke' -and $Permission.Delete -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # Revoking Denies
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Revoke' -and $Permission.CreateDatabase -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # Adding new Grant
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Grant' -and $Permission.Connect -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -1385,14 +1425,14 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                 }
 
                 # Grants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Grant' -and $Permission.Connect -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # GrantWithGrants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Grant' -and $Permission.Update -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -1475,14 +1515,14 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                 }
 
                 # Revoking Grants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Revoke' -and $Permission.Connect -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
 
                 # Revoking GrantWithGrants
-                Should -Invoke -CommandName Set-SqlDscDatabasePermission -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -ParameterFilter {
                     $State -eq 'Revoke' -and $Permission.Update -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -1576,7 +1616,7 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                                     }
                                 )
                             })
-                    } | Should -Throw -ExpectedMessage $mockErrorRecord
+                    } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
             }
         }
@@ -1669,7 +1709,7 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                                     }
                                 )
                             })
-                    } | Should -Throw -ExpectedMessage $mockErrorRecord
+                    } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
             }
         }
@@ -1692,12 +1732,13 @@ Describe 'SqlDatabasePermission\AssertProperties()' -Tag 'AssertProperties' {
         Context 'When passing Permission and PermissionToInclude' {
             It 'Should throw the correct error' {
                 InModuleScope -ScriptBlock {
-                    {
-                        $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                                Permission          = [DatabasePermission[]] @([DatabasePermission] @{})
-                                PermissionToInclude = [DatabasePermission[]] @([DatabasePermission] @{})
-                            })
-                    } | Should -Throw -ExpectedMessage '*DRC0010*'
+
+                    $mockParameters = @{
+                        Permission          = [DatabasePermission[]] @([DatabasePermission] @{})
+                        PermissionToInclude = [DatabasePermission[]] @([DatabasePermission] @{})
+                    }
+
+                    { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
                 }
             }
         }
@@ -1705,12 +1746,13 @@ Describe 'SqlDatabasePermission\AssertProperties()' -Tag 'AssertProperties' {
         Context 'When passing Permission and PermissionToExclude' {
             It 'Should throw the correct error' {
                 InModuleScope -ScriptBlock {
-                    {
-                        $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                                Permission          = [DatabasePermission[]] @([DatabasePermission] @{})
-                                PermissionToExclude = [DatabasePermission[]] @([DatabasePermission] @{})
-                            })
-                    } | Should -Throw -ExpectedMessage '*DRC0010*'
+
+                    $mockParameters = @{
+                        Permission          = [DatabasePermission[]] @([DatabasePermission] @{})
+                        PermissionToExclude = [DatabasePermission[]] @([DatabasePermission] @{})
+                    }
+
+                    { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
                 }
             }
         }
@@ -1718,143 +1760,152 @@ Describe 'SqlDatabasePermission\AssertProperties()' -Tag 'AssertProperties' {
 
     Context 'When not passing any permission property' {
         It 'Should throw the correct error' {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.MustAssignOnePermissionProperty
-            }
-
             InModuleScope -ScriptBlock {
-                {
-                    $mockSqlDatabasePermissionInstance.AssertProperties(@{})
-                } | Should -Throw -ExpectedMessage $mockErrorMessage
+                Set-StrictMode -Version 1.0
+
+                $mockErrorMessage = $script:mockSqlDatabasePermissionInstance.localizedData.MustAssignOnePermissionProperty
+
+                { $script:mockSqlDatabasePermissionInstance.AssertProperties(@{}) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
 
     Context 'When a permission Property contain the same State twice' {
-        It 'Should throw the correct error for property <MockPropertyName>' -ForEach @(
-            @{
-                MockPropertyName = 'Permission'
-            }
-            @{
-                MockPropertyName = 'PermissionToInclude'
-            }
-            @{
-                MockPropertyName = 'PermissionToExclude'
-            }
-        ) {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.DuplicatePermissionState
-            }
+        BeforeDiscovery {
+            $testCases = @(
+                @{
+                    MockPropertyName = 'Permission'
+                }
+                @{
+                    MockPropertyName = 'PermissionToInclude'
+                }
+                @{
+                    MockPropertyName = 'PermissionToExclude'
+                }
+            )
+        }
 
+        It 'Should throw the correct error for property <MockPropertyName>' -ForEach $testCases {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
-                    $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                            $MockPropertyName = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State = 'Grant'
-                                }
-                                [DatabasePermission] @{
-                                    State = 'Grant'
-                                }
-                            )
-                        })
-                } | Should -Throw -ExpectedMessage $mockErrorMessage
+                Set-StrictMode -Version 1.0
+
+                $mockErrorMessage = $script:mockSqlDatabasePermissionInstance.localizedData.DuplicatePermissionState
+
+                $mockParameters = @{
+                    $MockPropertyName = [DatabasePermission[]] @(
+                        [DatabasePermission] @{
+                            State = 'Grant'
+                        }
+                        [DatabasePermission] @{
+                            State = 'Grant'
+                        }
+                    )
+                }
+
+                { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
 
     Context 'When the property Permission is missing a state' {
         It 'Should throw the correct error' {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.MissingPermissionState
-            }
-
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
-                    $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                            Permission = [DatabasePermission[]] @(
-                                # Missing state Deny.
-                                [DatabasePermission] @{
-                                    State = 'Grant'
-                                }
-                                [DatabasePermission] @{
-                                    State = 'GrantWithGrant'
-                                }
-                            )
-                        })
-                } | Should -Throw -ExpectedMessage $mockErrorMessage
+                Set-StrictMode -Version 1.0
+
+                $mockErrorMessage = $script:mockSqlDatabasePermissionInstance.localizedData.MissingPermissionState
+
+                $mockParameters = @{
+                    Permission = [DatabasePermission[]] @(
+                        # Missing state Deny.
+                        [DatabasePermission] @{
+                            State = 'Grant'
+                        }
+                        [DatabasePermission] @{
+                            State = 'GrantWithGrant'
+                        }
+                    )
+                }
+
+                { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
 
     Context 'When a permission Property contain the same permission name twice' {
-        It 'Should throw the correct error for property <MockPropertyName>' -ForEach @(
-            @{
-                MockPropertyName = 'Permission'
-            }
-            @{
-                MockPropertyName = 'PermissionToInclude'
-            }
-            @{
-                MockPropertyName = 'PermissionToExclude'
-            }
-        ) {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.DuplicatePermissionBetweenState
-            }
-
+        BeforeDiscovery {
+            $testCases = @(
+                @{
+                    MockPropertyName = 'Permission'
+                }
+                @{
+                    MockPropertyName = 'PermissionToInclude'
+                }
+                @{
+                    MockPropertyName = 'PermissionToExclude'
+                }
+            )
+        }
+        It 'Should throw the correct error for property <MockPropertyName>' -ForEach $testCases {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
-                    $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                            $MockPropertyName = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    Permission = 'Select'
-                                }
-                                [DatabasePermission] @{
-                                    State      = 'Deny'
-                                    Permission = 'Select'
-                                }
-                            )
-                        })
-                } | Should -Throw -ExpectedMessage $mockErrorMessage
+                Set-StrictMode -Version 1.0
+
+                $mockErrorMessage = $script:mockSqlDatabasePermissionInstance.localizedData.DuplicatePermissionBetweenState
+
+                $mockParameters = @{
+                    $MockPropertyName = [DatabasePermission[]] @(
+                        [DatabasePermission] @{
+                            State      = 'Grant'
+                            Permission = 'Select'
+                        }
+                        [DatabasePermission] @{
+                            State      = 'Deny'
+                            Permission = 'Select'
+                        }
+                    )
+                }
+
+                { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
 
     Context 'When a permission Property does not specify any permission name' {
-        It 'Should throw the correct error for property <MockPropertyName>' -ForEach @(
-            @{
-                MockPropertyName = 'PermissionToInclude'
-            }
-            @{
-                MockPropertyName = 'PermissionToExclude'
-            }
-        ) {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $mockSqlDatabasePermissionInstance.localizedData.MustHaveMinimumOnePermissionInState
-            }
+        BeforeDiscovery {
+            $testCases = @(
+                @{
+                    MockPropertyName = 'PermissionToInclude'
+                }
+                @{
+                    MockPropertyName = 'PermissionToExclude'
+                }
+            )
+        }
 
+        It 'Should throw the correct error for property <MockPropertyName>' -ForEach $testCases {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
-                    $mockSqlDatabasePermissionInstance.AssertProperties(@{
-                            $MockPropertyName = [DatabasePermission[]] @(
-                                [DatabasePermission] @{
-                                    State      = 'Grant'
-                                    <#
+                Set-StrictMode -Version 1.0
+
+                $mockErrorMessage = $script:mockSqlDatabasePermissionInstance.localizedData.MustHaveMinimumOnePermissionInState -f $MockPropertyName
+
+                $mockParameters = @{
+                    $MockPropertyName = [DatabasePermission[]] @(
+                        [DatabasePermission] @{
+                            State      = 'Grant'
+                            <#
                                     This should not be able to be $null since the property
                                     is mandatory but do allow empty collection. So no need
                                     to test using $null value.
                                 #>
-                                    Permission = @()
-                                }
-                                [DatabasePermission] @{
-                                    State      = 'Deny'
-                                    Permission = 'Select'
-                                }
-                            )
-                        })
-                } | Should -Throw -ExpectedMessage $mockErrorMessage
+                            Permission = @()
+                        }
+                        [DatabasePermission] @{
+                            State      = 'Deny'
+                            Permission = 'Select'
+                        }
+                    )
+                }
+
+                { $script:mockSqlDatabasePermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }

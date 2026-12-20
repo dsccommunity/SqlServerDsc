@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -71,36 +43,36 @@ Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL201
         It 'Should disable an enabled audit successfully' {
             # Verify audit exists and is enabled before disabling
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
-            $existingAudit.Enabled | Should -BeTrue
+            $existingAudit | Should-BeTruthy
+            $existingAudit.Enabled | Should-BeTrue
 
             # Disable the audit
             $null = Disable-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Force -ErrorAction 'Stop'
 
             # Verify audit is now disabled
             $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $disabledAudit | Should -Not -BeNullOrEmpty
-            $disabledAudit.Enabled | Should -BeFalse
+            $disabledAudit | Should-BeTruthy
+            $disabledAudit.Enabled | Should-BeFalse
         }
 
         It 'Should throw error when trying to disable non-existent audit' {
             { Disable-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
 
         It 'Should support the Refresh parameter' {
             # Verify audit exists and is enabled before disabling
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
-            $existingAudit.Enabled | Should -BeTrue
+            $existingAudit | Should-BeTruthy
+            $existingAudit.Enabled | Should-BeTrue
 
             # Disable the audit with Refresh parameter
             $null = Disable-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Refresh -Force -ErrorAction 'Stop'
 
             # Verify audit is now disabled
             $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $disabledAudit | Should -Not -BeNullOrEmpty
-            $disabledAudit.Enabled | Should -BeFalse
+            $disabledAudit | Should-BeTruthy
+            $disabledAudit.Enabled | Should-BeFalse
         }
     }
 
@@ -128,30 +100,30 @@ Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
         It 'Should disable an audit using audit object' {
             $auditObject = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $auditObject | Should -Not -BeNullOrEmpty
-            $auditObject.Enabled | Should -BeTrue
+            $auditObject | Should-BeTruthy
+            $auditObject.Enabled | Should-BeTrue
 
             # Disable the audit using audit object
             $null = Disable-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
 
             # Verify audit is now disabled
             $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $disabledAudit | Should -Not -BeNullOrEmpty
-            $disabledAudit.Enabled | Should -BeFalse
+            $disabledAudit | Should-BeTruthy
+            $disabledAudit.Enabled | Should-BeFalse
         }
 
         It 'Should support pipeline input with audit object' {
             $auditObject = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $auditObject | Should -Not -BeNullOrEmpty
-            $auditObject.Enabled | Should -BeTrue
+            $auditObject | Should-BeTruthy
+            $auditObject.Enabled | Should-BeTrue
 
             # Disable the audit using pipeline
             $auditObject | Disable-SqlDscAudit -Force -ErrorAction 'Stop'
 
             # Verify audit is now disabled
             $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $disabledAudit | Should -Not -BeNullOrEmpty
-            $disabledAudit.Enabled | Should -BeFalse
+            $disabledAudit | Should-BeTruthy
+            $disabledAudit.Enabled | Should-BeFalse
         }
     }
 
@@ -180,16 +152,16 @@ Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL201
         It 'Should support pipeline input with server object' {
             # Verify audit exists and is enabled before disabling
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForPipeline -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
-            $existingAudit.Enabled | Should -BeTrue
+            $existingAudit | Should-BeTruthy
+            $existingAudit.Enabled | Should-BeTrue
 
             # Disable the audit using pipeline with server object
             $script:serverObject | Disable-SqlDscAudit -Name $script:testAuditNameForPipeline -Force -ErrorAction 'Stop'
 
             # Verify audit is now disabled
             $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForPipeline -ErrorAction 'Stop'
-            $disabledAudit | Should -Not -BeNullOrEmpty
-            $disabledAudit.Enabled | Should -BeFalse
+            $disabledAudit | Should-BeTruthy
+            $disabledAudit.Enabled | Should-BeFalse
         }
     }
 
@@ -230,8 +202,8 @@ Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL201
             foreach ($auditName in $script:testAuditNames)
             {
                 $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $auditName -ErrorAction 'Stop'
-                $existingAudit | Should -Not -BeNullOrEmpty
-                $existingAudit.Enabled | Should -BeTrue
+                $existingAudit | Should-BeTruthy
+                $existingAudit.Enabled | Should-BeTrue
             }
 
             # Disable the audits
@@ -244,8 +216,8 @@ Describe 'Disable-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL201
             foreach ($auditName in $script:testAuditNames)
             {
                 $disabledAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $auditName -ErrorAction 'Stop'
-                $disabledAudit | Should -Not -BeNullOrEmpty
-                $disabledAudit.Enabled | Should -BeFalse
+                $disabledAudit | Should-BeTruthy
+                $disabledAudit.Enabled | Should-BeFalse
             }
         }
     }

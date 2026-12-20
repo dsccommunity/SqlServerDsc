@@ -28,11 +28,10 @@ ConvertFrom-StringData @'
     ServerPermission_MissingPrincipal = The principal '{0}' is not a login nor role on the instance '{1}'.
 
     ## Set-SqlDscServerPermission
-    ServerPermission_IgnoreWithGrantForStateDeny = The parameter WithGrant cannot be used together with the state Deny, the parameter WithGrant is ignored.
-    ServerPermission_ChangePermissionShouldProcessVerboseDescription = Changing the permission for the principal '{0}' on the instance '{1}'.
-    ServerPermission_ChangePermissionShouldProcessVerboseWarning = Are you sure you want to change the permission for the principal '{0}'?
+    ServerPermission_Set_ShouldProcessVerboseDescription = Setting exact server permissions for the principal '{0}' on the instance '{1}'.
+    ServerPermission_Set_ShouldProcessVerboseWarning = Are you sure you want to set exact server permissions for the principal '{0}'? This will revoke any permissions not specified.
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
-    ServerPermission_ChangePermissionShouldProcessCaption = Change permission on principal
+    ServerPermission_Set_ShouldProcessCaption = Set exact server permissions
     ServerPermission_GrantPermission = Grant the permissions '{0}' for the principal '{1}'.
     ServerPermission_DenyPermission = Deny the permissions '{0}' for the principal '{1}'.
     ServerPermission_RevokePermission = Revoke the permissions '{0}' for the principal '{1}'.
@@ -102,6 +101,9 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Login_Remove_ShouldProcessCaption = Remove login on instance
     Login_Remove_Failed = Removal of the login '{0}' failed. (RSDL0001)
+    Login_Remove_KillingActiveSessions = Killing active sessions for login '{0}'. (RSDL0002)
+    Login_Remove_KillingProcess = Killing process with SPID '{0}' for login '{1}'. (RSDL0003)
+    Login_Remove_KillProcessFailed = Failed to kill process with SPID '{0}'. It may have already terminated. Error: {1} (RSDL0004)
 
     ## Enable-SqlDscLogin
     Login_Enable_ShouldProcessVerboseDescription = Enabling the login '{0}' on the instance '{1}'.
@@ -160,6 +162,7 @@ ConvertFrom-StringData @'
     ## Assert-SetupActionProperties
     InstallSqlServerProperties_ASServerModeInvalidValue = The value for ASServerMode is not valid for the setup action {0}.
     InstallSqlServerProperties_RsInstallModeInvalidValue = The only valid value for RsInstallMode is 'FilesOnlyMode' when using setup action {0}.
+    InstallSqlServerProperties_AllowDqRemovalInvalidVersion = The parameter AllowDqRemoval is only allowed for SQL Server 2025 (17.x) and later versions. The media version is {0}.x. (ASAP0004)
 
     ## Get-SqlDscManagedComputer
     ManagedComputer_GetState = Returning the managed computer object for server {0}.
@@ -173,6 +176,12 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetSpecificInstance = Getting specific server instance '{0}'.
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
+
+    ## StartupLogRegistry
+    StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
+    StartupLogRegistry_InvalidArgument = Expected one valid startup log argument in the registry. (SLR0002)
+    StartupLogRegistry_ReadFailed = Cannot read registry value '{0}'. Windows returned error {1}. (SLR0003)
+    StartupLogRegistry_ParametersUnavailable = Cannot open the startup Parameters registry key for reading. (SLR0004)
 
     ## StartupParameters
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}
@@ -195,6 +204,10 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     StartupParameter_Set_ShouldProcessCaption = Set startup parameter on instance
     StartupParameter_Set_FailedToFindServiceObject = Failed to find the service object.
+    StartupParameter_RegistryUnavailable = Cannot check the startup log argument on '{0}' with the current credentials. The SMO update will continue without registry verification. Run the command on the target to enable verification. (GSLR0002)
+    StartupParameter_RegistryOpenFailed = Cannot open the startup parameter registry key for instance '{0}' on '{1}'. (GSLR0001)
+    StartupParameter_Set_InvalidLog = The startup log argument lacks a null terminator or differs from the SMO value. Check the startup parameters before you retry. (SSDSP0003)
+    StartupParameter_Set_LogVerificationFailed = Could not verify the startup log argument after the update. Check the startup parameters before you restart SQL Server. (SSDSP0004)
 
     ## Get-SqlDscTraceFlag
     TraceFlag_Get_ReturnTraceFlags = Returning the trace flags for instance {0} on server {1}.
@@ -250,9 +263,6 @@ ConvertFrom-StringData @'
     ## Assert-Feature
     Feature_Assert_NotSupportedFeature = The feature '{0}' is not supported for Microsoft SQL Server product version {1}. See the Microsoft SQL Server documentation https://learn.microsoft.com/en-us/sql/database-engine/install-windows/install-sql-server-from-the-command-prompt#Feature for more information.
 
-    ## Get-FileVersionInformation
-    FileVersionInformation_Get_FilePathIsNotFile = The specified path is not a file.
-
     ## Get-SqlDscConfigurationOption
     ConfigurationOption_Get_Missing = There is no configuration option with the name '{0}'.
 
@@ -288,6 +298,116 @@ ConvertFrom-StringData @'
     Get_SqlDscRSSetupConfiguration_InstanceNotFound = Could not find a Microsoft SQL Server Reporting Services instance with the name '{0}'.
     Get_SqlDscRSSetupConfiguration_NoInstancesFound = No SQL Server Reporting Services instances were found.
 
+    ## Get-SqlDscRSUrl
+    Get_SqlDscRSUrl_GettingUrls = Getting Report Server URLs for Reporting Services instance '{0}'.
+    Get_SqlDscRSUrl_FoundUrl = Found URL for application '{0}': {1}
+    Get_SqlDscRSUrl_VersionNotFound = Could not determine the version for Reporting Services instance '{0}'. The CurrentVersion property is empty. (GSRSU0001)
+    Get_SqlDscRSUrl_FailedToGetInstance = Failed to get the MSReportServer_Instance CIM instance for Reporting Services instance '{0}'. (GSRSU0002)
+    Get_SqlDscRSUrl_InstanceNotFound = Could not find the MSReportServer_Instance CIM instance for Reporting Services instance '{0}'. (GSRSU0003)
+    Get_SqlDscRSUrl_FailedToGetUrls = Failed to get Report Server URLs for Reporting Services instance '{0}'. (GSRSU0004)
+
+    ## Get-SqlDscRSConfiguration
+    Get_SqlDscRSConfiguration_DetectingVersion = Detecting version for Reporting Services instance '{0}'.
+    Get_SqlDscRSConfiguration_GettingConfiguration = Getting configuration CIM instance for Reporting Services instance '{0}' version '{1}'.
+    Get_SqlDscRSConfiguration_InstanceNotFound = Could not find a Reporting Services instance with the name '{0}'. (GSRSCD0001)
+    Get_SqlDscRSConfiguration_VersionNotFound = Could not determine the version for Reporting Services instance '{0}'. (GSRSCD0002)
+    Get_SqlDscRSConfiguration_FailedToGetConfiguration = Failed to get the configuration CIM instance for Reporting Services instance '{0}'. (GSRSCD0003)
+    Get_SqlDscRSConfiguration_ConfigurationNotFound = Could not find the configuration CIM instance for Reporting Services instance '{0}'. (GSRSCD0004)
+    Get_SqlDscRSConfiguration_RetryingAfterDelay = Configuration CIM instance not found for Reporting Services instance '{0}'. Attempt {1} of {2} failed. Retrying in {3} seconds. (GSRSCD0005)
+
+    ## Get-SqlDscRSLogPath
+    Get_SqlDscRSLogPath_GettingPath = Getting log file path for Reporting Services instance '{0}'.
+    Get_SqlDscRSLogPath_FoundPath = Found log file path: '{0}'.
+    Get_SqlDscRSLogPath_InstanceNotFound = Could not find a Reporting Services instance with the name '{0}'. (GSRSLP0001)
+    Get_SqlDscRSLogPath_LogPathNotFound = Could not determine the log file path for Reporting Services instance '{0}'. The ErrorDumpDirectory registry value is empty. (GSRSLP0002)
+
+    ## Get-SqlDscRSConfigFile
+    Get_SqlDscRSConfigFile_GettingConfigFile = Getting configuration file for Reporting Services instance '{0}'.
+    Get_SqlDscRSConfigFile_ReadingFromPath = Reading configuration file from path '{0}'.
+    Get_SqlDscRSConfigFile_FoundConfigFile = Found configuration file at path: '{0}'.
+    Get_SqlDscRSConfigFile_InstanceNotFound = Could not find a Reporting Services instance with the name '{0}'. (GSRSCF0001)
+    Get_SqlDscRSConfigFile_ConfigFilePathNotFound = Could not determine the configuration file path for Reporting Services instance '{0}'. The ConfigFilePath registry value is empty. (GSRSCF0002)
+    Get_SqlDscRSConfigFile_FailedToReadConfigFile = Failed to read the configuration file '{0}'. (GSRSCF0003)
+    Get_SqlDscRSConfigFile_FileNotFound = Could not find the configuration file at path '{0}'. (GSRSCF0004)
+
+    ## Get-SqlDscRSExecutionLog
+    Get_SqlDscRSExecutionLog_GettingConfiguration = Getting Reporting Services configuration for instance '{0}'.
+    Get_SqlDscRSExecutionLog_DatabaseInfo = Report server database '{0}' on server '{1}'.
+    Get_SqlDscRSExecutionLog_ExecutingQuery = Executing query against database '{0}'.
+    Get_SqlDscRSExecutionLog_ShouldProcessDescription = Querying execution log from database '{0}' on server '{1}'.
+    Get_SqlDscRSExecutionLog_ShouldProcessConfirmation = Are you sure you want to query the execution log from database '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Get_SqlDscRSExecutionLog_ShouldProcessCaption = Query Reporting Services execution log
+    Get_SqlDscRSExecutionLog_QueryFailed = Failed to query execution log for Reporting Services instance '{0}'. (GSRSEL0001)
+
+    ## Get-SqlDscRSWebPortalApplicationName
+    Get_SqlDscRSWebPortalApplicationName_GettingApplicationName = Getting web portal application name.
+
+    Get_SqlDscRSWebPortalApplicationName_ApplicationName = Web portal application name is '{0}'.
+
+    ## Get-SqlDscRSVersion
+    Get_SqlDscRSVersion_VersionNotFound = Could not determine the version. (GSRSV0001)
+
+    ## Enable-SqlDscRsSecureConnection
+    Enable_SqlDscRsSecureConnection_Enabling = Enabling secure connection for Reporting Services instance '{0}'.
+    Enable_SqlDscRsSecureConnection_ShouldProcessDescription = Enabling secure connection (secure connection level 1) for the Reporting Services instance '{0}'.
+    Enable_SqlDscRsSecureConnection_ShouldProcessConfirmation = Are you sure you want to enable secure connection for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Enable_SqlDscRsSecureConnection_ShouldProcessCaption = Enable secure connection for Reporting Services instance
+    Enable_SqlDscRsSecureConnection_FailedToEnable = Failed to enable secure connection for Reporting Services instance '{0}'. {1} (ESRSSC0001)
+
+    ## Disable-SqlDscRsSecureConnection
+    Disable_SqlDscRsSecureConnection_Disabling = Disabling secure connection for Reporting Services instance '{0}'.
+    Disable_SqlDscRsSecureConnection_ShouldProcessDescription = Disabling secure connection (secure connection level 0) for the Reporting Services instance '{0}'.
+    Disable_SqlDscRsSecureConnection_ShouldProcessConfirmation = Are you sure you want to disable secure connection for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Disable_SqlDscRsSecureConnection_ShouldProcessCaption = Disable secure connection for Reporting Services instance
+    Disable_SqlDscRsSecureConnection_FailedToDisable = Failed to disable secure connection for Reporting Services instance '{0}'. {1} (DSRSSC0001)
+
+    ## Get-RSServiceState
+    Get_RSServiceState_CurrentState = Current service state: IsWindowsServiceEnabled = {0}, IsWebServiceEnabled = {1}. (GRSSS0001)
+    Get_RSServiceState_NewState = New service state: EnableWindowsService = {0}, EnableWebService = {1}. (GRSSS0002)
+
+    ## Start-SqlDscRSWindowsService
+    Start_SqlDscRSWindowsService_Starting = Starting Windows service for Reporting Services instance '{0}'.
+    Start_SqlDscRSWindowsService_ShouldProcessDescription = Starting Windows service for the Reporting Services instance '{0}'.
+    Start_SqlDscRSWindowsService_ShouldProcessConfirmation = Are you sure you want to start the Windows service for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Start_SqlDscRSWindowsService_ShouldProcessCaption = Start Windows service for Reporting Services instance
+    Start_SqlDscRSWindowsService_FailedToStart = Failed to start Windows service for Reporting Services instance '{0}'. (SSRSWS0001)
+
+    ## Stop-SqlDscRSWindowsService
+    Stop_SqlDscRSWindowsService_Stopping = Stopping Windows service for Reporting Services instance '{0}'.
+    Stop_SqlDscRSWindowsService_ShouldProcessDescription = Stopping Windows service for the Reporting Services instance '{0}'.
+    Stop_SqlDscRSWindowsService_ShouldProcessConfirmation = Are you sure you want to stop the Windows service for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Stop_SqlDscRSWindowsService_ShouldProcessCaption = Stop Windows service for Reporting Services instance
+    Stop_SqlDscRSWindowsService_FailedToStop = Failed to stop Windows service for Reporting Services instance '{0}'. (SRSWS0001)
+
+    ## Start-SqlDscRSWebService
+    Start_SqlDscRSWebService_Starting = Starting web service for Reporting Services instance '{0}'.
+    Start_SqlDscRSWebService_ShouldProcessDescription = Starting web service for the Reporting Services instance '{0}'.
+    Start_SqlDscRSWebService_ShouldProcessConfirmation = Are you sure you want to start the web service for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Start_SqlDscRSWebService_ShouldProcessCaption = Start web service for Reporting Services instance
+    Start_SqlDscRSWebService_FailedToStart = Failed to start web service for Reporting Services instance '{0}'. (SSRSWBS0001)
+
+    ## Stop-SqlDscRSWebService
+    Stop_SqlDscRSWebService_Stopping = Stopping web service for Reporting Services instance '{0}'.
+    Stop_SqlDscRSWebService_ShouldProcessDescription = Stopping web service for the Reporting Services instance '{0}'.
+    Stop_SqlDscRSWebService_ShouldProcessConfirmation = Are you sure you want to stop the web service for the Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Stop_SqlDscRSWebService_ShouldProcessCaption = Stop web service for Reporting Services instance
+    Stop_SqlDscRSWebService_FailedToStop = Failed to stop web service for Reporting Services instance '{0}'. (SRSWBS0001)
+
+    ## Invoke-RsCimMethod
+    Invoke_RsCimMethod_FailedToInvokeMethod = Method {0}() failed after all attempts. Errors: {1} (IRCM0001)
+    Invoke_RsCimMethod_NoErrorDetails = No error details were returned by the method. See HRESULT code for more information. (IRCM0002)
+    Invoke_RsCimMethod_HResultError = HRESULT: {0}, Error: {1} (IRCM0003)
+    Invoke_RsCimMethod_AttemptError = Attempt {0}: {1} (IRCM0004)
+    Invoke_RsCimMethod_AttemptFailed = Attempt {0} failed. {1} (IRCM0005)
+    Invoke_RsCimMethod_WaitingBeforeRetry = Waiting {0} seconds before retry attempt {1}. (IRCM0006)
+
     ## Test-SqlDscRSInstalled
     Test_SqlDscRSInstalled_Checking = Checking if Reporting Services instance '{0}' is installed.
     Test_SqlDscRSInstalled_Found = Reporting Services instance '{0}' was found.
@@ -301,6 +421,14 @@ ConvertFrom-StringData @'
     ServerProtocol_GetState = Getting server protocol '{0}' information for instance '{1}' on server '{2}'.
     ServerProtocol_GetAllProtocols = Getting all server protocols for instance '{0}' on server '{1}'.
     ServerProtocol_ProtocolNotFound = Could not find server protocol '{0}' for instance '{1}' on server '{2}'.
+
+    ## Get-SqlDscServerProtocolTcpIp
+    ServerProtocolTcpIp_GetIpAddressGroup = Getting TCP/IP address group '{0}' for instance '{1}' on server '{2}'.
+    ServerProtocolTcpIp_GetAllIpAddressGroups = Getting all TCP/IP address groups for instance '{0}' on server '{1}'.
+    ServerProtocolTcpIp_GetIpAddressGroupFromProtocol = Getting TCP/IP address group '{0}' from protocol object.
+    ServerProtocolTcpIp_GetAllIpAddressGroupsFromProtocol = Getting all TCP/IP address groups from protocol object.
+    ServerProtocolTcpIp_InvalidProtocol = The server protocol object is not the TCP/IP protocol. The protocol name is '{0}'.
+    ServerProtocolTcpIp_IpAddressGroupNotFound = Could not find TCP/IP address group '{0}'.
 
     ## Get-SqlDscServerProtocolName
     ServerProtocolName_GetProtocolMappings = Getting SQL Server protocol name mappings.
@@ -317,7 +445,6 @@ ConvertFrom-StringData @'
     Get_SqlDscRole_NotFound = Server role '{0}' was not found. (GSDR0001)
 
     ## New-SqlDscRole
-    Role_Create = Creating server role '{0}' on instance '{1}'.
     Role_CreateFailed = Failed to create server role '{0}' on instance '{1}'.
     Role_AlreadyExists = Server role '{0}' already exists on instance '{1}'.
     Role_Create_ShouldProcessDescription = Creating the server role '{0}' on the instance '{1}'.
@@ -365,6 +492,29 @@ ConvertFrom-StringData @'
     Database_Create_ShouldProcessVerboseWarning = Are you sure you want to create the database '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Database_Create_ShouldProcessCaption = Create database on instance
+
+    ## Resume-SqlDscDatabase
+    Database_Resume_ShouldProcessVerboseDescription = Bringing the database '{0}' online on the instance '{1}'.
+    Database_Resume_ShouldProcessVerboseWarning = Are you sure you want to bring the database '{0}' online?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Database_Resume_ShouldProcessCaption = Bring database online
+    Database_AlreadyOnline = Database '{0}' is already online (Status: {1}).
+    Database_BringingOnline = Bringing database '{0}' online.
+    Database_BroughtOnline = Database '{0}' was brought online successfully.
+    Database_ResumeFailed = Failed to bring database '{0}' online.
+
+    ## Suspend-SqlDscDatabase
+    Database_Suspend_ShouldProcessVerboseDescription = Taking the database '{0}' offline on the instance '{1}'.
+    Database_Suspend_ShouldProcessVerboseWarning = Are you sure you want to take the database '{0}' offline?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Database_Suspend_ShouldProcessCaption = Take database offline
+    Database_AlreadyOffline = Database '{0}' is already offline (Status: {1}).
+    Database_TakingOffline = Taking database '{0}' offline.
+    Database_TakingOfflineWithForce = Taking database '{0}' offline with force (disconnecting active users).
+    Database_KillingProcesses = Killing all processes for database '{0}'.
+    Database_TakenOffline = Database '{0}' was taken offline successfully.
+    Database_SuspendFailed = Failed to take database '{0}' offline.
+    Database_KillProcessesFailed = Failed to kill processes for database '{0}'.
 
     ## New-SqlDscDatabaseSnapshot
     DatabaseSnapshot_Create = Creating database snapshot '{0}' from source database '{1}' on instance '{2}'. (NSDS0002)
@@ -468,6 +618,43 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Database_Remove_ShouldProcessCaption = Remove database from instance
     Remove_SqlDscDatabase_NotFound = Database '{0}' was not found.
+
+    ## Backup-SqlDscDatabase
+    Backup_SqlDscDatabase_NotFound = Database '{0}' was not found. (BSDD0001)
+    Database_Backup_BackingUp = Performing {0} backup of database '{1}' to '{2}'. (BSDD0005)
+    Database_Backup_Success = Successfully completed {0} backup of database '{1}'. (BSDD0006)
+    Database_Backup_Failed = Failed to perform {0} backup of database '{1}' on instance '{2}'. (BSDD0004)
+    Database_Backup_LogBackupSimpleRecoveryModel = Cannot perform transaction log backup on database '{0}' because the database uses the Simple recovery model. Transaction log backups require the Full or Bulk-Logged recovery model. (BSDD0002)
+    Database_Backup_DatabaseNotOnline = Cannot backup database '{0}' because it is not online. Current status: '{1}'. (BSDD0003)
+    Database_Backup_ShouldProcessVerboseDescription = Performing {0} backup of database '{1}' to '{2}'.
+    Database_Backup_ShouldProcessVerboseWarning = Are you sure you want to perform a {0} backup of database '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Database_Backup_ShouldProcessCaption = Backup database
+
+    ## Restore-SqlDscDatabase
+    Restore_SqlDscDatabase_DatabaseExists = Cannot restore to database '{0}' because it already exists. Use the ReplaceDatabase parameter to overwrite the existing database. (RSDD0001)
+    Restore_SqlDscDatabase_Failed = Failed to perform {0} restore to database '{1}' on instance '{2}'. (RSDD0003)
+    Restore_SqlDscDatabase_Restoring = Performing {0} restore to database '{1}' from '{2}'. (RSDD0004)
+    Restore_SqlDscDatabase_Success = Successfully completed {0} restore to database '{1}'. (RSDD0005)
+    Restore_SqlDscDatabase_ShouldProcessVerboseDescription = Performing {0} restore to database '{1}' from '{2}' on instance '{3}'.
+    Restore_SqlDscDatabase_ShouldProcessVerboseWarning = Are you sure you want to perform a {0} restore to database '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Restore_SqlDscDatabase_ShouldProcessCaption = Restore database
+    Restore_SqlDscDatabase_StandbyConflict = The Standby parameter cannot be used together with NoRecovery. Use either Standby or NoRecovery, but not both. (RSDD0006)
+    Restore_SqlDscDatabase_RestoreType_Full = full
+    Restore_SqlDscDatabase_RestoreType_Differential = differential
+    Restore_SqlDscDatabase_RestoreType_Log = transaction log
+    Restore_SqlDscDatabase_RestoreType_Files = file
+
+    ## Test-SqlDscBackupFile
+    Test_SqlDscBackupFile_Verifying = Verifying backup file '{0}'. (TSBF0001)
+    Test_SqlDscBackupFile_VerifySuccess = Backup file '{0}' verification completed successfully. (TSBF0002)
+    Test_SqlDscBackupFile_VerifyFailed = Backup file '{0}' verification failed. {1} (TSBF0003)
+    Test_SqlDscBackupFile_Error = Failed to verify backup file '{0}'. (TSBF0004)
+
+    ## Get-SqlDscBackupFileList
+    Get_SqlDscBackupFileList_Reading = Reading file list from backup file '{0}'. (GSBFL0001)
+    Get_SqlDscBackupFileList_Failed = Failed to read file list from backup file '{0}'. (GSBFL0002)
 
     ## Test-SqlDscIsDatabase
     IsDatabase_Test = Testing if database '{0}' exists on instance '{1}'. (TSID0001)
@@ -615,4 +802,256 @@ ConvertFrom-StringData @'
     Get_SqlDscSetupLog_Header = ==== SQL Server Setup {0} (from {1}) ==== (GSDSL0004)
     Get_SqlDscSetupLog_Footer = ==== End of {0} ==== (GSDSL0005)
     Get_SqlDscSetupLog_PathNotFound = Path '{0}' does not exist. (GSDSL0006)
+
+    ## Invoke-SqlDscScalarQuery
+    Invoke_SqlDscScalarQuery_ExecutingQuery = Executing the scalar query `{0}`. (ISDSQ0001)
+    Invoke_SqlDscScalarQuery_FailedToExecute = Failed to execute scalar query: {0} (ISDSQ0002)
+
+    ## Get-SqlDscDateTime
+    Get_SqlDscDateTime_RetrievingDateTime = Retrieving date and time using {0}(). (GSDD0001)
+    Get_SqlDscDateTime_FailedToRetrieve = Failed to retrieve date and time using {0}(): {1} (GSDD0002)
+
+    ## Get-SqlDscRSPackage
+    Get_SqlDscRSPackage_GettingVersionFromFile = Getting version information from file '{0}'. (GSDRSP0001)
+    Get_SqlDscRSPackage_InvalidProductName = The product name '{0}' is not a valid Reporting Services package. Expected product names are: '{1}'. Use the Force parameter to skip this validation. (GSDRSP0002)
+    Get_SqlDscRSPackage_ReturningVersionInfo = Returning version information for '{0}' version '{1}'. (GSDRSP0003)
+
+    ## Get-OperatingSystem
+    Get_OperatingSystem_Getting = Getting operating system information.
+    Get_OperatingSystem_FailedToGet = Failed to get operating system information. Unable to find WMI object Win32_OperatingSystem. (GOS0001)
+
+    ## Get-SqlDscRSUrlReservation
+    Get_SqlDscRSUrlReservation_Getting = Getting URL reservations for Reporting Services instance '{0}'.
+    Get_SqlDscRSUrlReservation_FailedToGet = Failed to get URL reservations for Reporting Services instance '{0}'. (GSRUR0001)
+
+    ## Add-SqlDscRSUrlReservation
+    Add_SqlDscRSUrlReservation_Adding = Adding URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Add_SqlDscRSUrlReservation_ShouldProcessDescription = Adding URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Add_SqlDscRSUrlReservation_ShouldProcessConfirmation = Are you sure you want to add URL reservation '{0}' for application '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Add_SqlDscRSUrlReservation_ShouldProcessCaption = Add URL reservation for Reporting Services instance
+    Add_SqlDscRSUrlReservation_FailedToAdd = Failed to add URL reservation for Reporting Services instance '{0}'. (ASRUR0001)
+
+    ## Remove-SqlDscRSUrlReservation
+    Remove_SqlDscRSUrlReservation_Removing = Removing URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Remove_SqlDscRSUrlReservation_ShouldProcessDescription = Removing URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Remove_SqlDscRSUrlReservation_ShouldProcessConfirmation = Are you sure you want to remove URL reservation '{0}' for application '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Remove_SqlDscRSUrlReservation_ShouldProcessCaption = Remove URL reservation for Reporting Services instance
+    Remove_SqlDscRSUrlReservation_FailedToRemove = Failed to remove URL reservation for Reporting Services instance '{0}'. (RSRUR0001)
+
+    ## Set-SqlDscRSUrlReservation
+    Set_SqlDscRSUrlReservation_ShouldProcessVerboseDescription = Setting URL reservations for application '{0}' on Reporting Services instance '{1}'.
+    Set_SqlDscRSUrlReservation_ShouldProcessVerboseWarning = Are you sure you want to set URL reservations for application '{0}' on Reporting Services instance '{1}'? Existing reservations not in the specified list will be removed.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSUrlReservation_ShouldProcessCaption = Set URL reservations for Reporting Services instance
+    Set_SqlDscRSUrlReservation_CurrentUrls = Current URL reservations for application '{0}': {1}
+    Set_SqlDscRSUrlReservation_DesiredUrls = Desired URL reservations for application '{0}': {1}
+    Set_SqlDscRSUrlReservation_RemovingUrl = Removing URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSUrlReservation_AddingUrl = Adding URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSUrlReservation_RecreatingUrl = Recreating URL reservation '{0}' for application '{1}' on Reporting Services instance '{2}'. (SSRUR0001)
+    Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseDescription = Recreating all URL reservations on Reporting Services instance '{0}'.
+    Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseWarning = Are you sure you want to recreate all URL reservations on Reporting Services instance '{0}'? All existing reservations will be removed and re-added.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSUrlReservation_Recreate_ShouldProcessCaption = Recreate URL reservations for Reporting Services instance
+    Set_SqlDscRSUrlReservation_NoReservationsToRecreate = No URL reservations found to recreate on Reporting Services instance '{0}'.
+
+    ## Set-SqlDscRSVirtualDirectory
+    Set_SqlDscRSVirtualDirectory_Setting = Setting virtual directory '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSVirtualDirectory_ShouldProcessDescription = Setting virtual directory '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSVirtualDirectory_ShouldProcessConfirmation = Are you sure you want to set virtual directory '{0}' for application '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSVirtualDirectory_ShouldProcessCaption = Set virtual directory for Reporting Services instance
+    Set_SqlDscRSVirtualDirectory_FailedToSet = Failed to set virtual directory for Reporting Services instance '{0}'. (SSRSVD0001)
+
+    ## Request-SqlDscRSDatabaseScript
+    Request_SqlDscRSDatabaseScript_Generating = Generating database creation script for database '{0}' for Reporting Services instance '{1}'.
+    Request_SqlDscRSDatabaseScript_FailedToGenerate = Failed to generate database creation script for Reporting Services instance '{0}'. (RSRDBS0001)
+    Request_SqlDscRSDatabaseScript_ServiceNotRunning = The Reporting Services service '{0}' for instance '{1}' is not running. Start the service before generating the database creation script. (RSRDBS0002)
+
+    ## Request-SqlDscRSDatabaseRightsScript
+    Request_SqlDscRSDatabaseRightsScript_Generating = Generating database rights script for database '{0}' and user '{1}' for Reporting Services instance '{2}'.
+    Request_SqlDscRSDatabaseRightsScript_FailedToGenerate = Failed to generate database rights script for Reporting Services instance '{0}'. (RSRDBRS0001)
+    Request_SqlDscRSDatabaseRightsScript_InvalidUserNameFormat = When using IsRemote with Windows authentication, the UserName must be in the format '<domain>\<username>'. The provided value '{0}' is not in the correct format.
+
+    ## Set-SqlDscRSDatabaseConnection
+    Set_SqlDscRSDatabaseConnection_Setting = Setting report server database connection to database '{0}' on server '{1}' for Reporting Services instance '{2}'.
+    Set_SqlDscRSDatabaseConnection_ShouldProcessDescription = Setting report server database connection to database '{0}' on server '{1}' for Reporting Services instance '{2}'.
+    Set_SqlDscRSDatabaseConnection_ShouldProcessConfirmation = Are you sure you want to set the report server database connection to database '{0}' on server '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSDatabaseConnection_ShouldProcessCaption = Set report server database connection for Reporting Services instance
+    Set_SqlDscRSDatabaseConnection_FailedToSet = Failed to set report server database connection for Reporting Services instance '{0}'. (SSRSDC0001)
+    Set_SqlDscRSDatabaseConnection_CredentialRequired = The Credential parameter is required when Type is '{0}'. (SSRSDC0002)
+
+    ## Restart-SqlDscRSService
+    Restart_SqlDscRSService_GettingService = Getting service information for '{0}'.
+    Restart_SqlDscRSService_ServiceNotFound = Failed to get service '{0}'. (RSRSRS0001)
+    Restart_SqlDscRSService_ShouldProcessDescription = Restarting Reporting Services service '{0}'.
+    Restart_SqlDscRSService_ShouldProcessConfirmation = Are you sure you want to restart the Reporting Services service '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Restart_SqlDscRSService_ShouldProcessCaption = Restart Reporting Services service
+    Restart_SqlDscRSService_WaitingBeforeStart = Waiting {0} seconds before starting service '{1}'.
+    Restart_SqlDscRSService_StartingDependentService = Starting dependent service '{0}'.
+
+    ## Get-SqlDscRSSslCertificateBinding
+    Get_SqlDscRSSslCertificateBinding_Getting = Getting SSL certificate bindings for Reporting Services instance '{0}'.
+    Get_SqlDscRSSslCertificateBinding_FailedToGet = Failed to get SSL certificate bindings for Reporting Services instance '{0}'. (GSRSSCB0001)
+
+    ## Add-SqlDscRSSslCertificateBinding
+    Add_SqlDscRSSslCertificateBinding_Adding = Adding SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Add_SqlDscRSSslCertificateBinding_ShouldProcessDescription = Adding SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Add_SqlDscRSSslCertificateBinding_ShouldProcessConfirmation = Are you sure you want to add SSL certificate binding '{0}' for application '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Add_SqlDscRSSslCertificateBinding_ShouldProcessCaption = Add SSL certificate binding for Reporting Services instance
+    Add_SqlDscRSSslCertificateBinding_FailedToAdd = Failed to add SSL certificate binding for Reporting Services instance '{0}'. (ASRSSCB0001)
+
+    ## Remove-SqlDscRSSslCertificateBinding
+    Remove_SqlDscRSSslCertificateBinding_Removing = Removing SSL certificate binding '{0}' for application '{1}' from Reporting Services instance '{2}'.
+    Remove_SqlDscRSSslCertificateBinding_ShouldProcessDescription = Removing SSL certificate binding '{0}' for application '{1}' from Reporting Services instance '{2}'.
+    Remove_SqlDscRSSslCertificateBinding_ShouldProcessConfirmation = Are you sure you want to remove SSL certificate binding '{0}' for application '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Remove_SqlDscRSSslCertificateBinding_ShouldProcessCaption = Remove SSL certificate binding from Reporting Services instance
+    Remove_SqlDscRSSslCertificateBinding_FailedToRemove = Failed to remove SSL certificate binding for Reporting Services instance '{0}'. (RSRSSCB0001)
+
+    ## Set-SqlDscRSSslCertificateBinding
+    Set_SqlDscRSSslCertificateBinding_ShouldProcessDescription = Setting SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSSslCertificateBinding_ShouldProcessConfirmation = Are you sure you want to set SSL certificate binding '{0}' for application '{1}'? Existing bindings will be removed.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSSslCertificateBinding_ShouldProcessCaption = Set SSL certificate binding for Reporting Services instance
+    Set_SqlDscRSSslCertificateBinding_RemovingExisting = Removing existing SSL certificate binding '{0}' for application '{1}' from Reporting Services instance '{2}'.
+    Set_SqlDscRSSslCertificateBinding_Adding = Adding SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
+    Set_SqlDscRSSslCertificateBinding_AlreadyExists = SSL certificate binding '{0}' for application '{1}' already exists on Reporting Services instance '{2}'.
+
+    ## Backup-SqlDscRSEncryptionKey
+    Backup_SqlDscRSEncryptionKey_BackingUp = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
+    Backup_SqlDscRSEncryptionKey_ShouldProcessDescription = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
+    Backup_SqlDscRSEncryptionKey_ShouldProcessConfirmation = Are you sure you want to back up the encryption key for Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Backup_SqlDscRSEncryptionKey_ShouldProcessCaption = Back up encryption key for Reporting Services instance
+    Backup_SqlDscRSEncryptionKey_FailedToBackup = Failed to backup encryption key for Reporting Services instance '{0}'. (BSRSEK0001)
+
+    ## Restore-SqlDscRSEncryptionKey
+    Restore_SqlDscRSEncryptionKey_Restoring = Restoring encryption key for Reporting Services instance '{0}' from '{1}'.
+    Restore_SqlDscRSEncryptionKey_ShouldProcessDescription = Restoring encryption key for Reporting Services instance '{0}' from '{1}'.
+    Restore_SqlDscRSEncryptionKey_ShouldProcessConfirmation = Are you sure you want to restore the encryption key for Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Restore_SqlDscRSEncryptionKey_ShouldProcessCaption = Restore encryption key for Reporting Services instance
+    Restore_SqlDscRSEncryptionKey_FailedToRestore = Failed to restore encryption key for Reporting Services instance '{0}'. (RSRSEK0001)
+
+    ## New-SqlDscRSEncryptionKey
+    New_SqlDscRSEncryptionKey_Generating = Generating new encryption key for Reporting Services instance '{0}'.
+    New_SqlDscRSEncryptionKey_ShouldProcessDescription = Generating new encryption key for Reporting Services instance '{0}'. This will invalidate existing encryption key backups.
+    New_SqlDscRSEncryptionKey_ShouldProcessConfirmation = Are you sure you want to generate a new encryption key for Reporting Services instance '{0}'? This will invalidate existing backups.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    New_SqlDscRSEncryptionKey_ShouldProcessCaption = Generate new encryption key for Reporting Services instance
+    New_SqlDscRSEncryptionKey_FailedToGenerate = Failed to generate encryption key for Reporting Services instance '{0}'. (NRSEK0001)
+    New_SqlDscRSEncryptionKey_BackupReminder = A new encryption key has been generated. Previous encryption key backups are no longer valid. Back up the new encryption key immediately using Backup-SqlDscRSEncryptionKey.
+
+    ## Remove-SqlDscRSEncryptionKey
+    Remove_SqlDscRSEncryptionKey_Removing = Removing encryption key from Reporting Services instance '{0}'.
+    Remove_SqlDscRSEncryptionKey_ShouldProcessDescription = Removing encryption key from Reporting Services instance '{0}'. This is a destructive operation.
+    Remove_SqlDscRSEncryptionKey_ShouldProcessConfirmation = Are you sure you want to remove the encryption key from Reporting Services instance '{0}'? This is a destructive operation.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Remove_SqlDscRSEncryptionKey_ShouldProcessCaption = Remove encryption key from Reporting Services instance
+    Remove_SqlDscRSEncryptionKey_FailedToRemove = Failed to remove encryption key from Reporting Services instance '{0}'. (RSREK0001)
+
+    ## Remove-SqlDscRSEncryptedInformation
+    Remove_SqlDscRSEncryptedInformation_Removing = Removing encrypted information from Reporting Services instance '{0}'.
+    Remove_SqlDscRSEncryptedInformation_ShouldProcessDescription = Removing encrypted information from Reporting Services instance '{0}'. This is a destructive operation.
+    Remove_SqlDscRSEncryptedInformation_ShouldProcessConfirmation = Are you sure you want to remove all encrypted information from Reporting Services instance '{0}'? This is a destructive operation.
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Remove_SqlDscRSEncryptedInformation_ShouldProcessCaption = Remove encrypted information from Reporting Services instance
+    Remove_SqlDscRSEncryptedInformation_FailedToRemove = Failed to remove encrypted information from Reporting Services instance '{0}'. (RSRSEI0001)
+
+    ## Get-SqlDscRSServiceAccount
+    Get_SqlDscRSServiceAccount_Getting = Getting service account for Reporting Services instance '{0}'.
+
+    ## Set-SqlDscRSServiceAccount
+    Set_SqlDscRSServiceAccount_Setting = Setting service account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSServiceAccount_ShouldProcessDescription = Setting service account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSServiceAccount_ShouldProcessConfirmation = Are you sure you want to set the service account to '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSServiceAccount_ShouldProcessCaption = Set service account for Reporting Services instance
+    Set_SqlDscRSServiceAccount_FailedToSet = Failed to set service account for Reporting Services instance '{0}'. (SSRSSA0001)
+    Set_SqlDscRSServiceAccount_RestartingService = Restarting Reporting Services service '{0}'.
+    Set_SqlDscRSServiceAccount_UrlReservationWarning = The service account has been changed from '{0}' to '{1}'. URL reservations are tied to the service account and must be recreated. To recreate URL reservations for the new service account, run: `Get-SqlDscRSConfiguration -InstanceName '<InstanceName>' | Set-SqlDscRSUrlReservation -RecreateExisting -Force` (SSRSSA0002)
+
+    ## Test-SqlDscRSInitialized
+    Test_SqlDscRSInitialized_Testing = Testing if Reporting Services instance '{0}' is initialized.
+    Test_SqlDscRSInitialized_IsInitialized = Reporting Services instance '{0}' is initialized.
+    Test_SqlDscRSInitialized_NotInitialized = Reporting Services instance '{0}' is not initialized.
+
+    ## Initialize-SqlDscRS
+    Initialize_SqlDscRS_Initializing = Initializing Reporting Services instance '{0}'.
+    Initialize_SqlDscRS_ShouldProcessDescription = Initializing Reporting Services instance '{0}'.
+    Initialize_SqlDscRS_ShouldProcessConfirmation = Are you sure you want to initialize Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Initialize_SqlDscRS_ShouldProcessCaption = Initialize Reporting Services instance
+    Initialize_SqlDscRS_FailedToInitialize = Failed to initialize the Reporting Services instance '{0}'. (ISRS0001)
+
+    ## Set-SqlDscRSSmtpConfiguration
+    Set_SqlDscRSSmtpConfiguration_Setting = Setting SMTP configuration with SMTP server '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSSmtpConfiguration_ShouldProcessDescription = Setting SMTP configuration with SMTP server '{0}' and sender email address '{1}' for Reporting Services instance '{2}'.
+    Set_SqlDscRSSmtpConfiguration_ShouldProcessConfirmation = Are you sure you want to set the SMTP configuration with SMTP server '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSSmtpConfiguration_ShouldProcessCaption = Set SMTP configuration for Reporting Services instance
+    Set_SqlDscRSSmtpConfiguration_FailedToSet = Failed to set SMTP configuration for Reporting Services instance '{0}'. (SSRSSC0001)
+
+    ## Set-SqlDscRSUnattendedExecutionAccount
+    Set_SqlDscRSUnattendedExecutionAccount_Setting = Setting unattended execution account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription = Setting unattended execution account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessConfirmation = Are you sure you want to set the unattended execution account to '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessCaption = Set unattended execution account for Reporting Services instance
+    Set_SqlDscRSUnattendedExecutionAccount_FailedToSet = Failed to set unattended execution account for Reporting Services instance '{0}'. (SSRSUEA0001)
+
+    ## Remove-SqlDscRSUnattendedExecutionAccount
+    Remove_SqlDscRSUnattendedExecutionAccount_Removing = Removing unattended execution account from Reporting Services instance '{0}'.
+    Remove_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription = Removing unattended execution account from Reporting Services instance '{0}'.
+    Remove_SqlDscRSUnattendedExecutionAccount_ShouldProcessConfirmation = Are you sure you want to remove the unattended execution account from Reporting Services instance '{0}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Remove_SqlDscRSUnattendedExecutionAccount_ShouldProcessCaption = Remove unattended execution account from Reporting Services instance
+    Remove_SqlDscRSUnattendedExecutionAccount_FailedToRemove = Failed to remove unattended execution account for Reporting Services instance '{0}'. (RSRSUEA0001)
+
+    ## Get-SqlDscRSSslCertificate
+    Get_SqlDscRSSslCertificate_Getting = Getting available SSL certificates for Reporting Services instance '{0}'.
+    Get_SqlDscRSSslCertificate_FailedToGet = Failed to get available SSL certificates for Reporting Services instance '{0}'. (GSRSSC0001)
+
+    ## Get-SqlDscRSIPAddress
+    Get_SqlDscRSIPAddress_Getting = Getting available IP addresses for Reporting Services instance '{0}'.
+    Get_SqlDscRSIPAddress_FailedToGet = Failed to get available IP addresses for Reporting Services instance '{0}'. (GSRSIP0001)
+
+    ## Get-SqlDscRSDatabaseInstallation
+    Get_SqlDscRSDatabaseInstallation_Getting = Getting report server installations registered in the database for Reporting Services instance '{0}'.
+    Get_SqlDscRSDatabaseInstallation_FailedToGet = Failed to get report server installations for Reporting Services instance '{0}'. (GSRSDI0001)
+
+    ## Request-SqlDscRSDatabaseUpgradeScript
+    Request_SqlDscRSDatabaseUpgradeScript_Generating = Generating database upgrade script for Reporting Services instance '{0}'.
+    Request_SqlDscRSDatabaseUpgradeScript_FailedToGenerate = Failed to generate database upgrade script for Reporting Services instance '{0}'. (RSRDBUS0001)
+
+    ## Test-SqlDscRSAccessible
+    Test_SqlDscRSAccessible_Testing = Testing if Reporting Services instance '{0}' sites are accessible.
+    Test_SqlDscRSAccessible_TestingExplicitUris = Testing accessibility of explicitly specified URIs.
+    Test_SqlDscRSAccessible_TestingSite = Testing accessibility of site '{0}' at URI '{1}'.
+    Test_SqlDscRSAccessible_SiteAccessible = Site '{0}' is accessible (attempt {1}).
+    Test_SqlDscRSAccessible_RetryingAccess = Site '{0}' not yet accessible (attempt {1} of {2}). Waiting {3} seconds...
+    Test_SqlDscRSAccessible_SiteReturnedError = Site '{0}' returned HTTP status code {1}.
+    Test_SqlDscRSAccessible_SiteNotAccessible = Site '{0}' is not accessible after {1} attempts.
+    Test_SqlDscRSAccessible_NoUrlReservations = No URL reservations found for Reporting Services instance '{0}'. (TSRSA0001)
+    Test_SqlDscRSAccessible_SiteNotConfigured = The site '{0}' is not configured for Reporting Services instance '{1}'. (TSRSA0002)
+    Test_SqlDscRSAccessible_NoUrisSpecified = No URIs specified. At least one of ReportServerUri or ReportsUri must be provided. (TSRSA0003)
+
+    ## Set-SqlDscRSDatabaseTimeout
+    Set_SqlDscRSDatabaseTimeout_SettingLogon = Setting database logon timeout to '{0}' seconds for Reporting Services instance '{1}'.
+    Set_SqlDscRSDatabaseTimeout_SettingQuery = Setting database query timeout to '{0}' seconds for Reporting Services instance '{1}'.
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessDescription_LogonTimeout = Setting database logon timeout to '{0}' seconds for Reporting Services instance '{1}'.
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessDescription_QueryTimeout = Setting database query timeout to '{0}' seconds for Reporting Services instance '{1}'.
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessDescription_BothTimeouts = Setting database logon timeout to '{0}' seconds and query timeout to '{1}' seconds for Reporting Services instance '{2}'.
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessConfirmation_LogonTimeout = Are you sure you want to set the database logon timeout to '{0}' seconds?
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessConfirmation_QueryTimeout = Are you sure you want to set the database query timeout to '{0}' seconds?
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessConfirmation_BothTimeouts = Are you sure you want to set the database logon timeout to '{0}' seconds and query timeout to '{1}' seconds?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    Set_SqlDscRSDatabaseTimeout_ShouldProcessCaption = Set database timeout for Reporting Services instance
+    Set_SqlDscRSDatabaseTimeout_FailedToSetLogon = Failed to set database logon timeout for Reporting Services instance '{0}'. (SSRSDT0001)
+    Set_SqlDscRSDatabaseTimeout_FailedToSetQuery = Failed to set database query timeout for Reporting Services instance '{0}'. (SSRSDT0002)
 '@

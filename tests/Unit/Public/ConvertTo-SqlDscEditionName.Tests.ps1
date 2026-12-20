@@ -24,24 +24,25 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -61,11 +62,11 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return the correct information' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
 
-            $result | Should -BeOfType 'System.Management.Automation.PSCustomObject'
+            $result | Should-HaveType 'System.Management.Automation.PSCustomObject'
         }
     }
 
@@ -82,9 +83,9 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return the correct information' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
         }
     }
 
@@ -101,9 +102,9 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return Unknown for unknown EditionId' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
         }
     }
 }

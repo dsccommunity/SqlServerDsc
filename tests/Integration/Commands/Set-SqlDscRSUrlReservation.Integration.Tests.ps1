@@ -1,0 +1,213 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Set-SqlDscRSUrlReservation' {
+    Context 'When setting URL reservations for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            $script:testUrl1 = 'http://+:18080'
+            $script:testUrl2 = 'http://+:18081'
+        }
+
+        It 'Should add multiple URLs and remove existing ones' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1, $script:testUrl2 -Force -ErrorAction 'Stop'
+
+            # Verify both URLs are set
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+            $currentUrls | Should-ContainCollection $script:testUrl2
+        }
+
+        It 'Should set URL reservations using pipeline' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1 -Force -ErrorAction 'Stop'
+
+            # Verify the URLs are set correctly
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+        }
+    }
+
+    Context 'When setting URL reservations for SQL Server Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            $script:testUrl1 = 'http://+:18080'
+            $script:testUrl2 = 'http://+:18081'
+        }
+
+        It 'Should add multiple URLs and remove existing ones' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1, $script:testUrl2 -Force -ErrorAction 'Stop'
+
+            # Verify both URLs are set
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+            $currentUrls | Should-ContainCollection $script:testUrl2
+        }
+
+        It 'Should set URL reservations using pipeline' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1 -Force -ErrorAction 'Stop'
+
+            # Verify the URLs are set correctly
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+        }
+    }
+
+    Context 'When setting URL reservations for SQL Server Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            $script:testUrl1 = 'http://+:18080'
+            $script:testUrl2 = 'http://+:18081'
+        }
+
+        It 'Should add multiple URLs and remove existing ones' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1, $script:testUrl2 -Force -ErrorAction 'Stop'
+
+            # Verify both URLs are set
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+            $currentUrls | Should-ContainCollection $script:testUrl2
+        }
+
+        It 'Should set URL reservations using pipeline' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1 -Force -ErrorAction 'Stop'
+
+            # Verify the URLs are set correctly
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+        }
+    }
+
+    Context 'When setting URL reservations for Power BI Report Server' -Tag @('Integration_PBIRS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+
+            # Use unique ports for testing to avoid conflicts
+            $script:testUrl1 = 'http://+:18080'
+            $script:testUrl2 = 'http://+:18081'
+        }
+
+        It 'Should add multiple URLs and remove existing ones' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1, $script:testUrl2 -Force -ErrorAction 'Stop'
+
+            # Verify both URLs are set
+            $config = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+            $currentUrls | Should-ContainCollection $script:testUrl2
+        }
+
+        It 'Should set URL reservations using pipeline' {
+            $null = $script:configuration | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl1 -Force -ErrorAction 'Stop'
+
+            # Verify the URLs are set correctly
+            $config = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Get URLs for the specified application
+            $currentUrls = @()
+
+            for ($i = 0; $i -lt $reservations.Application.Count; $i++)
+            {
+                if ($reservations.Application[$i] -eq 'ReportServerWebService')
+                {
+                    $currentUrls += $reservations.UrlString[$i]
+                }
+            }
+
+            $currentUrls | Should-ContainCollection $script:testUrl1
+        }
+    }
+}

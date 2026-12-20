@@ -29,25 +29,26 @@ BeforeAll {
 
     $script:moduleName = 'SqlServerDsc'
 
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../../Unit') -ChildPath 'Stubs/SMO.cs')
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
 }
 
 Describe 'Get-AgentOperatorObject' -Tag 'Private' {
@@ -72,8 +73,8 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
                 Set-StrictMode -Version 1.0
 
                 $result = Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'TestOperator'
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be 'TestOperator'
+                $result | Should-BeTruthy
+                $result.Name | Should-Be 'TestOperator'
             }
         }
     }
@@ -94,7 +95,7 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
                 Set-StrictMode -Version 1.0
 
                 $result = Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'SilentlyContinue'
-                $result | Should -BeNull
+                $result | Should-BeFalsy
             }
         }
 
@@ -103,7 +104,7 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
                 Set-StrictMode -Version 1.0
 
                 { Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
-                    Should -Throw -ExpectedMessage "*NonExistentOperator*not found*"
+                    Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
             }
         }
     }
@@ -129,8 +130,8 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
                 Set-StrictMode -Version 1.0
 
                 $result = Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'TestOperator' -Refresh
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be 'TestOperator'
+                $result | Should-BeTruthy
+                $result.Name | Should-Be 'TestOperator'
             }
         }
     }

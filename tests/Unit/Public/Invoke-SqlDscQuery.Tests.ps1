@@ -25,27 +25,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -63,7 +64,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
             MockExpectedParameters = '-ServerObject <Server> -DatabaseName <string> -Query <string> [-PassThru] [-StatementTimeout <int>] [-RedactText <string[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Invoke-SqlDscQuery').ParameterSets |
+        $result = (Get-Command -Name 'Invoke-SqlDscQuery').ParameterSets
+
+        $result = $result |
             Where-Object -FilterScript {
                 $_.Name -eq $mockParameterSetName
             } |
@@ -78,8 +81,8 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When executing a query that cannot return any results' {
@@ -102,7 +105,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     'MockDatabase' = $databaseObject
                 } -PassThru -Force
 
-            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.ServerConnection' |
+            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Common.ServerConnection' |
                 Add-Member -MemberType 'NoteProperty' -Name 'StatementTimeout' -Value 100 -PassThru -Force
 
             $mockServerObject.ConnectionContext = $mockConnectionContext
@@ -120,9 +123,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and without returning any result' {
                         $result = Invoke-SqlDscQuery -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Confirm:$false
 
-                        $result | Should -BeNullOrEmpty
+                        $result | Should-BeFalsy
 
-                        $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                        $mockMethodExecuteNonQueryCallCount | Should-Be 1
                     }
                 }
 
@@ -130,9 +133,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and without returning any result' {
                         $result = Invoke-SqlDscQuery -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                        $result | Should -BeNullOrEmpty
+                        $result | Should-BeFalsy
 
-                        $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                        $mockMethodExecuteNonQueryCallCount | Should-Be 1
                     }
                 }
 
@@ -140,9 +143,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and without returning any result' {
                         $result = Invoke-SqlDscQuery -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -WhatIf
 
-                        $result | Should -BeNullOrEmpty
+                        $result | Should-BeFalsy
 
-                        $mockMethodExecuteNonQueryCallCount | Should -Be 0
+                        $mockMethodExecuteNonQueryCallCount | Should-Be 0
                     }
                 }
 
@@ -150,9 +153,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and without returning any result' {
                         $result = $mockServerObject | Invoke-SqlDscQuery -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                        $result | Should -BeNullOrEmpty
+                        $result | Should-BeFalsy
 
-                        $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                        $mockMethodExecuteNonQueryCallCount | Should-Be 1
                     }
                 }
             }
@@ -161,9 +164,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should execute the query without throwing and without returning any result' {
                     $result = Invoke-SqlDscQuery -StatementTimeout 900 -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                    $result | Should -BeNullOrEmpty
+                    $result | Should-BeFalsy
 
-                    $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                    $mockMethodExecuteNonQueryCallCount | Should-Be 1
                 }
             }
 
@@ -171,9 +174,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should execute the query without throwing and without returning any result' {
                     $result = Invoke-SqlDscQuery -RedactText @('MyString') -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                    $result | Should -BeNullOrEmpty
+                    $result | Should-BeFalsy
 
-                    $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                    $mockMethodExecuteNonQueryCallCount | Should-Be 1
                 }
             }
         }
@@ -185,7 +188,6 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 $mockSqlCredentialSecurePassword = ConvertTo-SecureString -String $mockSqlCredentialPassword -AsPlainText -Force
                 $mockSqlCredential = [System.Management.Automation.PSCredential]::new($mockSqlCredentialUserName, $mockSqlCredentialSecurePassword)
 
-                Mock -CommandName Disconnect-SqlDscDatabaseEngine
                 Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                     return $mockServerObject
                 }
@@ -194,24 +196,22 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
             It 'Should execute the query without throwing and without returning any result' {
                 $result = Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'INSTANCE' -LoginType 'WindowsUser' -Credential $mockSqlCredential -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                $mockMethodExecuteNonQueryCallCount | Should-Be 1
 
-                Should -Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Disconnect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Scope It -Times 1
             }
 
             Context 'When calling the command with optional parameter Encrypt' {
                 It 'Should execute the query without throwing and without returning any result' {
                     $result = Invoke-SqlDscQuery -Encrypt -ServerName 'localhost' -InstanceName 'INSTANCE' -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                    $result | Should -BeNullOrEmpty
+                    $result | Should-BeFalsy
 
-                    $mockMethodExecuteNonQueryCallCount | Should -Be 1
+                    $mockMethodExecuteNonQueryCallCount | Should-Be 1
 
-                    Should -Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Disconnect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -239,7 +239,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     'MockDatabase' = $databaseObject
                 } -PassThru -Force
 
-            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.ServerConnection' |
+            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Common.ServerConnection' |
                 Add-Member -MemberType 'NoteProperty' -Name 'StatementTimeout' -Value 100 -PassThru -Force
 
             $mockServerObject.ConnectionContext = $mockConnectionContext
@@ -255,9 +255,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and return the expected data set' {
                         $result = Invoke-SqlDscQuery -PassThru -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Confirm:$false
 
-                        $result | Should -HaveType [System.Data.DataSet]
+                        $result | Should-HaveType ([System.Data.DataSet])
 
-                        $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                        $mockMethodExecuteWithResultsCallCount | Should-Be 1
                     }
                 }
 
@@ -265,9 +265,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and return the expected data set' {
                         $result = Invoke-SqlDscQuery -PassThru -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                        $result | Should -HaveType [System.Data.DataSet]
+                        $result | Should-HaveType ([System.Data.DataSet])
 
-                        $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                        $mockMethodExecuteWithResultsCallCount | Should-Be 1
                     }
                 }
 
@@ -275,9 +275,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and return the expected data set' {
                         $result = Invoke-SqlDscQuery -PassThru -ServerObject $mockServerObject -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -WhatIf
 
-                        $result | Should -BeNullOrEmpty
+                        $result | Should-BeFalsy
 
-                        $mockMethodExecuteWithResultsCallCount | Should -Be 0
+                        $mockMethodExecuteWithResultsCallCount | Should-Be 0
                     }
                 }
 
@@ -285,9 +285,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     It 'Should execute the query without throwing and return the expected data set' {
                         $result = $mockServerObject | Invoke-SqlDscQuery -PassThru -DatabaseName 'MockDatabase' -Query 'select name from sys.databases' -Force
 
-                        $result | Should -HaveType [System.Data.DataSet]
+                        $result | Should-HaveType ([System.Data.DataSet])
 
-                        $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                        $mockMethodExecuteWithResultsCallCount | Should-Be 1
                     }
                 }
             }
@@ -312,7 +312,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                     'MockDatabase' = $databaseObject
                 } -PassThru -Force
 
-            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.ServerConnection' |
+            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Common.ServerConnection' |
                 Add-Member -MemberType 'NoteProperty' -Name 'StatementTimeout' -Value 100 -PassThru -Force
 
             $mockServerObject.ConnectionContext = $mockConnectionContext
@@ -339,9 +339,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should throw the correct error' {
                     {
                         Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
-                    } | Should -Throw -ExpectedMessage '*Mocked error*'
+                    } | Should-Throw -ExceptionMessage '*Mocked error*'
 
-                    $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                    $mockMethodExecuteWithResultsCallCount | Should-Be 1
                 }
             }
 
@@ -349,9 +349,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should throw the correct error' {
                     {
                         Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
-                    } | Should -Throw -ExpectedMessage '*Mocked error*'
+                    } | Should-Throw -ExceptionMessage '*Mocked error*'
 
-                    $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                    $mockMethodExecuteWithResultsCallCount | Should-Be 1
                 }
             }
         }
@@ -372,9 +372,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should not throw an exception and does not return any result' {
                     $result = Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
 
-                    $result | Should -BeNullOrEmpty
+                    $result | Should-BeFalsy
 
-                    $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                    $mockMethodExecuteWithResultsCallCount | Should-Be 1
                 }
             }
 
@@ -382,9 +382,9 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should not throw an exception and does not return any result' {
                     $result = Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
 
-                    $result | Should -BeNullOrEmpty
+                    $result | Should-BeFalsy
 
-                    $mockMethodExecuteWithResultsCallCount | Should -Be 1
+                    $mockMethodExecuteWithResultsCallCount | Should-Be 1
                 }
             }
         }

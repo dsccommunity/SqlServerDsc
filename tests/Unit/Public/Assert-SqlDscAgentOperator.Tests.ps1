@@ -28,21 +28,22 @@ BeforeAll {
 
     $script:moduleName = 'SqlServerDsc'
 
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../../Unit') -ChildPath 'Stubs/SMO.cs')
 
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
 }
@@ -68,11 +69,11 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should call Get-AgentOperatorObject with correct parameters' {
             Assert-SqlDscAgentOperator -ServerObject $mockServerObject -Name $mockOperatorName
 
-            Should -Invoke -CommandName Get-AgentOperatorObject -ParameterFilter {
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -ParameterFilter {
                 $ServerObject -eq $mockServerObject -and
                 $Name -eq $mockOperatorName -and
                 $ErrorAction -eq 'Stop'
-            } -Exactly -Times 1
+            } -Times 1
         }
     }
 
@@ -92,7 +93,7 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when operator not found' {
-            { Assert-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'NonExistentOperator' } | Should -Throw -ExpectedMessage "*NonExistentOperator*does not exist*"
+            { Assert-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'NonExistentOperator' } | Should-Throw -ExceptionMessage "*NonExistentOperator*does not exist*"
         }
 
         It 'Should call Get-AgentOperatorObject once before throwing error' {
@@ -105,7 +106,7 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
                 # Expected to throw
             }
 
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1
         }
     }
 
@@ -124,11 +125,11 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should call Get-AgentOperatorObject with correct parameters when using pipeline' {
             $mockServerObject | Assert-SqlDscAgentOperator -Name $mockOperatorName
 
-            Should -Invoke -CommandName Get-AgentOperatorObject -ParameterFilter {
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -ParameterFilter {
                 $ServerObject -eq $mockServerObject -and
                 $Name -eq $mockOperatorName -and
                 $ErrorAction -eq 'Stop'
-            } -Exactly -Times 1
+            } -Times 1
         }
     }
 }

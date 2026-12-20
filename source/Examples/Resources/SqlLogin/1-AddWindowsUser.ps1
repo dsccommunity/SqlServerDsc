@@ -1,0 +1,63 @@
+<#
+    .DESCRIPTION
+        This example shows how to ensure that the Windows user 'CONTOSO\WindowsUser',
+        'CONTOSO\WindowsUser2', 'CONTOSO\WindowsUser3',
+        and Windows group 'CONTOSO\WindowsGroup' exists.
+#>
+
+Configuration Example
+{
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.PSCredential]
+        $SqlAdministratorCredential
+    )
+
+    Import-DscResource -ModuleName 'SqlServerDsc'
+
+    node localhost
+    {
+        SqlLogin 'Add_WindowsUser'
+        {
+            Ensure               = 'Present'
+            Name                 = 'CONTOSO\WindowsUser'
+            LoginType            = 'WindowsUser'
+            ServerName           = 'TestServer.company.local'
+            InstanceName         = 'DSC'
+            PsDscRunAsCredential = $SqlAdministratorCredential
+        }
+
+        SqlLogin 'Add_DisabledWindowsUser'
+        {
+            Ensure               = 'Present'
+            Name                 = 'CONTOSO\WindowsUser2'
+            LoginType            = 'WindowsUser'
+            ServerName           = 'TestServer.company.local'
+            InstanceName         = 'DSC'
+            PsDscRunAsCredential = $SqlAdministratorCredential
+            Disabled             = $true
+        }
+
+        SqlLogin 'Add_WindowsUser_Set_Default_Database'
+        {
+            Ensure               = 'Present'
+            Name                 = 'CONTOSO\WindowsUser3'
+            LoginType            = 'WindowsUser'
+            ServerName           = 'TestServer.company.local'
+            InstanceName         = 'DSC'
+            DefaultDatabase      = 'contoso'
+            PsDscRunAsCredential = $SqlAdministratorCredential
+        }
+
+        SqlLogin 'Add_WindowsGroup'
+        {
+            Ensure               = 'Present'
+            Name                 = 'CONTOSO\WindowsGroup'
+            LoginType            = 'WindowsGroup'
+            ServerName           = 'TestServer.company.local'
+            InstanceName         = 'DSC'
+            PsDscRunAsCredential = $SqlAdministratorCredential
+        }
+    }
+}

@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -75,15 +76,15 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When passing $null as ServiceObject' {
         It 'Should throw the correct error' {
             $mockErrorMessage = 'Cannot bind argument to parameter ''ServiceObject'' because it is null.'
 
-            { Get-SqlDscTraceFlag -ServiceObject $null } | Should -Throw -ExpectedMessage $mockErrorMessage
+            { Get-SqlDscTraceFlag -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -100,9 +101,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return an empty array' {
                 $result = Get-SqlDscTraceFlag
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
 
@@ -110,11 +111,11 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return an empty array' {
                 $result = Get-SqlDscTraceFlag -ServerName 'localhost'
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $ServerName -eq 'localhost'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -122,11 +123,11 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return an empty array' {
                 $result = Get-SqlDscTraceFlag -InstanceName 'SQL2022'
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $InstanceName -eq 'SQL2022'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -140,9 +141,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
 
                 $result = Get-SqlDscTraceFlag -ServiceObject $mockServiceObject
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
     }
@@ -160,10 +161,10 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag
 
-                $result | Should -HaveCount 1
-                $result | Should -Contain 4199
+                $result | Should-BeCollection -Count 1
+                $result | Should-ContainCollection 4199
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
 
@@ -171,12 +172,12 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag -ServerName 'localhost'
 
-                $result | Should -HaveCount 1
-                $result | Should -Contain 4199
+                $result | Should-BeCollection -Count 1
+                $result | Should-ContainCollection 4199
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $ServerName -eq 'localhost'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -184,12 +185,12 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag -InstanceName 'SQL2022'
 
-                $result | Should -HaveCount 1
-                $result | Should -Contain 4199
+                $result | Should-BeCollection -Count 1
+                $result | Should-ContainCollection 4199
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $InstanceName -eq 'SQL2022'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -203,10 +204,10 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
 
                 $result = Get-SqlDscTraceFlag -ServiceObject $mockServiceObject
 
-                $result | Should -HaveCount 1
-                $result | Should -Contain 4199
+                $result | Should-BeCollection -Count 1
+                $result | Should-ContainCollection 4199
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
     }
@@ -224,11 +225,11 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag
 
-                $result | Should -HaveCount 2
-                $result | Should -Contain 4199
-                $result | Should -Contain 3226
+                $result | Should-BeCollection -Count 2
+                $result | Should-ContainCollection 4199
+                $result | Should-ContainCollection 3226
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
 
@@ -236,13 +237,13 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag -ServerName 'localhost'
 
-                $result | Should -HaveCount 2
-                $result | Should -Contain 4199
-                $result | Should -Contain 3226
+                $result | Should-BeCollection -Count 2
+                $result | Should-ContainCollection 4199
+                $result | Should-ContainCollection 3226
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $ServerName -eq 'localhost'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -250,13 +251,13 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should return the correct values' {
                 $result = Get-SqlDscTraceFlag -InstanceName 'SQL2022'
 
-                $result | Should -HaveCount 2
-                $result | Should -Contain 4199
-                $result | Should -Contain 3226
+                $result | Should-BeCollection -Count 2
+                $result | Should-ContainCollection 4199
+                $result | Should-ContainCollection 3226
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $InstanceName -eq 'SQL2022'
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -270,11 +271,11 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
 
                 $result = Get-SqlDscTraceFlag -ServiceObject $mockServiceObject
 
-                $result | Should -HaveCount 2
-                $result | Should -Contain 4199
-                $result | Should -Contain 3226
+                $result | Should-BeCollection -Count 2
+                $result | Should-ContainCollection 4199
+                $result | Should-ContainCollection 3226
 
-                Should -Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-SqlDscStartupParameter -Exactly -Scope It -Times 1
             }
         }
     }

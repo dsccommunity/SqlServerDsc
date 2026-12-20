@@ -8,7 +8,7 @@ return
 
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\TestHelpers\CommonTestHelper.psm1')
 
-$script:dscModuleName = 'SqlServerDsc'
+$script:moduleName = 'SqlServerDsc'
 $script:dscResourceName = 'DSC_SqlAGDatabase'
 
 function Invoke-TestSetup
@@ -23,7 +23,7 @@ function Invoke-TestSetup
     }
 
     $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
+        -DSCModuleName $script:moduleName `
         -DSCResourceName $script:dscResourceName `
         -ResourceType 'Mof' `
         -TestType 'Unit'
@@ -83,7 +83,7 @@ try
                 #region Availability Replica Mocks
 
                 $mockAvailabilityReplicaObjects = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplicaCollection
-                foreach ( $mockAvailabilityReplicaName in @('Server1','Server2') )
+                foreach ( $mockAvailabilityReplicaName in @('Server1', 'Server2') )
                 {
                     $newAvailabilityReplicaObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplica
                     $newAvailabilityReplicaObject.Name = $mockAvailabilityReplicaName
@@ -246,7 +246,7 @@ try
                 $mockMasterDatabaseObject1.ID = 1
                 $mockMasterDatabaseObject1.Certificates = @($mockCertificateObject1)
                 $mockMasterDatabaseObject1.FileGroups = @{
-                    Name = 'PRIMARY'
+                    Name  = 'PRIMARY'
                     Files = @{
                         FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockMasterDatabaseName).mdf" ) )
                     }
@@ -261,7 +261,7 @@ try
                     $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                     $newDatabaseObject.Name = $mockPresentDatabaseName
                     $newDatabaseObject.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockPresentDatabaseName).mdf" ) )
                         }
@@ -282,7 +282,7 @@ try
                     $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                     $newDatabaseObject.Name = $mockPresentDatabaseName
                     $newDatabaseObject.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePathIncorrect, "$($mockPresentDatabaseName).mdf" ) )
                         }
@@ -307,7 +307,7 @@ try
                 $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                 $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                 $mockServerObject.ComputerNamePhysicalNetBIOS = $mockServerObjectDomainInstanceName
-                $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                 $mockServerObject.ConnectionContext.TrueLogin = $mockTrueLogin
                 $mockServerObject.Databases = $mockDatabaseObjects
                 $mockServerObject.DomainInstanceName = $mockServerObjectDomainInstanceName
@@ -323,7 +323,7 @@ try
                 $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                 $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                 $mockServer2Object.ComputerNamePhysicalNetBIOS = $mockPrimaryServerObjectDomainInstanceName
-                $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                 $mockServer2Object.ConnectionContext.TrueLogin = $mockTrueLogin
                 $mockServer2Object.Databases = $mockDatabaseObjects
                 $mockServer2Object.DomainInstanceName = $mockPrimaryServerObjectDomainInstanceName
@@ -380,11 +380,11 @@ REVERT'
 
             BeforeEach {
                 $getTargetResourceParameters = @{
-                    DatabaseName = $mockDatabaseNameParameter.Clone()
-                    ServerName = 'Server1'
-                    InstanceName = 'MSSQLSERVER'
+                    DatabaseName          = $mockDatabaseNameParameter.Clone()
+                    ServerName            = 'Server1'
+                    InstanceName          = 'MSSQLSERVER'
                     AvailabilityGroupName = 'AvailabilityGroup1'
-                    BackupPath = $($mockBackupPath)
+                    BackupPath            = $($mockBackupPath)
                 }
             }
 
@@ -394,13 +394,13 @@ REVERT'
 
                     $result = Get-TargetResource @getTargetResourceParameters
 
-                    $result.ServerName | Should -Be $getTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $getTargetResourceParameters.InstanceName
-                    $result.AvailabilityGroupName | Should -BeNullOrEmpty
-                    $result.DatabaseName | Should -BeNullOrEmpty
+                    $result.ServerName | Should-Be $getTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $getTargetResourceParameters.InstanceName
+                    $result.AvailabilityGroupName | Should-BeFalsy
+                    $result.DatabaseName | Should-BeFalsy
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                    Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 0 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
                 }
 
                 It 'Should not return any databases if there are no databases in the availability group' {
@@ -408,34 +408,34 @@ REVERT'
 
                     $result = Get-TargetResource @getTargetResourceParameters
 
-                    $result.ServerName | Should -Be $getTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $getTargetResourceParameters.InstanceName
-                    $result.AvailabilityGroupName | Should -Be $mockAvailabilityGroupWithoutDatabasesObject.Name
-                    $result.DatabaseName | Should -BeNullOrEmpty
+                    $result.ServerName | Should-Be $getTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $getTargetResourceParameters.InstanceName
+                    $result.AvailabilityGroupName | Should-Be $mockAvailabilityGroupWithoutDatabasesObject.Name
+                    $result.DatabaseName | Should-BeFalsy
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                    Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 0 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
                 }
 
                 It 'Should return databases when there are databases in the availability group' {
                     $result = Get-TargetResource @getTargetResourceParameters
 
-                    $result.ServerName | Should -Be $getTargetResourceParameters.ServerName
-                    $result.InstanceName | Should -Be $getTargetResourceParameters.InstanceName
-                    $result.AvailabilityGroupName | Should -Be $mockAvailabilityGroupObject.Name
+                    $result.ServerName | Should-Be $getTargetResourceParameters.ServerName
+                    $result.InstanceName | Should-Be $getTargetResourceParameters.InstanceName
+                    $result.AvailabilityGroupName | Should-Be $mockAvailabilityGroupObject.Name
 
                     foreach ( $resultDatabaseName in $result.DatabaseName )
                     {
-                        $mockAvailabilityDatabaseNames -contains $resultDatabaseName | Should -BeTrue
+                        $mockAvailabilityDatabaseNames -contains $resultDatabaseName | Should-BeTrue
                     }
 
                     foreach ( $mockAvailabilityDatabaseName in $mockAvailabilityDatabaseNames )
                     {
-                        $result.DatabaseName -contains $mockAvailabilityDatabaseName | Should -BeTrue
+                        $result.DatabaseName -contains $mockAvailabilityDatabaseName | Should-BeTrue
                     }
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                    Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 0 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
                 }
             }
         }
@@ -479,7 +479,7 @@ REVERT'
                     #region Availability Replica Mocks
 
                     $mockAvailabilityReplicaObjects = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplicaCollection
-                    foreach ( $mockAvailabilityReplicaName in @('Server1','Server2') )
+                    foreach ( $mockAvailabilityReplicaName in @('Server1', 'Server2') )
                     {
                         $newAvailabilityReplicaObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplica
                         $newAvailabilityReplicaObject.Name = $mockAvailabilityReplicaName
@@ -642,7 +642,7 @@ REVERT'
                     $mockMasterDatabaseObject1.ID = 1
                     $mockMasterDatabaseObject1.Certificates = @($mockCertificateObject1)
                     $mockMasterDatabaseObject1.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockMasterDatabaseName).mdf" ) )
                         }
@@ -657,7 +657,7 @@ REVERT'
                         $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                         $newDatabaseObject.Name = $mockPresentDatabaseName
                         $newDatabaseObject.FileGroups = @{
-                            Name = 'PRIMARY'
+                            Name  = 'PRIMARY'
                             Files = @{
                                 FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockPresentDatabaseName).mdf" ) )
                             }
@@ -678,7 +678,7 @@ REVERT'
                         $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                         $newDatabaseObject.Name = $mockPresentDatabaseName
                         $newDatabaseObject.FileGroups = @{
-                            Name = 'PRIMARY'
+                            Name  = 'PRIMARY'
                             Files = @{
                                 FileName = ( [IO.Path]::Combine( $mockDataFilePathIncorrect, "$($mockPresentDatabaseName).mdf" ) )
                             }
@@ -703,7 +703,7 @@ REVERT'
                     $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                     $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                     $mockServerObject.ComputerNamePhysicalNetBIOS = $mockServerObjectDomainInstanceName
-                    $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                    $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                     $mockServerObject.ConnectionContext.TrueLogin = $mockTrueLogin
                     $mockServerObject.Databases = $mockDatabaseObjects
                     $mockServerObject.DomainInstanceName = $mockServerObjectDomainInstanceName
@@ -719,7 +719,7 @@ REVERT'
                     $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                     $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                     $mockServer2Object.ComputerNamePhysicalNetBIOS = $mockPrimaryServerObjectDomainInstanceName
-                    $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                    $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                     $mockServer2Object.ConnectionContext.TrueLogin = $mockTrueLogin
                     $mockServer2Object.Databases = $mockDatabaseObjects
                     $mockServer2Object.DomainInstanceName = $mockPrimaryServerObjectDomainInstanceName
@@ -775,22 +775,22 @@ REVERT'
                     Mock -CommandName Import-SqlDscPreferredModule -Verifiable
                     Mock -CommandName Invoke-SqlDscQuery -Verifiable -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
                     Mock -CommandName invokeSqlDscQueryParameters -Verifiable -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath,"$($database.Name)_Full_$(Get-Date -Format 'yyyyMMddhhmmss').bak") } -Verifiable -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath,"$($database.Name)_Log_$(Get-Date -Format 'yyyyMMddhhmmss').trn") } -Verifiable -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
+                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath, "$($database.Name)_Full_$(Get-Date -Format 'yyyyMMddhhmmss').bak") } -Verifiable -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
+                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath, "$($database.Name)_Log_$(Get-Date -Format 'yyyyMMddhhmmss').trn") } -Verifiable -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
                     Mock -CommandName Remove-Item -Verifiable
                 }
 
                 BeforeEach {
                     $mockSetTargetResourceParameters = @{
-                        DatabaseName = $($mockDatabaseNameParameter)
-                        ServerName = $($mockServerObject.DomainInstanceName)
-                        InstanceName = $('MSSQLSERVER')
+                        DatabaseName          = $($mockDatabaseNameParameter)
+                        ServerName            = $($mockServerObject.DomainInstanceName)
+                        InstanceName          = $('MSSQLSERVER')
                         AvailabilityGroupName = $($mockAvailabilityGroupObjectName)
-                        BackupPath = $($mockBackupPath)
-                        Ensure = 'Present'
-                        Force = $false
-                        MatchDatabaseOwner = $true
-                        ReplaceExisting = $false
+                        BackupPath            = $($mockBackupPath)
+                        Ensure                = 'Present'
+                        Force                 = $false
+                        MatchDatabaseOwner    = $true
+                        ReplaceExisting       = $false
                     }
 
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
@@ -798,7 +798,7 @@ REVERT'
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
                     Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Database' }
-                    Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Log'}
+                    Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Log' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServerObject } -Verifiable -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServerObject } -Verifiable -ParameterFilter { $ServerName -eq 'Server1' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServer2Object } -Verifiable -ParameterFilter { $ServerName -eq 'Server2' }
@@ -811,26 +811,26 @@ REVERT'
                     It 'Should add the specified databases to the availability group' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should add the specified databases to the availability group when the primary replica is on another server' {
@@ -838,26 +838,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 1
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should not do anything if no databases were found to add' {
@@ -865,26 +865,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 0 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 0 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 0
                     }
 
                     It 'Should add the specified databases to the availability group when "MatchDatabaseOwner" is $false' {
@@ -892,26 +892,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 0 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 0
                     }
 
                     It 'Should add the specified databases to the availability group when "ReplaceExisting" is $true' {
@@ -920,62 +920,62 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when "MatchDatabaseOwner" is $true and the current login does not have impersonate permissions' {
                         Mock -CommandName Test-ImpersonatePermissions -MockWith { $false } -Verifiable
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     $prerequisiteChecks = @{
-                        RecoveryModel = 'Full'
-                        ReadOnly = $false
-                        UserAccess = 'Multiple'
-                        AutoClose = $false
+                        RecoveryModel         = 'Full'
+                        ReadOnly              = $false
+                        UserAccess            = 'Multiple'
+                        AutoClose             = $false
                         AvailabilityGroupName = ''
-                        IsMirroringEnabled = $false
+                        IsMirroringEnabled    = $false
                     }
 
                     foreach ( $prerequisiteCheck in $prerequisiteChecks.GetEnumerator() )
@@ -984,40 +984,40 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key)
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $true
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
+                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
 
                             foreach ( $databaseProperty in $prerequisiteChecks.GetEnumerator() )
                             {
                                 if ( $prerequisiteCheck.Key -eq $databaseProperty.Key )
                                 {
-                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should -Not -Be ($databaseProperty.Value)
+                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should-NotBe ($databaseProperty.Value)
                                 }
                                 else
                                 {
-                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should -Be ($databaseProperty.Value)
+                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should-Be ($databaseProperty.Value)
                                 }
                             }
 
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                            Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                            Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                                Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                            Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $originalValue
                         }
@@ -1026,33 +1026,33 @@ REVERT'
                     It 'Should throw the correct error when the database property "ID" is less than "4"' {
                         $mockSetTargetResourceParameters.DatabaseName = @('master')
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     $filestreamProperties = @{
-                        DefaultFileStreamFileGroup = ''
-                        FilestreamDirectoryName = ''
+                        DefaultFileStreamFileGroup    = ''
+                        FilestreamDirectoryName       = ''
                         FilestreamNonTransactedAccess = 'Off'
                     }
 
@@ -1062,28 +1062,28 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($filestreamProperty.Key)
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = 'On'
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
+                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
 
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                            Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                            Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                                Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                            Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = $originalValue
                         }
@@ -1093,28 +1093,28 @@ REVERT'
                         $originalValue = $mockServerObject.Databases['DB1'].ContainmentType
                         $mockServerObject.Databases['DB1'].ContainmentType = 'Partial'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServerObject.Databases['DB1'].ContainmentType = $originalValue
                     }
@@ -1122,30 +1122,30 @@ REVERT'
                     It 'Should throw the correct error when the database file path does not exist on the secondary replica' {
                         Mock -CommandName Invoke-SqlDscQuery -MockWith $mockResultInvokeQueryFileNotExist -Verifiable -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
                         $originalValue = $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName
-                        $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', "DB1.mdf" ) )
+                        $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', 'DB1.mdf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = $originalValue
                     }
@@ -1153,30 +1153,30 @@ REVERT'
                     It 'Should throw the correct error when the log file path does not exist on the secondary replica' {
                         Mock -CommandName Invoke-SqlDscQuery -MockWith $mockResultInvokeQueryFileNotExist -Verifiable -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
                         $originalValue = $mockServer2Object.Databases['DB1'].LogFiles.FileName
-                        $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', "DB1.ldf" ) )
+                        $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', 'DB1.ldf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServer2Object.Databases['DB1'].LogFiles.FileName = $originalValue
                     }
@@ -1186,28 +1186,28 @@ REVERT'
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $mockDatabaseEncryptionKeyObject
                         $mockServer2Object.Databases['master'].Certificates = @($mockCertificateObject2)
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServerObject.Databases['DB1'].EncryptionEnabled = $false
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $null
@@ -1219,134 +1219,134 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when it fails to perform a full backup' {
                         Mock -CommandName Backup-SqlDatabase -MockWith { throw } -Verifiable -ParameterFilter { $BackupAction -eq 'Database' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when it fails to perform a log backup' {
                         Mock -CommandName Backup-SqlDatabase -MockWith { throw } -Verifiable -ParameterFilter { $BackupAction -eq 'Log' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
                 }
 
@@ -1359,26 +1359,26 @@ REVERT'
                     It 'Should ensure the database membership of the availability group is exactly as specified' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 2
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
                 }
             }
@@ -1424,7 +1424,7 @@ REVERT'
                     $mockServerObject_Set.AvailabilityGroups = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.AvailabilityGroupCollection'
                     $mockServerObject_Set.AvailabilityGroups.Add($mockAvailabilityGroupObject_Set.Clone())
                     $mockServerObject_Set.ComputerNamePhysicalNetBIOS = 'Server1'
-                    $mockServerObject_Set.ConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.ServerConnection'
+                    $mockServerObject_Set.ConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Common.ServerConnection'
                     $mockServerObject_Set.ConnectionContext.TrueLogin = 'Login1'
                     $mockServerObject_Set.DomainInstanceName = 'Server1'
                     $mockServerObject_Set.NetName = 'Server1'
@@ -1453,14 +1453,14 @@ REVERT'
                     }
 
                     $mockSetTargetResourceParameters = @{
-                        DatabaseName = @('DB2')
-                        ServerName = 'Server1'
-                        InstanceName = 'MSSQLSERVER'
+                        DatabaseName          = @('DB2')
+                        ServerName            = 'Server1'
+                        InstanceName          = 'MSSQLSERVER'
                         AvailabilityGroupName = 'AvailabilityGroup1'
-                        BackupPath = 'X:\Backup'
-                        Ensure = 'Absent'
-                        Force = $false
-                        Verbose = $true
+                        BackupPath            = 'X:\Backup'
+                        Ensure                = 'Absent'
+                        Force                 = $false
+                        Verbose               = $true
                     }
                 }
 
@@ -1472,12 +1472,12 @@ REVERT'
                     It 'Should remove the specified database from the availability group(s)' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -ParameterFilter {
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -ParameterFilter {
                             $InputObject.Name -eq 'DB2'
-                        } -Scope It -Times 1 -Exactly
+                        } -Scope It -Times 1
                     }
                 }
 
@@ -1491,18 +1491,18 @@ REVERT'
                     It 'Should throw the correct error' {
                         $errorMessage = 'The operation on the database ''DB2'' failed with the following errors: Failed to remove the database from the availability group.'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw $errorMessage
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $errorMessage
 
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 1
                     }
                 }
             }
-#        }
+            #        }
 
-#        Describe 'SqlAGDatabase\Set-TargetResource' -Tag 'Set Automatic' {
+            #        Describe 'SqlAGDatabase\Set-TargetResource' -Tag 'Set Automatic' {
             Context 'Tests that was moved into its own context block to prevent intermittent fails (see issue #1532) - workaround until proper refactor with seeding on automatic' {
                 BeforeAll {
                     #region Parameter Mocks
@@ -1541,7 +1541,7 @@ REVERT'
                     #region Availability Replica Mocks
 
                     $mockAvailabilityReplicaObjects = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplicaCollection
-                    foreach ( $mockAvailabilityReplicaName in @('Server1','Server2') )
+                    foreach ( $mockAvailabilityReplicaName in @('Server1', 'Server2') )
                     {
                         $newAvailabilityReplicaObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplica
                         $newAvailabilityReplicaObject.Name = $mockAvailabilityReplicaName
@@ -1703,7 +1703,7 @@ REVERT'
                     $mockMasterDatabaseObject1.ID = 1
                     $mockMasterDatabaseObject1.Certificates = @($mockCertificateObject1)
                     $mockMasterDatabaseObject1.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockMasterDatabaseName).mdf" ) )
                         }
@@ -1718,7 +1718,7 @@ REVERT'
                         $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                         $newDatabaseObject.Name = $mockPresentDatabaseName
                         $newDatabaseObject.FileGroups = @{
-                            Name = 'PRIMARY'
+                            Name  = 'PRIMARY'
                             Files = @{
                                 FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockPresentDatabaseName).mdf" ) )
                             }
@@ -1739,7 +1739,7 @@ REVERT'
                         $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                         $newDatabaseObject.Name = $mockPresentDatabaseName
                         $newDatabaseObject.FileGroups = @{
-                            Name = 'PRIMARY'
+                            Name  = 'PRIMARY'
                             Files = @{
                                 FileName = ( [IO.Path]::Combine( $mockDataFilePathIncorrect, "$($mockPresentDatabaseName).mdf" ) )
                             }
@@ -1764,7 +1764,7 @@ REVERT'
                     $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                     $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                     $mockServerObject.ComputerNamePhysicalNetBIOS = $mockServerObjectDomainInstanceName
-                    $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                    $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                     $mockServerObject.ConnectionContext.TrueLogin = $mockTrueLogin
                     $mockServerObject.Databases = $mockDatabaseObjects
                     $mockServerObject.DomainInstanceName = $mockServerObjectDomainInstanceName
@@ -1780,7 +1780,7 @@ REVERT'
                     $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                     $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                     $mockServer2Object.ComputerNamePhysicalNetBIOS = $mockPrimaryServerObjectDomainInstanceName
-                    $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                    $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                     $mockServer2Object.ConnectionContext.TrueLogin = $mockTrueLogin
                     $mockServer2Object.Databases = $mockDatabaseObjects
                     $mockServer2Object.DomainInstanceName = $mockPrimaryServerObjectDomainInstanceName
@@ -1835,22 +1835,22 @@ REVERT'
                     Mock -CommandName Import-SqlDscPreferredModule -Verifiable
                     Mock -CommandName Invoke-SqlDscQuery -Verifiable -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
                     Mock -CommandName Invoke-SqlDscQuery -Verifiable -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath,"$($database.Name)_Full_$(Get-Date -Format 'yyyyMMddhhmmss').bak") } -Verifiable -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath,"$($database.Name)_Log_$(Get-Date -Format 'yyyyMMddhhmmss').trn") } -Verifiable -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
+                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath, "$($database.Name)_Full_$(Get-Date -Format 'yyyyMMddhhmmss').bak") } -Verifiable -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
+                    Mock -CommandName Join-Path -MockWith { [IO.Path]::Combine($databaseMembershipClass.BackupPath, "$($database.Name)_Log_$(Get-Date -Format 'yyyyMMddhhmmss').trn") } -Verifiable -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
                     Mock -CommandName Remove-Item -Verifiable
                 }
 
                 BeforeEach {
                     $mockSetTargetResourceParameters = @{
-                        DatabaseName = $($mockDatabaseNameParameter)
-                        ServerName = $($mockServerObject.DomainInstanceName)
-                        InstanceName = $('MSSQLSERVER')
+                        DatabaseName          = $($mockDatabaseNameParameter)
+                        ServerName            = $($mockServerObject.DomainInstanceName)
+                        InstanceName          = $('MSSQLSERVER')
                         AvailabilityGroupName = $($mockAvailabilityGroupObjectName)
-                        BackupPath = $($mockBackupPath)
-                        Ensure = 'Present'
-                        Force = $false
-                        MatchDatabaseOwner = $true
-                        ReplaceExisting = $false
+                        BackupPath            = $($mockBackupPath)
+                        Ensure                = 'Present'
+                        Force                 = $false
+                        MatchDatabaseOwner    = $true
+                        ReplaceExisting       = $false
                     }
 
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
@@ -1858,7 +1858,7 @@ REVERT'
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
                     Mock -CommandName Add-SqlAvailabilityDatabase -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
                     Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Database' }
-                    Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Log'}
+                    Mock -CommandName Backup-SqlDatabase -Verifiable -ParameterFilter { $BackupAction -eq 'Log' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServerObject } -Verifiable -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServerObject } -Verifiable -ParameterFilter { $ServerName -eq 'Server1' }
                     Mock -CommandName Connect-SQL -MockWith { return $mockServer2Object } -Verifiable -ParameterFilter { $ServerName -eq 'Server2' }
@@ -1868,29 +1868,29 @@ REVERT'
                 }
 
                 Context 'When Ensure is Present' {
-                     It 'Should add the specified databases to the availability group.' {
+                    It 'Should add the specified databases to the availability group.' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should add the specified databases to the availability group when the primary replica is on another server' {
@@ -1898,26 +1898,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 1
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should not do anything if no databases were found to add' {
@@ -1925,26 +1925,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 0 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 0 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 0
                     }
 
                     It 'Should add the specified databases to the availability group when "MatchDatabaseOwner" is $false' {
@@ -1952,26 +1952,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 0 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 0
                     }
 
                     It 'Should add the specified databases to the availability group when "ReplaceExisting" is $true' {
@@ -1980,62 +1980,62 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when "MatchDatabaseOwner" is $true and the current login does not have impersonate permissions' {
                         Mock -CommandName Test-ImpersonatePermissions -MockWith { $false } -Verifiable
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     $prerequisiteChecks = @{
-                        RecoveryModel = 'Full'
-                        ReadOnly = $false
-                        UserAccess = 'Multiple'
-                        AutoClose = $false
+                        RecoveryModel         = 'Full'
+                        ReadOnly              = $false
+                        UserAccess            = 'Multiple'
+                        AutoClose             = $false
                         AvailabilityGroupName = ''
-                        IsMirroringEnabled = $false
+                        IsMirroringEnabled    = $false
                     }
 
                     foreach ( $prerequisiteCheck in $prerequisiteChecks.GetEnumerator() )
@@ -2044,40 +2044,40 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key)
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $true
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
+                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
 
                             foreach ( $databaseProperty in $prerequisiteChecks.GetEnumerator() )
                             {
                                 if ( $prerequisiteCheck.Key -eq $databaseProperty.Key )
                                 {
-                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should -Not -Be ($databaseProperty.Value)
+                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should-NotBe ($databaseProperty.Value)
                                 }
                                 else
                                 {
-                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should -Be ($databaseProperty.Value)
+                                    $mockServerObject.Databases['DB1'].($databaseProperty.Key) | Should-Be ($databaseProperty.Value)
                                 }
                             }
 
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                            Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                            Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                                Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                            Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $originalValue
                         }
@@ -2086,33 +2086,33 @@ REVERT'
                     It 'Should throw the correct error when the database property "ID" is less than "4"' {
                         $mockSetTargetResourceParameters.DatabaseName = @('master')
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     $filestreamProperties = @{
-                        DefaultFileStreamFileGroup = ''
-                        FilestreamDirectoryName = ''
+                        DefaultFileStreamFileGroup    = ''
+                        FilestreamDirectoryName       = ''
                         FilestreamNonTransactedAccess = 'Off'
                     }
 
@@ -2122,28 +2122,28 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($filestreamProperty.Key)
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = 'On'
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
+                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
 
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                            Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                            Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                            Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                            Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                            Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                            Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                            Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                            Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                                Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                            Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                            Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                            Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                            Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                            Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = $originalValue
                         }
@@ -2153,28 +2153,28 @@ REVERT'
                         $originalValue = $mockServerObject.Databases['DB1'].ContainmentType
                         $mockServerObject.Databases['DB1'].ContainmentType = 'Partial'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServerObject.Databases['DB1'].ContainmentType = $originalValue
                     }
@@ -2182,30 +2182,30 @@ REVERT'
                     It 'Should throw the correct error when the database file path does not exist on the secondary replica' {
                         Mock -CommandName Invoke-SqlDscQuery -MockWith $mockResultInvokeQueryFileNotExist -Verifiable -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
                         $originalValue = $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName
-                        $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', "DB1.mdf" ) )
+                        $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', 'DB1.mdf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = $originalValue
                     }
@@ -2213,30 +2213,30 @@ REVERT'
                     It 'Should throw the correct error when the log file path does not exist on the secondary replica' {
                         Mock -CommandName Invoke-SqlDscQuery -MockWith $mockResultInvokeQueryFileNotExist -Verifiable -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
                         $originalValue = $mockServer2Object.Databases['DB1'].LogFiles.FileName
-                        $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', "DB1.ldf" ) )
+                        $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', 'DB1.ldf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServer2Object.Databases['DB1'].LogFiles.FileName = $originalValue
                     }
@@ -2246,28 +2246,28 @@ REVERT'
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $mockDatabaseEncryptionKeyObject
                         $mockServer2Object.Databases['master'].Certificates = @($mockCertificateObject2)
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         $mockServerObject.Databases['DB1'].EncryptionEnabled = $false
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $null
@@ -2280,26 +2280,26 @@ REVERT'
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 1 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 1
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 1
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
 
                         #reset so others will not trip. Fix for pester 5
                         $mockServerObject.Databases['DB1'].CreateDate = '2020-10-10 10:00:00'
@@ -2309,55 +2309,55 @@ REVERT'
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 2
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
 
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
                 }
 
@@ -2370,26 +2370,26 @@ REVERT'
                     It 'Should ensure the database membership of the availability group is exactly as specified' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
 
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' }
-                        Assert-MockCalled -CommandName Add-SqlAvailabilityDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Database' }
-                        Assert-MockCalled -CommandName Backup-SqlDatabase -Scope It -Times 0 -Exactly -ParameterFilter { $BackupAction -eq 'Log' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly -ParameterFilter { $ServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 3 -Exactly -ParameterFilter { $ServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                        Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                        Assert-MockCalled -CommandName Import-SqlDscPreferredModule -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 2 -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' }
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase
-                        Assert-MockCalled -CommandName Invoke-SqlDscQuery -Scope It -Times 0 -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' }
-                        Assert-MockCalled -CommandName Join-Path -Scope It -Times 0 -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' }
-                        Assert-MockCalled -CommandName Remove-Item -Scope It -Times 0 -Exactly
-                        Assert-MockCalled -CommandName Remove-SqlAvailabilityDatabase -Scope It -Times 1 -Exactly
-                        Assert-MockCalled -CommandName Test-ImpersonatePermissions -Scope It -Times 1 -Exactly
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server2' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Database' } -Scope It -Times 0
+                        Should-Invoke -CommandName Backup-SqlDatabase -Exactly -ParameterFilter { $BackupAction -eq 'Log' } -Scope It -Times 0
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' -and $InstanceName -eq 'MSSQLSERVER' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter { $ServerName -eq 'Server2' } -Scope It -Times 3
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                        Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                        Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter { $Query -like 'EXEC master.dbo.xp_fileexist *' } -Scope It -Times 2
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabase -Scope It -Times 0
+                        Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter $mockInvokeQueryParameterRestoreDatabaseWithExecuteAs -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Full_*.bak' } -Scope It -Times 0
+                        Should-Invoke -CommandName Join-Path -Exactly -ParameterFilter { $ChildPath -like '*_Log_*.trn' } -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-Item -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName Remove-SqlAvailabilityDatabase -Exactly -Scope It -Times 1
+                        Should-Invoke -CommandName Test-ImpersonatePermissions -Exactly -Scope It -Times 1
                     }
                 }
             }
@@ -2433,7 +2433,7 @@ REVERT'
                 #region Availability Replica Mocks
 
                 $mockAvailabilityReplicaObjects = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplicaCollection
-                foreach ( $mockAvailabilityReplicaName in @('Server1','Server2') )
+                foreach ( $mockAvailabilityReplicaName in @('Server1', 'Server2') )
                 {
                     $newAvailabilityReplicaObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.AvailabilityReplica
                     $newAvailabilityReplicaObject.Name = $mockAvailabilityReplicaName
@@ -2596,7 +2596,7 @@ REVERT'
                 $mockMasterDatabaseObject1.ID = 1
                 $mockMasterDatabaseObject1.Certificates = @($mockCertificateObject1)
                 $mockMasterDatabaseObject1.FileGroups = @{
-                    Name = 'PRIMARY'
+                    Name  = 'PRIMARY'
                     Files = @{
                         FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockMasterDatabaseName).mdf" ) )
                     }
@@ -2611,7 +2611,7 @@ REVERT'
                     $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                     $newDatabaseObject.Name = $mockPresentDatabaseName
                     $newDatabaseObject.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePath, "$($mockPresentDatabaseName).mdf" ) )
                         }
@@ -2632,7 +2632,7 @@ REVERT'
                     $newDatabaseObject = New-Object -TypeName Microsoft.SqlServer.Management.Smo.Database
                     $newDatabaseObject.Name = $mockPresentDatabaseName
                     $newDatabaseObject.FileGroups = @{
-                        Name = 'PRIMARY'
+                        Name  = 'PRIMARY'
                         Files = @{
                             FileName = ( [IO.Path]::Combine( $mockDataFilePathIncorrect, "$($mockPresentDatabaseName).mdf" ) )
                         }
@@ -2657,7 +2657,7 @@ REVERT'
                 $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                 $mockServerObject.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                 $mockServerObject.ComputerNamePhysicalNetBIOS = $mockServerObjectDomainInstanceName
-                $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                $mockServerObject.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                 $mockServerObject.ConnectionContext.TrueLogin = $mockTrueLogin
                 $mockServerObject.Databases = $mockDatabaseObjects
                 $mockServerObject.DomainInstanceName = $mockServerObjectDomainInstanceName
@@ -2673,7 +2673,7 @@ REVERT'
                 $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupWithoutDatabasesObject.Clone())
                 $mockServer2Object.AvailabilityGroups.Add($mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Clone())
                 $mockServer2Object.ComputerNamePhysicalNetBIOS = $mockPrimaryServerObjectDomainInstanceName
-                $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerConnection
+                $mockServer2Object.ConnectionContext = New-Object -TypeName Microsoft.SqlServer.Management.Common.ServerConnection
                 $mockServer2Object.ConnectionContext.TrueLogin = $mockTrueLogin
                 $mockServer2Object.Databases = $mockDatabaseObjects
                 $mockServer2Object.DomainInstanceName = $mockPrimaryServerObjectDomainInstanceName
@@ -2736,14 +2736,14 @@ REVERT'
 
             BeforeEach {
                 $mockTestTargetResourceParameters = @{
-                    DatabaseName = $mockDatabaseNameParameter.Clone()
-                    ServerName = $mockServerObject.DomainInstanceName
-                    InstanceName = 'MSSQLSERVER'
-                    AvailabilityGroupName = $mockAvailabilityGroupObject.Name
-                    BackupPath = $($mockBackupPath)
-                    Ensure = 'Present'
-                    Force = $false
-                    MatchDatabaseOwner = $false
+                    DatabaseName            = $mockDatabaseNameParameter.Clone()
+                    ServerName              = $mockServerObject.DomainInstanceName
+                    InstanceName            = 'MSSQLSERVER'
+                    AvailabilityGroupName   = $mockAvailabilityGroupObject.Name
+                    BackupPath              = $($mockBackupPath)
+                    Ensure                  = 'Present'
+                    Force                   = $false
+                    MatchDatabaseOwner      = $false
                     ProcessOnlyOnActiveNode = $false
                 }
 
@@ -2753,55 +2753,55 @@ REVERT'
                 It 'Should return $true when the configuration is in the desired state' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockAvailabilityDatabaseNames.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
 
                 It 'Should return $false when the specified availability group is not found' {
                     $mockTestTargetResourceParameters.AvailabilityGroupName = 'NonExistentAvailabilityGroup'
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
 
                 It 'Should return $false when no matching databases are found' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockDatabaseNameParameterWithNonExistingDatabases.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
 
                 It 'Should return $false when databases are found to add to the availability group' {
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
 
                 It 'Should return $true when the configuration is in the desired state and the primary replica is on another server' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockAvailabilityDatabaseNames.Clone()
                     $mockTestTargetResourceParameters.AvailabilityGroupName = $mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Name
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 1
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
 
                 It 'Should return $true when ProcessOnlyOnActiveNode is "$true" and the current node is not actively hosting the instance' {
@@ -2810,12 +2810,12 @@ REVERT'
                     $mockTestTargetResourceParameters.DatabaseName = $mockAvailabilityDatabaseNames.Clone()
                     $mockTestTargetResourceParameters.ProcessOnlyOnActiveNode = $mockProcessOnlyOnActiveNode
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 1 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
-                    Assert-MockCalled -CommandName Test-ActiveNode -Scope It -Times 1 -Exactly
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
+                    Should-Invoke -CommandName Test-ActiveNode -Exactly -Scope It -Times 1
                 }
             }
 
@@ -2827,41 +2827,41 @@ REVERT'
                 It 'Should return $true when the configuration is in the desired state' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockDatabaseNameParameterWithNonExistingDatabases.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
 
                 }
 
                 It 'Should return $true when no matching databases are found' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockDatabaseNameParameterWithNonExistingDatabases.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $false when databases are found to remove from the availability group' {
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $true when the configuration is in the desired state and the primary replica is on another server' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockDatabaseNameParameterWithNonExistingDatabases.Clone()
                     $mockTestTargetResourceParameters.AvailabilityGroupName = $mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Name
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 1
                 }
             }
 
@@ -2873,48 +2873,48 @@ REVERT'
                 It 'Should return $true when the configuration is in the desired state' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockAvailabilityDatabaseNames.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $false when no matching databases are found' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockDatabaseNameParameterWithNonExistingDatabases.Clone()
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $false when databases are found to add to the availability group' {
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $false when databases are found to remove from the availability group' {
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeFalse
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeFalse
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 1
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 0
                 }
 
                 It 'Should return $true when the configuration is in the desired state and the primary replica is on another server' {
                     $mockTestTargetResourceParameters.DatabaseName = $mockAvailabilityDatabaseNames.Clone()
                     $mockTestTargetResourceParameters.AvailabilityGroupName = $mockAvailabilityGroupObjectWithPrimaryReplicaOnAnotherServer.Name
 
-                    Test-TargetResource @mockTestTargetResourceParameters | Should -BeTrue
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
 
-                    Assert-MockCalled -CommandName Connect-SQL -Scope It -Times 2 -Exactly
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 0 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' }
-                    Assert-MockCalled -CommandName Get-PrimaryReplicaServerObject -Scope It -Times 1 -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' }
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 2
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server1' } -Scope It -Times 0
+                    Should-Invoke -CommandName Get-PrimaryReplicaServerObject -Exactly -ParameterFilter { $AvailabilityGroup.PrimaryReplicaServerName -eq 'Server2' } -Scope It -Times 1
                 }
             }
         }
@@ -2922,9 +2922,9 @@ REVERT'
         Describe 'SqlAGDatabase\Get-DatabasesToAddToAvailabilityGroup' {
             BeforeEach {
                 $getDatabasesToAddToAvailabilityGroup = @{
-                    DatabaseName = $mockDatabaseNameParameter.Clone()
-                    Ensure = 'Present'
-                    ServerObject = $mockServerObject
+                    DatabaseName      = $mockDatabaseNameParameter.Clone()
+                    Ensure            = 'Present'
+                    ServerObject      = $mockServerObject
                     AvailabilityGroup = $mockAvailabilityGroupObject
                 }
             }
@@ -2935,7 +2935,7 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockAvailabilityDatabasePresentResults -contains $result | Should -BeTrue
+                        $mockAvailabilityDatabasePresentResults -contains $result | Should-BeTrue
                     }
                 }
 
@@ -2946,14 +2946,14 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockPresentDatabaseNames -contains $result | Should -BeTrue
+                        $mockPresentDatabaseNames -contains $result | Should-BeTrue
                     }
                 }
 
                 It 'Should return an empty object when no matches are found' {
                     $getDatabasesToAddToAvailabilityGroup.DatabaseName = @()
 
-                    Get-DatabasesToAddToAvailabilityGroup @getDatabasesToAddToAvailabilityGroup | Should -BeNullOrEmpty
+                    Get-DatabasesToAddToAvailabilityGroup @getDatabasesToAddToAvailabilityGroup | Should-BeFalsy
                 }
             }
         }
@@ -2961,10 +2961,10 @@ REVERT'
         Describe 'SqlAGDatabase\Get-DatabasesToRemoveFromAvailabilityGroup' {
             BeforeEach {
                 $getDatabasesToRemoveFromAvailabilityGroupParameters = @{
-                    DatabaseName = $mockDatabaseNameParameter.Clone()
-                    Ensure = 'Present'
-                    Force = $false
-                    ServerObject = $mockServerObject
+                    DatabaseName      = $mockDatabaseNameParameter.Clone()
+                    Ensure            = 'Present'
+                    Force             = $false
+                    ServerObject      = $mockServerObject
                     AvailabilityGroup = $mockAvailabilityGroupObject
                 }
             }
@@ -2979,7 +2979,7 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockAvailabilityDatabaseAbsentResults -contains $result | Should -BeTrue
+                        $mockAvailabilityDatabaseAbsentResults -contains $result | Should-BeTrue
                     }
                 }
 
@@ -2990,14 +2990,14 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockAvailabilityDatabaseAbsentResults -contains $result | Should -BeTrue
+                        $mockAvailabilityDatabaseAbsentResults -contains $result | Should-BeTrue
                     }
                 }
 
                 It 'Should return an empty object when no matches are found' {
                     $getDatabasesToRemoveFromAvailabilityGroupParameters.DatabaseName = @()
 
-                    Get-DatabasesToRemoveFromAvailabilityGroup @getDatabasesToRemoveFromAvailabilityGroupParameters | Should -BeNullOrEmpty
+                    Get-DatabasesToRemoveFromAvailabilityGroup @getDatabasesToRemoveFromAvailabilityGroupParameters | Should-BeFalsy
                 }
             }
 
@@ -3011,7 +3011,7 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockAvailabilityDatabaseExactlyRemoveResults -contains $result | Should -BeTrue
+                        $mockAvailabilityDatabaseExactlyRemoveResults -contains $result | Should-BeTrue
                     }
                 }
 
@@ -3023,13 +3023,13 @@ REVERT'
                     # Ensure all of the results are in the Availability Databases
                     foreach ( $result in $results )
                     {
-                        $mockAvailabilityDatabaseNames -contains $result | Should -BeTrue
+                        $mockAvailabilityDatabaseNames -contains $result | Should-BeTrue
                     }
 
                     # Ensure all of the Availability Databases are in the results
                     foreach ( $mockAvailabilityDatabaseName in $mockAvailabilityDatabaseNames )
                     {
-                        $results -contains $mockAvailabilityDatabaseName | Should -BeTrue
+                        $results -contains $mockAvailabilityDatabaseName | Should-BeTrue
                     }
                 }
             }
@@ -3047,22 +3047,22 @@ REVERT'
                 It 'Should throw the correct error when and invalid object type is passed to the method' {
                     $getMatchingDatabaseNamesParameters.ServerObject = $mockBadServerObject
 
-                    { Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters } | Should -Throw 'ServerObject'
+                    { Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters } | Should-Throw 'ServerObject'
                 }
 
                 It 'Should return an empty object when no matching databases are found' {
-                     $getMatchingDatabaseNamesParameters.DatabaseName = @('DatabaseNotHere')
+                    $getMatchingDatabaseNamesParameters.DatabaseName = @('DatabaseNotHere')
 
-                     Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters | Should -BeNullOrEmpty
+                    Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters | Should-BeFalsy
                 }
 
                 It 'Should return an array of database names that match the defined databases' {
-                     $results = Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters
+                    $results = Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters
 
-                     foreach ( $result in $results )
-                     {
-                         $mockPresentDatabaseNames -contains $result | Should -BeTrue
-                     }
+                    foreach ( $result in $results )
+                    {
+                        $mockPresentDatabaseNames -contains $result | Should-BeTrue
+                    }
                 }
 
                 It 'Should return an array of database names that match the defined databases when the case does not match' {
@@ -3072,9 +3072,9 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockPresentDatabaseNames -contains $result | Should -BeTrue
+                        $mockPresentDatabaseNames -contains $result | Should-BeTrue
                     }
-               }
+                }
             }
         }
 
@@ -3090,7 +3090,7 @@ REVERT'
 
                 BeforeEach {
                     $getDatabaseNamesNotFoundOnTheInstanceParameters = @{
-                        DatabaseName = $mockDatabaseNameParameter.Clone()
+                        DatabaseName          = $mockDatabaseNameParameter.Clone()
                         MatchingDatabaseNames = @()
                     }
                 }
@@ -3098,7 +3098,7 @@ REVERT'
                 It 'Should return an empty object when no missing databases were identified' {
                     $getDatabaseNamesNotFoundOnTheInstanceParameters.MatchingDatabaseNames = $mockDatabaseNameParameter
 
-                    Get-DatabaseNamesNotFoundOnTheInstance @getDatabaseNamesNotFoundOnTheInstanceParameters | Should -BeNullOrEmpty
+                    Get-DatabaseNamesNotFoundOnTheInstance @getDatabaseNamesNotFoundOnTheInstanceParameters | Should-BeFalsy
                 }
 
                 It 'Should return a string array of database names when missing databases are identified' {
@@ -3108,7 +3108,7 @@ REVERT'
 
                     foreach ( $result in $results )
                     {
-                        $mockMissingDatabases -contains $result | Should -BeTrue
+                        $mockMissingDatabases -contains $result | Should-BeTrue
                     }
                 }
 
@@ -3116,7 +3116,7 @@ REVERT'
                     $getDatabaseNamesNotFoundOnTheInstanceParameters.DatabaseName = @()
                     $getDatabaseNamesNotFoundOnTheInstanceParameters.MatchingDatabaseNames = $mockPresentDatabaseNames
 
-                    Get-DatabaseNamesNotFoundOnTheInstance @getDatabaseNamesNotFoundOnTheInstanceParameters | Should -BeNullOrEmpty
+                    Get-DatabaseNamesNotFoundOnTheInstance @getDatabaseNamesNotFoundOnTheInstanceParameters | Should-BeFalsy
                 }
             }
         }

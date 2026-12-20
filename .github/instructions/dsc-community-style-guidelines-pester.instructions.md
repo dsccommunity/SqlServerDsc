@@ -6,9 +6,9 @@ applyTo: "**/*.[Tt]ests.ps1"
 # Tests Guidelines
 
 ## Core Requirements
-- All public commands, private functions and classes must have unit tests
+- Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
-- Use Pester v5 syntax only
+- Use Pester v6 syntax only
 - Test code only inside `Describe` blocks
 - Assertions only in `It` blocks
 - Never test verbose messages, debug messages or parameter binding behavior
@@ -22,12 +22,17 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Avoid unnecessary remove/recreate cycles
 
 ## Naming
-- One `Describe` block per file matching the tested entity name
+
+- Name each `Describe` block after the entity under test.
 - `Context` descriptions start with 'When'
 - `It` descriptions start with 'Should', must not contain 'when'
 - Mock variables prefix: 'mock'
 
 ## Structure & Scope
+
+- A test file can contain multiple `Describe` blocks. For example, when a
+  script defines several functions, each function can have its own
+  `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
 - Each class method = separate `Context` block
@@ -39,15 +44,29 @@ applyTo: "**/*.[Tt]ests.ps1"
 
 ## Syntax Rules
 - PascalCase: `Describe`, `Context`, `It`, `Should`, `BeforeAll`, `BeforeEach`, `AfterAll`, `AfterEach`
-- Use `-BeTrue`/`-BeFalse` never `-Be $true`/`-Be $false`
-- Never use `Assert-MockCalled`, use `Should -Invoke` instead
-- No `Should -Not -Throw` - invoke commands directly
+- Use `Should-BeTrue` and `Should-BeFalse` for Boolean assertions
+- Invoke commands directly when they are expected to succeed
 - Never add an empty `-MockWith` block
 - Omit `-MockWith` when returning `$null`
-- Set `$PSDefaultParameterValues` for `Mock:ModuleName`, `Should:ModuleName`, `InModuleScope:ModuleName`
+- Set `$PSDefaultParameterValues` for `Mock:ModuleName`,
+  `Should-Invoke:ModuleName`, `Should-NotInvoke:ModuleName`, and
+  `InModuleScope:ModuleName`
 - Omit `-ModuleName` parameter on Pester commands
 - Never use `Mock` inside `InModuleScope`-block
-- Never use `param()` inside `-MockWith` scriptblocks, parameters are auto-bound
+- Never use `param()`-block inside `-MockWith` scriptblocks, parameters are auto-bound
+- In `InModuleScope` tests, add `Set-StrictMode -Version 1.0` immediately before invoking the tested function
+
+## Mock call counts
+
+Check calls in the current `It` block. Never assert call counts across an
+entire `Describe` or `Context`. Add **-ParameterFilter** when only some calls
+match the scenario.
+
+- For zero matching calls, use `Should-NotInvoke -CommandName <name>`.
+  Never use `Should-Invoke -Times 0`.
+- For one or more matching calls, use
+  `Should-Invoke -CommandName <name> -Exactly -Times <n> -Scope It`,
+  where `<n>` is the expected positive count.
 
 ## File Organization
 - Class resources: `tests/Unit/Classes/{Name}.Tests.ps1`
@@ -55,7 +74,7 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Private functions: `tests/Unit/Private/{Name}.Tests.ps1`
 
 ## Data-Driven Tests (Test Cases)
-- Define `-ForEach` variables in `BeforeDiscovery` (close to usage)
+- Define `-ForEach` variables in separate `BeforeDiscovery` (close to usage)
 - `-ForEach` allowed on `Context` and `It` blocks
 - Never add `param()` inside Pester blocks when using `-ForEach`
 - Access test case properties directly: `$PropertyName`
@@ -63,4 +82,5 @@ applyTo: "**/*.[Tt]ests.ps1"
 ## Best Practices
 - Cover all scenarios and code paths
 - Use `BeforeEach` and `AfterEach` sparingly
-- Use `$PSDefaultParameterValues` only for Pester commands (`Describe`, `Context`, `It`, `Mock`, `Should`, `InModuleScope`)
+- Use `$PSDefaultParameterValues` only for Pester commands (`Describe`,
+  `Context`, `It`, `Mock`, `Should-Invoke`, `Should-NotInvoke`, `InModuleScope`)

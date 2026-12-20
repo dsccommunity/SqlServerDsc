@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -65,18 +66,18 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag 'Public' {
     It 'Should return the correct values' {
         $mockResult = ConvertFrom-SqlDscServerPermission -Permission $mockPermission
 
-        $mockResult.ConnectSql | Should -BeTrue
-        $mockResult.AlterAnyAvailabilityGroup | Should -BeTrue
-        $mockResult.AlterAnyLogin | Should -BeFalse
+        $mockResult.ConnectSql | Should-BeTrue
+        $mockResult.AlterAnyAvailabilityGroup | Should-BeTrue
+        $mockResult.AlterAnyLogin | Should-BeNull
     }
 
     Context 'When passing ServerPermissionInfo over the pipeline' {
         It 'Should return the correct values' {
             $mockResult = $mockPermission | ConvertFrom-SqlDscServerPermission
 
-            $mockResult.ConnectSql | Should -BeTrue
-            $mockResult.AlterAnyAvailabilityGroup | Should -BeTrue
-            $mockResult.AlterAnyLogin | Should -BeFalse
+            $mockResult.ConnectSql | Should-BeTrue
+            $mockResult.AlterAnyAvailabilityGroup | Should-BeTrue
+            $mockResult.AlterAnyLogin | Should-BeNull
         }
     }
 }

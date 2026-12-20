@@ -57,13 +57,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceName = 'DSC_SqlSetup'
 
     $env:SqlServerDscCI = $true
 
     $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
+        -DSCModuleName $script:moduleName `
         -DSCResourceName $script:dscResourceName `
         -ResourceType 'Mof' `
         -TestType 'Unit'
@@ -72,13 +72,15 @@ BeforeAll {
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscResourceName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscResourceName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:dscResourceName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
@@ -146,6 +148,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             throw 'The command ''Get-SqlClusterProperties'' needs to be mocked in the Context-block'
         }
 
+        Mock -CommandName Get-AnalysisServicesClusterProperties -MockWith {
+            throw 'The command ''Get-AnalysisServicesClusterProperties'' needs to be mocked in the Context-block'
+        }
+
         Mock -CommandName Get-ServiceProperties -MockWith {
             throw 'The command ''Get-ServiceProperties'' needs to be mocked in the Context-block'
         }
@@ -164,41 +170,35 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
         $mockGetService_DefaultInstance = {
             return @(
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQLSERVER' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                ),
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQLSERVERAGENT' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\AgentAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                ),
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQLFDLauncher' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force
-                ),
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'ReportServer' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                ),
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value ('MsDtsServer{0}0' -f $MockSqlMajorVersion) -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                ),
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQLServerOLAPService' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                )
+                [PSCustomObject] @{
+                    Name      = 'MSSQLSERVER'
+                    StartName = 'COMPANY\SqlAccount'
+                    StartMode = 'Auto'
+                }
+                [PSCustomObject] @{
+                    Name      = 'SQLSERVERAGENT'
+                    StartName = 'COMPANY\AgentAccount'
+                    StartMode = 'Auto'
+                }
+                [PSCustomObject] @{
+                    Name      = 'MSSQLFDLauncher'
+                    StartName = 'COMPANY\SqlAccount'
+                }
+                [PSCustomObject] @{
+                    Name      = 'ReportServer'
+                    StartName = 'COMPANY\SqlAccount'
+                    StartMode = 'Auto'
+                }
+                [PSCustomObject] @{
+                    Name      = ('MsDtsServer{0}0' -f $MockSqlMajorVersion)
+                    StartName = 'COMPANY\SqlAccount'
+                    StartMode = 'Auto'
+                }
+                [PSCustomObject] @{
+                    Name      = 'MSSQLServerOLAPService'
+                    StartName = 'COMPANY\SqlAccount'
+                    StartMode = 'Auto'
+                }
             )
         }
 
@@ -233,12 +233,18 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
         }
 
         $mockGetSqlMajorVersion = {
-            return $MockSqlMajorVersion
+            return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
         }
 
         # General mocks
         Mock -CommandName Get-PSDrive
-        Mock -CommandName Get-FilePathMajorVersion -MockWith $mockGetSqlMajorVersion
+        Mock -CommandName Get-FileVersion -MockWith $mockGetSqlMajorVersion
+
+        # Default mock so registry lookups for Names other than 'ImagePath' resolve to
+        # $null, matching the real function's behavior on a build agent without SQL
+        # installed. Pester 6 no longer calls the original command when no mock filter
+        # matches, so without this default those lookups would throw.
+        Mock -CommandName Get-RegistryPropertyValue
 
         Mock -CommandName Get-RegistryPropertyValue -ParameterFilter {
             $Name -eq 'ImagePath'
@@ -297,12 +303,12 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     InstanceName     = 'MSSQLSERVER'
                     SourceCredential = $null
                     SourcePath       = $TestDrive
-                    Feature          = 'NewFeature' # Test enabling a code-feature.
+                    FeatureFlag      = 'NewFeature' # Test enabling a code-feature.
                     ServerName       = 'host.company.local'
                     SqlVersion       = '14.0'
                 }
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
             }
         }
     }
@@ -335,11 +341,11 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
             InModuleScope -ScriptBlock {
                 $script:mockGetTargetResourceParameters = @{
-                    InstanceName       = 'MSSQLSERVER'
-                    SourceCredential   = $null
-                    SourcePath         = $TestDrive
-                    Feature            = 'NewFeature' # Test enabling a code-feature.
-                    ServerName         = 'host.company.local'
+                    InstanceName     = 'MSSQLSERVER'
+                    SourceCredential = $null
+                    SourcePath       = $TestDrive
+                    FeatureFlag      = 'NewFeature' # Test enabling a code-feature.
+                    ServerName       = 'host.company.local'
                 }
             }
         }
@@ -350,17 +356,17 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Connect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Disconnect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Connect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Disconnect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 0
 
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should not return any names of installed features' {
@@ -369,7 +375,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.Features | Should -Be ''
+                $result.Features | Should-Be ''
             }
         }
 
@@ -379,34 +385,34 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $TestDrive
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.InstanceID | Should -BeNullOrEmpty
-                $result.InstallSharedDir | Should -BeNullOrEmpty
-                $result.InstallSharedWOWDir | Should -BeNullOrEmpty
-                $result.SQLSvcAccountUsername | Should -BeNullOrEmpty
-                $result.AgtSvcAccountUsername | Should -BeNullOrEmpty
-                $result.SqlCollation | Should -BeNullOrEmpty
-                $result.SQLSysAdminAccounts | Should -BeNullOrEmpty
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -BeNullOrEmpty
-                $result.SQLUserDBDir | Should -BeNullOrEmpty
-                $result.SQLUserDBLogDir | Should -BeNullOrEmpty
-                $result.SQLBackupDir | Should -BeNullOrEmpty
-                $result.FTSvcAccountUsername | Should -BeNullOrEmpty
-                $result.RSSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASCollation | Should -BeNullOrEmpty
-                $result.ProductCoveredBySA | Should -BeFalse
-                $result.ASSysAdminAccounts | Should -BeNullOrEmpty
-                $result.ASDataDir | Should -BeNullOrEmpty
-                $result.ASLogDir | Should -BeNullOrEmpty
-                $result.ASBackupDir | Should -BeNullOrEmpty
-                $result.ASTempDir | Should -BeNullOrEmpty
-                $result.ASConfigDir | Should -BeNullOrEmpty
-                $result.ASServerMode | Should -BeNullOrEmpty
-                $result.ISSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ServerName | Should -Be 'host.company.local'
+                $result.SourcePath | Should-Be $TestDrive
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.InstanceID | Should-BeFalsy
+                $result.InstallSharedDir | Should-BeFalsy
+                $result.InstallSharedWOWDir | Should-BeFalsy
+                $result.SQLSvcAccountUsername | Should-BeFalsy
+                $result.AgtSvcAccountUsername | Should-BeFalsy
+                $result.SqlCollation | Should-BeFalsy
+                $result.SQLSysAdminAccounts | Should-BeFalsy
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-BeFalsy
+                $result.SQLUserDBDir | Should-BeFalsy
+                $result.SQLUserDBLogDir | Should-BeFalsy
+                $result.SQLBackupDir | Should-BeFalsy
+                $result.FTSvcAccountUsername | Should-BeFalsy
+                $result.RSSvcAccountUsername | Should-BeFalsy
+                $result.ASSvcAccountUsername | Should-BeFalsy
+                $result.ASCollation | Should-BeFalsy
+                $result.ProductCoveredBySA | Should-BeNull
+                $result.ASSysAdminAccounts | Should-BeFalsy
+                $result.ASDataDir | Should-BeFalsy
+                $result.ASLogDir | Should-BeFalsy
+                $result.ASBackupDir | Should-BeFalsy
+                $result.ASTempDir | Should-BeFalsy
+                $result.ASConfigDir | Should-BeFalsy
+                $result.ASServerMode | Should-BeFalsy
+                $result.ISSvcAccountUsername | Should-BeFalsy
+                $result.ServerName | Should-Be 'host.company.local'
             }
         }
     }
@@ -470,7 +476,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
             # If Get-CimInstance is used in any other way than those mocks with a ParameterFilter, then throw and error
             Mock -CommandName Get-CimInstance -MockWith {
-                throw "Mock Get-CimInstance without a parameter filter should not be calle. It was called with unexpected parameters; ClassName=$ClassName, Filter=$Filter"
+                throw "Mock Get-CimInstance without a parameter filter should not be called. It was called with unexpected parameters; ClassName=$ClassName, Filter=$Filter"
             }
             #endregion Mock Get-CimInstance
 
@@ -513,17 +519,17 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Connect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Disconnect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Connect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Disconnect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should return correct names of installed features' {
@@ -532,7 +538,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.Features | Should -Be 'SQLENGINE,REPLICATION,DQ,FULLTEXT,RS,AS,IS,DQC,BOL,CONN,BC,SDK,MDS'
+                $result.Features | Should-Be 'SQLENGINE,REPLICATION,DQ,FULLTEXT,RS,AS,IS,DQC,BOL,CONN,BC,SDK,MDS'
             }
         }
 
@@ -542,38 +548,38 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $TestDrive
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.InstanceID | Should -Be 'MSSQLSERVER'
-                $result.InstallSharedDir | Should -Be 'C:\Program Files\Microsoft SQL Server'
-                $result.InstallSharedWOWDir | Should -Be 'C:\Program Files (x86)\Microsoft SQL Server'
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.SQLSysAdminAccounts | Should -Be 'COMPANY\Stacy'
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
-                $result.SQLUserDBDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLUserDBLogDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLBackupDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
-                $result.FTSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.RSSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.ASSysAdminAccounts | Should -Be @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
-                $result.ASDataDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
-                $result.ASLogDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
-                $result.ASBackupDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
-                $result.ASTempDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
-                $result.ASConfigDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
-                $result.ASServerMode | Should -Be 'MULTIDIMENSIONAL'
-                $result.ISSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.SQLTempDBDir | Should -Be 'M:\MSSQL\TempDb\Data'
-                $result.SqlTempdbFileCount | Should -Be 1
-                $result.SqlTempdbFileSize | Should -Be 200
-                $result.SqlTempdbFileGrowth | Should -Be 10
-                $result.SqlTempdbLogFileSize | Should -Be 20
-                $result.SqlTempdbLogFileGrowth | Should -Be 10
+                $result.SourcePath | Should-Be $TestDrive
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.InstanceID | Should-Be 'MSSQLSERVER'
+                $result.InstallSharedDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                $result.InstallSharedWOWDir | Should-Be 'C:\Program Files (x86)\Microsoft SQL Server'
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.SQLSysAdminAccounts | Should-Be 'COMPANY\Stacy'
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
+                $result.SQLUserDBDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLUserDBLogDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLBackupDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
+                $result.FTSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.RSSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.ASSysAdminAccounts | Should-BeCollection @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+                $result.ASDataDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
+                $result.ASLogDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
+                $result.ASBackupDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
+                $result.ASTempDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
+                $result.ASConfigDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
+                $result.ASServerMode | Should-Be 'MULTIDIMENSIONAL'
+                $result.ISSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.SQLTempDBDir | Should-Be 'M:\MSSQL\TempDb\Data'
+                $result.SqlTempdbFileCount | Should-Be 1
+                $result.SqlTempdbFileSize | Should-Be 200
+                $result.SqlTempdbFileGrowth | Should-Be 10
+                $result.SqlTempdbLogFileSize | Should-Be 20
+                $result.SqlTempdbLogFileGrowth | Should-Be 10
             }
         }
 
@@ -585,7 +591,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.ASServerMode | Should -Be 'POWERPIVOT'
+                $result.ASServerMode | Should-Be 'POWERPIVOT'
             }
         }
 
@@ -597,7 +603,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.ASServerMode | Should -Be 'TABULAR'
+                $result.ASServerMode | Should-Be 'TABULAR'
             }
 
             # Return the state to the default for all other tests.
@@ -616,8 +622,8 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                Write-Output -InputObject $result.ASSysAdminAccounts -NoEnumerate | Should -BeOfType [System.String[]]
-                $result.ASSysAdminAccounts | Should -Be 'COMPANY\AnalysisAdmin'
+                Write-Output -InputObject $result.ASSysAdminAccounts -NoEnumerate | Should-HaveType ([System.String])
+                $result.ASSysAdminAccounts | Should-Be 'COMPANY\AnalysisAdmin'
             }
 
             # Setting back the default administrators for mock Connect-SQLAnalysis.
@@ -662,10 +668,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 $script:mockSourcePathUNC = Join-Path -Path "\\localhost\$testDrive_DriveShare" -ChildPath (Split-Path -Path $TestDrive -NoQualifier)
 
                 $script:mockGetTargetResourceParameters = @{
-                    InstanceName       = 'MSSQLSERVER'
-                    SourceCredential   = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
-                    SourcePath         = $mockSourcePathUNC
-                    SqlVersion         = ('{0}.0' -f $MockSqlMajorVersion)
+                    InstanceName     = 'MSSQLSERVER'
+                    SourceCredential = [System.Management.Automation.PSCredential]::new('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
+                    SourcePath       = $mockSourcePathUNC
+                    SqlVersion       = ('{0}.0' -f $MockSqlMajorVersion)
                 }
             }
         }
@@ -676,16 +682,16 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Connect-UncPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Disconnect-UncPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Connect-UncPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Disconnect-UncPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should not return any names of installed features' {
@@ -694,7 +700,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.Features | Should -Be ''
+                $result.Features | Should-Be ''
             }
         }
 
@@ -704,32 +710,32 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $mockSourcePathUNC
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.InstanceID | Should -BeNullOrEmpty
-                $result.InstallSharedDir | Should -BeNullOrEmpty
-                $result.InstallSharedWOWDir | Should -BeNullOrEmpty
-                $result.SQLSvcAccountUsername | Should -BeNullOrEmpty
-                $result.AgtSvcAccountUsername | Should -BeNullOrEmpty
-                $result.SqlCollation | Should -BeNullOrEmpty
-                $result.SQLSysAdminAccounts | Should -BeNullOrEmpty
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -BeNullOrEmpty
-                $result.SQLUserDBDir | Should -BeNullOrEmpty
-                $result.SQLUserDBLogDir | Should -BeNullOrEmpty
-                $result.SQLBackupDir | Should -BeNullOrEmpty
-                $result.FTSvcAccountUsername | Should -BeNullOrEmpty
-                $result.RSSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASCollation | Should -BeNullOrEmpty
-                $result.ASSysAdminAccounts | Should -BeNullOrEmpty
-                $result.ASDataDir | Should -BeNullOrEmpty
-                $result.ASLogDir | Should -BeNullOrEmpty
-                $result.ASBackupDir | Should -BeNullOrEmpty
-                $result.ASTempDir | Should -BeNullOrEmpty
-                $result.ASConfigDir | Should -BeNullOrEmpty
-                $result.ISSvcAccountUsername | Should -BeNullOrEmpty
-                $result.SqlVersion | Should -Be $MockSqlMajorVersion
+                $result.SourcePath | Should-Be $mockSourcePathUNC
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.InstanceID | Should-BeFalsy
+                $result.InstallSharedDir | Should-BeFalsy
+                $result.InstallSharedWOWDir | Should-BeFalsy
+                $result.SQLSvcAccountUsername | Should-BeFalsy
+                $result.AgtSvcAccountUsername | Should-BeFalsy
+                $result.SqlCollation | Should-BeFalsy
+                $result.SQLSysAdminAccounts | Should-BeFalsy
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-BeFalsy
+                $result.SQLUserDBDir | Should-BeFalsy
+                $result.SQLUserDBLogDir | Should-BeFalsy
+                $result.SQLBackupDir | Should-BeFalsy
+                $result.FTSvcAccountUsername | Should-BeFalsy
+                $result.RSSvcAccountUsername | Should-BeFalsy
+                $result.ASSvcAccountUsername | Should-BeFalsy
+                $result.ASCollation | Should-BeFalsy
+                $result.ASSysAdminAccounts | Should-BeFalsy
+                $result.ASDataDir | Should-BeFalsy
+                $result.ASLogDir | Should-BeFalsy
+                $result.ASBackupDir | Should-BeFalsy
+                $result.ASTempDir | Should-BeFalsy
+                $result.ASConfigDir | Should-BeFalsy
+                $result.ISSvcAccountUsername | Should-BeFalsy
+                $result.SqlVersion | Should-Be $MockSqlMajorVersion
             }
         }
     }
@@ -821,43 +827,43 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 if ($MockSqlMajorVersion -in ('13', '14', '15'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
                 }
                 elseif ($MockSqlMajorVersion -in ('16'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
                 }
                 else
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'SSMS\b'
-                    $result.Features | Should -Match 'ADV_SSMS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'SSMS\b'
+                    $result.Features | Should-MatchString 'ADV_SSMS\b'
                 }
             }
         }
@@ -953,17 +959,17 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Connect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Disconnect-UncPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Connect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Disconnect-UncPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should return correct names of installed features' {
@@ -974,49 +980,49 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 if ($MockSqlMajorVersion -in ('13', '14', '15'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
                 }
                 elseif ($MockSqlMajorVersion -in ('16'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
                 }
                 else
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
-                    $result.Features | Should -Match 'SSMS\b'
-                    $result.Features | Should -Match 'ADV_SSMS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
+                    $result.Features | Should-MatchString 'SSMS\b'
+                    $result.Features | Should-MatchString 'ADV_SSMS\b'
                 }
             }
         }
@@ -1027,32 +1033,32 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $TestDrive
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.InstanceID | Should -Be 'MSSQLSERVER'
-                $result.InstallSharedDir | Should -Be 'C:\Program Files\Microsoft SQL Server'
-                $result.InstallSharedWOWDir | Should -Be 'C:\Program Files (x86)\Microsoft SQL Server'
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.SQLSysAdminAccounts | Should -Be 'COMPANY\Stacy'
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
-                $result.SQLUserDBDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLUserDBLogDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLBackupDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
-                $result.FTSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.RSSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.ASSysAdminAccounts | Should -Be @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
-                $result.ASDataDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
-                $result.ASLogDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
-                $result.ASBackupDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
-                $result.ASTempDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
-                $result.ASConfigDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
-                $result.ASServerMode | Should -Be 'MULTIDIMENSIONAL'
-                $result.ISSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
+                $result.SourcePath | Should-Be $TestDrive
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.InstanceID | Should-Be 'MSSQLSERVER'
+                $result.InstallSharedDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                $result.InstallSharedWOWDir | Should-Be 'C:\Program Files (x86)\Microsoft SQL Server'
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.SQLSysAdminAccounts | Should-Be 'COMPANY\Stacy'
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
+                $result.SQLUserDBDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLUserDBLogDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLBackupDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
+                $result.FTSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.RSSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.ASSysAdminAccounts | Should-BeCollection @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+                $result.ASDataDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
+                $result.ASLogDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
+                $result.ASBackupDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
+                $result.ASTempDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
+                $result.ASConfigDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
+                $result.ASServerMode | Should-Be 'MULTIDIMENSIONAL'
+                $result.ISSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
             }
         }
 
@@ -1064,7 +1070,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.ASServerMode | Should -Be 'POWERPIVOT'
+                $result.ASServerMode | Should-Be 'POWERPIVOT'
             }
         }
 
@@ -1076,7 +1082,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.ASServerMode | Should -Be 'TABULAR'
+                $result.ASServerMode | Should-Be 'TABULAR'
             }
 
             # Return the state to the default for all other tests.
@@ -1096,12 +1102,149 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                Write-Output -NoEnumerate $result.ASSysAdminAccounts | Should -BeOfType [System.String[]]
-                $result.ASSysAdminAccounts | Should -Be 'COMPANY\AnalysisAdmin'
+                Write-Output -NoEnumerate $result.ASSysAdminAccounts | Should-HaveType ([System.String])
+                $result.ASSysAdminAccounts | Should-Be 'COMPANY\AnalysisAdmin'
             }
 
             # Setting back the default administrators for mock Connect-SQLAnalysis.
             $mockDynamicSqlAnalysisAdmins = @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+        }
+
+        # Regression test for issue #1375.
+        Context 'When Analysis Services is installed but is not one of the desired features' {
+            It 'Should not connect to Analysis Services but still return the feature as installed' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,FULLTEXT'
+
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                    $result.ASCollation | Should-BeNull
+                    $result.ASServerMode | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When Analysis Services is one of the desired features' {
+            It 'Should connect to Analysis Services and return its properties' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLEngine,As'
+
+                    $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When Analysis Services is one of the desired features and the connection fails' {
+            BeforeAll {
+                Mock -CommandName Connect-SQLAnalysis -MockWith {
+                    throw 'Mocked connection failure'
+                }
+            }
+
+            It 'Should throw the error from the connection' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                        Should-Throw -ExceptionMessage 'Mocked connection failure'
+                }
+
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the Database Engine is installed but is not one of the desired features' {
+            It 'Should not connect to the Database Engine but still return the feature as installed' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'AS'
+
+                    ($result.Features -split ',') -contains 'SQLENGINE' | Should-BeTrue
+                    ($result.Features -split ',') -contains 'REPLICATION' | Should-BeTrue
+                    ($result.Features -split ',') -contains 'DQ' | Should-BeTrue
+                    $result.InstanceDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                    $result.SQLSvcAccountUsername | Should-BeNull
+                    $result.SQLCollation | Should-BeNull
+                    $result.SQLSysAdminAccounts | Should-BeNull
+                    $result.SQLTempDBDir | Should-BeNull
+                    $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-TempDbProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 0
+            }
+
+            It 'Should not connect to the Database Engine when only the features <MockFeatures> are desired' -ForEach @(
+                @{
+                    MockFeatures = 'REPLICATION,DQ'
+                }
+                @{
+                    MockFeatures = 'FULLTEXT'
+                }
+                @{
+                    MockFeatures = 'RS,IS,CONN'
+                }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features $MockFeatures
+
+                    ($result.Features -split ',') -contains 'SQLENGINE' | Should-BeTrue
+                    $result.SQLSvcAccountUsername | Should-BeNull
+                    $result.IsClustered | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-TempDbProperties -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 0
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When the Database Engine is one of the desired features' {
+            It 'Should connect to the Database Engine and return its properties' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SqlEngine,FULLTEXT'
+
+                    $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                    $result.SQLSysAdminAccounts | Should-ContainCollection 'COMPANY\Stacy'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Get-SqlRoleMembers -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the Database Engine is one of the desired features and the connection fails' {
+            BeforeAll {
+                Mock -CommandName Get-SqlEngineProperties -MockWith {
+                    throw 'Mocked engine connection failure'
+                }
+            }
+
+            It 'Should throw the error from the connection' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                        Should-Throw -ExceptionMessage 'Mocked engine connection failure'
+                }
+
+                Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 1
+            }
         }
     }
 
@@ -1186,7 +1329,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $script:mockGetTargetResourceParameters = @{
                     InstanceName     = 'MSSQLSERVER'
-                    SourceCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
+                    SourceCredential = [System.Management.Automation.PSCredential]::new('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
                     SourcePath       = $mockSourcePathUNC
                 }
             }
@@ -1198,17 +1341,17 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Connect-UncPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Disconnect-UncPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Connect-UncPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Disconnect-UncPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should return correct names of installed features' {
@@ -1219,49 +1362,49 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 if ($MockSqlMajorVersion -in ('13', '14', '15'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
                 }
                 elseif ($MockSqlMajorVersion -in ('16'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
                 }
                 else
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
-                    $result.Features | Should -Match 'SSMS\b'
-                    $result.Features | Should -Match 'ADV_SSMS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
+                    $result.Features | Should-MatchString 'SSMS\b'
+                    $result.Features | Should-MatchString 'ADV_SSMS\b'
                 }
             }
         }
@@ -1272,31 +1415,31 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $mockSourcePathUNC
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.InstanceID | Should -Be 'MSSQLSERVER'
-                $result.InstallSharedDir | Should -Be 'C:\Program Files\Microsoft SQL Server'
-                $result.InstallSharedWOWDir | Should -Be 'C:\Program Files (x86)\Microsoft SQL Server'
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.SQLSysAdminAccounts | Should -Be 'COMPANY\Stacy'
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
-                $result.SQLUserDBDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLUserDBLogDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
-                $result.SQLBackupDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
-                $result.FTSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.RSSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.ASSysAdminAccounts | Should -Be @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
-                $result.ASDataDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
-                $result.ASLogDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
-                $result.ASBackupDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
-                $result.ASTempDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
-                $result.ASConfigDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
-                $result.ISSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
+                $result.SourcePath | Should-Be $mockSourcePathUNC
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.InstanceID | Should-Be 'MSSQLSERVER'
+                $result.InstallSharedDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                $result.InstallSharedWOWDir | Should-Be 'C:\Program Files (x86)\Microsoft SQL Server'
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.SQLSysAdminAccounts | Should-Be 'COMPANY\Stacy'
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL"
+                $result.SQLUserDBDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLUserDBLogDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\DATA\"
+                $result.SQLBackupDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).MSSQLSERVER\MSSQL\Backup"
+                $result.FTSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.RSSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.ASSysAdminAccounts | Should-BeCollection @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+                $result.ASDataDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
+                $result.ASLogDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
+                $result.ASBackupDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
+                $result.ASTempDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
+                $result.ASConfigDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
+                $result.ISSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
             }
         }
     }
@@ -1339,14 +1482,14 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should not return any names of installed features' {
@@ -1355,7 +1498,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.Features | Should -Be ''
+                $result.Features | Should-Be ''
             }
         }
 
@@ -1365,31 +1508,31 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $TestDrive
-                $result.InstanceName | Should -Be 'TEST'
-                $result.InstanceID | Should -BeNullOrEmpty
-                $result.InstallSharedDir | Should -BeNullOrEmpty
-                $result.InstallSharedWOWDir | Should -BeNullOrEmpty
-                $result.SQLSvcAccountUsername | Should -BeNullOrEmpty
-                $result.AgtSvcAccountUsername | Should -BeNullOrEmpty
-                $result.SqlCollation | Should -BeNullOrEmpty
-                $result.SQLSysAdminAccounts | Should -BeNullOrEmpty
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -BeNullOrEmpty
-                $result.SQLUserDBDir | Should -BeNullOrEmpty
-                $result.SQLUserDBLogDir | Should -BeNullOrEmpty
-                $result.SQLBackupDir | Should -BeNullOrEmpty
-                $result.FTSvcAccountUsername | Should -BeNullOrEmpty
-                $result.RSSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASSvcAccountUsername | Should -BeNullOrEmpty
-                $result.ASCollation | Should -BeNullOrEmpty
-                $result.ASSysAdminAccounts | Should -BeNullOrEmpty
-                $result.ASDataDir | Should -BeNullOrEmpty
-                $result.ASLogDir | Should -BeNullOrEmpty
-                $result.ASBackupDir | Should -BeNullOrEmpty
-                $result.ASTempDir | Should -BeNullOrEmpty
-                $result.ASConfigDir | Should -BeNullOrEmpty
-                $result.ISSvcAccountUsername | Should -BeNullOrEmpty
+                $result.SourcePath | Should-Be $TestDrive
+                $result.InstanceName | Should-Be 'TEST'
+                $result.InstanceID | Should-BeFalsy
+                $result.InstallSharedDir | Should-BeFalsy
+                $result.InstallSharedWOWDir | Should-BeFalsy
+                $result.SQLSvcAccountUsername | Should-BeFalsy
+                $result.AgtSvcAccountUsername | Should-BeFalsy
+                $result.SqlCollation | Should-BeFalsy
+                $result.SQLSysAdminAccounts | Should-BeFalsy
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-BeFalsy
+                $result.SQLUserDBDir | Should-BeFalsy
+                $result.SQLUserDBLogDir | Should-BeFalsy
+                $result.SQLBackupDir | Should-BeFalsy
+                $result.FTSvcAccountUsername | Should-BeFalsy
+                $result.RSSvcAccountUsername | Should-BeFalsy
+                $result.ASSvcAccountUsername | Should-BeFalsy
+                $result.ASCollation | Should-BeFalsy
+                $result.ASSysAdminAccounts | Should-BeFalsy
+                $result.ASDataDir | Should-BeFalsy
+                $result.ASLogDir | Should-BeFalsy
+                $result.ASBackupDir | Should-BeFalsy
+                $result.ASTempDir | Should-BeFalsy
+                $result.ASConfigDir | Should-BeFalsy
+                $result.ISSvcAccountUsername | Should-BeFalsy
             }
         }
     }
@@ -1398,41 +1541,35 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
         BeforeAll {
             $mockGetService_NamedInstance = {
                 return @(
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQL$TEST' -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                    ),
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQLAgent$TEST' -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\AgentAccount' -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                    ),
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQLFDLauncher$TEST' -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force
-                    ),
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'ReportServer$TEST' -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                    ),
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value ('MsDtsServer{0}0' -f $MockSqlMajorVersion) -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                    ),
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSOLAP$TEST' -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                    )
+                    [PSCustomObject] @{
+                        Name      = 'MSSQL$TEST'
+                        StartName = 'COMPANY\SqlAccount'
+                        StartMode = 'Auto'
+                    }
+                    [PSCustomObject] @{
+                        Name      = 'SQLAgent$Test'
+                        StartName = 'COMPANY\AgentAccount'
+                        StartMode = 'Auto'
+                    }
+                    [PSCustomObject] @{
+                        Name      = 'MSSQLFDLauncher$TEST'
+                        StartName = 'COMPANY\SqlAccount'
+                    }
+                    [PSCustomObject] @{
+                        Name      = 'ReportServer$TEST'
+                        StartName = 'COMPANY\SqlAccount'
+                        StartMode = 'Auto'
+                    }
+                    [PSCustomObject]@{
+                        Name      = ('MsDtsServer{0}0' -f $MockSqlMajorVersion)
+                        StartName = 'COMPANY\SqlAccount'
+                        StartMode = 'Auto'
+                    }
+                    [PSCustomObject]@{
+                        Name      = 'MSOLAP$TEST'
+                        StartName = 'COMPANY\SqlAccount'
+                        StartMode = 'Auto'
+                    }
                 )
             }
 
@@ -1521,15 +1658,15 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
             }
 
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Service -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-InstanceProgramPath -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsInstalled -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Service -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsReplicationFeatureInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-InstanceProgramPath -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsInstalled -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-IsSsmsAdvancedInstalled -Exactly -Scope It -Times 1
         }
 
         It 'Should return correct names of installed features' {
@@ -1540,49 +1677,49 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 if ($MockSqlMajorVersion -in ('13', '14', '15'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
                 }
                 elseif ($MockSqlMajorVersion -in ('16'))
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
                 }
                 else
                 {
-                    $result.Features | Should -Match 'SQLENGINE\b'
-                    $result.Features | Should -Match 'REPLICATION\b'
-                    $result.Features | Should -Match 'DQ\b'
-                    $result.Features | Should -Match 'DQC\b'
-                    $result.Features | Should -Match 'FULLTEXT\b'
-                    $result.Features | Should -Match 'RS\b'
-                    $result.Features | Should -Match 'AS\b'
-                    $result.Features | Should -Match 'IS\b'
-                    $result.Features | Should -Match 'BOL\b'
-                    $result.Features | Should -Match 'MDS\b'
-                    $result.Features | Should -Match 'CONN\b'
-                    $result.Features | Should -Match 'BC\b'
-                    $result.Features | Should -Match 'SDK\b'
-                    $result.Features | Should -Match 'SSMS\b'
-                    $result.Features | Should -Match 'ADV_SSMS\b'
+                    $result.Features | Should-MatchString 'SQLENGINE\b'
+                    $result.Features | Should-MatchString 'REPLICATION\b'
+                    $result.Features | Should-MatchString 'DQ\b'
+                    $result.Features | Should-MatchString 'DQC\b'
+                    $result.Features | Should-MatchString 'FULLTEXT\b'
+                    $result.Features | Should-MatchString 'RS\b'
+                    ($result.Features -split ',') -contains 'AS' | Should-BeTrue
+                    $result.Features | Should-MatchString 'IS\b'
+                    $result.Features | Should-MatchString 'BOL\b'
+                    $result.Features | Should-MatchString 'MDS\b'
+                    $result.Features | Should-MatchString 'CONN\b'
+                    $result.Features | Should-MatchString 'BC\b'
+                    $result.Features | Should-MatchString 'SDK\b'
+                    $result.Features | Should-MatchString 'SSMS\b'
+                    $result.Features | Should-MatchString 'ADV_SSMS\b'
                 }
             }
         }
@@ -1593,31 +1730,31 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result.SourcePath | Should -Be $TestDrive
-                $result.InstanceName | Should -Be 'TEST'
-                $result.InstanceID | Should -Be 'TEST'
-                $result.InstallSharedDir | Should -Be 'C:\Program Files\Microsoft SQL Server'
-                $result.InstallSharedWOWDir | Should -Be 'C:\Program Files (x86)\Microsoft SQL Server'
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.SQLSysAdminAccounts | Should -Be 'COMPANY\Stacy'
-                $result.SecurityMode | Should -BeNullOrEmpty
-                $result.InstallSQLDataDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL"
-                $result.SQLUserDBDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\DATA\"
-                $result.SQLUserDBLogDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\DATA\"
-                $result.SQLBackupDir | Should -Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\Backup"
-                $result.FTSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.RSSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.ASCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.ASSysAdminAccounts | Should -Be @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
-                $result.ASDataDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
-                $result.ASLogDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
-                $result.ASBackupDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
-                $result.ASTempDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
-                $result.ASConfigDir | Should -Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
-                $result.ISSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
+                $result.SourcePath | Should-Be $TestDrive
+                $result.InstanceName | Should-Be 'TEST'
+                $result.InstanceID | Should-Be 'TEST'
+                $result.InstallSharedDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+                $result.InstallSharedWOWDir | Should-Be 'C:\Program Files (x86)\Microsoft SQL Server'
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.SQLSysAdminAccounts | Should-Be 'COMPANY\Stacy'
+                $result.SecurityMode | Should-BeFalsy
+                $result.InstallSQLDataDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL"
+                $result.SQLUserDBDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\DATA\"
+                $result.SQLUserDBLogDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\DATA\"
+                $result.SQLBackupDir | Should-Be "C:\Program Files\Microsoft SQL Server\MSSQL$($MockSqlMajorVersion).TEST\MSSQL\Backup"
+                $result.FTSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.RSSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.ASSysAdminAccounts | Should-BeCollection @('COMPANY\Stacy', 'COMPANY\SSAS Administrators')
+                $result.ASDataDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Data'
+                $result.ASLogDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Log'
+                $result.ASBackupDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Backup'
+                $result.ASTempDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Temp'
+                $result.ASConfigDir | Should-Be 'C:\Program Files\Microsoft SQL Server\OLAP\Config'
+                $result.ISSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
             }
         }
     }
@@ -1673,9 +1810,9 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $currentState = Get-TargetResource @mockGetTargetResourceParameters
 
-                $currentState.FailoverClusterGroupName | Should -BeNullOrEmpty
-                $currentState.FailoverClusterNetworkName | Should -BeNullOrEmpty
-                $currentState.FailoverClusterIPAddress | Should -BeNullOrEmpty
+                $currentState.FailoverClusterGroupName | Should-BeFalsy
+                $currentState.FailoverClusterNetworkName | Should-BeFalsy
+                $currentState.FailoverClusterIPAddress | Should-BeFalsy
             }
         }
     }
@@ -1769,10 +1906,303 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
                 $currentState = Get-TargetResource @mockGetTargetResourceParameters
 
-                $currentState.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
-                $currentState.FailoverClusterGroupName | Should -Be 'SQL Server (MSSQLSERVER)'
-                $currentState.FailoverClusterIPAddress | Should -Be '10.0.0.10'
-                $currentSTate.FailoverClusterNetworkName | Should -Be 'TestDefaultCluster'
+                $currentState.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
+                $currentState.FailoverClusterGroupName | Should-Be 'SQL Server (MSSQLSERVER)'
+                $currentState.FailoverClusterIPAddress | Should-Be '10.0.0.10'
+                $currentSTate.FailoverClusterNetworkName | Should-Be 'TestDefaultCluster'
+            }
+        }
+
+        # Regression test for issue #2503.
+        It 'Should return the cluster information of the Database Engine and not look for an Analysis Services cluster resource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $currentState = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS'
+
+                $currentState.FailoverClusterGroupName | Should-Be 'SQL Server (MSSQLSERVER)'
+                $currentState.FailoverClusterIPAddress | Should-Be '10.0.0.10'
+            }
+
+            Should-Invoke -CommandName Get-SqlClusterProperties -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+    }
+
+    # Regression tests for issue #2503.
+    Context 'When the desired state is an Analysis Services-only failover cluster for a named instance' -ForEach @(
+        @{
+            MockSqlMajorVersion = 16
+        }
+    ) {
+        BeforeAll {
+            Mock -CommandName Get-Service -MockWith {
+                return @(
+                    [PSCustomObject] @{
+                        Name      = 'MSOLAP$TEST'
+                        StartName = 'COMPANY\AnalysisAccount'
+                        StartMode = 'Manual'
+                    }
+                )
+            }
+
+            Mock -CommandName Get-ServiceProperties -MockWith {
+                return @{
+                    UserName    = 'COMPANY\AnalysisAccount'
+                    StartupType = 'Manual'
+                }
+            }
+
+            Mock -CommandName Get-InstalledSharedFeatures -MockWith {
+                return @()
+            }
+
+            Mock -CommandName Test-IsSsmsInstalled -MockWith {
+                return $false
+            }
+
+            Mock -CommandName Test-IsSsmsAdvancedInstalled -MockWith {
+                return $false
+            }
+
+            Mock -CommandName Get-AnalysisServicesClusterProperties -MockWith {
+                return @{
+                    FailoverClusterNetworkName = 'TestAsCluster'
+                    FailoverClusterGroupName   = 'SQL Server (TEST)'
+                    FailoverClusterIPAddress   = '10.0.0.20'
+                }
+            }
+
+            InModuleScope -ScriptBlock {
+                $script:mockGetTargetResourceParameters = @{
+                    Action                     = 'InstallFailoverCluster'
+                    InstanceName               = 'TEST'
+                    SourceCredential           = $null
+                    SourcePath                 = $TestDrive
+                    FailoverClusterNetworkName = 'TestAsCluster'
+                    Features                   = 'AS'
+                }
+            }
+        }
+
+        It 'Should return the cluster information of the Analysis Services cluster resource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Features | Should-Be 'AS'
+                $result.IsClustered | Should-BeTrue
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+                $result.FailoverClusterGroupName | Should-Be 'SQL Server (TEST)'
+                $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -ParameterFilter {
+                $ServiceName -eq 'MSOLAP$TEST'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-SqlClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should connect to the virtual network name of the cluster resource without an instance name' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -eq 'TestAsCluster' -and $InstanceName -eq 'MSSQLSERVER'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+        }
+
+        It 'Should connect to the virtual network name of the cluster resource when the configured network name is <Description>' -ForEach @(
+            @{ Description = 'in another letter case'; ConfiguredNetworkName = 'TESTASCLUSTER' }
+            @{ Description = 'not passed'; ConfiguredNetworkName = $null }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+
+                if ($ConfiguredNetworkName)
+                {
+                    $getTargetResourceParameters.FailoverClusterNetworkName = $ConfiguredNetworkName
+                }
+                else
+                {
+                    $getTargetResourceParameters.Remove('FailoverClusterNetworkName')
+                }
+
+                $result = Get-TargetResource @getTargetResourceParameters
+
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -ceq 'TestAsCluster' -and $InstanceName -eq 'MSSQLSERVER'
+            } -Exactly -Scope It -Times 1
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 1
+        }
+
+        It 'Should return the network name of the cluster resource and not connect when the configured network name does not match' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -FailoverClusterNetworkName 'OtherCluster'
+
+                $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
+                $result.ASCollation | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+        }
+
+        It 'Should connect to the host name and the instance name for a standalone instance' {
+            Mock -CommandName Get-ComputerName -MockWith {
+                return 'NODE01'
+            }
+
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Action 'Install'
+
+                $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
+            }
+
+            Should-Invoke -CommandName Connect-SQLAnalysis -ParameterFilter {
+                $ServerName -eq 'NODE01' -and $InstanceName -eq 'TEST'
+            } -Exactly -Scope It -Times 1
+        }
+
+        It 'Should not look for the cluster resource when the action is <Action>' -ForEach @(
+            @{ Action = 'Install' }
+            @{ Action = 'PrepareFailoverCluster' }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Action $Action
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should look for the Analysis Services cluster resource when the Database Engine is also desired but not installed' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS'
+
+                $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+        }
+
+        It 'Should not look for the cluster resource when Analysis Services is not desired' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'IS'
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+        }
+
+        It 'Should not look for the cluster resource when the desired features are not known' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Remove('Features')
+
+                $result = Get-TargetResource @getTargetResourceParameters
+
+                $result.FailoverClusterIPAddress | Should-BeNull
+            }
+
+            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+        }
+
+        Context 'When the Analysis Services service is not a cluster resource' {
+            BeforeAll {
+                Mock -CommandName Get-AnalysisServicesClusterProperties
+            }
+
+            It 'Should not return any cluster information' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                    $result.IsClustered | Should-BeFalse
+                    $result.FailoverClusterGroupName | Should-BeNull
+                    $result.FailoverClusterIPAddress | Should-BeNull
+                }
+
+                Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            }
+        }
+
+        Context 'When calling Test-TargetResource' {
+            BeforeAll {
+                InModuleScope -ScriptBlock {
+                    $script:mockTestTargetResourceParameters = @{
+                        Action                     = 'InstallFailoverCluster'
+                        InstanceName               = 'TEST'
+                        SourceCredential           = $null
+                        SourcePath                 = $TestDrive
+                        Features                   = 'AS'
+                        FailoverClusterGroupName   = 'SQL Server (TEST)'
+                        FailoverClusterIPAddress   = '10.0.0.20'
+                        FailoverClusterNetworkName = 'TestAsCluster'
+                    }
+                }
+            }
+
+            It 'Should return $true when the cluster values match' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    Test-TargetResource @mockTestTargetResourceParameters | Should-BeTrue
+                }
+            }
+
+            It 'Should return $false when <Name> does not match' -ForEach @(
+                @{ Name = 'FailoverClusterGroupName'; Value = 'SQL Server (OTHER)' }
+                @{ Name = 'FailoverClusterIPAddress'; Value = '10.0.0.99' }
+                @{ Name = 'FailoverClusterNetworkName'; Value = 'OtherCluster' }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $testTargetResourceParameters = $mockTestTargetResourceParameters.Clone()
+                    $testTargetResourceParameters.$Name = $Value
+
+                    Test-TargetResource @testTargetResourceParameters | Should-BeFalse
+                }
+
+                if ($Name -eq 'FailoverClusterNetworkName')
+                {
+                    # The mismatched name must not be connected to.
+                    Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+                }
             }
         }
     }
@@ -1814,9 +2244,110 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
                     $script:localizedData.ParameterSqlVersionNotAllowedForSetupActionUpgrade
                 )
 
-                { Test-TargetResource @mockTestTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
 
+        }
+    }
+
+    Context 'When the parameter Features is omitted' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features = ''
+                }
+            }
+        }
+
+        It 'Should not pass the parameter Features to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Remove('Features')
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                $null = Test-TargetResource @mockTestTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $PesterBoundParameters.Keys -notcontains 'Features'
+            } -Exactly -Scope It -Times 1
+        }
+    }
+
+    Context 'When the parameter Features does not contain SQLENGINE' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features                   = 'SQLENGINE,AS'
+                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                    FailoverClusterIPAddress   = '10.0.0.10'
+                    FailoverClusterNetworkName = 'TestDefaultCluster'
+                }
+            }
+        }
+
+        It 'Should pass the parameter Features unchanged to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                $null = Test-TargetResource @mockTestTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'AS'
+            } -Exactly -Scope It -Times 1
+        }
+
+        It 'Should also evaluate SQLENGINE for a failover cluster so the cluster parameters can be compared' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'AS,SQLENGINE'
+            } -Exactly -Scope It -Times 1
+        }
+
+        It 'Should not add SQLENGINE for a failover cluster when it already is one of the desired features' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockTestTargetResourceParameters.Features = 'sqlengine,AS'
+                $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $mockTestTargetResourceParameters.SourceCredential = $null
+                $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'sqlengine,AS'
+            } -Exactly -Scope It -Times 1
         }
     }
 
@@ -1841,10 +2372,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
 
             Context 'When using parameter SqlVersion' {
@@ -1860,10 +2391,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                         $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
 
-                    Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1893,10 +2424,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -1927,10 +2458,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -1942,8 +2473,8 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
                     }
                 }
 
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return '15'
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
                 }
 
                 Mock -CommandName Get-SQLInstanceMajorVersion -MockWith {
@@ -1962,10 +2493,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
     }
@@ -1990,10 +2521,27 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+
+            # Regression test for issue #1375.
+            It 'Should pass the desired features to Get-TargetResource' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                    $null = Test-TargetResource @mockTestTargetResourceParameters
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                    $Features -eq 'SQLEngine,Replication,Dq,Dqc,FullText,Rs,As,Is,Bol,Conn,Bc,Sdk,Mds,Ssms,Adv_Ssms'
+                } -Exactly -Scope It -Times 1
             }
         }
 
@@ -2026,10 +2574,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
 
             # Regression test when the variables were detected differently.
@@ -2053,10 +2601,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
 
@@ -2087,10 +2635,10 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-TargetResource -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
             }
         }
     }
@@ -2172,68 +2720,78 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
         $mockGetCimAssociatedInstance_MSCluster_ResourceToPossibleOwner = {
             return @(
-                (
-                    @($env:COMPUTERNAME, 'SQL01', 'SQL02') | ForEach-Object -Process {
-                        $node = $_
-                        New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_Node', 'root/MSCluster' |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value $node -PassThru -Force
-                        }
+                @($env:COMPUTERNAME, 'SQL01', 'SQL02') | ForEach-Object -Process {
+                    $cim = [Microsoft.Management.Infrastructure.CimInstance]::new('MSCluster_Node', 'root/MSCluster')
+                    $cim.CimInstanceProperties.Add(
+                        [Microsoft.Management.Infrastructure.CimProperty]::Create('Name', $_, [CimType]::String, 'Property, ReadOnly')
                     )
-                )
-            }
+                    $cim
+                }
+            )
+        }
 
-            $mockGetCimInstance_MSClusterResourceGroup_AvailableStorage = {
-                return @(
-                    (
-                        New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ResourceGroup', 'root/MSCluster' |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Available Storage' -PassThru -Force
+        $mockGetCimInstance_MSClusterResourceGroup_AvailableStorage = {
+            return @(
+                $cim = [Microsoft.Management.Infrastructure.CimInstance]::new('MSCluster_ResourceGroup', 'root/MSCluster')
+                $cim.CimInstanceProperties.Add(
+                    [Microsoft.Management.Infrastructure.CimProperty]::Create('Name', 'Available Storage', [CimType]::String, 'Property, ReadOnly')
                 )
+                $cim
             )
         }
 
         $mockGetCimInstance_MSClusterNetwork = {
             return @(
-                (
-                    $mockDynamicClusterSites | ForEach-Object -Process {
-                        $network = $_
+                $mockDynamicClusterSites | ForEach-Object -Process {
+                    $cim = [Microsoft.Management.Infrastructure.CimInstance]::new('MSCluster_Network', 'root/MSCluster')
+                    $cName = [Microsoft.Management.Infrastructure.CimProperty]::Create('Name', "$($_.Name)_Prod", [CimType]::String, 'Property, ReadOnly')
+                    $cim.CimInstanceProperties.Add($cName)
 
-                        New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_Network', 'root/MSCluster' |
-                            Add-Member -MemberType NoteProperty -Name 'Name' -Value "$($network.Name)_Prod" -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'Role' -Value 2 -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'Address' -Value $network.Address -PassThru -Force |
-                            Add-Member -MemberType NoteProperty -Name 'AddressMask' -Value $network.Mask -PassThru -Force
-                        }
-                    )
-                )
-            }
+                    $cRole = [Microsoft.Management.Infrastructure.CimProperty]::Create('Role', 1, [CimType]::UInt32, 'Property, ReadOnly')
+                    $cim.CimInstanceProperties.Add($cRole)
 
-            # Mock to return physical disks that are part of the "Available Storage" cluster role
-            $mockGetCimAssociatedInstance_MSCluster_ResourceGroupToResource = {
-                return @(
-                    (
-                        # $mockClusterDiskMap contains variables that are assigned dynamically (during runtime) before each test.
-                    (& $mockClusterDiskMap).Keys | ForEach-Object -Process {
-                            $diskName = $_
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_Resource', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value $diskName -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name 'State' -Value 2 -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name 'Type' -Value 'Physical Disk' -PassThru -Force
-                            }
-                        )
-                    )
+                    $cAddr = [Microsoft.Management.Infrastructure.CimProperty]::Create('Address', $_.Address, [CimType]::String, 'Property, ReadOnly')
+                    $cim.CimInstanceProperties.Add($cAddr)
+
+                    $cMask = [Microsoft.Management.Infrastructure.CimProperty]::Create('AddressMask', $_.Mask, [CimType]::String, 'Property, ReadOnly')
+                    $cim.CimInstanceProperties.Add($cMask)
+                    $cim
                 }
+            )
+        }
 
-                $mockGetCimAssociatedInstance_MSCluster_DiskPartition = {
-                    $clusterDiskName = $InputObject.Name
-
+        # Mock to return physical disks that are part of the "Available Storage" cluster role
+        $mockGetCimAssociatedInstance_MSCluster_ResourceGroupToResource = {
+            return @(
+                (
                     # $mockClusterDiskMap contains variables that are assigned dynamically (during runtime) before each test.
-                    $clusterDiskPath = (& $mockClusterDiskMap).$clusterDiskName
+                    (& $mockClusterDiskMap).Keys | ForEach-Object -Process {
+                        $diskName = $_
 
-                    return @(
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_DiskPartition', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Path' -Value $clusterDiskPath -PassThru -Force
+                        $cim = [Microsoft.Management.Infrastructure.CimInstance]::new('MSCluster_Resource', 'root/MSCluster')
+                        $cName = [Microsoft.Management.Infrastructure.CimProperty]::Create('Name', $_, [CimType]::String, 'Property, ReadOnly')
+                        $cim.CimInstanceProperties.Add($cName)
+
+                        $cState = [Microsoft.Management.Infrastructure.CimProperty]::Create('State', 2, [CimType]::UInt32, 'Property, ReadOnly')
+                        $cim.CimInstanceProperties.Add($cState)
+
+                        $cType = [Microsoft.Management.Infrastructure.CimProperty]::Create('Type', 'Physical Disk', [CimType]::String, 'Property, ReadOnly')
+                        $cim.CimInstanceProperties.Add($cType)
+
+                        $cim
+                    }
                 )
+            )
+        }
+
+        $mockGetCimAssociatedInstance_MSCluster_DiskPartition = {
+            $clusterDiskName = $InputObject.Name
+
+            # $mockClusterDiskMap contains variables that are assigned dynamically (during runtime) before each test.
+            $clusterDiskPath = (& $mockClusterDiskMap).$clusterDiskName
+
+            return @(
+                [PSCustomObject] @{ Path = $clusterDiskPath }
             )
         }
 
@@ -2265,13 +2823,13 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
         }
 
         $mockGetSqlMajorVersion = {
-            return $MockSqlMajorVersion
+            return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
         }
 
         # General mocks
         Mock -CommandName Get-PSDrive
         Mock -CommandName Import-SqlDscPreferredModule
-        Mock -CommandName Get-FilePathMajorVersion -MockWith $mockGetSqlMajorVersion
+        Mock -CommandName Get-FileVersion -MockWith $mockGetSqlMajorVersion
 
         # Mocking SharedDirectory and SharedWowDirectory (when not previously installed)
         Mock -CommandName Get-ItemProperty
@@ -2311,11 +2869,46 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SqlVersion       = '14.0'
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
             }
         }
     }
 
+    # Regression test for issue #1375.
+    Context 'When evaluating the current state' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Features = 'AS'
+                }
+            }
+
+            Mock -CommandName Start-SqlSetupProcess -MockWith {
+                return 0
+            }
+        }
+
+        It 'Should pass the desired features to Get-TargetResource' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockSetTargetResourceParameters = @{
+                    Features            = 'SQLENGINE'
+                    SQLSysAdminAccounts = 'COMPANY\User1'
+                    InstanceName        = 'MSSQLSERVER'
+                    SourceCredential    = $null
+                    SourcePath          = $TestDrive
+                    SqlVersion          = '15.0'
+                }
+
+                $null = Set-TargetResource @mockSetTargetResourceParameters
+            }
+
+            Should-Invoke -CommandName Get-TargetResource -ParameterFilter {
+                $Features -eq 'SQLENGINE'
+            } -Exactly -Scope It -Times 1
+        }
+    }
 
     Context 'When the system is not in the desired state' {
         Context 'When installing a default instance for major version <MockSqlMajorVersion>' -ForEach $testProductVersion {
@@ -2326,9 +2919,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             Features = ''
                         }
                     }
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2375,7 +2966,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     {
                         $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -Parameters $_ -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2432,10 +3025,10 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
                 }
             }
 
@@ -2446,9 +3039,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             Features = ''
                         }
                     }
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2459,7 +3050,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                         NpEnabled                    = 1
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2477,7 +3070,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
 
@@ -2488,9 +3081,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             Features = ''
                         }
                     }
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2501,7 +3092,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                         TcpEnabled                   = 1
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2518,7 +3111,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
 
@@ -2531,9 +3124,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Mock -CommandName Invoke-InstallationMediaCopy -MockWith $mockNewTemporaryFolder
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2542,7 +3133,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features                     = 'SQLENGINE'
                         SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2553,17 +3146,17 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             InstanceName        = 'MSSQLSERVER'
                             Features            = 'SQLENGINE'
                             SQLSysAdminAccounts = 'COMPANY\User1', 'COMPANY\SQLAdmins'
-                            SourceCredential    = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
+                            SourceCredential    = [System.Management.Automation.PSCredential]::new('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
                             SourcePath          = $mockSourcePathUNC
                         }
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
                 }
             }
 
@@ -2576,9 +3169,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Mock -CommandName Invoke-InstallationMediaCopy -MockWith $mockNewTemporaryFolder
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2587,7 +3178,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features                     = 'SQLENGINE'
                         SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2595,7 +3188,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             InstanceName        = 'MSSQLSERVER'
                             Features            = 'SQLENGINE'
                             SQLSysAdminAccounts = 'COMPANY\User1', 'COMPANY\SQLAdmins'
-                            SourceCredential    = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
+                            SourceCredential    = [System.Management.Automation.PSCredential]::new('COMPANY\sqladmin', ('dummyPassw0rd' | ConvertTo-SecureString -asPlainText -Force))
                             SourcePath          = '\\server\share'
                             ForceReboot         = $true
                             SuppressReboot      = $true
@@ -2604,10 +3197,10 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -2620,9 +3213,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                             Features = ''
                         }
                     }
-                }
 
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
@@ -2669,7 +3260,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     {
                         $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
                     }
+                }
 
+                It 'Should set the system in the desired state when feature is SQLENGINE' {
                     InModuleScope -Parameters $_ -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2728,18 +3321,18 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
 
-                    Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
-                    Should -Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Times 0 -Scope It
+                    Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
                 }
             }
         }
 
         Context 'When installing the database engine and disabling the Named Pipes protocol' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return 15
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2747,9 +3340,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features = ''
                     }
                 }
-            }
 
-            It 'Should set the system in the desired state when feature is SQLENGINE' {
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
@@ -2760,7 +3351,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                     NpEnabled                    = 0
                 }
+            }
 
+            It 'Should set the system in the desired state when feature is SQLENGINE' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -2777,60 +3370,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
             }
         }
 
         Context 'When installing the database engine and ProductcoveredBySA is true' {
-                BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return 16
-                    }
-
-                    Mock -CommandName Get-TargetResource -MockWith {
-                        return @{
-                            Features = ''
-                        }
-                    }
-                }
-
-                It 'Should set the system in the desired state when feature is SQLENGINE' {
-                    $mockStartSqlSetupProcessExpectedArgument = @{
-                        Quiet                        = 'True'
-                        IAcceptSQLServerLicenseTerms = 'True'
-                        Action                       = 'Install'
-                        InstanceName                 = 'MSSQLSERVER'
-                        Features                     = 'SQLENGINE'
-                        SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                        PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
-                        ProductCoveredBySA           = 'True'
-                    }
-
-                    InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
-                        $mockSetTargetResourceParameters = @{
-                            Features            = 'SQLENGINE'
-                            SQLSysAdminAccounts = 'COMPANY\User1', 'COMPANY\SQLAdmins'
-                            InstanceName        = 'MSSQLSERVER'
-                            SourceCredential    = $null
-                            SourcePath          = $TestDrive
-                            ProductKey          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
-                            ProductCoveredBySA  = $true
-                            ServerName          = 'host.company.local'
-                        }
-
-                        $null = Set-TargetResource @mockSetTargetResourceParameters
-                    }
-
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                }
-            }
-
-        Context 'When installing the database engine and disabling the TCP protocol' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return 15
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '16.0.0.0' }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2838,9 +3385,53 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features = ''
                     }
                 }
+
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Quiet                        = 'True'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Action                       = 'Install'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
+                    ProductCoveredBySA           = 'True'
+                }
             }
 
             It 'Should set the system in the desired state when feature is SQLENGINE' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockSetTargetResourceParameters = @{
+                        Features            = 'SQLENGINE'
+                        SQLSysAdminAccounts = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                        InstanceName        = 'MSSQLSERVER'
+                        SourceCredential    = $null
+                        SourcePath          = $TestDrive
+                        ProductKey          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
+                        ProductCoveredBySA  = $true
+                        ServerName          = 'host.company.local'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
+                }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When installing the database engine and disabling the TCP protocol' {
+            BeforeAll {
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
+                }
+
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        Features = ''
+                    }
+                }
+
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
@@ -2851,7 +3442,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                     TcpEnabled                   = 0
                 }
+            }
 
+            It 'Should set the system in the desired state when feature is SQLENGINE' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -2868,14 +3461,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
             }
         }
 
         Context 'When installing the database engine forcing to use english language in media' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return 15
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2883,9 +3476,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features = ''
                     }
                 }
-            }
 
-            It 'Should set the system in the desired state when feature is SQLENGINE' {
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
@@ -2896,7 +3487,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                     Enu                          = '' # The argument does not have a value
                 }
+            }
 
+            It 'Should set the system in the desired state when feature is SQLENGINE' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -2913,14 +3506,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
             }
         }
 
         Context 'When installing using a skip rule' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return 15
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2928,9 +3521,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features = ''
                     }
                 }
-            }
 
-            It 'Should call setup.exe with the correct skip rules as arguments' {
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
@@ -2941,7 +3532,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                     SkipRules                    = '"Cluster_VerifyForErrors"'
                 }
+            }
 
+            It 'Should call setup.exe with the correct skip rules as arguments' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -2958,14 +3551,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
             }
         }
 
         Context 'When installing using multiple skip rules' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return 15
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = '15.0.0.0' }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2973,9 +3566,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Features = ''
                     }
                 }
-            }
 
-            It 'Should call setup.exe with the correct skip rules as arguments' {
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
@@ -2986,7 +3577,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     PID                          = '1FAKE-2FAKE-3FAKE-4FAKE-5FAKE'
                     SkipRules                    = '"Cluster_IsWMIServiceOperational" "Cluster_VerifyForErrors" "ServerCoreBlockUnsupportedSxSCheck"'
                 }
+            }
 
+            It 'Should call setup.exe with the correct skip rules as arguments' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -3007,15 +3600,15 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
             }
         }
     }
 
     Context 'When setup process fails with an exit code' {
         BeforeAll {
-            Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                return 15
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '15.0.0.0' }
             }
 
             Mock -CommandName Get-TargetResource -MockWith {
@@ -3050,7 +3643,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                    $global:DSCMachineStatus | Should -Be 1
+                    $global:DSCMachineStatus | Should-Be 1
                 }
             }
         }
@@ -3077,8 +3670,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It
-                Should -Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Write-Warning -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
             }
         }
     }
@@ -3103,11 +3696,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Features = ''
                 }
             }
+
+            $mockStartSqlSetupProcessExpectedArgument = @{}
         }
 
         It 'Should throw when feature parameter contains ''SSMS'' when installing SQL Server 2016, 2017 or 2019' {
-            $mockStartSqlSetupProcessExpectedArgument = @{}
-
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -3118,13 +3711,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SourcePath       = $TestDrive
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw "*'SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "*'SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
         }
 
         It 'Should throw when feature parameter contains ''ADV_SSMS'' when installing SQL Server 2016, 2017 or 2019' {
-            $mockStartSqlSetupProcessExpectedArgument = @{}
-
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -3135,7 +3726,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SourcePath       = $TestDrive
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage "*'ADV_SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage "*'ADV_SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
         }
     }
@@ -3157,68 +3748,77 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Features = ''
                 }
             }
+
         }
 
-        It 'Should set the system in the desired state when feature is SSMS' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Quiet                        = 'True'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Action                       = 'Install'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SSMS'
+        Context 'When feature is SSMS' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Quiet                        = 'True'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Action                       = 'Install'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SSMS'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should set the system in the desired state' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    Features         = 'SSMS'
-                    InstanceName     = 'MSSQLSERVER'
-                    SourceCredential = $null
-                    SourcePath       = $TestDrive
+                    $mockSetTargetResourceParameters = @{
+                        Features         = 'SSMS'
+                        InstanceName     = 'MSSQLSERVER'
+                        SourceCredential = $null
+                        SourcePath       = $TestDrive
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                $null = Set-TargetResource @mockSetTargetResourceParameters
+                Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
             }
-
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
         }
 
-        It 'Should set the system in the desired state when feature is ADV_SSMS' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Quiet                        = 'True'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Action                       = 'Install'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'ADV_SSMS'
+        Context 'When feature is ADV_SSMS' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Quiet                        = 'True'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Action                       = 'Install'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'ADV_SSMS'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should set the system in the desired state' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    Features         = 'ADV_SSMS'
-                    InstanceName     = 'MSSQLSERVER'
-                    SourceCredential = $null
-                    SourcePath       = $TestDrive
+                    $mockSetTargetResourceParameters = @{
+                        Features         = 'ADV_SSMS'
+                        InstanceName     = 'MSSQLSERVER'
+                        SourceCredential = $null
+                        SourcePath       = $TestDrive
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                $null = Set-TargetResource @mockSetTargetResourceParameters
+                Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+                Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
             }
-
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
         }
     }
 
     # For testing AddNode action
     Context 'When action is set to ''AddNode''' {
         BeforeAll {
-            Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                return 15
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '15.0.0.0' }
             }
 
             Mock -CommandName Get-TargetResource -MockWith {
@@ -3242,9 +3842,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             Mock -CommandName Test-IPAddress -MockWith {
                 return $true
             }
-        }
 
-        It 'Should pass proper parameters to setup' {
             $mockStartSqlSetupProcessExpectedArgument = @{
                 IAcceptSQLServerLicenseTerms = 'True'
                 Quiet                        = 'True'
@@ -3258,7 +3856,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 AsSvcPassword                = 'AnalysisS3v!c3P@ssw0rd'
                 FailoverClusterIPAddresses   = 'IPv4;10.0.0.10;SiteA_Prod;255.255.255.0'
             }
+        }
 
+        It 'Should pass proper parameters to setup' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -3268,9 +3868,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Features                   = 'SQLENGINE,AS'
                     InstanceName               = 'MSSQLSERVER'
                     SourcePath                 = $TestDrive
-                    AgtSvcAccount              = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\AgentAccount', ('Ag3ntP@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
-                    SqlSvcAccount              = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\SqlAccount', ('SqlS3v!c3P@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
-                    ASSvcAccount               = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @('COMPANY\AnalysisAccount', ('AnalysisS3v!c3P@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
+                    AgtSvcAccount              = [System.Management.Automation.PSCredential]::new('COMPANY\AgentAccount', ('Ag3ntP@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
+                    SqlSvcAccount              = [System.Management.Automation.PSCredential]::new('COMPANY\SqlAccount', ('SqlS3v!c3P@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
+                    ASSvcAccount               = [System.Management.Automation.PSCredential]::new('COMPANY\AnalysisAccount', ('AnalysisS3v!c3P@ssw0rd' | ConvertTo-SecureString -AsPlainText -Force))
                     FailoverClusterNetworkName = 'TestDefaultCluster'
                     FailoverClusterIPAddress   = '10.0.0.10'
                     SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
@@ -3283,8 +3883,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
     Context 'When action is set to ''InstallFailoverCluster''' {
         BeforeAll {
-            Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                return 15
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '15.0.0.0' }
             }
 
             # Cluster shared volumes will be tested and mocked later on.
@@ -3338,9 +3938,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             Mock -CommandName Test-IPAddress -MockWith {
                 return $true
             }
-        }
 
-        It 'Should pass proper parameters to setup' {
             $mockStartSqlSetupProcessExpectedArgument = @{
                 Action                       = 'InstallFailoverCluster'
                 FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
@@ -3359,7 +3957,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                 FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
             }
+        }
 
+        It 'Should pass proper parameters to setup' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -3389,165 +3989,184 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             }
         }
 
-        It 'Should pass proper parameters to setup when only InstallSQLDataDir is assigned a path' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'InstallFailoverCluster'
-                FailoverClusterDisks         = 'SysData'
-                FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = 'E:\MSSQL\Data'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+        Context 'when only InstallSQLDataDir is assigned a path' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'InstallFailoverCluster'
+                    FailoverClusterDisks         = 'SysData'
+                    FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = 'E:\MSSQL\Data'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should pass proper parameters to setup' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'InstallFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'InstallFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
-        It 'Should pass proper parameters to setup when three variables are assigned the same drive, but different paths' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'InstallFailoverCluster'
-                FailoverClusterDisks         = 'SysData'
-                FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = 'E:\SQLData'
-                SQLUserDBDir                 = 'E:\SQLData\UserDb'
-                SQLUserDBLogDir              = 'E:\SQLData\UserDbLogs'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+        Context 'When three variables are assigned the same drive, but different paths' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'InstallFailoverCluster'
+                    FailoverClusterDisks         = 'SysData'
+                    FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = 'E:\SQLData'
+                    SQLUserDBDir                 = 'E:\SQLData\UserDb'
+                    SQLUserDBLogDir              = 'E:\SQLData\UserDbLogs'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should pass proper parameters to setup' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'InstallFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'InstallFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\SQLData\' # This ends with \ to test removal of paths ending with \
-                    SQLUserDBDir               = 'E:\SQLData\UserDb'
-                    SQLUserDBLogDir            = 'E:\SQLData\UserDbLogs'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\SQLData\' # This ends with \ to test removal of paths ending with \
+                        SQLUserDBDir               = 'E:\SQLData\UserDb'
+                        SQLUserDBLogDir            = 'E:\SQLData\UserDbLogs'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
-        It 'Should throw an error when one or more paths are not resolved to clustered storage' {
-            $mockStartSqlSetupProcessExpectedArgument = @{}
+        Context 'When one or more paths are not resolved to clustered storage' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{}
+            }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should throw an error' {
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'InstallFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
-                    SQLUserDBLogDir            = 'L:\MSSQL\Logs'
-                    SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
-                    SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
-                    SQLBackupDir               = 'O:\MSSQL\Backup'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'InstallFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        SQLUserDBLogDir            = 'L:\MSSQL\Logs'
+                        SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
+                        SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
+                        SQLBackupDir               = 'O:\MSSQL\Backup'
+
+                        SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
+                    }
+
+                    {
+                        Set-TargetResource @mockSetTargetResourceParameters
+                    } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
-
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
             }
         }
 
-        It 'Should build a DEFAULT address string when no network is specified in parameter FailoverClusterIPAddress' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'InstallFailoverCluster'
-                FailoverClusterIPAddresses   = 'DEFAULT'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
-                SQLUserDBDir                 = $mockDynamicSqlUserDatabasePath
-                SQLUserDBLogDir              = $mockDynamicSqlUserDatabaseLogPath
-                SQLTempDBDir                 = $mockDynamicSqlTempDatabasePath
-                SQLTempDBLogDir              = $mockDynamicSqlTempDatabaseLogPath
-                SQLBackupDir                 = $mockDynamicSqlBackupPath
-                FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+        Context 'When no network is specified in parameter FailoverClusterIPAddress' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'InstallFailoverCluster'
+                    FailoverClusterIPAddresses   = 'DEFAULT'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
+                    SQLUserDBDir                 = $mockDynamicSqlUserDatabasePath
+                    SQLUserDBLogDir              = $mockDynamicSqlUserDatabaseLogPath
+                    SQLTempDBDir                 = $mockDynamicSqlTempDatabasePath
+                    SQLTempDBLogDir              = $mockDynamicSqlTempDatabaseLogPath
+                    SQLBackupDir                 = $mockDynamicSqlBackupPath
+                    FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should build a DEFAULT address string' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'InstallFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'InstallFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
-                    SQLUserDBDir               = 'K:\MSSQL\Data'
-                    SQLUserDBLogDir            = 'L:\MSSQL\Logs'
-                    SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
-                    SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
-                    SQLBackupDir               = 'O:\MSSQL\Backup'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        SQLUserDBDir               = 'K:\MSSQL\Data'
+                        SQLUserDBLogDir            = 'L:\MSSQL\Logs'
+                        SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
+                        SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
+                        SQLBackupDir               = 'O:\MSSQL\Backup'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
@@ -3561,11 +4180,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Mock -CommandName Test-IPAddress -MockWith {
                     return $false
                 }
+
+                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error when an invalid IP Address is specified' {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -3591,7 +4210,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -3609,11 +4228,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.0.100'
                 }
+
+                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error ' {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -3639,7 +4258,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -3667,9 +4286,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.10.100' -and $NetworkID -eq '10.0.10.100'
                 }
-            }
 
-            It 'Should build a valid IP address string for a multi-subnet cluster' {
                 # Setting up the mock to return multiple sites.
                 $mockDynamicClusterSites = @(
                     @{
@@ -3684,7 +4301,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 )
 
-                $mockStartSqlSetupProcessExpectedArgument += @{
+                $mockStartSqlSetupProcessExpectedArgument = @{
                     FailoverClusterIPAddresses   = 'IPv4;10.0.0.10;SiteA_Prod;255.255.255.0; IPv4;10.0.10.100;SiteB_Prod;255.255.255.0'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
                     InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
@@ -3702,7 +4319,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                     FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
                 }
+            }
 
+            It 'Should build a valid IP address string for a multi-subnet cluster' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -3730,15 +4349,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                # Reverting the mock to return a single site.
-                $mockDynamicClusterSites = @(
-                    @{
-                        Name    = 'SiteA'
-                        Address = '10.0.0.10' # First site IP address
-                        Mask    = '255.255.255.0'
-                    }
-                )
             }
         }
 
@@ -3746,66 +4356,47 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             BeforeAll {
                 $mockGetCIMInstance_MSCluster_ClusterSharedVolume = {
                     return @(
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\SysData' -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\SQLData' -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\SQLLogs' -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\TempDBData' -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\TempDBLogs' -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'C:\ClusterStorage\SQLBackup' -PassThru -Force
-                        )
-                    )
+                        'C:\ClusterStorage\SysData'
+                        'C:\ClusterStorage\SQLData'
+                        'C:\ClusterStorage\SQLLogs'
+                        'C:\ClusterStorage\TempDBData'
+                        'C:\ClusterStorage\TempDBLogs'
+                        'C:\ClusterStorage\SQLBackup'
+                    ) | ForEach-Object { [PSCustomObject]@{ Name = $_ } }
                 }
 
                 $mockGetCIMInstance_MSCluster_ClusterSharedVolumeToResource = {
                     return @(
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\SysData' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL System Data Disk)' }) -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\SQLData' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL Data Disk)' }) -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\SQLLogs' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL Log Disk)' }) -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\TempDBData' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL TempDBData Disk)' }) -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\TempDBLogs' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL TempDBLog Disk)' }) -PassThru -Force
-                        ),
-                        (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance 'MSCluster_ClusterSharedVolume', 'root/MSCluster' |
-                                Add-Member -MemberType NoteProperty -Name GroupComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'C:\ClusterStorage\SQLBackup' }) -PassThru -Force |
-                                Add-Member -MemberType NoteProperty -Name PartComponent -Value (New-Object -TypeName PSObject -Property @{ Name = 'Cluster Virtual Disk (SQL Backup Disk)' }) -PassThru -Force
-                        )
-                    )
+                        @{
+                            Group = 'C:\ClusterStorage\SysData'
+                            Part  = 'Cluster Virtual Disk (SQL System Data Disk)'
+                        }
+                        @{
+                            Group = 'C:\ClusterStorage\SQLData'
+                            Part  = 'Cluster Virtual Disk (SQL Data Disk)'
+                        }
+                        @{
+                            Group = 'C:\ClusterStorage\SQLLogs'
+                            Part  = 'Cluster Virtual Disk (SQL Log Disk)'
+                        }
+                        @{
+                            Group = 'C:\ClusterStorage\TempDBData'
+                            Part  = 'Cluster Virtual Disk (SQL TempDBData Disk)'
+                        }
+                        @{
+                            Group = 'C:\ClusterStorage\TempDBLogs'
+                            Part  = 'Cluster Virtual Disk (SQL TempDBLog Disk)'
+                        }
+                        @{
+                            Group = 'C:\ClusterStorage\SQLBackup'
+                            Part  = 'Cluster Virtual Disk (SQL Backup Disk)'
+                        }
+                    ) | ForEach-Object {
+                        $cim = [Microsoft.Management.Infrastructure.CimInstance]::new('MSCluster_ClusterSharedVolume', 'root/MSCluster')
+                        $cim.PSObject.Properties.Add([PSNoteProperty]::new('GroupComponent', [PSCustomObject] @{ Name = $_.Group }))
+                        $cim.PSObject.Properties.Add([PSNoteProperty]::new('PartComponent', [PSCustomObject] @{ Name = $_.Part }))
+                        $cim
+                    }
                 }
 
                 Mock -CommandName Get-CimInstance -MockWith $mockGetCIMInstance_MSCluster_ClusterSharedVolume -ParameterFilter {
@@ -3815,9 +4406,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Mock -CommandName Get-CimInstance -MockWith $mockGetCIMInstance_MSCluster_ClusterSharedVolumeToResource -ParameterFilter {
                     $ClassName -eq 'MSCluster_ClusterSharedVolumeToResource'
                 }
-            }
 
-            It 'Should pass proper parameters to setup' {
                 $mockStartSqlSetupProcessExpectedArgument = @{
                     Action                       = 'InstallFailoverCluster'
                     FailoverClusterDisks         = 'Cluster Virtual Disk (SQL Backup Disk); Cluster Virtual Disk (SQL Data Disk); Cluster Virtual Disk (SQL Log Disk); Cluster Virtual Disk (SQL System Data Disk); Cluster Virtual Disk (SQL TempDBData Disk); Cluster Virtual Disk (SQL TempDBLog Disk)'
@@ -3836,7 +4425,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                     FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
                 }
+            }
 
+            It 'Should pass proper parameters to setup' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -3867,7 +4458,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             }
 
             Context 'When Cluster Shared volumes are the same for one or more parameters' {
-                It 'Should pass proper parameters to setup' {
+                BeforeAll {
                     $mockStartSqlSetupProcessExpectedArgument = @{
                         Action                       = 'InstallFailoverCluster'
                         FailoverClusterDisks         = 'Cluster Virtual Disk (SQL Backup Disk); Cluster Virtual Disk (SQL Data Disk)'
@@ -3886,7 +4477,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                         FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
                     }
+                }
 
+                It 'Should pass proper parameters to setup' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -3921,8 +4514,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
     Context 'When action is set to ''PrepareFailoverCluster''' {
         BeforeAll {
-            Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                return 15
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '15.0.0.0' }
             }
 
             Mock -CommandName Get-TargetResource -MockWith {
@@ -3952,9 +4545,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             Mock -CommandName Get-CimInstance -ParameterFilter {
                 ($Namespace -eq 'root/MSCluster') -and ($ClassName -eq 'MSCluster_Network') -and ($Filter -eq 'Role >= 2')
             }
-        }
 
-        It 'Should pass correct arguments to the setup process' {
             $mockStartSqlSetupProcessExpectedArgument = @{
                 Action                       = 'PrepareFailoverCluster'
                 IAcceptSQLServerLicenseTerms = 'True'
@@ -3962,7 +4553,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 InstanceName                 = 'MSSQLSERVER'
                 Features                     = 'SQLENGINE'
             }
+        }
 
+        It 'Should pass correct arguments to the setup process' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -3978,36 +4571,36 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 $null = Set-TargetResource @mockSetTargetResourceParameters
             }
 
-            Should -Invoke -CommandName Get-PSDrive -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Test-TargetResource -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
 
-            Should -Invoke -CommandName Get-CimInstance -ParameterFilter {
+            Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 ($Namespace -eq 'root/MSCluster') -and ($ClassName -eq 'MSCluster_ResourceGroup') -and ($Filter -eq "Name = 'Available Storage'")
-            } -Exactly -Times 0 -Scope It
+            } -Scope It -Times 0
 
-            Should -Invoke -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            Should-Invoke -CommandName Get-CimAssociatedInstance -Exactly -ParameterFilter {
                 ($Association -eq 'MSCluster_ResourceGroupToResource') -and ($ResultClassName -eq 'MSCluster_Resource')
-            } -Exactly -Times 0 -Scope It
+            } -Scope It -Times 0
 
-            Should -Invoke -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            Should-Invoke -CommandName Get-CimAssociatedInstance -Exactly -ParameterFilter {
                 $Association -eq 'MSCluster_ResourceToPossibleOwner'
-            } -Exactly -Times 0 -Scope It
+            } -Scope It -Times 0
 
-            Should -Invoke -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            Should-Invoke -CommandName Get-CimAssociatedInstance -Exactly -ParameterFilter {
                 $ResultClass -eq 'MSCluster_DiskPartition'
-            } -Exactly -Times 0 -Scope It
+            } -Scope It -Times 0
 
-            Should -Invoke -CommandName Get-CimInstance -ParameterFilter {
+            Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 ($Namespace -eq 'root/MSCluster') -and ($ClassName -eq 'MSCluster_Network') -and ($Filter -eq 'Role >= 2')
-            } -Exactly -Times 0 -Scope It
+            } -Scope It -Times 0
         }
     }
 
     Context 'When action is set to ''CompleteFailoverCluster''' {
         BeforeAll {
-            Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                return 15
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '15.0.0.0' }
             }
 
             # Cluster shared volumes will be tested and mocked later on.
@@ -4061,9 +4654,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             Mock -CommandName Test-IPAddress -MockWith {
                 return $true
             }
-        }
 
-        It 'Should pass proper parameters to setup' {
             $mockStartSqlSetupProcessExpectedArgument = @{
                 Action                       = 'CompleteFailoverCluster'
                 FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
@@ -4082,7 +4673,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                 FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
             }
+        }
 
+        It 'Should pass proper parameters to setup' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
@@ -4112,165 +4705,183 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             }
         }
 
-        It 'Should pass proper parameters to setup when only InstallSQLDataDir is assigned a path' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'CompleteFailoverCluster'
-                FailoverClusterDisks         = 'SysData'
-                FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = 'E:\MSSQL\Data'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+        Context 'When only InstallSQLDataDir is assigned a path' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'CompleteFailoverCluster'
+                    FailoverClusterDisks         = 'SysData'
+                    FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = 'E:\MSSQL\Data'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should pass proper parameters to setup' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'CompleteFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'CompleteFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
-        It 'Should pass proper parameters to setup when three variables are assigned the same drive, but different paths' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'CompleteFailoverCluster'
-                FailoverClusterDisks         = 'SysData'
-                FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = 'E:\SQLData'
-                SQLUserDBDir                 = 'E:\SQLData\UserDb'
-                SQLUserDBLogDir              = 'E:\SQLData\UserDbLogs'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+        Context 'When three variables are assigned the same drive, but different paths' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'CompleteFailoverCluster'
+                    FailoverClusterDisks         = 'SysData'
+                    FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = 'E:\SQLData'
+                    SQLUserDBDir                 = 'E:\SQLData\UserDb'
+                    SQLUserDBLogDir              = 'E:\SQLData\UserDbLogs'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should pass proper parameters to setup' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'CompleteFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'CompleteFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\SQLData\' # This ends with \ to test removal of paths ending with \
-                    SQLUserDBDir               = 'E:\SQLData\UserDb'
-                    SQLUserDBLogDir            = 'E:\SQLData\UserDbLogs'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\SQLData\' # This ends with \ to test removal of paths ending with \
+                        SQLUserDBDir               = 'E:\SQLData\UserDb'
+                        SQLUserDBLogDir            = 'E:\SQLData\UserDbLogs'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
-        It 'Should throw an error when one or more paths are not resolved to clustered storage' {
-            $mockStartSqlSetupProcessExpectedArgument = @{}
+        Context 'When one or more paths are not resolved to clustered storage' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{}
+            }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should throw an error' {
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'CompleteFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
-                    FailoverClusterIPAddress   = '10.0.0.10'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
-                    SQLUserDBLogDir            = 'L:\MSSQL\Logs'
-                    SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
-                    SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
-                    SQLBackupDir               = 'O:\MSSQL\Backup'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'CompleteFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                        FailoverClusterIPAddress   = '10.0.0.10'
 
-                    SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        SQLUserDBLogDir            = 'L:\MSSQL\Logs'
+                        SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
+                        SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
+                        SQLBackupDir               = 'O:\MSSQL\Backup'
+
+                        SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
+                    }
+
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
-
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
             }
         }
 
-        It 'Should build a DEFAULT address string when no network is specified in parameter FailoverClusterIPAddress' {
-            $mockStartSqlSetupProcessExpectedArgument = @{
-                Action                       = 'CompleteFailoverCluster'
-                FailoverClusterIPAddresses   = 'DEFAULT'
-                FailoverClusterNetworkName   = 'TestDefaultCluster'
-                InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
-                SQLUserDBDir                 = $mockDynamicSqlUserDatabasePath
-                SQLUserDBLogDir              = $mockDynamicSqlUserDatabaseLogPath
-                SQLTempDBDir                 = $mockDynamicSqlTempDatabasePath
-                SQLTempDBLogDir              = $mockDynamicSqlTempDatabaseLogPath
-                SQLBackupDir                 = $mockDynamicSqlBackupPath
-                FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
-                IAcceptSQLServerLicenseTerms = 'True'
-                Quiet                        = 'True'
-                InstanceName                 = 'MSSQLSERVER'
-                Features                     = 'SQLENGINE'
-                SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
-                FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+
+        Context 'When no network is specified in parameter FailoverClusterIPAddress' {
+            BeforeAll {
+                $mockStartSqlSetupProcessExpectedArgument = @{
+                    Action                       = 'CompleteFailoverCluster'
+                    FailoverClusterIPAddresses   = 'DEFAULT'
+                    FailoverClusterNetworkName   = 'TestDefaultCluster'
+                    InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
+                    SQLUserDBDir                 = $mockDynamicSqlUserDatabasePath
+                    SQLUserDBLogDir              = $mockDynamicSqlUserDatabaseLogPath
+                    SQLTempDBDir                 = $mockDynamicSqlTempDatabasePath
+                    SQLTempDBLogDir              = $mockDynamicSqlTempDatabaseLogPath
+                    SQLBackupDir                 = $mockDynamicSqlBackupPath
+                    FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
+                    IAcceptSQLServerLicenseTerms = 'True'
+                    Quiet                        = 'True'
+                    InstanceName                 = 'MSSQLSERVER'
+                    Features                     = 'SQLENGINE'
+                    SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
+                    FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
+                }
             }
 
-            InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
+            It 'Should build a DEFAULT address string' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                $mockSetTargetResourceParameters = @{
-                    SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
+                    $mockSetTargetResourceParameters = @{
+                        SQLSysAdminAccounts        = 'COMPANY\User1', 'COMPANY\SQLAdmins'
 
-                    # Feature support is tested elsewhere, so just include the minimum.
-                    Features                   = 'SQLEngine'
+                        # Feature support is tested elsewhere, so just include the minimum.
+                        Features                   = 'SQLEngine'
 
-                    InstanceName               = 'MSSQLSERVER'
-                    SourcePath                 = $TestDrive
-                    Action                     = 'CompleteFailoverCluster'
-                    FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
-                    FailoverClusterNetworkName = 'TestDefaultCluster'
+                        InstanceName               = 'MSSQLSERVER'
+                        SourcePath                 = $TestDrive
+                        Action                     = 'CompleteFailoverCluster'
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
 
-                    # Ensure we use "clustered" disks for our paths
-                    InstallSQLDataDir          = 'E:\MSSQL\Data'
-                    SQLUserDBDir               = 'K:\MSSQL\Data'
-                    SQLUserDBLogDir            = 'L:\MSSQL\Logs'
-                    SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
-                    SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
-                    SQLBackupDir               = 'O:\MSSQL\Backup'
+                        # Ensure we use "clustered" disks for our paths
+                        InstallSQLDataDir          = 'E:\MSSQL\Data'
+                        SQLUserDBDir               = 'K:\MSSQL\Data'
+                        SQLUserDBLogDir            = 'L:\MSSQL\Logs'
+                        SQLTempDbDir               = 'M:\MSSQL\TempDb\Data'
+                        SQLTempDbLogDir            = 'N:\MSSQL\TempDb\Logs'
+                        SQLBackupDir               = 'O:\MSSQL\Backup'
+                    }
+
+                    $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                $null = Set-TargetResource @mockSetTargetResourceParameters
             }
         }
 
@@ -4284,11 +4895,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Mock -CommandName Test-IPAddress -MockWith {
                     return $false
                 }
+
+                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error when an invalid IP Address is specified' {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -4314,7 +4925,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -4332,11 +4943,11 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.0.100'
                 }
+
+                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error ' {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -4362,7 +4973,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -4390,9 +5001,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.10.100' -and $NetworkID -eq '10.0.10.100'
                 }
-            }
 
-            It 'Should build a valid IP address string for a multi-subnet cluster' {
                 # Setting up the mock to return multiple sites.
                 $mockDynamicClusterSites = @(
                     @{
@@ -4407,7 +5016,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 )
 
-                $mockStartSqlSetupProcessExpectedArgument += @{
+                $mockStartSqlSetupProcessExpectedArgument = @{
                     FailoverClusterIPAddresses   = 'IPv4;10.0.0.10;SiteA_Prod;255.255.255.0; IPv4;10.0.10.100;SiteB_Prod;255.255.255.0'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
                     InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
@@ -4425,7 +5034,20 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SQLSysAdminAccounts          = 'COMPANY\sqladmin COMPANY\SQLAdmins COMPANY\User1'
                     FailoverClusterGroup         = 'SQL Server (MSSQLSERVER)'
                 }
+            }
 
+            AfterAll {
+                # Reverting the mock to return a single site.
+                $mockDynamicClusterSites = @(
+                    @{
+                        Name    = 'SiteA'
+                        Address = '10.0.0.10' # First site IP address
+                        Mask    = '255.255.255.0'
+                    }
+                )
+            }
+
+            It 'Should build a valid IP address string for a multi-subnet cluster' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
@@ -4453,15 +5075,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
-
-                # Reverting the mock to return a single site.
-                $mockDynamicClusterSites = @(
-                    @{
-                        Name    = 'SiteA'
-                        Address = '10.0.0.10' # First site IP address
-                        Mask    = '255.255.255.0'
-                    }
-                )
             }
         }
     }
@@ -4471,44 +5084,38 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
     BeforeAll {
         InModuleScope -ScriptBlock {
             $mockServiceAccountPassword = ConvertTo-SecureString 'Password' -AsPlainText -Force
-
-            $script:mockSystemServiceAccount = `
-                New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList 'NT AUTHORITY\SYSTEM', $mockServiceAccountPassword
-
-            $script:mockVirtualServiceAccount = `
-                New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList 'NT SERVICE\MSSQLSERVER', $mockServiceAccountPassword
-
-            $script:mockManagedServiceAccount = `
-                New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList 'COMPANY\ManagedAccount$', $mockServiceAccountPassword
-
-            $script:mockDomainServiceAccount = `
-                New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList 'COMPANY\sql.service', $mockServiceAccountPassword
-
-            $script:mockDomainServiceAccountContainingDollarSign = `
-                New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList 'COMPANY\$sql.service', $mockServiceAccountPassword
+            $script:mockSystemServiceAccount = [System.Management.Automation.PSCredential]::new('NT AUTHORITY\SYSTEM', $mockServiceAccountPassword)
+            $script:mockVirtualServiceAccount = [System.Management.Automation.PSCredential]::new('NT SERVICE\MSSQLSERVER', $mockServiceAccountPassword)
+            $script:mockManagedServiceAccount = [System.Management.Automation.PSCredential]::new('COMPANY\ManagedAccount$', $mockServiceAccountPassword)
+            $script:mockDomainServiceAccount = [System.Management.Automation.PSCredential]::new('COMPANY\sql.service', $mockServiceAccountPassword)
+            $script:mockDomainServiceAccountContainingDollarSign = [System.Management.Automation.PSCredential]::new('COMPANY\$sql.service', $mockServiceAccountPassword)
         }
     }
 
-    Context 'When service type is <_>' -ForEach @(
-        @{
-            MockServiceType = 'SQL'
-        }
-        @{
-            MockServiceType = 'AGT'
-        }
-        @{
-            MockServiceType = 'IS'
-        }
-        @{
-            MockServiceType = 'RS'
-        }
-        @{
-            MockServiceType = 'AS'
-        }
-        @{
-            MockServiceType = 'FT'
-        }
-    ) {
+    BeforeDiscovery {
+        $testCases = @(
+            @{
+                MockServiceType = 'SQL'
+            }
+            @{
+                MockServiceType = 'AGT'
+            }
+            @{
+                MockServiceType = 'IS'
+            }
+            @{
+                MockServiceType = 'RS'
+            }
+            @{
+                MockServiceType = 'AS'
+            }
+            @{
+                MockServiceType = 'FT'
+            }
+        )
+    }
+
+    Context 'When service type is <_>' -ForEach $testCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $script:mockAccountArgumentName = '{0}SVCACCOUNT' -f $MockServiceType
@@ -4522,8 +5129,8 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
 
                 $result = Get-ServiceAccountParameters -ServiceAccount $mockSystemServiceAccount -ServiceType $MockServiceType
 
-                $result.$mockAccountArgumentName | Should -BeExactly $mockSystemServiceAccount.UserName
-                $result.ContainsKey($mockPasswordArgumentName) | Should -BeFalse
+                $result.$mockAccountArgumentName | Should-BeString -CaseSensitive $mockSystemServiceAccount.UserName
+                $result.ContainsKey($mockPasswordArgumentName) | Should-BeFalse
             }
         }
 
@@ -4533,8 +5140,8 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
 
                 $result = Get-ServiceAccountParameters -ServiceAccount $mockVirtualServiceAccount -ServiceType $MockServiceType
 
-                $result.$mockAccountArgumentName | Should -BeExactly $mockVirtualServiceAccount.UserName
-                $result.ContainsKey($mockPasswordArgumentName) | Should -BeFalse
+                $result.$mockAccountArgumentName | Should-BeString -CaseSensitive $mockVirtualServiceAccount.UserName
+                $result.ContainsKey($mockPasswordArgumentName) | Should-BeFalse
             }
         }
 
@@ -4544,8 +5151,8 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
 
                 $result = Get-ServiceAccountParameters -ServiceAccount $mockManagedServiceAccount -ServiceType $MockServiceType
 
-                $result.$mockAccountArgumentName | Should -BeExactly $mockManagedServiceAccount.UserName
-                $result.ContainsKey($mockPasswordArgumentName) | Should -BeFalse
+                $result.$mockAccountArgumentName | Should-BeString -CaseSensitive $mockManagedServiceAccount.UserName
+                $result.ContainsKey($mockPasswordArgumentName) | Should-BeFalse
             }
         }
 
@@ -4555,8 +5162,8 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
 
                 $result = Get-ServiceAccountParameters -ServiceAccount $mockDomainServiceAccount -ServiceType $MockServiceType
 
-                $result.$mockAccountArgumentName | Should -BeExactly $mockDomainServiceAccount.UserName
-                $result.$mockPasswordArgumentName | Should -BeExactly $mockDomainServiceAccount.GetNetworkCredential().Password
+                $result.$mockAccountArgumentName | Should-BeString -CaseSensitive $mockDomainServiceAccount.UserName
+                $result.$mockPasswordArgumentName | Should-BeString -CaseSensitive $mockDomainServiceAccount.GetNetworkCredential().Password
             }
         }
 
@@ -4567,8 +5174,8 @@ Describe 'Get-ServiceAccountParameters' -Tag 'Helper' {
 
                 $result = Get-ServiceAccountParameters -ServiceAccount $mockDomainServiceAccountContainingDollarSign -ServiceType $MockServiceType
 
-                $result.$mockAccountArgumentName | Should -BeExactly $mockDomainServiceAccountContainingDollarSign.UserName
-                $result.$mockPasswordArgumentName | Should -BeExactly $mockDomainServiceAccountContainingDollarSign.GetNetworkCredential().Password
+                $result.$mockAccountArgumentName | Should-BeString -CaseSensitive $mockDomainServiceAccountContainingDollarSign.UserName
+                $result.$mockPasswordArgumentName | Should-BeString -CaseSensitive $mockDomainServiceAccountContainingDollarSign.GetNetworkCredential().Password
             }
         }
     }
@@ -4581,10 +5188,7 @@ Describe 'Get-InstalledSharedFeatures' -Tag 'Helper' {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\140\ConfigurationState'
             } -MockWith {
                 return @(
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'UnknownKey' -Value 1 -PassThru -Force
-                    )
+                    ([PSCustomObject]@{ UnknownKey = 1 })
                 )
             }
         }
@@ -4595,7 +5199,7 @@ Describe 'Get-InstalledSharedFeatures' -Tag 'Helper' {
 
                 $getInstalledSharedFeaturesResult = Get-InstalledSharedFeatures -SqlServerMajorVersion 14
 
-                $getInstalledSharedFeaturesResult | Should -HaveCount 0
+                $getInstalledSharedFeaturesResult | Should-BeCollection -Count 0
             }
         }
     }
@@ -4606,15 +5210,14 @@ Describe 'Get-InstalledSharedFeatures' -Tag 'Helper' {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\140\ConfigurationState'
             } -MockWith {
                 return @(
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'SQL_DQ_CLIENT_Full' -Value 1 -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'SQL_BOL_Components' -Value 1 -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'Connectivity_Full' -Value 1 -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'Tools_Legacy_Full' -Value 1 -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'SDK_Full' -Value 1 -PassThru |
-                            Add-Member -MemberType NoteProperty -Name 'MDSCoreFeature' -Value 1 -PassThru -Force
-                    )
+                    [PSCustomObject]@{
+                        SQL_DQ_CLIENT_Full = 1
+                        SQL_BOL_Components = 1
+                        Connectivity_Full  = 1
+                        Tools_Legacy_Full  = 1
+                        SDK_Full           = 1
+                        MDSCoreFeature     = 1
+                    }
                 )
             }
         }
@@ -4625,13 +5228,13 @@ Describe 'Get-InstalledSharedFeatures' -Tag 'Helper' {
 
                 $getInstalledSharedFeaturesResult = Get-InstalledSharedFeatures -SqlServerMajorVersion 14
 
-                $getInstalledSharedFeaturesResult | Should -HaveCount 6
-                $getInstalledSharedFeaturesResult | Should -Contain 'DQC'
-                $getInstalledSharedFeaturesResult | Should -Contain 'BOL'
-                $getInstalledSharedFeaturesResult | Should -Contain 'CONN'
-                $getInstalledSharedFeaturesResult | Should -Contain 'BC'
-                $getInstalledSharedFeaturesResult | Should -Contain 'SDK'
-                $getInstalledSharedFeaturesResult | Should -Contain 'MDS'
+                $getInstalledSharedFeaturesResult | Should-BeCollection -Count 6
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'DQC'
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'BOL'
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'CONN'
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'BC'
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'SDK'
+                $getInstalledSharedFeaturesResult | Should-ContainCollection 'MDS'
             }
         }
     }
@@ -4643,7 +5246,7 @@ Describe 'Test-FeatureFlag' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                Test-FeatureFlag -FeatureFlag $null -TestFlag 'MyFlag' | Should -BeFalse
+                Test-FeatureFlag -FeatureFlag $null -TestFlag 'MyFlag' | Should-BeFalse
             }
         }
     }
@@ -4653,7 +5256,7 @@ Describe 'Test-FeatureFlag' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                Test-FeatureFlag -FeatureFlag @('FirstFlag', 'SecondFlag') -TestFlag 'SecondFlag' | Should -BeTrue
+                Test-FeatureFlag -FeatureFlag @('FirstFlag', 'SecondFlag') -TestFlag 'SecondFlag' | Should-BeTrue
             }
         }
     }
@@ -4663,7 +5266,7 @@ Describe 'Test-FeatureFlag' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                Test-FeatureFlag -FeatureFlag @('MyFlag2') -TestFlag 'MyFlag' | Should -BeFalse
+                Test-FeatureFlag -FeatureFlag @('MyFlag2') -TestFlag 'MyFlag' | Should-BeFalse
             }
         }
     }
@@ -4683,13 +5286,13 @@ Describe 'Get-FullInstanceId' -Tag 'Helper' {
 
                 $result = Get-FullInstanceId -InstanceName 'MSSQLSERVER'
 
-                $result | Should -Be 'MSSQL14.MSSQLSERVER'
+                $result | Should-Be 'MSSQL14.MSSQLSERVER'
             }
 
-            Should -Invoke -CommandName Get-RegistryPropertyValue -ParameterFilter {
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' `
                     -and $Name -eq 'MSSQLSERVER'
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
     }
 
@@ -4706,13 +5309,13 @@ Describe 'Get-FullInstanceId' -Tag 'Helper' {
 
                 $result = Get-FullInstanceId -InstanceName 'NAMED'
 
-                $result | Should -Be 'MSSQL14.NAMED'
+                $result | Should-Be 'MSSQL14.NAMED'
             }
 
-            Should -Invoke -CommandName Get-RegistryPropertyValue -ParameterFilter {
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' `
                     -and $Name -eq 'NAMED'
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
     }
 }
@@ -4739,15 +5342,15 @@ Describe 'Get-SqlEngineProperties' -Tag 'Helper' {
             }
 
             $mockConnectSQL = {
-                return New-Object -TypeName 'Object' |
-                    Add-Member -MemberType 'NoteProperty' -Name 'Collation' -Value 'Finnish_Swedish_CI_AS' -PassThru |
-                    Add-Member -MemberType 'NoteProperty' -Name 'IsClustered' -Value $true -PassThru |
-                    Add-Member -MemberType 'NoteProperty' -Name 'InstallDataDirectory' -Value 'E:\MSSQL\Data' -PassThru |
-                    Add-Member -MemberType 'NoteProperty' -Name 'DefaultFile' -Value 'K:\MSSQL\Data' -PassThru |
-                    Add-Member -MemberType 'NoteProperty' -Name 'DefaultLog' -Value 'L:\MSSQL\Logs' -PassThru |
-                    Add-Member -MemberType 'NoteProperty' -Name 'BackupDirectory' -Value 'O:\MSSQL\Backup' -PassThru |
-                    # This value is set dynamically in BeforeEach-blocks.
-                    Add-Member -MemberType 'NoteProperty' -Name 'LoginMode' -Value $mockDynamicSqlLoginMode -PassThru -Force
+                [PSCustomObject] @{
+                    Collation            = 'Finnish_Swedish_CI_AS'
+                    IsClustered          = $true
+                    InstallDataDirectory = 'E:\MSSQL\Data'
+                    DefaultFile          = 'K:\MSSQL\Data'
+                    DefaultLog           = 'L:\MSSQL\Logs'
+                    BackupDirectory      = 'O:\MSSQL\Backup'
+                    LoginMode            = $mockDynamicSqlLoginMode
+                }
             }
 
             Mock -CommandName Connect-SQL -MockWith $mockConnectSQL
@@ -4759,17 +5362,17 @@ Describe 'Get-SqlEngineProperties' -Tag 'Helper' {
 
                 $result = Get-SqlEngineProperties -ServerName 'localhost' -InstanceName 'MSSQLSERVER'
 
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlSvcStartupType | Should -Be 'Automatic'
-                $result.AgtSvcStartupType | Should -Be 'Automatic'
-                $result.SQLCollation | Should -Be 'Finnish_Swedish_CI_AS'
-                $result.IsClustered | Should -BeTrue
-                $result.InstallSQLDataDir | Should -Be 'E:\MSSQL\Data'
-                $result.SQLUserDBDir | Should -Be 'K:\MSSQL\Data'
-                $result.SQLUserDBLogDir | Should -Be 'L:\MSSQL\Logs'
-                $result.SQLBackupDir | Should -Be 'O:\MSSQL\Backup'
-                $result.SecurityMode | Should -BeNullOrEmpty
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlSvcStartupType | Should-Be 'Automatic'
+                $result.AgtSvcStartupType | Should-Be 'Automatic'
+                $result.SQLCollation | Should-Be 'Finnish_Swedish_CI_AS'
+                $result.IsClustered | Should-BeTrue
+                $result.InstallSQLDataDir | Should-Be 'E:\MSSQL\Data'
+                $result.SQLUserDBDir | Should-Be 'K:\MSSQL\Data'
+                $result.SQLUserDBLogDir | Should-Be 'L:\MSSQL\Logs'
+                $result.SQLBackupDir | Should-Be 'O:\MSSQL\Backup'
+                $result.SecurityMode | Should-BeFalsy
             }
         }
 
@@ -4784,7 +5387,7 @@ Describe 'Get-SqlEngineProperties' -Tag 'Helper' {
 
                     $result = Get-SqlEngineProperties -ServerName 'localhost' -InstanceName 'MSSQLSERVER'
 
-                    $result.SecurityMode | Should -BeNullOrEmpty
+                    $result.SecurityMode | Should-BeFalsy
                 }
             }
         }
@@ -4800,7 +5403,7 @@ Describe 'Get-SqlEngineProperties' -Tag 'Helper' {
 
                     $result = Get-SqlEngineProperties -ServerName 'localhost' -InstanceName 'MSSQLSERVER'
 
-                    $result.SecurityMode | Should -BeExactly 'SQL'
+                    $result.SecurityMode | Should-BeString -CaseSensitive 'SQL'
                 }
             }
         }
@@ -4839,10 +5442,10 @@ Describe 'Get-SqlEngineProperties' -Tag 'Helper' {
 
                 $result = Get-SqlEngineProperties -ServerName 'localhost' -InstanceName 'TEST'
 
-                $result.SQLSvcAccountUsername | Should -Be 'COMPANY\SqlAccount'
-                $result.AgtSvcAccountUsername | Should -Be 'COMPANY\AgentAccount'
-                $result.SqlSvcStartupType | Should -Be 'Automatic'
-                $result.AgtSvcStartupType | Should -Be 'Automatic'
+                $result.SQLSvcAccountUsername | Should-Be 'COMPANY\SqlAccount'
+                $result.AgtSvcAccountUsername | Should-Be 'COMPANY\AgentAccount'
+                $result.SqlSvcStartupType | Should-Be 'Automatic'
+                $result.AgtSvcStartupType | Should-Be 'Automatic'
             }
         }
     }
@@ -4861,7 +5464,41 @@ Describe 'Test-IsReplicationFeatureInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
-                    Should -BeTrue
+                    Should-BeTrue
+            }
+        }
+    }
+
+    Context 'When replication feature is installed on a failover cluster instance' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 2
+            }
+        }
+
+        It 'Should return $true' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
+                    Should-BeTrue
+            }
+        }
+    }
+
+    Context 'When the replication configuration state value is not 1 or 2' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 3
+            }
+        }
+
+        It 'Should return $false' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
+                    Should-BeFalse
             }
         }
     }
@@ -4878,7 +5515,7 @@ Describe 'Test-IsReplicationFeatureInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 Test-IsReplicationFeatureInstalled -InstanceName 'MSSQLSERVER' |
-                    Should -BeFalse
+                    Should-BeFalse
             }
         }
     }
@@ -4889,10 +5526,9 @@ Describe 'Test-IsDQComponentInstalled' -Tag 'Helper' {
         BeforeAll {
             $mockGetItemProperty = {
                 return @(
-                    (
-                        New-Object -TypeName Object |
-                            Add-Member -MemberType NoteProperty -Name 'DQ_Components' -Value 1 -PassThru -Force
-                    )
+                    [PSCustomObject] @{
+                        DQ_Components = 1
+                    }
                 )
             }
 
@@ -4904,7 +5540,7 @@ Describe 'Test-IsDQComponentInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 Test-IsDQComponentInstalled -InstanceName 'MSSQLSERVER' -SqlServerMajorVersion '14' |
-                    Should -BeTrue
+                    Should-BeTrue
             }
         }
     }
@@ -4919,7 +5555,7 @@ Describe 'Test-IsDQComponentInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 Test-IsDQComponentInstalled -InstanceName 'MSSQLSERVER' -SqlServerMajorVersion '14' |
-                    Should -BeFalse
+                    Should-BeFalse
             }
         }
     }
@@ -4937,7 +5573,7 @@ Describe 'Get-InstanceProgramPath' -Tag 'Helper' {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
 
-            Get-InstanceProgramPath -InstanceName 'MSSQLSERVER' | Should -Be 'C:\Program Files\Microsoft SQL Server'
+            Get-InstanceProgramPath -InstanceName 'MSSQLSERVER' | Should-Be 'C:\Program Files\Microsoft SQL Server'
         }
     }
 }
@@ -4950,12 +5586,12 @@ Describe 'Get-ServiceNamesForInstance' -Tag 'Helper' {
 
                 $result = Get-ServiceNamesForInstance -InstanceName 'MSSQLSERVER' -SqlServerMajorVersion 14
 
-                $result.DatabaseService | Should -Be 'MSSQLSERVER'
-                $result.AgentService | Should -Be 'SQLSERVERAGENT'
-                $result.FullTextService | Should -Be 'MSSQLFDLauncher'
-                $result.ReportService | Should -Be 'ReportServer'
-                $result.AnalysisService | Should -Be 'MSSQLServerOLAPService'
-                $result.IntegrationService | Should -Be 'MsDtsServer140'
+                $result.DatabaseService | Should-Be 'MSSQLSERVER'
+                $result.AgentService | Should-Be 'SQLSERVERAGENT'
+                $result.FullTextService | Should-Be 'MSSQLFDLauncher'
+                $result.ReportService | Should-Be 'ReportServer'
+                $result.AnalysisService | Should-Be 'MSSQLServerOLAPService'
+                $result.IntegrationService | Should-Be 'MsDtsServer140'
             }
         }
     }
@@ -4967,11 +5603,11 @@ Describe 'Get-ServiceNamesForInstance' -Tag 'Helper' {
 
                 $result = Get-ServiceNamesForInstance -InstanceName 'TEST'
 
-                $result.DatabaseService | Should -Be 'MSSQL$TEST'
-                $result.AgentService | Should -Be 'SQLAgent$TEST'
-                $result.FullTextService | Should -Be 'MSSQLFDLauncher$TEST'
-                $result.ReportService | Should -Be 'ReportServer$TEST'
-                $result.AnalysisService | Should -Be 'MSOLAP$TEST'
+                $result.DatabaseService | Should-Be 'MSSQL$TEST'
+                $result.AgentService | Should-Be 'SQLAgent$TEST'
+                $result.FullTextService | Should-Be 'MSSQLFDLauncher$TEST'
+                $result.ReportService | Should-Be 'ReportServer$TEST'
+                $result.AnalysisService | Should-Be 'MSOLAP$TEST'
             }
         }
     }
@@ -4983,7 +5619,7 @@ Describe 'Get-ServiceNamesForInstance' -Tag 'Helper' {
 
                 $result = Get-ServiceNamesForInstance -InstanceName 'MSSQLSERVER'
 
-                $result.IntegrationService | Should -BeNullOrEmpty
+                $result.IntegrationService | Should-BeFalsy
             }
         }
     }
@@ -5050,12 +5686,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 1
-                $result.SqlTempdbFileSize | Should -Be 8
-                $result.SqlTempdbFileGrowth | Should -Be 10
-                $result.SqlTempdbLogFileSize | Should -Be 8
-                $result.SqlTempdbLogFileGrowth | Should -Be 10
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 1
+                $result.SqlTempdbFileSize | Should-Be 8
+                $result.SqlTempdbFileGrowth | Should-Be 10
+                $result.SqlTempdbLogFileSize | Should-Be 8
+                $result.SqlTempdbLogFileGrowth | Should-Be 10
             }
         }
     }
@@ -5083,12 +5719,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 1
-                $result.SqlTempdbFileSize | Should -Be 8
-                $result.SqlTempdbFileGrowth | Should -Be 100
-                $result.SqlTempdbLogFileSize | Should -Be 0.75
-                $result.SqlTempdbLogFileGrowth | Should -Be 100
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 1
+                $result.SqlTempdbFileSize | Should-Be 8
+                $result.SqlTempdbFileGrowth | Should-Be 100
+                $result.SqlTempdbLogFileSize | Should-Be 0.75
+                $result.SqlTempdbLogFileGrowth | Should-Be 100
             }
         }
     }
@@ -5126,12 +5762,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 2
-                $result.SqlTempdbFileSize | Should -Be 8
-                $result.SqlTempdbFileGrowth | Should -Be 10
-                $result.SqlTempdbLogFileSize | Should -Be 0.75
-                $result.SqlTempdbLogFileGrowth | Should -Be 10
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 2
+                $result.SqlTempdbFileSize | Should-Be 8
+                $result.SqlTempdbFileGrowth | Should-Be 10
+                $result.SqlTempdbLogFileSize | Should-Be 0.75
+                $result.SqlTempdbLogFileGrowth | Should-Be 10
             }
         }
     }
@@ -5169,12 +5805,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 2
-                $result.SqlTempdbFileSize | Should -Be 8
-                $result.SqlTempdbFileGrowth | Should -Be 100
-                $result.SqlTempdbLogFileSize | Should -Be 0.75
-                $result.SqlTempdbLogFileGrowth | Should -Be 100
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 2
+                $result.SqlTempdbFileSize | Should-Be 8
+                $result.SqlTempdbFileGrowth | Should-Be 100
+                $result.SqlTempdbLogFileSize | Should-Be 0.75
+                $result.SqlTempdbLogFileGrowth | Should-Be 100
             }
         }
     }
@@ -5212,12 +5848,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 2
-                $result.SqlTempdbFileSize | Should -Be 20
-                $result.SqlTempdbFileGrowth | Should -Be 17.5
-                $result.SqlTempdbLogFileSize | Should -Be 0.875
-                $result.SqlTempdbLogFileGrowth | Should -Be 17.5
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 2
+                $result.SqlTempdbFileSize | Should-Be 20
+                $result.SqlTempdbFileGrowth | Should-Be 17.5
+                $result.SqlTempdbLogFileSize | Should-Be 0.875
+                $result.SqlTempdbLogFileGrowth | Should-Be 17.5
             }
         }
     }
@@ -5255,12 +5891,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 2
-                $result.SqlTempdbFileSize | Should -Be 20
-                $result.SqlTempdbFileGrowth | Should -Be 1.5
-                $result.SqlTempdbLogFileSize | Should -Be 0.875
-                $result.SqlTempdbLogFileGrowth | Should -Be 1.5
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 2
+                $result.SqlTempdbFileSize | Should-Be 20
+                $result.SqlTempdbFileGrowth | Should-Be 1.5
+                $result.SqlTempdbLogFileSize | Should-Be 0.875
+                $result.SqlTempdbLogFileGrowth | Should-Be 1.5
             }
         }
     }
@@ -5298,12 +5934,12 @@ Describe 'Get-TempDbProperties' -Tag 'Helper' {
 
                 $result = Get-TempDbProperties -ServerName 'localhost' -InstanceName 'INSTANCE'
 
-                $result.SQLTempDBDir | Should -Be 'H:\MSSQL\Temp'
-                $result.SqlTempdbFileCount | Should -Be 2
-                $result.SqlTempdbFileSize | Should -Be 20
-                $result.SqlTempdbFileGrowth | Should -Be 110
-                $result.SqlTempdbLogFileSize | Should -Be 0.875
-                $result.SqlTempdbLogFileGrowth | Should -Be 12
+                $result.SQLTempDBDir | Should-Be 'H:\MSSQL\Temp'
+                $result.SqlTempdbFileCount | Should-Be 2
+                $result.SqlTempdbFileSize | Should-Be 20
+                $result.SqlTempdbFileGrowth | Should-Be 110
+                $result.SqlTempdbLogFileSize | Should-Be 0.875
+                $result.SqlTempdbLogFileGrowth | Should-Be 12
             }
         }
     }
@@ -5347,9 +5983,9 @@ Describe 'Get-SqlRoleMembers' -Tag 'Helper' {
 
                 $result = Get-SqlRoleMembers @getTempDbPropertiesParameters
 
-                $result -is [System.Object[]] | Should -BeTrue
-                $result | Should -HaveCount 1
-                $result[0] | Should -Be 'sa'
+                $result -is [System.Object[]] | Should-BeTrue
+                $result | Should-BeCollection -Count 1
+                $result[0] | Should-Be 'sa'
             }
         }
     }
@@ -5374,10 +6010,10 @@ Describe 'Get-SqlRoleMembers' -Tag 'Helper' {
 
                 $result = Get-SqlRoleMembers @getTempDbPropertiesParameters
 
-                $result -is [System.Object[]] | Should -BeTrue
-                $result | Should -HaveCount 2
-                $result[0] | Should -Be 'sa'
-                $result[1] | Should -Be 'COMPUTER\SqlInstall'
+                $result -is [System.Object[]] | Should-BeTrue
+                $result | Should-BeCollection -Count 2
+                $result[0] | Should-Be 'sa'
+                $result[1] | Should-Be 'COMPUTER\SqlInstall'
             }
         }
     }
@@ -5440,9 +6076,9 @@ Describe 'Get-SqlClusterProperties' -Tag 'Helper' {
 
             $result = Get-SqlClusterProperties -InstanceName 'TEST'
 
-            $result.FailoverClusterNetworkName | Should -Be 'TESTCLU01A'
-            $result.FailoverClusterGroupName | Should -Be 'TESTCLU01A'
-            $result.FailoverClusterIPAddress | Should -Be '10.0.0.10'
+            $result.FailoverClusterNetworkName | Should-Be 'TESTCLU01A'
+            $result.FailoverClusterGroupName | Should-Be 'TESTCLU01A'
+            $result.FailoverClusterIPAddress | Should-Be '10.0.0.10'
         }
     }
 
@@ -5452,8 +6088,97 @@ Describe 'Get-SqlClusterProperties' -Tag 'Helper' {
 
             $mockErrorMessage = $script:localizedData.FailoverClusterResourceNotFound -f 'MSSQLSERVER'
 
-            { Get-SqlClusterProperties -InstanceName 'MSSQLSERVER' } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+            { Get-SqlClusterProperties -InstanceName 'MSSQLSERVER' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
         }
+    }
+}
+
+Describe 'Get-AnalysisServicesClusterProperties' -Tag 'Helper' {
+    BeforeAll {
+        Mock -CommandName Get-CimInstance -ParameterFilter {
+            $Filter -eq "Type = 'Generic Service'"
+        } -MockWith {
+            return @(
+                (
+                    New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Other Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'Type' -Value 'Generic Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'PrivateProperties' -Value @{
+                            ServiceName = 'OtherService'
+                        } -PassThru -Force
+                )
+                (
+                    New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Analysis Services (TEST)' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'Type' -Value 'Generic Service' -PassThru -Force |
+                        Add-Member -MemberType NoteProperty -Name 'PrivateProperties' -Value @{
+                            ServiceName = 'MSOLAP$TEST'
+                        } -PassThru -Force
+                )
+            )
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -eq 'Analysis Services (TEST)'
+        } -MockWith {
+            return New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_ResourceGroup', 'root/MSCluster') |
+                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQL Server (TEST)' -PassThru -Force
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -ne 'Analysis Services (TEST)'
+        } -MockWith {
+            return New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_ResourceGroup', 'root/MSCluster') |
+                Add-Member -MemberType NoteProperty -Name 'Name' -Value 'Wrong Group' -PassThru -Force
+        }
+
+        Mock -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_Resource'
+        } -MockWith {
+            return @(
+                New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                    Add-Member -MemberType 'NoteProperty' -Name 'Type' -Value 'Network Name' -PassThru |
+                    Add-Member -MemberType 'NoteProperty' -Name 'PrivateProperties' -Value @{
+                        DnsName = 'TESTASCLU01'
+                    } -PassThru -Force
+
+                New-Object -TypeName 'Microsoft.Management.Infrastructure.CimInstance' -ArgumentList @('MSCluster_Resource', 'root/MSCluster') |
+                    Add-Member -MemberType 'NoteProperty' -Name 'Type' -Value 'IP Address' -PassThru |
+                    Add-Member -MemberType 'NoteProperty' -Name 'PrivateProperties' -Value @{
+                        Address = '10.0.0.20'
+                    } -PassThru -Force
+            )
+        }
+    }
+
+    It 'Should return the cluster values of the resource for the Analysis Services service' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $result = Get-AnalysisServicesClusterProperties -ServiceName 'MSOLAP$TEST'
+
+            $result.FailoverClusterNetworkName | Should-Be 'TESTASCLU01'
+            $result.FailoverClusterGroupName | Should-Be 'SQL Server (TEST)'
+            $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
+        }
+
+        Should-Invoke -CommandName Get-CimInstance -ParameterFilter {
+            $Filter -eq "Type = 'Generic Service'"
+        } -Exactly -Scope It -Times 1
+
+        Should-Invoke -CommandName Get-CimAssociatedInstance -ParameterFilter {
+            $ResultClassName -eq 'MSCluster_ResourceGroup' -and $InputObject.Name -ne 'Analysis Services (TEST)'
+        } -Exactly -Scope It -Times 0
+    }
+
+    It 'Should return $null when the service is not a cluster resource' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            Get-AnalysisServicesClusterProperties -ServiceName 'MSOLAP$OTHER' | Should-BeNull
+        }
+
+        Should-Invoke -CommandName Get-CimAssociatedInstance -Exactly -Scope It -Times 0
     }
 }
 
@@ -5461,12 +6186,11 @@ Describe 'Get-ServiceProperties' -Tag 'Helper' {
     BeforeAll {
         $mockGetCimInstance = {
             return @(
-                (
-                    New-Object -TypeName Object |
-                        Add-Member -MemberType NoteProperty -Name 'Name' -Value 'MSSQL$SQL2014' -PassThru |
-                        Add-Member -MemberType NoteProperty -Name 'StartName' -Value 'COMPANY\SqlAccount' -PassThru -Force |
-                        Add-Member -MemberType NoteProperty -Name 'StartMode' -Value 'Auto' -PassThru -Force
-                )
+                [PSCustomObject] @{
+                    Name      = 'MSSQL$SQL2014'
+                    StartName = 'COMPANY\SqlAccount'
+                    StartMode = 'Auto'
+                }
             )
         }
 
@@ -5479,8 +6203,8 @@ Describe 'Get-ServiceProperties' -Tag 'Helper' {
 
             $result = Get-ServiceProperties -ServiceName 'MSSQL$SQL2014'
 
-            $result.UserName | Should -Be 'COMPANY\SqlAccount'
-            $result.StartupType | Should -Be 'Automatic'
+            $result.UserName | Should-Be 'COMPANY\SqlAccount'
+            $result.StartupType | Should-Be 'Automatic'
         }
     }
 }
@@ -5495,10 +6219,10 @@ Describe 'Test-IsSsmsInstalled' -Tag 'Helper' {
             Set-StrictMode -Version 1.0
 
             InModuleScope -ScriptBlock {
-                Test-IsSsmsInstalled -SqlServerMajorVersion 99 | Should -BeFalse
+                Test-IsSsmsInstalled -SqlServerMajorVersion 99 | Should-BeFalse
             }
 
-            Should -Invoke -CommandName Get-ItemProperty -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Get-ItemProperty -Exactly -Scope It -Times 0
         }
     }
 
@@ -5511,10 +6235,10 @@ Describe 'Test-IsSsmsInstalled' -Tag 'Helper' {
             Set-StrictMode -Version 1.0
 
             InModuleScope -ScriptBlock {
-                Test-IsSsmsInstalled -SqlServerMajorVersion 10 | Should -BeFalse
+                Test-IsSsmsInstalled -SqlServerMajorVersion 10 | Should-BeFalse
             }
 
-            Should -Invoke -CommandName Get-ItemProperty -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ItemProperty -Exactly -Scope It -Times 1
         }
     }
 
@@ -5541,12 +6265,12 @@ Describe 'Test-IsSsmsInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsInstalled -SqlServerMajorVersion 10 | Should -BeTrue
+                    Test-IsSsmsInstalled -SqlServerMajorVersion 10 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudio2008R2_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -5564,12 +6288,12 @@ Describe 'Test-IsSsmsInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsInstalled -SqlServerMajorVersion 11 | Should -BeTrue
+                    Test-IsSsmsInstalled -SqlServerMajorVersion 11 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudio2012_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -5587,12 +6311,12 @@ Describe 'Test-IsSsmsInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsInstalled -SqlServerMajorVersion 12 | Should -BeTrue
+                    Test-IsSsmsInstalled -SqlServerMajorVersion 12 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudio2014_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -5608,10 +6332,10 @@ Describe 'Test-IsSsmsAdvancedInstalled' -Tag 'Helper' {
             Set-StrictMode -Version 1.0
 
             InModuleScope -ScriptBlock {
-                Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 99 | Should -BeFalse
+                Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 99 | Should-BeFalse
             }
 
-            Should -Invoke -CommandName Get-ItemProperty -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Get-ItemProperty -Exactly -Scope It -Times 0
         }
     }
 
@@ -5624,10 +6348,10 @@ Describe 'Test-IsSsmsAdvancedInstalled' -Tag 'Helper' {
             Set-StrictMode -Version 1.0
 
             InModuleScope -ScriptBlock {
-                Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 10 | Should -BeFalse
+                Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 10 | Should-BeFalse
             }
 
-            Should -Invoke -CommandName Get-ItemProperty -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ItemProperty -Exactly -Scope It -Times 1
         }
     }
 
@@ -5654,12 +6378,12 @@ Describe 'Test-IsSsmsAdvancedInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 10 | Should -BeTrue
+                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 10 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudioAdvanced2008R2_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -5677,12 +6401,12 @@ Describe 'Test-IsSsmsAdvancedInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 11 | Should -BeTrue
+                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 11 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudioAdvanced2012_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -5700,12 +6424,12 @@ Describe 'Test-IsSsmsAdvancedInstalled' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 InModuleScope -ScriptBlock {
-                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 12 | Should -BeTrue
+                    Test-IsSsmsAdvancedInstalled -SqlServerMajorVersion 12 | Should-BeTrue
                 }
 
-                Should -Invoke -CommandName Get-ItemProperty -ParameterFilter {
+                Should-Invoke -CommandName Get-ItemProperty -Exactly -ParameterFilter {
                     $Path -eq (Join-Path -Path $mockRegistryUninstallProductsPath -ChildPath $mockSqlServerManagementStudioAdvanced2014_ProductIdentifyingNumber)
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -5729,34 +6453,24 @@ Describe 'Get-SqlSharedPaths' -Tag 'Helper' {
         }
     }
 
-    It 'Should return the correct property values for SQL Server major version <MockSqlServerMajorVersion>' -ForEach @(
-        @{
-            MockSqlServerMajorVersion = 10
-        }
+    BeforeDiscovery {
+        $testCases = @(
+            @{ MockSqlServerMajorVersion = 10 }
+            @{ MockSqlServerMajorVersion = 11 }
+            @{ MockSqlServerMajorVersion = 12 }
+            @{ MockSqlServerMajorVersion = 13 }
+            @{ MockSqlServerMajorVersion = 14 }
+        )
+    }
 
-        @{
-            MockSqlServerMajorVersion = 11
-        }
-
-        @{
-            MockSqlServerMajorVersion = 12
-        }
-
-        @{
-            MockSqlServerMajorVersion = 13
-        }
-
-        @{
-            MockSqlServerMajorVersion = 14
-        }
-    ) {
+    It 'Should return the correct property values for SQL Server major version <MockSqlServerMajorVersion>' -ForEach $testCases {
         InModuleScope -Parameters $_ -ScriptBlock {
             Set-StrictMode -Version 1.0
 
             $result = Get-SqlSharedPaths -SqlServerMajorVersion $MockSqlServerMajorVersion
 
-            $result.InstallSharedDir | Should -Be 'C:\Program Files\Microsoft SQL Server'
-            $result.InstallSharedWOWDir | Should -Be 'C:\Program Files (x86)\Microsoft SQL Server'
+            $result.InstallSharedDir | Should-Be 'C:\Program Files\Microsoft SQL Server'
+            $result.InstallSharedWOWDir | Should-Be 'C:\Program Files (x86)\Microsoft SQL Server'
         }
     }
 }
@@ -5792,7 +6506,7 @@ Describe 'Get-FirstPathValueFromRegistryPath' -Tag 'Helper' {
 
             $result = Get-FirstPathValueFromRegistryPath -Path $mockRegistryPath
 
-            $result | Should -Be 'C:\Program Files\Microsoft SQL Server'
+            $result | Should-Be 'C:\Program Files\Microsoft SQL Server'
         }
     }
 }
@@ -5804,8 +6518,8 @@ Describe 'ConvertTo-Decimal' -Tag 'Helper' {
 
             $result = ConvertTo-Decimal '192.168.10.0'
 
-            $result | Should -BeOfType [System.UInt32]
-            $result | Should -Be 3232238080
+            $result | Should-HaveType ([System.UInt32])
+            $result | Should-Be 3232238080
         }
     }
 }
@@ -5818,7 +6532,7 @@ Describe 'Test-IPAddress' -Tag 'Helper' {
 
                 $result = Test-IPAddress -IPaddress '192.168.10.4' -NetworkID '192.168.10.0' -SubnetMask '255.255.255.0'
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
     }
@@ -5830,7 +6544,7 @@ Describe 'Test-IPAddress' -Tag 'Helper' {
 
                 $result = Test-IPAddress -IPaddress '192.168.10.240' -NetworkID '192.168.10.0' -SubnetMask '255.255.255.128'
 
-                $result | Should -BeFalse
+                $result | Should-BeFalse
             }
         }
     }

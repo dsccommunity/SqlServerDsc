@@ -22,16 +22,27 @@ else
     #>
     switch ($script:sqlVersion)
     {
+        '170'
+        {
+            $versionSpecificData = @{
+                SqlServerInstanceIdPrefix       = 'MSSQL17'
+                AnalysisServiceInstanceIdPrefix = 'MSAS17'
+                IsoImageName                    = 'SQL2025.iso'
+
+                # Features CONN, BC, SDK, SNAC_SDK, DREPLAY_CLT, DREPLAY_CTLR are no longer supported in 2025.
+                SupportedFeatures               = 'SQLENGINE,REPLICATION'
+
+                SqlServerModuleVersion          = '22.4.5.1'
+                DbatoolsModuleVersion           = '2.0.1'
+            }
+        }
+
         '160'
         {
             $versionSpecificData = @{
                 SqlServerInstanceIdPrefix       = 'MSSQL16'
                 AnalysisServiceInstanceIdPrefix = 'MSAS16'
                 IsoImageName                    = 'SQL2022.iso'
-
-                # Additional variables required as ISO is downloaded via additional EXE
-                DownloadExeName                 = 'SQL2022_Download.exe'
-                DownloadIsoName                 = 'SQLServer2022-x64-ENU-Dev.iso'
 
                 # Features CONN, BC, SDK, SNAC_SDK, DREPLAY_CLT, DREPLAY_CTLR are no longer supported in 2022.
                 SupportedFeatures               = 'SQLENGINE,REPLICATION'
@@ -47,10 +58,6 @@ else
                 SqlServerInstanceIdPrefix       = 'MSSQL15'
                 AnalysisServiceInstanceIdPrefix = 'MSAS15'
                 IsoImageName                    = 'SQL2019.iso'
-
-                # Additional variables required as ISO is downloaded via additional EXE
-                DownloadExeName                 = 'SQL2019_Download.exe'
-                DownloadIsoName                 = 'SQLServer2019-x64-ENU-Dev.iso'
 
                 SupportedFeatures               = 'SQLENGINE,REPLICATION,CONN,BC,SDK'
 
@@ -157,16 +164,6 @@ else
                 UpdateEnabled                           = 'False'
                 SuppressReboot                          = $true # Make sure we don't reboot during testing.
                 ForceReboot                             = $false
-
-                # Properties for downloading media
-                DownloadExePath                         = $(if ($versionSpecificData.DownloadExeName)
-                    {
-                        Join-Path -Path $env:TEMP -ChildPath $versionSpecificData.DownloadExeName
-                    })
-                DownloadIsoPath                         = $(if ($versionSpecificData.DownloadIsoName)
-                    {
-                        Join-Path -Path $env:TEMP -ChildPath $versionSpecificData.DownloadIsoName
-                    })
 
                 # Properties for mounting media
                 ImagePath                               = $env:IsoImagePath
@@ -358,6 +355,7 @@ Configuration DSC_SqlSetup_InstallSMOModule_Config
                 $installModuleParameters = @{
                     Name            = $using:Node.SMOModuleName
                     Scope           = 'AllUsers'
+                    Repository      = 'PSGallery'
                     Version         = $Using:Node.SMOModuleVersion
                     Prerelease      = $Using:Node.SMOModuleVersionIsPrerelease
                     PassThru        = $true

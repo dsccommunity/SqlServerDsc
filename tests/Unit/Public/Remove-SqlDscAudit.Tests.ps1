@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -75,8 +76,8 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When removing an audit by ServerObject' {
@@ -108,7 +109,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -Confirm:$false @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
 
@@ -116,7 +117,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -Force @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
 
@@ -124,7 +125,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -WhatIf @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 0
+                $mockMethodDropIfExistsCallCount | Should-Be 0
             }
         }
 
@@ -132,7 +133,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 $mockServerObject | Remove-SqlDscAudit -Name 'Log1' -Force
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
     }
@@ -163,7 +164,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -Confirm:$false @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
 
@@ -171,7 +172,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -Force @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
 
@@ -179,7 +180,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 Remove-SqlDscAudit -WhatIf @mockDefaultParameters
 
-                $mockMethodDropIfExistsCallCount | Should -Be 0
+                $mockMethodDropIfExistsCallCount | Should-Be 0
             }
         }
 
@@ -187,7 +188,7 @@ Describe 'Remove-SqlDscAudit' -Tag 'Public' {
             It 'Should call the mocked method and have correct values in the object' {
                 $mockAuditObject | Remove-SqlDscAudit -Force
 
-                $mockMethodDropIfExistsCallCount | Should -Be 1
+                $mockMethodDropIfExistsCallCount | Should-Be 1
             }
         }
     }

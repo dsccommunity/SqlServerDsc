@@ -24,25 +24,26 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Load SMO stub types
     Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 }
 
 Describe 'Get-AgentAlertObject' -Tag 'Private' {
@@ -73,9 +74,9 @@ Describe 'Get-AgentAlertObject' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = Get-AgentAlertObject -ServerObject $script:mockServerObject -Name 'TestAlert'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be 'TestAlert'
-                $result.Severity | Should -Be '16'
+                $result | Should-BeTruthy
+                $result.Name | Should-Be 'TestAlert'
+                $result.Severity | Should-Be '16'
             }
         }
 
@@ -83,7 +84,7 @@ Describe 'Get-AgentAlertObject' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = Get-AgentAlertObject -ServerObject $script:mockServerObject -Name 'NonExistentAlert'
 
-                $result | Should -BeNull
+                $result | Should-BeFalsy
             }
         }
     }
@@ -108,7 +109,7 @@ Describe 'Get-AgentAlertObject' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = Get-AgentAlertObject -ServerObject $script:mockEmptyServerObject -Name 'TestAlert'
 
-                $result | Should -BeNull
+                $result | Should-BeFalsy
             }
         }
     }
