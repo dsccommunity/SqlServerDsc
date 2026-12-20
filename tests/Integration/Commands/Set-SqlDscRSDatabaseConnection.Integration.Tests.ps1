@@ -1,36 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-}
-
 # cSpell: ignore RSDB
 Describe 'Set-SqlDscRSDatabaseConnection' {
     Context 'When setting database connection for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
@@ -51,8 +21,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
 
             # Generate and execute database creation script
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
-
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
 
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
@@ -76,8 +44,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
 
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
-
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
             $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
@@ -99,8 +65,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
 
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
-
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 
             $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
@@ -121,8 +85,6 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
             $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
 
             $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
-
-            Import-SqlDscPreferredModule -ErrorAction 'Stop'
 
             Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
 

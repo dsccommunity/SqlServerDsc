@@ -2465,6 +2465,102 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
             }
         }
 
+        Context 'When the setup action is <MockAction> for Analysis Services and the instance is not clustered' -ForEach @(
+            @{
+                MockAction = 'AddNode'
+            }
+            @{
+                MockAction = 'InstallFailoverCluster'
+            }
+            @{
+                MockAction = 'CompleteFailoverCluster'
+            }
+        ) {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        Features                   = 'AS' # Must be upper-case since Get-TargetResource returns upper-case.
+                        IsClustered                = $false
+                        FailoverClusterGroupName   = $null
+                        FailoverClusterNetworkName = $null
+                        FailoverClusterIPAddress   = $null
+                    }
+                }
+            }
+
+            It 'Should return $false without FailoverCluster* parameters' {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = $MockAction
+                    $mockTestTargetResourceParameters.Features = 'AS'
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeFalse
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+
+            It 'Should return $false with FailoverCluster* parameters' {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = $MockAction
+                    $mockTestTargetResourceParameters.Features = 'AS'
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                    $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                    $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                    $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeFalse
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the setup action is AddNode for a clustered Analysis Services instance and a supplied cluster property does not match' {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        Features                   = 'AS' # Must be upper-case since Get-TargetResource returns upper-case.
+                        IsClustered                = $true
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterIPAddress   = '10.0.0.10'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                    }
+                }
+            }
+
+            It 'Should return $false' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = 'AddNode'
+                    $mockTestTargetResourceParameters.Features = 'AS'
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                    $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'OtherCluster'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeFalse
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+
         Context 'When Action is set to ''Upgrade'' and current major version is not the expected' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2632,6 +2728,97 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
                     $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
                     $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the setup action is AddNode for a clustered Analysis Services instance' {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        Features                   = 'AS' # Must be upper-case since Get-TargetResource returns upper-case.
+                        IsClustered                = $true
+                        FailoverClusterGroupName   = 'SQL Server (MSSQLSERVER)'
+                        FailoverClusterIPAddress   = '10.0.0.10'
+                        FailoverClusterNetworkName = 'TestDefaultCluster'
+                    }
+                }
+            }
+
+            It 'Should return $true without FailoverCluster* parameters' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = 'AddNode'
+                    $mockTestTargetResourceParameters.Features = 'AS'
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+
+            It 'Should return $true with matching FailoverCluster* parameters' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = 'AddNode'
+                    $mockTestTargetResourceParameters.Features = 'AS'
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
+                    $mockTestTargetResourceParameters.FailoverClusterGroupName = 'SQL Server (MSSQLSERVER)'
+                    $mockTestTargetResourceParameters.FailoverClusterIPAddress = '10.0.0.10'
+                    $mockTestTargetResourceParameters.FailoverClusterNetworkName = 'TestDefaultCluster'
+
+                    $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                    $result | Should-BeTrue
+                }
+
+                Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When Analysis Services is not clustered and the setup action or the desired features do not require it' -ForEach @(
+            @{
+                MockAction   = 'Install'
+                MockFeatures = 'AS'
+            }
+            @{
+                MockAction   = 'AddNode'
+                MockFeatures = 'SQLENGINE,AS'
+            }
+        ) {
+            BeforeAll {
+                Mock -CommandName Get-TargetResource -MockWith {
+                    return @{
+                        Features    = 'SQLENGINE,AS' # Must be upper-case since Get-TargetResource returns upper-case.
+                        IsClustered = $false
+                    }
+                }
+            }
+
+            It 'Should return $true for the setup action <MockAction> with the features <MockFeatures>' {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $mockTestTargetResourceParameters.Action = $MockAction
+                    $mockTestTargetResourceParameters.Features = $MockFeatures
+                    $mockTestTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                    $mockTestTargetResourceParameters.SourceCredential = $null
+                    $mockTestTargetResourceParameters.SourcePath = $TestDrive
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 

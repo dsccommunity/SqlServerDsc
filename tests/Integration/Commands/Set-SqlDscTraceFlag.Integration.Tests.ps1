@@ -1,34 +1,12 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
+BeforeAll {
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
 }
 
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+AfterAll {
+    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
 }
 
 Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
@@ -149,18 +127,44 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
             $result | Should-ContainCollection 3226
         }
+    }
 
-        It 'Should accept ServiceObject parameter directly' {
+    Context 'When passing the ServiceObject parameter directly' {
+        AfterEach {
+            if ($script:startupRegistry)
+            {
+                $script:startupRegistry.Dispose()
+            }
+        }
+
+        It 'Should set the trace flag and preserve the startup log path and its terminator' {
             # Get the service object
             $serviceObject = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' -InstanceName $script:mockInstanceName -ServerName $script:mockServerName -ErrorAction 'Stop'
             $serviceObject | Should-BeTruthy
 
+            $readerParameters = @{
+                Service = $serviceObject
+            }
+
+            $script:startupRegistry = InModuleScope -Parameters $readerParameters -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Get-StartupLogRegistry -ServiceObject $Service -ErrorAction 'Stop'
+            }
+
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+            $original = Get-SqlDscStartupParameter -ServiceObject $serviceObject -ErrorAction 'Stop'
+            $original.LogFilePath.Count | Should-Be 1
+
             # Set trace flag using direct parameter
             Set-SqlDscTraceFlag -ServiceObject $serviceObject -TraceFlag 1222 -Force -ErrorAction 'Stop'
 
-            # Verify it's set
-            $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should-ContainCollection 1222
+            # Check the stored terminator before a fresh SMO read (#2531).
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+
+            $startup = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
+            $startup.TraceFlag | Should-ContainCollection 1222
+            $startup.LogFilePath.Count | Should-Be 1
+            $startup.LogFilePath[0] | Should-BeString -CaseSensitive $original.LogFilePath[0]
         }
     }
 

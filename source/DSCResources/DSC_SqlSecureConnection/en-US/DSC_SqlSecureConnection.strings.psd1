@@ -16,6 +16,8 @@ ConvertFrom-StringData @'
     EncryptionOff = SQL Secure Connection is Disabled.
     InstanceNotFound = SQL instance '{0}' not found on SQL Server.
     PrivateKeyPath = Certificate private key is located at '{0}'.
+    PrivateKeyFileNotFound = Could not find the private key file of the certificate with thumbprint '{0}', the path '{1}' is not an existing file. Make sure the certificate is in the Local Machine Personal store and has a private key that is stored on this machine.
+    LegacyPrivateKeyNotAvailable = The private key of the certificate with thumbprint '{0}' could not be read using the property PrivateKey, will try the method GetRSAPrivateKey(). Error: {1}
     CouldNotFindEncryptionValues = Could not find encryption values in registry for instance '{0}'.
     SuppressRequiredRestart = Service '{0}' restart has been suppressed. Changes will not take effect until the service is restarted.
 '@

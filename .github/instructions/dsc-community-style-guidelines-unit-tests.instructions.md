@@ -5,7 +5,11 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 
 # Unit Tests Guidelines
 
-- Test with localized strings: Use `InModuleScope -ScriptBlock { $script:localizedData.Key }`
+- For localized strings, get the expected text with
+  `InModuleScope -ScriptBlock { $script:localizedData.Key }`. Format it with
+  the test inputs as needed. This applies to wildcard matches in
+  `Should-Throw` too. If a mock supplies the error text, compare against
+  the mock's value.
 - Mock files: Use `$TestDrive` variable (path to the test drive)
 - All public commands require parameter set validation tests
 

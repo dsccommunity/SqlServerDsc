@@ -5,6 +5,7 @@
     .DESCRIPTION
         This script analyzes the git diff to determine if DSC resource integration tests
         need to run. It checks if changes affect:
+        - DSC resource integration tests or their shared discovery script
         - DSC resources themselves
         - Public commands used by DSC resources or classes
         - Private functions used by those public commands
@@ -380,8 +381,8 @@ function Get-PrivateFunctionsUsedByClassResources
     .DESCRIPTION
         This function analyzes the changes between two git references and determines
         if DSC resource integration tests should run based on the files that have
-        been modified. It first checks if any DSC resource integration test files
-        have been changed, in which case it returns true. It then performs an
+        been modified. It returns true if a DSC resource integration test file
+        or the shared integration discovery script changed. It then performs an
         optimized analysis by checking if any changes exist under the source/
         folder. If no source changes are detected, it skips the expensive analysis
         and returns false. Otherwise, it checks for changes to DSC resources,
@@ -461,12 +462,12 @@ function Test-ShouldRunDscResourceIntegrationTests
     Write-Host "##[endgroup]"
     Write-Host ""
 
-    <#
-        Check if integration test files themselves are changed. This must be
-        done before the early optimization below, otherwise changes that only
-        affect the integration tests would never trigger the tests.
-    #>
-    $changedIntegrationTests = $changedFiles | Where-Object -FilterScript { $_ -match '^tests/Integration/Resources/' }
+    # Check test files and shared discovery before skipping changes outside the source folder.
+    $changedIntegrationTests = $changedFiles | Where-Object -FilterScript {
+        $_ -match '^tests/Integration/Resources/' -or
+        $_ -eq 'tests/Integration/Pester.BeforeContainer.ps1'
+    }
+
     if ($changedIntegrationTests)
     {
         Write-Warning "DSC resource integration test files have been modified. DSC resource integration tests will run."

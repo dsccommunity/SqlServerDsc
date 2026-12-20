@@ -102,6 +102,10 @@ function Get-TargetResource
     $localReplicationServer = New-ReplicationServer -SqlMajorVersion $sqlMajorVersion -ServerConnection $localServerConnection
 
     $currentEnsure = 'Present'
+    $currentDistributorMode = $null
+    $currentDistributionDBName = $null
+    $currentRemoteDistributor = $null
+    $currentWorkingDirectory = $null
 
     if ($localReplicationServer.IsDistributor -eq $true)
     {
@@ -249,6 +253,8 @@ function Set-TargetResource
                 $script:localizedData.ConfigureLocalDistributor
             )
 
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
             $distributionDB = New-DistributionDatabase `
                 -SqlMajorVersion $sqlMajorVersion `
                 -DistributionDBName $DistributionDBName `
@@ -275,6 +281,10 @@ function Set-TargetResource
             )
 
             $remoteConnection = New-ServerConnection -SqlMajorVersion $sqlMajorVersion -SqlServerName $RemoteDistributor
+
+            # Both instances must be ready before publisher registration mutates either side.
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+            Wait-SqlReplicationAgent -ServerConnection $remoteConnection
 
             Register-DistributorPublisher `
                 -SqlMajorVersion $sqlMajorVersion `
@@ -970,5 +980,153 @@ function Get-SqlLocalServerName
     else
     {
         return "$(Get-ComputerName)\$InstanceName"
+    }
+}
+
+<#
+    .SYNOPSIS
+        Waits for SQL Agent application readiness on an existing replication connection.
+
+    .DESCRIPTION
+        Checks current SQL Agent service status and startup state through the
+        supplied replication connection. Polls startup observations only; SQL
+        inspection errors propagate without retrying replication operations.
+
+    .PARAMETER ServerConnection
+        Existing RMO connection using the resource execution identity.
+
+    .PARAMETER TimeoutSeconds
+        Polling budget. An in-flight SQL operation can exceed the polling deadline.
+
+    .PARAMETER PollIntervalSeconds
+        Delay between observations, capped to the remaining polling budget.
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+
+    .EXAMPLE
+        Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
+        Waits for Agent readiness using the existing resource connection.
+#>
+function Wait-SqlReplicationAgent
+{
+    [CmdletBinding()]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Object]
+        $ServerConnection,
+
+        [Parameter()]
+        [ValidateRange(0.001, 3600)]
+        [System.Double]
+        $TimeoutSeconds = 120,
+
+        [Parameter()]
+        [ValidateRange(0.001, 60)]
+        [System.Double]
+        $PollIntervalSeconds = 2
+    )
+
+    $query = @'
+DECLARE @Agent TABLE (ServiceStatus int);
+INSERT INTO @Agent (ServiceStatus)
+SELECT [status]
+FROM master.sys.dm_server_services
+WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
+
+DECLARE @AgentXpsEnabled int = (
+    SELECT CONVERT(int, [value_in_use])
+    FROM master.sys.configurations
+    WHERE [name] = N'Agent XPs'
+);
+DECLARE @IsStarting int = NULL;
+IF (SELECT COUNT(*) FROM @Agent) = 1
+    AND EXISTS (SELECT 1 FROM @Agent WHERE ServiceStatus = 4)
+    AND @AgentXpsEnabled = 1
+BEGIN
+    EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
+END;
+SELECT ServiceStatus, @AgentXpsEnabled AS AgentXpsEnabled, @IsStarting AS IsStarting
+FROM @Agent;
+'@
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $originalTimeout = $ServerConnection.StatementTimeout
+    $lastObservation = $script:localizedData.AgentNotObserved
+
+    try
+    {
+        while ($true)
+        {
+            $remaining = $TimeoutSeconds - $timer.Elapsed.TotalSeconds
+            if ($remaining -le 0)
+            {
+                $errorMessage = $script:localizedData.AgentReadinessTimeout -f $ServerConnection.ServerInstance, $TimeoutSeconds, $lastObservation
+                throw [System.TimeoutException]::new($errorMessage)
+            }
+
+            # SQL timeouts use whole seconds; this is a polling deadline, not cancellation.
+            $ServerConnection.StatementTimeout = [System.Int32] [System.Math]::Ceiling([System.Math]::Min(5, $remaining))
+            try
+            {
+                $result = $ServerConnection.ExecuteWithResults($query, $false)
+            }
+            catch
+            {
+                $errorMessage = $script:localizedData.FailedInFunction -f 'Wait-SqlReplicationAgent'
+                New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+            }
+
+            if ($null -eq $result -or $result.Tables.Count -ne 1 -or $result.Tables[0].Rows.Count -ne 1)
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            $state = $result.Tables[0].Rows[0]
+            if ($state.ServiceStatus -isnot [System.Int32] -or $state.ServiceStatus -notin @(1, 2, 3, 4, 5, 6, 7) -or
+                $state.AgentXpsEnabled -isnot [System.Int32] -or $state.AgentXpsEnabled -notin @(0, 1))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            $canInspectStartup = $state.ServiceStatus -eq 4 -and $state.AgentXpsEnabled -eq 1
+            $validStartupFlag = $state.IsStarting -is [System.Int32] -and $state.IsStarting -in @(0, 1)
+            if (-not $validStartupFlag -and ($canInspectStartup -or $state.IsStarting -isnot [System.DBNull]))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            # Only a running Agent with available XPs can supply its startup flag.
+            if ($canInspectStartup -and $state.IsStarting -eq 0)
+            {
+                return
+            }
+
+            if ($canInspectStartup)
+            {
+                $lastObservation = $script:localizedData.AgentStateObservation -f $state.ServiceStatus, $state.IsStarting
+            }
+            else
+            {
+                $lastObservation = $script:localizedData.Agent_Inspection_Pending -f $state.ServiceStatus, $state.AgentXpsEnabled
+            }
+            Write-Verbose -Message $lastObservation
+            $remaining = [System.Math]::Max(0, $TimeoutSeconds - $timer.Elapsed.TotalSeconds)
+            $delay = [System.Int32] [System.Math]::Floor([System.Math]::Min($PollIntervalSeconds, $remaining) * 1000)
+            if ($delay -gt 0)
+            {
+                Start-Sleep -Milliseconds $delay
+            }
+        }
+    }
+    finally
+    {
+        $ServerConnection.StatementTimeout = $originalTimeout
     }
 }

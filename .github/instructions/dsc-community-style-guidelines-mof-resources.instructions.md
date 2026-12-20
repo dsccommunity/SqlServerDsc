@@ -25,8 +25,6 @@ applyTo: "source/DSCResources/**/*.psm1"
   - `Get-TargetResource`: Use verbose message starting with "Getting the current state of..."
   - `Set-TargetResource`: Use verbose message starting with "Setting the desired state of..."
   - `Test-TargetResource`: Use verbose message starting with "Determining the current state of..."
-- Use localized strings for all messages (Write-Verbose, Write-Error, etc.)
-- Import localized strings using `Get-LocalizedData` at module top
 
 ## Error Handling for MOF-based resources
 - Use `try/catch` blocks to handle exceptions
@@ -38,14 +36,19 @@ applyTo: "source/DSCResources/**/*.psm1"
   - [`New-InvalidResultException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidResultException)
   - [`New-NotImplementedException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91NotImplementedException)
 
-# MOF Resource Localization
+## MOF Resource Localization
 
-## File Structure
+- Load localized strings with `Get-LocalizedData` at the start of the module.
+- Use a localized string key for each resource message.
+- Remove a string key when the last reference to it is removed.
+
+### File Structure
+
 - Create `en-US` folder in each resource directory
 - Name strings file: `DSC_<ResourceName>.strings.psd1`
 - Use names returned from `Get-UICulture` for additional language folder names
 
-## String File Format
+### String File Format
 
 - In `.strings.psd1` files, use underscores as word separators in localized
   string key names (for multi-word keys)

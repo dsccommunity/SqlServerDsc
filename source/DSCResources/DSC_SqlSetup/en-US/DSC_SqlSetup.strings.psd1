@@ -63,6 +63,7 @@ ConvertFrom-StringData @'
     UnableToFindFeature = Unable to find feature '{0}' among the installed features: '{1}'.
     EvaluatingClusterParameters = Clustered install, checking parameters.
     ClusterParameterIsNotInDesiredState = {0} '{1}' is not in the desired state for this cluster.
+    AnalysisServicesNotClustered = Analysis Services is not a clustered instance, which the setup action '{0}' requires.
     EvaluateMasterDataServicesFeature = Detecting Master Data Services (MDS) feature ({0}).
     MasterDataServicesFeatureFound = Master Data Services (MDS) feature detected.
     MasterDataServicesFeatureNotFound = Master Data Services (MDS) feature not detected.

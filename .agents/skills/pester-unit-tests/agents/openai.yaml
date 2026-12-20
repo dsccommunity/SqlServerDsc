@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pester Unit Tests"
+  short_description: "Review, write, and update Pester unit tests"
+  default_prompt: "Use $pester-unit-tests to review, write, or update Pester unit tests using the repository instructions."
