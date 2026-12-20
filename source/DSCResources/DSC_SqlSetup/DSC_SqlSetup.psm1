@@ -2482,6 +2482,27 @@ function Test-TargetResource
         $result = $false
     }
 
+    <#
+        For an Analysis Services-only failover cluster action, Get-TargetResource
+        reads IsClustered from the cluster resource of the Analysis Services
+        service. A standalone Analysis Services instance has the feature
+        installed but is not clustered, so it is not in the desired state,
+        including when no FailoverCluster* parameters are passed to compare.
+    #>
+    $desiredFeatures = $Features -split ','
+
+    if (
+        $Action -in @('CompleteFailoverCluster', 'InstallFailoverCluster', 'AddNode') -and
+        'AS' -in $desiredFeatures -and
+        'SQLENGINE' -notin $desiredFeatures -and
+        -not $getTargetResourceResult.IsClustered
+    )
+    {
+        Write-Verbose -Message ($script:localizedData.AnalysisServicesNotClustered -f $Action)
+
+        $result = $false
+    }
+
     if ($PSCmdlet.ParameterSetName -eq 'ClusterInstall')
     {
         Write-Verbose -Message $script:localizedData.EvaluatingClusterParameters
