@@ -1,8 +1,8 @@
 <#
     .EXAMPLE
-        This example shows how to ensure that the windows security event log
-        audit destination is present on the instance sqltest.company.local\DSC.
-        The server should shutdown when logging is not possible.
+        Configure the existing audit named SecLogAudit to shut down the SQL Server
+        instance if it cannot write audit events. The account applying this
+        change needs the SHUTDOWN permission.
 #>
 Configuration Example
 {

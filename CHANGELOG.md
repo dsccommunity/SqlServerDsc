@@ -18,7 +18,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Documented why the PowerShell instructions set the error action preference
+    before a command that must stop its calling function on failure.
+  - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
+    `.github/instructions/` that match each file's path.
+    Added the `pester-unit-tests` skill to review, write, and update unit
+    tests. Its static checker reports style issues without running the tests.
+  - Clarified that `.build/README.md` covers only scripts in `.build/` and
+    specified when agents should update it.
+  - Added guidance for writing documentation in ASD-STE100 Simplified
+    Technical English, including resource descriptions and parameter help
+    for MOF-based and class-based resources. The guidance covers how to
+    document the minimum permissions for each operation.
+    ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
+  - Integration tests now share the _DscResource.Test_ import during
+    discovery. Command tests require `TEST_CONFIGURATION` to select and
+    install the _SqlServer_ version during discovery. They share the
+    _SqlServerDsc_ and preferred SQL module imports at run time. Resource
+    tests that use the LCM share setup and cleanup. Updated the templates
+    and instructions for the latest stable release of _Pester_.
+    ([issue #2492](https://github.com/dsccommunity/SqlServerDsc/issues/2492))
   - Log ISO mount, volume, and drive details in the SQL Server command
     integration tests to help diagnose missing drive letters in CI.
 - SqlSetup
@@ -38,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
@@ -50,8 +75,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     continuing to check connectivity and catalog existence.
   - Detect SQL server and instance changes even when the catalog name is unchanged.
   - Preserve initialized instances by refusing to create a missing target catalog.
-
+- SqlReplication
+  - Wait for SQL Agent readiness under the resource execution identity before
+    configuring distribution, including both instances for remote distribution.
+    Wait for Agent XPs availability before calling the Agent startup check.
+    Fail before replication changes when readiness cannot be established.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
+  - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
+    when distribution is absent.
 - SqlServerDsc
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
+    in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
+    reduce intermittent failures with registry error 1018.
+    ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
@@ -70,10 +106,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Limited integration jobs to 120 minutes so stalled media downloads do not
     occupy a Microsoft-hosted agent for approximately six hours.
     ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
-  - The build script `Test-ShouldRunDscResourceIntegrationTests.ps1` now
-    checks for changed DSC resource integration test files before returning
-    early when no changes exist under the source folder, so changes that only
-    affect the integration tests trigger the DSC resource integration tests.
+  - `Test-ShouldRunDscResourceIntegrationTests.ps1` now selects the DSC
+    resource integration tests when files under `tests/Integration/Resources/`
+    or `tests/Integration/Pester.BeforeContainer.ps1` change, even if no
+    source files change.
 - SqlSetup
   - The test for the Replication feature now also treats the registry value
     `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
@@ -95,6 +131,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     name `SQLServerReportingServices`, so the feature `RS` firewall rules are
     created and verified.
     ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
+  - Fixed `Ensure = 'Absent'` to remove rules for the requested features, keep
+    the shared SQL Server Browser rule, and report compliance only when all
+    targeted rules are gone
+    ([issue #1276](https://github.com/dsccommunity/SqlServerDsc/issues/1276)).
 - SqlServerDsc
   - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
     added forwarding default mocks so cmdlet calls that no longer
@@ -131,13 +171,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
     subject alternative names so the connection to `localhost` after the
     service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+  - Fixed the private key permission evaluation and setting for certificates
+    whose private key is stored by a CNG key storage provider. The obsolete
+    property `PrivateKey` returns `$null` for such a key, so the key is now
+    read using the method `GetRSAPrivateKey()` and is found in the folder
+    `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+    Added integration tests that apply the resource with a certificate stored
+    by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
+    later.
+  - Now throws an error before changing the encryption settings, any
+    permission or the service when the private key file of the certificate
+    cannot be found, instead of resolving the path to the key folder itself
+    ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+- SqlEndpoint
+  - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
+    and `IpAddress` when they are specified. Their default values are only
+    used when the endpoint is created, so an endpoint that listens on another
+    port or IP address no longer reports that it is not in the desired state
+    when the parameters are left out ([issue #1099](https://github.com/dsccommunity/SqlServerDsc/issues/1099)).
 - SqlAGListener
+  - Fixed `Get-TargetResource` to report the listener as absent instead of
+    throwing when its availability group does not exist. `Test-TargetResource`
+    now returns `$true` for `Ensure = 'Absent'` and `$false` for
+    `Ensure = 'Present'` in this case
+    ([issue #1708](https://github.com/dsccommunity/SqlServerDsc/issues/1708)).
   - Fixed `Get-TargetResource` to return the port as `0` instead of throwing
     when SMO returns `-1` as the port number of the listener, so the resource
     can set the port again ([issue #1360](https://github.com/dsccommunity/SqlServerDsc/issues/1360)).
 
 ### Changed
 
+- SqlReplication
+  - Updated unit test names and formatting. Tests now specify the script
+    scope for shared test parameters. Each `Should-Invoke` assertion
+    now checks the exact call count for the current test. Remote setup tests
+    check total and per-server connection counts. SQL Agent tests
+    use localized messages for pending inspection and invalid state errors.
+    New tests verify that `Wait-SqlReplicationAgent` rejects a null result,
+    multiple tables, an empty table, or multiple rows without retrying.
+    Tests verify that all four distribution keys exist and have `$null`
+    values when distribution is absent. They also verify that
+    `Test-TargetResource` returns `$false` for a remote request when the
+    distributor is local.
+    The SQL Server 2022 test verifies the connection type and
+    instance name with the stub in `SMO.cs`.
+  - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
+    `BeforeEach` into each affected `It` block. Unit tests enable strict mode
+    version 1.0 before calling the functions under test in `InModuleScope`.
+    SQL Agent readiness scenarios have separate `Context` blocks with
+    `BeforeAll` mocks for local timeouts and remote access failures. Tests
+    restore the previous value of `SqlServerDscCI` during cleanup.
+- SqlAudit
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
+- SqlRS
+  - Updated the resource README with guidance on choosing a catalog,
+    granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
@@ -145,6 +234,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.
+    The updated _Pester_ rules allow multiple `Describe` blocks per test file.
+    DSC resource integration tests typically use one block per file.
+    The guidelines now specify `Should-NotInvoke` for zero matching calls.
+    They also explain how to check localized errors and errors from mocks,
+    and exclude test files from _PSScriptAnalyzer_ reviews.
+    Clarified that only production code requires message localization.
+    Clarified that the 120-character guideline applies to all PowerShell
+    code and that readability takes priority.
+    The unit test requirement applies to production code in `source/`.
+    Use temporary inputs to verify code outside `source/`.
+  - Removed the `gh` workflow for issues and comments from `AGENTS.md`
+    ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
+  - Excluded `.agents/` and `.github/instructions/` from _markdownlint_
+    checks in _VS Code_ and `markdownlint-cli2`.
   - Added Windows user credential format guidance to the credential overview
     documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
 - SqlScript

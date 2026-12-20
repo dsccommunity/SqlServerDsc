@@ -6,7 +6,7 @@ applyTo: "**/*.[Tt]ests.ps1"
 # Tests Guidelines
 
 ## Core Requirements
-- All public commands, private functions and classes must have unit tests
+- Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
 - Test code only inside `Describe` blocks
@@ -22,12 +22,17 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Avoid unnecessary remove/recreate cycles
 
 ## Naming
-- One `Describe` block per file matching the tested entity name
+
+- Name each `Describe` block after the entity under test.
 - `Context` descriptions start with 'When'
 - `It` descriptions start with 'Should', must not contain 'when'
 - Mock variables prefix: 'mock'
 
 ## Structure & Scope
+
+- A test file can contain multiple `Describe` blocks. For example, when a
+  script defines several functions, each function can have its own
+  `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
 - Each class method = separate `Context` block
@@ -40,7 +45,6 @@ applyTo: "**/*.[Tt]ests.ps1"
 ## Syntax Rules
 - PascalCase: `Describe`, `Context`, `It`, `Should`, `BeforeAll`, `BeforeEach`, `AfterAll`, `AfterEach`
 - Use `Should-BeTrue` and `Should-BeFalse` for Boolean assertions
-- Use `Should-Invoke` for mock assertions.
 - Invoke commands directly when they are expected to succeed
 - Never add an empty `-MockWith` block
 - Omit `-MockWith` when returning `$null`
@@ -51,9 +55,18 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Never use `Mock` inside `InModuleScope`-block
 - Never use `param()`-block inside `-MockWith` scriptblocks, parameters are auto-bound
 - In `InModuleScope` tests, add `Set-StrictMode -Version 1.0` immediately before invoking the tested function
-- Use `Should-Invoke -CommandName <name> -Exactly -Times <n> -Scope It` for
-  call-count assertions
-  - Assert <n> calls inside the `It` block; do not assert call counts across an entire `Describe` or `Context`
+
+## Mock call counts
+
+Check calls in the current `It` block. Never assert call counts across an
+entire `Describe` or `Context`. Add **-ParameterFilter** when only some calls
+match the scenario.
+
+- For zero matching calls, use `Should-NotInvoke -CommandName <name>`.
+  Never use `Should-Invoke -Times 0`.
+- For one or more matching calls, use
+  `Should-Invoke -CommandName <name> -Exactly -Times <n> -Scope It`,
+  where `<n>` is the expected positive count.
 
 ## File Organization
 - Class resources: `tests/Unit/Classes/{Name}.Tests.ps1`

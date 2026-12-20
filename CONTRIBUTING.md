@@ -196,8 +196,8 @@ source/Examples/Resources/SqlConfiguration/2-RemoveConfigurationOption.ps1
 
 tests/Unit/DSC_SqlConfiguration.Tests.ps1
 
-tests/Integration/DSC_SqlConfiguration.config.ps1
-tests/Integration/DSC_SqlConfiguration.Integration.Tests.ps1
+tests/Integration/Resources/DSC_SqlConfiguration.config.ps1
+tests/Integration/Resources/DSC_SqlConfiguration.Integration.Tests.ps1
 ```
 
 ##### Schema mof file
@@ -268,21 +268,13 @@ module.
 
 ### Integration tests
 
-Integration tests should be written for resources so they can be validated by
-the CI.
+Add integration tests for public commands and DSC resources. For setup and
+dependencies, see the [command test guide](tests/Integration/Commands/README.md)
+or the [resource test guide](tests/Integration/Resources/README.md).
 
-There are also configuration made by existing integration tests that can be reused
-to write integration tests for other resources. This is documented in
-[Integration tests for SqlServerDsc](https://github.com/PowerShell/SqlServerDsc/blob/main/Tests/Integration/README.md).
-
-Since integration tests must run in order because they are dependent on each
-other to some degree. Most resource are dependent on that integration tests
-for the DSC resource _SqlSetup_ have installed the instance to connect to.
-To make sure a integration tests is run in the correct order the integration
-tests are grouped in the file `azure-pipelines.yml` in the integration tests
-jobs.
-
-There are multiple, separate integration test jobs that independently test SQL Server 2017, SQL Server 2019, SQL Server 2022 and SQL Server 2025.
+Each CI job runs tests in dependency order. For example, many resource tests
+use the SQL Server instance that the _SqlSetup_ tests install. Check the
+prerequisites for each SQL Server version that the test supports.
 
 ### Testing of examples files
 
@@ -389,3 +381,34 @@ At line:1 char:1
 + CategoryInfo          : InvalidOperation: (MyObjectOrValue:String) [Get-Something], Exception
 + FullyQualifiedErrorId : GS0001,Get-Something
 ```
+
+##### Stopping a calling function
+
+`$PSCmdlet.ThrowTerminatingError()` stops the command that calls it. If the
+calling function has `$ErrorActionPreference` set to `'Continue'`, that
+function can continue after the failed command. Passing `-ErrorAction 'Stop'`
+to the command does not always stop the calling function.
+
+To stop the calling function, set `$ErrorActionPreference` to `'Stop'` in its
+scope before the call. Restore the previous value after the call succeeds:
+
+```powershell
+$previousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Stop'
+Assert-ElevatedUser -ErrorAction 'Stop'
+$ErrorActionPreference = $previousErrorActionPreference
+```
+
+If the call fails, the function stops before it restores the value. The local
+preference does not change the caller's preference.
+
+A `try`/`catch` around the call can also catch a terminating error from
+`$PSCmdlet.ThrowTerminatingError()`. In that case, the preference does not need
+to be changed to catch that error, so there is no previous value to save or
+restore. The `catch` block must handle the error and prevent any operations
+that must not run after the failure. If a command can produce a
+non-terminating error, use `-ErrorAction 'Stop'` to make that error catchable;
+follow the project's preference rule for calls that use `-ErrorAction 'Stop'`.
+
+For the original elevation check issue, see
+[PR #2125](https://github.com/dsccommunity/SqlServerDsc/pull/2125).

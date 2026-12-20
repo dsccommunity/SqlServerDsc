@@ -1,0 +1,110 @@
+---
+name: pester-unit-tests
+description: >-
+  Review Pester unit test style, correct style violations, write new tests,
+  or add cases to an existing suite.
+---
+
+# Pester unit tests
+
+## Select safe tests before each run
+
+Run only unit tests and other checks that leave the host and remote machines
+unchanged. Never run integration tests. They can install software, change
+configuration, or restart services.
+
+Before any baseline or verification run, check what the command runs,
+including setup and teardown. Select safe test files explicitly if the
+default command runs multiple suites. If you cannot isolate the safe tests,
+use static analysis and report what you skipped and why.
+
+## Find and follow the repository instructions
+
+1. Read the repository's contributor and agent guidance. Follow its pointers
+   to the coding standards, test templates, and build and test commands.
+1. Identify the target test path. For a new file, use the repository's file
+   layout rules to choose the path before writing the test.
+1. Find and read all instructions that apply to that path. Check general
+   rules, directory-specific guidance, and file patterns. Include applicable
+   PowerShell, Pester, and unit test instructions. Repeat for each file you
+   touch.
+1. Derive style requirements from the applicable instructions, designated
+   templates, and configured checks. Use the repository's precedence rules
+   to resolve conflicts.
+1. Use existing tests to understand behavior, coverage, and dependencies.
+   Never infer a style rule from a pattern, even if every test uses it.
+   Where guidance is silent, leave existing style alone. For new code,
+   choose a clear form compatible with the project's Pester version and
+   treat it as a choice, not a repository requirement.
+
+## Review style without editing
+
+For a style check or review, leave files and the Git index unchanged.
+Run the [static checks](#static-checks) first. Use the reported lines to
+inspect the relevant blocks and the rules that need judgment. Check the
+diff for changes to what passes. Report these separately from style issues.
+
+Give the rule, line numbers, and recommended correction for each confirmed
+issue. Group repeated findings. State which checks ran and which you
+skipped. A static review does not establish that the tests pass. If the
+user also requests a test run, follow the safe test procedure above.
+
+## Static checks
+
+Use the [Pester style checker](scripts/Measure-PesterCallCount.ps1) once
+per file from the repository root. It parses the file without running it
+and needs no build or module imports. Do not run _PSScriptAnalyzer_ on
+test files. Supply **-TestedCommand** for commands the file and `Describe`
+names do not identify.
+
+```powershell
+$report = ./.agents/skills/pester-unit-tests/scripts/Measure-PesterCallCount.ps1 -Path $path
+$report.Summary | Format-List
+```
+
+- Use `$report.Findings` for individual messages. Confirm each `Review`
+  item before calling it a violation. For `LocalizedMessage`, compare
+  literal `Should-Throw` expectations with the resource strings and mock
+  inputs. Trace computed messages and assertions on caught errors manually.
+- Inspect dynamic calls, splats, class methods, scenario boundaries, and
+  setup and cleanup that the static checks cannot verify.
+
+## Write new tests or add cases
+
+1. Read the code under test and the existing cases. Identify the behavior
+   to cover and what would fail if the implementation were wrong.
+1. Choose inputs and expected results for each missing scenario. Include
+   failure and no-op paths where relevant. Identify dependencies to isolate
+   and the module that resolves each dependency.
+1. Apply the documented rules for setup, test structure, mocks, assertions,
+   and cleanup. Check existing setup against those rules before reusing it.
+   Keep unrelated cases intact.
+1. Check that the assertions distinguish success from the defect. For
+   example, if a failed check must prevent a write, verify that the write
+   never occurred. A final state alone may hide an unintended write.
+
+## Bring existing tests up to repository style
+
+1. Before editing, record each case, its parent block, inputs, and tags.
+   Run the selected safe tests and record the results, including skips.
+1. Compare the file with each applicable rule. Apply style fixes that
+   preserve behavior. Keep each `It` in its original order and parent block.
+   Preserve setup timing, mock behavior, filters, assertions, and data sets.
+   Keep repeated tests separate unless the user requests restructuring.
+1. Verify effective defaults before making them explicit. If compliance
+   would change what passes, report the rule, location, and effect separately.
+   Apply that change only if requested. If a test exposes a product defect,
+   report it and leave production code unchanged during test-only work.
+
+## Verify the result
+
+- Check the diff against the applicable instructions. For style changes,
+  match each original case to its edited case. Equal totals can hide a
+  missing test replaced by a new one.
+- Run the [static checks](#static-checks) on each edited test file.
+  For zero calls, use `Should-NotInvoke` and preserve the filter
+  and effective scope. In _Pester_ 6, adding **-Exactly** to **-Times** `1`
+  rejects extra calls.
+- Use the repository's commands to run the selected safe checks. Confirm
+  that the intended cases ran. Report failures, skipped cases, unresolved
+  differences from the instructions, and any checks you could not run.

@@ -1,0 +1,7 @@
+{
+    "ignores": [
+        ".agents/**",
+        ".github/CODEOWNERS",
+        ".github/instructions/**"
+    ]
+}
