@@ -62,9 +62,13 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
         }
 
         It 'Should expose the persisted default through a separate server object after refresh' {
+            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
+            $before = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
+            $before.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+            $before.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+
             $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo'
             $updated = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
-            $updated.FullTextCatalogs.Refresh($true)
 
             $updated.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
             $updated.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue

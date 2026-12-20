@@ -88,6 +88,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             $result = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'TestDatabase' -CatalogName 'MyCatalog' -Refresh -PassThru -Force
 
             $mockServer.Databases.RefreshCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
             $result | Should-BeSame $mockDatabase
             $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
             $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse

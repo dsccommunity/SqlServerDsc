@@ -1158,6 +1158,7 @@ namespace Microsoft.SqlServer.Management.Smo
     public class FullTextCatalogCollection : Collection<FullTextCatalog>
     {
         public string StoredDefault;
+        public int RefreshChildObjectsCalls { get; private set; }
 
         public FullTextCatalog this[string name]
         {
@@ -1168,6 +1169,7 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             if (refreshChildObjects)
             {
+                RefreshChildObjectsCalls++;
                 foreach (var catalog in this)
                 {
                     catalog.IsDefault = catalog.Name == StoredDefault;
