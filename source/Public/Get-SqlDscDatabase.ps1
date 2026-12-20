@@ -14,11 +14,11 @@
         databases are returned.
 
     .PARAMETER Refresh
-        Specifies that the **ServerObject**'s databases should be refreshed before
-        trying to get the database object. This is helpful when databases could have been
-        modified outside of the **ServerObject**, for example through T-SQL. But
-        on instances with a large amount of databases it might be better to make
-        sure the **ServerObject** is recent enough.
+        Refreshes the database collection and each database that the command
+        returns. For accessible databases, the command also refreshes the
+        filegroups, full-text catalogs, and their properties. Use this
+        parameter after a change through another connection. Specify **Name**
+        to limit the additional queries to one database.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -31,6 +31,20 @@
         $serverObject | Get-SqlDscDatabase -Name 'MyDatabase'
 
         Get the database named **MyDatabase**.
+
+    .EXAMPLE
+        $database = $serverObject | Get-SqlDscDatabase -Name 'MyDatabase' -Refresh
+        $database.FileGroups['UserData'].IsDefault
+
+        Check if **UserData** is the default filegroup after a change through
+        another connection.
+
+    .EXAMPLE
+        $database = $serverObject | Get-SqlDscDatabase -Name 'MyDatabase' -Refresh
+        $database.FullTextCatalogs['MyCatalog'].IsDefault
+
+        Check if `MyCatalog` is the default full-text catalog after a change
+        through another connection.
 
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
@@ -72,8 +86,6 @@ function Get-SqlDscDatabase
 
         Write-Verbose -Message ($script:localizedData.Database_Get -f $ServerObject.InstanceName)
 
-        $databaseObject = @()
-
         if ($PSBoundParameters.ContainsKey('Name'))
         {
             $databaseObject = $ServerObject.Databases[$Name]
@@ -92,23 +104,31 @@ function Get-SqlDscDatabase
                 }
 
                 Write-Error @writeErrorParameters
+                return
             }
-            else
-            {
-                if ($Refresh.IsPresent)
-                {
-                    # Refresh the database object
-                    $databaseObject.Refresh()
-                }
 
-                Write-Verbose -Message ($script:localizedData.Database_Found -f $Name)
-            }
+            Write-Verbose -Message ($script:localizedData.Database_Found -f $Name)
         }
         else
         {
             Write-Verbose -Message ($script:localizedData.Database_GetAll)
 
             $databaseObject = $ServerObject.Databases
+        }
+
+        if ($Refresh.IsPresent)
+        {
+            foreach ($database in $databaseObject)
+            {
+                $database.Refresh()
+
+                # Database.Refresh() leaves cached properties of child objects unchanged.
+                if ($database.IsAccessible)
+                {
+                    $database.FileGroups.Refresh($true)
+                    $database.FullTextCatalogs.Refresh($true)
+                }
+            }
         }
 
         return [Microsoft.SqlServer.Management.Smo.Database[]] $databaseObject

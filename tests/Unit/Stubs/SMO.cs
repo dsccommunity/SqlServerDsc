@@ -1038,8 +1038,12 @@ namespace Microsoft.SqlServer.Management.Smo
         {
         }
 
+        public int SetDefaultFileGroupCalls { get; private set; }
+        public int SetDefaultFileStreamFileGroupCalls { get; private set; }
+
         public void SetDefaultFileGroup( string fileGroupName )
         {
+            SetDefaultFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default filegroup");
@@ -1049,6 +1053,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFileStreamFileGroup( string fileGroupName )
         {
+            SetDefaultFileStreamFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default FILESTREAM filegroup");
@@ -1096,6 +1101,13 @@ namespace Microsoft.SqlServer.Management.Smo
         }
     }
 
+    public enum FileGroupType
+    {
+        RowsFileGroup = 0,
+        FileStreamDataFileGroup = 2,
+        MemoryOptimizedDataFileGroup = 3
+    }
+
     // TypeName: Microsoft.SqlServer.Management.Smo.FileGroup
     // Used by:
     //  New-SqlDscDatabase.Tests.ps1
@@ -1125,6 +1137,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public DataFileCollection Files { get; set; }
         public bool ReadOnly { get; set; }
         public bool IsDefault { get; set; }
+        public FileGroupType FileGroupType { get; set; }
 
         public void Create()
         {
@@ -1145,6 +1158,7 @@ namespace Microsoft.SqlServer.Management.Smo
     public class FullTextCatalogCollection : Collection<FullTextCatalog>
     {
         public string StoredDefault;
+        public int RefreshChildObjectsCalls { get; private set; }
 
         public FullTextCatalog this[string name]
         {
@@ -1155,6 +1169,7 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             if (refreshChildObjects)
             {
+                RefreshChildObjectsCalls++;
                 foreach (var catalog in this)
                 {
                     catalog.IsDefault = catalog.Name == StoredDefault;
@@ -1169,6 +1184,16 @@ namespace Microsoft.SqlServer.Management.Smo
     //  New-SqlDscDatabaseSnapshot.Tests.ps1
     public class FileGroupCollection : Collection<FileGroup>
     {
+        public int RefreshChildObjectsCalls { get; private set; }
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                RefreshChildObjectsCalls++;
+            }
+        }
+
         public FileGroup this[string name]
         {
             get
@@ -1428,7 +1453,7 @@ namespace Microsoft.SqlServer.Management.Smo
     //  SqlAGDatabase
     public class DatabaseCollection : Collection<Database>
     {
-        public int RefreshCalls;
+        public int RefreshCalls { get; private set; }
 
         public void Refresh()
         {

@@ -22,14 +22,10 @@
         Specifies the database object to modify (from Get-SqlDscDatabase).
 
     .PARAMETER Refresh
-        Specifies that the **ServerObject**'s databases should be refreshed before
-        trying to get the database object. This is helpful when databases could have been
-        modified outside of the **ServerObject**, for example through T-SQL. But
-        on instances with a large amount of databases it might be better to make
-        sure the **ServerObject** is recent enough.
-
-        This parameter is only used when setting the default full-text catalog using
-        **ServerObject** and **Name** parameters.
+        Refreshes the server's database collection before the command gets the
+        named database. Use this parameter with **ServerObject** and **Name**.
+        The command always refreshes the full-text catalogs before it checks
+        the default.
 
     .PARAMETER CatalogName
         Specifies the name of the full-text catalog to set as the default for the database.
@@ -154,10 +150,14 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # The database property can read the connection's default database.
-            # Refresh the catalog flags in the target database, including cached objects.
             $catalogs = $sqlDatabaseObject.FullTextCatalogs
-            $catalogs.Refresh($true)
+
+            # Get-SqlDscDatabase already refreshed the catalogs with -Refresh.
+            if (-not $Refresh.IsPresent)
+            {
+                $catalogs.Refresh($true)
+            }
+
             $catalog = $catalogs[$CatalogName]
 
             if ($null -eq $catalog)

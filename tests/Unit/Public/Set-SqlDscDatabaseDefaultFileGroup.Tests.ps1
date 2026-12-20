@@ -1,0 +1,242 @@
+<#
+    .SYNOPSIS
+        Unit tests for Set-SqlDscDatabaseDefaultFileGroup.
+
+    .DESCRIPTION
+        Unit tests for Set-SqlDscDatabaseDefaultFileGroup.
+#>
+
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
+param ()
+
+BeforeDiscovery {
+    try
+    {
+        if (-not (Get-Module -Name 'DscResource.Test'))
+        {
+            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
+            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
+            {
+                # Redirect all streams to $null, except the error stream (stream 2)
+                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
+            }
+
+            # If the dependencies have not been resolved, this will throw an error.
+            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
+        }
+    }
+    catch [System.IO.FileNotFoundException]
+    {
+        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
+    }
+}
+
+BeforeAll {
+    $script:moduleName = 'SqlServerDsc'
+    $script:previousSqlServerDscCI = $env:SqlServerDscCI
+    $env:SqlServerDscCI = $true
+
+    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
+}
+
+AfterAll {
+    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
+    $PSDefaultParameterValues.Remove('Mock:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
+
+    $env:SqlServerDscCI = $script:previousSqlServerDscCI
+}
+
+Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
+    Context 'When validating parameter sets' {
+        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+            @{
+                ExpectedParameterSetName = 'ServerObjectSet'
+                ExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                ExpectedParameterSetName = 'ServerObjectSetFileStream'
+                ExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileStreamFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                ExpectedParameterSetName = 'DatabaseObjectSet'
+                ExpectedParameters = '-DatabaseObject <Database> -DefaultFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                ExpectedParameterSetName = 'DatabaseObjectSetFileStream'
+                ExpectedParameters = '-DatabaseObject <Database> -DefaultFileStreamFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $result = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
+        }
+    }
+
+    BeforeDiscovery {
+        $fileGroupCases = @(
+            @{
+                ParameterName = 'DefaultFileGroup'
+                GroupName = 'UserData'
+                GroupType = 'RowsFileGroup'
+                OtherType = 'FileStreamDataFileGroup'
+                SetterCalls = 'SetDefaultFileGroupCalls'
+                OtherSetterCalls = 'SetDefaultFileStreamFileGroupCalls'
+            }
+            @{
+                ParameterName = 'DefaultFileStreamFileGroup'
+                GroupName = 'FileStreamData'
+                GroupType = 'FileStreamDataFileGroup'
+                OtherType = 'RowsFileGroup'
+                SetterCalls = 'SetDefaultFileStreamFileGroupCalls'
+                OtherSetterCalls = 'SetDefaultFileGroupCalls'
+            }
+        )
+    }
+
+    Context 'When setting <ParameterName>' -ForEach $fileGroupCases {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.InstanceName = 'TestInstance'
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'TestDatabase')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, $GroupName)
+            $mockFileGroup.FileGroupType = $GroupType
+            $mockDatabase.FileGroups.Add($mockFileGroup)
+
+            $parameters = @{
+                Force = $true
+            }
+
+            $parameters[$ParameterName] = $GroupName
+        }
+
+        It 'Should set the named filegroup on the server without returning output' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name @parameters
+
+            $result | Should-BeNull
+            $mockDatabase.$ParameterName | Should-Be $GroupName
+            $mockDatabase.$SetterCalls | Should-Be 1
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+            $mockServer.Databases.RefreshCalls | Should-Be 0
+        }
+
+        It 'Should refresh the server databases and return the database with PassThru' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -PassThru @parameters
+
+            $mockServer.Databases.RefreshCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 2
+            $result | Should-BeSame $mockDatabase
+            $result.$ParameterName | Should-Be $GroupName
+            $result.$SetterCalls | Should-Be 1
+        }
+
+        It 'Should set the named filegroup on a database object' {
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$ParameterName | Should-Be $GroupName
+            $mockDatabase.$SetterCalls | Should-Be 1
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+        }
+
+        It 'Should return the database object from the pipeline with PassThru' {
+            $result = $mockDatabase | Set-SqlDscDatabaseDefaultFileGroup -PassThru @parameters
+
+            $result | Should-BeSame $mockDatabase
+            $result.$ParameterName | Should-Be $GroupName
+            $result.$SetterCalls | Should-Be 1
+            $result.FileGroups.RefreshChildObjectsCalls | Should-Be 2
+        }
+
+        It 'Should skip the setter for a matching default even if the database property is null' {
+            $mockDatabase.$ParameterName = $null
+            $mockFileGroup.IsDefault = $true
+
+            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -PassThru @parameters
+
+            $result | Should-BeSame $mockDatabase
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+        }
+
+        It 'Should skip the setter for a matching database and filegroup' {
+            $mockDatabase.$ParameterName = $GroupName
+            $mockFileGroup.IsDefault = $true
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+        }
+
+        It 'Should change a non-default filegroup despite a stale database property' {
+            $mockDatabase.$ParameterName = $GroupName
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$SetterCalls | Should-Be 1
+        }
+
+        It 'Should reject a filegroup of the wrong type before calling either setter' {
+            $mockFileGroup.FileGroupType = $OtherType
+            $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_WrongType }
+
+            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name, $GroupType)
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+        }
+
+        It 'Should report a missing filegroup without calling either setter' {
+            $mockDatabase.FileGroups.Clear()
+            $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_NotFound }
+
+            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name)
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+        }
+
+        It 'Should make no changes with WhatIf' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf -PassThru @parameters
+
+            $result | Should-BeNull
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+        }
+
+        It 'Should report the setter failure and preserve the original exception' {
+            $mockFileGroup.Name = 'ThrowException'
+            $parameters[$ParameterName] = $mockFileGroup.Name
+            $messages = InModuleScope -ScriptBlock { $script:localizedData }
+            $message = $messages["DatabaseDefaultFileGroup_SetFailed_$ParameterName"]
+
+            $failure = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $mockDatabase.Name, $mockFileGroup.Name)
+            $failure.Exception.InnerException | Should-BeTruthy
+            $mockDatabase.$SetterCalls | Should-Be 1
+        }
+
+        It 'Should report a missing database' {
+            $message = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+
+            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' @parameters } |
+                Should-Throw -ExceptionMessage ($message -f 'MissingDatabase')
+            $mockDatabase.$SetterCalls | Should-Be 0
+        }
+    }
+}
