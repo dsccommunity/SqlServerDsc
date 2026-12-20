@@ -8,6 +8,10 @@
         that exists in the database. The command uses the SetDefaultFullTextCatalog()
         method on the SMO Database object to set the default catalog.
 
+        To check the default, read the IsDefault property of the catalog in
+        the FullTextCatalogs collection. The SMO DefaultFullTextCatalog
+        property can return an empty name after a database refresh.
+
     .PARAMETER ServerObject
         Specifies current server connection object.
 
@@ -34,7 +38,8 @@
         Specifies that the default full-text catalog should be modified without any confirmation.
 
     .PARAMETER PassThru
-        Specifies that the database object should be returned after modification.
+        Returns the database object with refreshed full-text catalog properties.
+        This also applies if the specified catalog is already the default.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -51,9 +56,10 @@
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
-        Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $serverObject -Name 'MyDatabase' -CatalogName 'MyCatalog' -PassThru
+        $database = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $serverObject -Name 'MyDatabase' -CatalogName 'MyCatalog' -PassThru
+        $database.FullTextCatalogs['MyCatalog'].IsDefault
 
-        Sets the default full-text catalog and returns the updated database object.
+        Sets the default full-text catalog and checks the result on the returned database.
 
     .EXAMPLE
         $databaseObject | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog'
@@ -61,14 +67,17 @@
         Sets the default full-text catalog using pipeline input.
 
     .INPUTS
-        Microsoft.SqlServer.Management.Smo.Database
+        `Microsoft.SqlServer.Management.Smo.Database`
 
         The database object to modify (from Get-SqlDscDatabase).
 
     .OUTPUTS
         None.
 
-        When PassThru is specified the output is [Microsoft.SqlServer.Management.Smo.Database].
+    .OUTPUTS
+        `Microsoft.SqlServer.Management.Smo.Database`
+
+        The database object if you specify **PassThru**.
 #>
 function Set-SqlDscDatabaseDefaultFullTextCatalog
 {
@@ -139,14 +148,27 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
             }
         }
 
-        $verboseDescriptionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $CatalogName, $sqlDatabaseObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $CatalogName
+        $descriptionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $CatalogName, $sqlDatabaseObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $CatalogName
         $captionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # Check if the default full-text catalog is already correct (idempotence)
-            if ($sqlDatabaseObject.DefaultFullTextCatalog -eq $CatalogName)
+            # The database property can read the connection's default database.
+            # Refresh the catalog flags in the target database, including cached objects.
+            $catalogs = $sqlDatabaseObject.FullTextCatalogs
+            $catalogs.Refresh($true)
+            $catalog = $catalogs[$CatalogName]
+
+            if ($null -eq $catalog)
+            {
+                $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound -f $CatalogName, $sqlDatabaseObject.Name
+                $exception = New-Exception -Message $errorMessage
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0005' -ErrorCategory 'ObjectNotFound' -TargetObject $CatalogName
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
+            }
+
+            if ($catalog.IsDefault)
             {
                 Write-Debug -Message ($script:localizedData.DatabaseDefaultFullTextCatalog_AlreadyCorrect -f $sqlDatabaseObject.Name, $CatalogName)
             }
@@ -161,26 +183,19 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
                 catch
                 {
                     $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_SetFailed -f $sqlDatabaseObject.Name, $CatalogName
-
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'SSDDF0004', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0004' -ErrorCategory 'InvalidOperation' -TargetObject $sqlDatabaseObject
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
+                # SMO sets the new flag but leaves the previous default cached.
+                $catalogs.Refresh($true)
                 Write-Debug -Message ($script:localizedData.DatabaseDefaultFullTextCatalog_Updated -f $sqlDatabaseObject.Name, $CatalogName)
             }
 
             if ($PassThru.IsPresent)
             {
-                # Refresh the database object to get the updated DefaultFullTextCatalog value from the server
-                $sqlDatabaseObject.Refresh()
-
-                return $sqlDatabaseObject
+                $sqlDatabaseObject
             }
         }
     }

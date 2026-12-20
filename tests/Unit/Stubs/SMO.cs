@@ -915,6 +915,8 @@ namespace Microsoft.SqlServer.Management.Smo
         public string DefaultFileGroup = "PRIMARY";
         public string DefaultFileStreamFileGroup = "FileStreamGroup";
         public string DefaultFullTextCatalog = "TestCatalog";
+        public FullTextCatalogCollection FullTextCatalogs = new FullTextCatalogCollection();
+        public int SetDefaultFullTextCatalogCalls;
         public string DefaultSchema = "dbo";
         public string FilestreamDirectoryName = "TestDirectory";
         public string MirroringPartner = "TestPartner";
@@ -1056,11 +1058,19 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFullTextCatalog( string catalogName )
         {
+            SetDefaultFullTextCatalogCalls++;
             if (catalogName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default Full-Text catalog");
             }
             this.DefaultFullTextCatalog = catalogName;
+            FullTextCatalogs.StoredDefault = catalogName;
+            // SMO updates the chosen catalog but leaves the previous flag cached.
+            var catalog = FullTextCatalogs[catalogName];
+            if (catalog != null)
+            {
+                catalog.IsDefault = true;
+            }
         }
 
         public void SetSnapshotIsolation( bool enable )
@@ -1118,6 +1128,38 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Create()
         {
+        }
+    }
+
+    public class FullTextCatalog
+    {
+        public string Name;
+        public bool IsDefault;
+
+        public FullTextCatalog(Database database, string name)
+        {
+            Name = name;
+        }
+    }
+
+    public class FullTextCatalogCollection : Collection<FullTextCatalog>
+    {
+        public string StoredDefault;
+
+        public FullTextCatalog this[string name]
+        {
+            get { return this.FirstOrDefault(catalog => catalog.Name == name); }
+        }
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                foreach (var catalog in this)
+                {
+                    catalog.IsDefault = catalog.Name == StoredDefault;
+                }
+            }
         }
     }
 
@@ -1386,6 +1428,13 @@ namespace Microsoft.SqlServer.Management.Smo
     //  SqlAGDatabase
     public class DatabaseCollection : Collection<Database>
     {
+        public int RefreshCalls;
+
+        public void Refresh()
+        {
+            RefreshCalls++;
+        }
+
         public Database this[string name]
         {
             get

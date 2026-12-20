@@ -32,239 +32,153 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
+    $script:moduleName = 'SqlServerDsc'
+    $script:previousSqlServerDscCI = $env:SqlServerDscCI
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
+    $env:SqlServerDscCI = $script:previousSqlServerDscCI
 }
 
 Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
-    Context 'When setting default full-text catalog using ServerObject and Name' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFullTextCatalog' -Value 'OldCatalog' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFullTextCatalogCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFullTextCatalog' -Value {
-                param($CatalogName)
-                $script:setDefaultFullTextCatalogCalled = $true
-                $this.DefaultFullTextCatalog = $CatalogName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+    Context 'When setting the default full-text catalog' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.InstanceName = 'TestInstance'
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'TestDatabase')
+            $mockServer.Databases.Add($mockDatabase)
 
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{
-                    'TestDatabase' = $mockDatabaseObject
-                } | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
+            foreach ($catalogName in @('OldCatalog', 'MyCatalog', 'ThrowException'))
+            {
+                $mockCatalog = [Microsoft.SqlServer.Management.Smo.FullTextCatalog]::new($mockDatabase, $catalogName)
+                $mockDatabase.FullTextCatalogs.Add($mockCatalog)
+            }
+
+            $mockDatabase.FullTextCatalogs.StoredDefault = 'OldCatalog'
+            $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault = $true
+            $mockDatabase.DefaultFullTextCatalog = ''
         }
 
-        It 'Should set default full-text catalog successfully' {
-            $script:setDefaultFullTextCatalogCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServerObject -Name 'TestDatabase' -CatalogName 'MyCatalog' -Force
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'MyCatalog'
-            $script:setDefaultFullTextCatalogCalled | Should -BeTrue -Because 'SetDefaultFullTextCatalog should be called to change the catalog'
+        It 'Should change the default and clear the old flag without PassThru' {
+            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'TestDatabase' -CatalogName 'MyCatalog' -Force
+
+            $result | Should-BeNull
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
+            $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
+            $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
+            $mockServer.Databases.RefreshCalls | Should-Be 0
         }
 
-        It 'Should return a database object when PassThru is specified' {
-            # Reset catalog to ensure the test starts with a different catalog
-            $mockDatabaseObject.DefaultFullTextCatalog = 'OldCatalog'
-            $script:setDefaultFullTextCatalogCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServerObject -Name 'TestDatabase' -CatalogName 'MyCatalog' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
+        It 'Should refresh the server databases and return the updated database' {
+            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'TestDatabase' -CatalogName 'MyCatalog' -Refresh -PassThru -Force
+
+            $mockServer.Databases.RefreshCalls | Should-Be 1
+            $result | Should-BeSame $mockDatabase
+            $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
+            $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
         }
 
-        It 'Should refresh database properties when Refresh is specified' {
-            # Reset catalog for this test
-            $mockDatabaseObject.DefaultFullTextCatalog = 'OldCatalog'
-            $script:setDefaultFullTextCatalogCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServerObject -Name 'TestDatabase' -CatalogName 'MyCatalog' -Force -Refresh
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'MyCatalog'
+        It 'Should set the first default on a database object' {
+            $mockDatabase.FullTextCatalogs.StoredDefault = $null
+
+            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -Force
+
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
         }
 
-        It 'Should call SetDefaultFullTextCatalog with correct catalog name' {
-            # Reset catalog for this test
-            $mockDatabaseObject.DefaultFullTextCatalog = 'OldCatalog'
-            $script:setDefaultFullTextCatalogCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServerObject -Name 'TestDatabase' -CatalogName 'NewCatalog' -Force
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'NewCatalog'
-            $script:setDefaultFullTextCatalogCalled | Should -BeTrue -Because 'SetDefaultFullTextCatalog should be called to change the catalog'
-        }
-    }
+        It 'Should skip the write if the database property is empty and the catalog is already the default' {
+            $mockDatabase.FullTextCatalogs.StoredDefault = 'MyCatalog'
 
-    Context 'When setting default full-text catalog using DatabaseObject' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFullTextCatalog' -Value 'OldCatalog' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFullTextCatalogCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFullTextCatalog' -Value {
-                param($CatalogName)
-                $script:setDefaultFullTextCatalogCalled = $true
-                $this.DefaultFullTextCatalog = $CatalogName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -PassThru -Force
+
+            $result | Should-BeSame $mockDatabase
+            $result.SetDefaultFullTextCatalogCalls | Should-Be 0
+            $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
+            $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
         }
 
-        It 'Should set default full-text catalog successfully' {
-            $script:setDefaultFullTextCatalogCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabaseObject -CatalogName 'MyCatalog' -Force
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'MyCatalog'
-            $script:setDefaultFullTextCatalogCalled | Should -BeTrue -Because 'SetDefaultFullTextCatalog should be called to change the catalog'
+        It 'Should ignore a stale matching database property and cached catalog flag' {
+            $mockDatabase.DefaultFullTextCatalog = 'MyCatalog'
+            $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
+
+            $result = $mockDatabase | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -PassThru -Force
+
+            $result | Should-BeSame $mockDatabase
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
         }
 
-        It 'Should return a database object when PassThru is specified' {
-            # Reset catalog to ensure the test starts with a different catalog
-            $mockDatabaseObject.DefaultFullTextCatalog = 'OldCatalog'
-            $script:setDefaultFullTextCatalogCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabaseObject -CatalogName 'MyCatalog' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
+        It 'Should process each database in the pipeline' {
+            $mockSecond = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'OtherDatabase')
+            $mockSecond.FullTextCatalogs.Add([Microsoft.SqlServer.Management.Smo.FullTextCatalog]::new($mockSecond, 'MyCatalog'))
+
+            $result = @($mockDatabase, $mockSecond) |
+                Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -PassThru -Force
+
+            $result | Should-BeCollection -Count 2
+            $result[0] | Should-BeSame $mockDatabase
+            $result[1] | Should-BeSame $mockSecond
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
+            $mockSecond.SetDefaultFullTextCatalogCalls | Should-Be 1
         }
 
-        It 'Should call SetDefaultFullTextCatalog with correct catalog name' {
-            $mockDatabaseObject.DefaultFullTextCatalog = 'OldCatalog'
-            $script:setDefaultFullTextCatalogCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabaseObject -CatalogName 'NewCatalog' -Force
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'NewCatalog'
-            $script:setDefaultFullTextCatalogCalled | Should -BeTrue -Because 'SetDefaultFullTextCatalog should be called to change the catalog'
-        }
-    }
+        It 'Should leave the database unchanged with WhatIf' {
+            $result = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -WhatIf -PassThru -Force
 
-    Context 'When default full-text catalog is already set to desired value' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFullTextCatalog' -Value 'MyCatalog' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            # Track whether SetDefaultFullTextCatalog was called using script-scoped variables
-            $script:setDefaultFullTextCatalogCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFullTextCatalog' -Value {
-                param($CatalogName)
-                $script:setDefaultFullTextCatalogCalled = $true
-                $this.DefaultFullTextCatalog = $CatalogName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            $result | Should-BeNull
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
         }
 
-        It 'Should not call SetDefaultFullTextCatalog when catalog already matches the desired value' {
-            # Reset the flags before the test
-            $script:setDefaultFullTextCatalogCalled = $false
+        It 'Should report a missing catalog without calling the setter' {
+            $expected = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound }
 
-            # The command should skip calling SetDefaultFullTextCatalog when the catalog already matches
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabaseObject -CatalogName 'MyCatalog' -Force
+            { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'Missing' -Force } |
+                Should-Throw -ExceptionMessage ($expected -f 'Missing', 'TestDatabase')
 
-            # Verify SetDefaultFullTextCatalog was not called (idempotent behavior)
-            $script:setDefaultFullTextCatalogCalled | Should -BeFalse -Because 'SetDefaultFullTextCatalog should not be called when the catalog already matches'
-            $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'MyCatalog'
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
+        }
+
+        It 'Should report a failed write' {
+            $expected = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFullTextCatalog_SetFailed }
+
+            { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'ThrowException' -Force } |
+                Should-Throw -ExceptionMessage ($expected -f 'TestDatabase', 'ThrowException')
+
+            $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
+        }
+
+        It 'Should report a missing database' {
+            $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+
+            { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'Missing' -CatalogName 'MyCatalog' -Force } |
+                Should-Throw -ExceptionMessage ($expected -f 'Missing')
         }
     }
 
-    Context 'When database modification fails' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFullTextCatalog' -Value 'OldCatalog' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFullTextCatalog' -Value {
-                param($CatalogName)
-                throw 'Simulated SetDefaultFullTextCatalog() failure'
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
-        }
-
-        It 'Should throw error when SetDefaultFullTextCatalog() fails' {
-            { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabaseObject -CatalogName 'MyCatalog' -Force } |
-                Should -Throw -ExpectedMessage '*Failed to set default full-text catalog of database*'
-        }
-    }
-
-    Context 'When database does not exist' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should throw error when database does not exist' {
-            { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServerObject -Name 'NonExistentDatabase' -CatalogName 'MyCatalog' -Force } |
-                Should -Throw -ExpectedMessage '*Database * was not found*'
-        }
-    }
-
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set ServerObjectSet' -ForEach @(
+    Context 'When validating parameters' {
+        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{
                 ExpectedParameterSetName = 'ServerObjectSet'
                 ExpectedParameters = '-ServerObject <Server> -Name <string> -CatalogName <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
-        ) {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
-        }
-
-        It 'Should have the correct parameters in parameter set DatabaseObjectSet' -ForEach @(
             @{
                 ExpectedParameterSetName = 'DatabaseObjectSet'
                 ExpectedParameters = '-DatabaseObject <Database> -CatalogName <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
@@ -277,49 +191,48 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have CatalogName as a mandatory parameter' {
             $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
             $catalogNameParam = $command.Parameters['CatalogName']
 
-            $catalogNameParam | Should -Not -BeNullOrEmpty
-            $catalogNameParam.ParameterType.Name | Should -Be 'String'
+            $catalogNameParam | Should-BeTruthy
+            $catalogNameParam.ParameterType.Name | Should-Be 'String'
 
             # Check if parameter is mandatory in at least one parameter set
             $mandatoryInAnySets = $catalogNameParam.Attributes |
-                Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } |
-                Where-Object { $_.Mandatory -eq $true }
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.Mandatory }
 
-            $mandatoryInAnySets | Should -Not -BeNullOrEmpty
+            $mandatoryInAnySets | Should-BeTruthy
         }
 
         It 'Should support ShouldProcess (WhatIf and Confirm)' {
             $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should -Contain 'WhatIf'
-            $command.Parameters.Keys | Should -Contain 'Confirm'
+            $command.Parameters.Keys | Should-ContainCollection 'WhatIf'
+            $command.Parameters.Keys | Should-ContainCollection 'Confirm'
         }
 
         It 'Should have Force parameter to bypass confirmation' {
             $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should -Contain 'Force'
+            $command.Parameters.Keys | Should-ContainCollection 'Force'
         }
 
         It 'Should have PassThru parameter to return the database object' {
             $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should -Contain 'PassThru'
+            $command.Parameters.Keys | Should-ContainCollection 'PassThru'
         }
 
         It 'Should have ServerObject as a mandatory parameter in ServerObjectSet' {
             $param = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').Parameters['ServerObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObjectSet' }).Mandatory | Should -BeTrue
+            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObjectSet' }).Mandatory | Should-BeTrue
         }
 
         It 'Should have DatabaseObject as a mandatory parameter in DatabaseObjectSet' {
             $param = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').Parameters['DatabaseObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObjectSet' }).Mandatory | Should -BeTrue
+            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObjectSet' }).Mandatory | Should-BeTrue
         }
     }
 }
