@@ -208,54 +208,21 @@ function Set-SqlDscDatabaseDefaultFileGroup
         }
 
         $databaseName = $sqlDatabaseObject.Name
-        $fileGroups = $sqlDatabaseObject.FileGroups
-
-        # Report validation errors from the public command so the error ID includes its name.
-        $callingCommand = $PSCmdlet
-        $getValidatedFileGroup = {
-            param
-            (
-                [Parameter(Mandatory = $true)]
-                [System.Boolean]
-                $RefreshFileGroups
-            )
-
-            try
-            {
-                if ($RefreshFileGroups)
-                {
-                    $fileGroups.Refresh($true)
-                }
-
-                $fileGroup = $fileGroups[$fileGroupName]
-            }
-            catch
-            {
-                $callingCommand.ThrowTerminatingError($_)
-            }
-
-            if ($null -eq $fileGroup)
-            {
-                $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_NotFound -f $fileGroupName, $databaseName
-                $exception = New-Exception -Message $errorMessage
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0010' -ErrorCategory 'ObjectNotFound' -TargetObject $fileGroupName
-                $callingCommand.ThrowTerminatingError($errorRecord)
-            }
-
-            # Both SMO setters can change either type of filegroup.
-            if ($fileGroup.FileGroupType -ne $expectedType)
-            {
-                $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_WrongType -f $fileGroupName, $databaseName, $expectedType
-                $exception = New-Exception -Message $errorMessage
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0009' -ErrorCategory 'InvalidArgument' -TargetObject $fileGroup
-                $callingCommand.ThrowTerminatingError($errorRecord)
-            }
-
-            return $fileGroup
+        $targetParameters = @{
+            DatabaseObject = $sqlDatabaseObject
+            FileGroupName  = $fileGroupName
+            FileGroupType  = $expectedType
         }
 
-        # Get-SqlDscDatabase already refreshed the filegroups if Refresh was specified.
-        $null = & $getValidatedFileGroup -RefreshFileGroups (-not $Refresh.IsPresent)
+        # Validate previews too. With Refresh, Get-SqlDscDatabase already refreshed the collection.
+        try
+        {
+            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent)
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         $descriptionMessage = $description -f $databaseName, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
         $confirmationMessage = $confirmation -f $databaseName, $fileGroupName
@@ -264,7 +231,14 @@ function Set-SqlDscDatabaseDefaultFileGroup
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Another connection can change the default or replace the filegroup during confirmation.
-            $fileGroup = & $getValidatedFileGroup -RefreshFileGroups $true
+            try
+            {
+                $fileGroup = Get-DatabaseDefaultTarget @targetParameters -Refresh
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($fileGroup.IsDefault)
             {
@@ -294,7 +268,7 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
 
                 # Refresh both the previous and the new default on the caller's object.
-                $fileGroups.Refresh($true)
+                $sqlDatabaseObject.FileGroups.Refresh($true)
                 Write-Debug -Message ($updated -f $databaseName, $fileGroupName)
             }
 
