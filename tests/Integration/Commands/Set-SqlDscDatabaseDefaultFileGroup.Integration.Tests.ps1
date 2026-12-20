@@ -117,11 +117,16 @@ GO
                 ErrorAction = 'Stop'
             }
 
-            $rowQuery = "SELECT name FROM [$($script:testDatabaseName)].sys.filegroups WHERE type = 'FG' AND is_default = 1"
+            $getDatabaseParameters = @{
+                ServerObject = $script:serverObject
+                Name = $script:testDatabaseName
+                Refresh = $true
+                ErrorAction = 'Stop'
+            }
         }
 
         It 'Should switch from PRIMARY to UserDataFileGroup and return the updated filegroups' {
-            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
+            $database = Get-SqlDscDatabase @getDatabaseParameters
             $database.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
             $database.FileGroups['UserDataFileGroup'].IsDefault | Should-BeFalse
 
@@ -132,17 +137,20 @@ GO
             $result.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
             $result.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
 
-            # Verify the write independently of SMO's property cache.
-            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
-            $catalogName | Should-Be 'UserDataFileGroup'
+            # Refresh the child objects so the check does not reuse the PassThru values.
+            $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
+            $updatedDatabase.FileGroups.Refresh($true)
+            $updatedDatabase.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
+            $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
         }
 
         It 'Should switch to SecondaryFileGroup without returning output' {
             $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'SecondaryFileGroup'
 
             $result | Should-BeNull
-            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
-            $catalogName | Should-Be 'SecondaryFileGroup'
+            $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
+            $updatedDatabase.FileGroups['SecondaryFileGroup'].IsDefault | Should-BeTrue
+            $updatedDatabase.FileGroups['UserDataFileGroup'].IsDefault | Should-BeFalse
         }
 
         It 'Should retain the requested default on a second call' {
@@ -159,11 +167,25 @@ GO
         }
 
         It 'Should leave the database unchanged with WhatIf' {
-            $before = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
-            $null = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'PRIMARY' -WhatIf
+            $database = Get-SqlDscDatabase @getDatabaseParameters
+            $currentDefault = $database.FileGroups |
+                Where-Object -FilterScript { $_.FileGroupType -eq 'RowsFileGroup' -and $_.IsDefault }
+            $originalName = $currentDefault.Name
+            $targetName = if ($originalName -eq 'PRIMARY')
+            {
+                'UserDataFileGroup'
+            }
+            else
+            {
+                'PRIMARY'
+            }
 
-            $after = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
-            $after | Should-Be $before
+            $null = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup $targetName -WhatIf
+
+            $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
+            $updatedDatabase.FileGroups.Refresh($true)
+            $updatedDatabase.FileGroups[$originalName].IsDefault | Should-BeTrue
+            $updatedDatabase.FileGroups[$targetName].IsDefault | Should-BeFalse
         }
 
         It 'Should reject a missing database' {
@@ -207,8 +229,7 @@ GO
 
     Context 'When setting the FILESTREAM default' {
         BeforeAll {
-            $level = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query "SELECT SERVERPROPERTY('FilestreamEffectiveLevel')" -ErrorAction 'Stop'
-            $script:fileStreamSupported = $level -gt 0
+            $script:fileStreamSupported = $script:serverObject.FilestreamLevel -gt 0
 
             if ($script:fileStreamSupported)
             {
@@ -252,9 +273,16 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
                 ErrorAction = 'Stop'
             }
 
-            $query = "SELECT name FROM [$($script:testDatabaseNameForFileStream)].sys.filegroups WHERE type = 'FD' AND is_default = 1"
-            $initialName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
-            $initialName | Should-Be 'InitialStreamGroup'
+            $getDatabaseParameters = @{
+                ServerObject = $script:serverObject
+                Name = $script:testDatabaseNameForFileStream
+                Refresh = $true
+                ErrorAction = 'Stop'
+            }
+
+            $database = Get-SqlDscDatabase @getDatabaseParameters
+            $database.FileGroups['InitialStreamGroup'].IsDefault | Should-BeTrue
+            $database.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeFalse
 
             $result = Set-SqlDscDatabaseDefaultFileGroup @parameters
 
@@ -263,8 +291,12 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
             $result.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
             $result.FileGroups['InitialStreamGroup'].IsDefault | Should-BeFalse
             $result.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
-            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
-            $catalogName | Should-Be 'FileStreamFileGroup'
+
+            $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
+            $updatedDatabase.FileGroups.Refresh($true)
+            $updatedDatabase.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
+            $updatedDatabase.FileGroups['InitialStreamGroup'].IsDefault | Should-BeFalse
+            $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
         }
 
         It 'Should retain the FILESTREAM default on a second call with a database object' {
