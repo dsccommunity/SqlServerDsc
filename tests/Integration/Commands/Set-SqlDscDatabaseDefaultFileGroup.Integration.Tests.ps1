@@ -190,7 +190,8 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
         }
 
         It 'Should reject a row filegroup as a FILESTREAM default' {
-            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
+            # Should-Throw returns an error record whose SMO filegroup would be serialized after SQL Server is uninstalled.
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
 
@@ -203,7 +204,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
 
         Context 'When previewing a row filegroup as the FILESTREAM default' {
             It 'Should report the type mismatch with WhatIf' {
-                { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' -Refresh -WhatIf } |
+                $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' -Refresh -WhatIf } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
             }
         }
@@ -360,7 +361,7 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
                 ErrorAction = 'Stop'
             }
 
-            { Set-SqlDscDatabaseDefaultFileGroup @parameters } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @parameters } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
     }
