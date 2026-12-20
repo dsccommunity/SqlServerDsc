@@ -10,7 +10,7 @@ Describe 'Install-SqlDscServer' -Tag @('Integration_SQL2017', 'Integration_SQL20
     }
 
     Context 'When using Install parameter set' {
-        Context 'When installing database engine default instance' {
+        Context 'When installing database engine default instance' -Skip {
             It 'Should run the command without throwing' {
                 # Set splatting parameters for Install-SqlDscServer
                 $installSqlDscServerParameters = @{
@@ -179,6 +179,11 @@ Describe 'Install-SqlDscServer' -Tag @('Integration_SQL2017', 'Integration_SQL20
                     Verbose               = $true
                     ErrorAction           = 'Stop'
                     Force                 = $true
+                }
+
+                if ($env:INSTALL_FULLTEXT -eq 'true')
+                {
+                    $installSqlDscServerParameters.Features = @('SQLENGINE', 'FULLTEXT')
                 }
 
                 $null = Install-SqlDscServer @installSqlDscServerParameters

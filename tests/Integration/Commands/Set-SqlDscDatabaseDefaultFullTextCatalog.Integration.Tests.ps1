@@ -1,38 +1,9 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
-        $script:mockComputerName = Get-ComputerName
 
         $mockSqlAdministratorUserName = 'SqlAdmin'
         $mockSqlAdministratorPassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
@@ -58,9 +29,13 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
         # Refresh database object to get the newly created catalogs
         $script:testDatabaseObject.Refresh()
 
-        # Store the original default full-text catalog to restore later
-        $script:originalDefaultCatalog = $script:testDatabaseObject.DefaultFullTextCatalog
-        Write-Verbose -Message "Original default full-text catalog of database '$($script:testDatabaseName)' is '$($script:originalDefaultCatalog)'." -Verbose
+        $script:catalogQuery = @'
+SELECT DB_NAME() AS DatabaseName, SERVERPROPERTY('IsFullTextInstalled') AS Installed,
+       (SELECT name FROM sys.fulltext_catalogs WHERE is_default = 1) AS DefaultCatalog
+'@
+        $initial = $script:testDatabaseObject.ExecuteWithResults($script:catalogQuery).Tables[0].Rows[0]
+        $assembly = $script:testDatabaseObject.GetType().Assembly.FullName
+        Write-Information -InformationAction Continue -MessageData "FT setup database=$($initial.DatabaseName) installed=$($initial.Installed) initial='$($initial.DefaultCatalog)' SMO=$assembly"
     }
 
     AfterAll {
@@ -79,19 +54,36 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
     Context 'When setting default full-text catalog using ServerObject parameter set' {
         It 'Should set default catalog successfully' {
             $resultDb = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name $script:testDatabaseName -CatalogName $script:testCatalogName1 -Force -Refresh -PassThru -ErrorAction 'Stop'
-            $resultDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName1
-
-            # Verify the change
+            $returnedName = $resultDb.DefaultFullTextCatalog
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName1
+            $refreshedName = $updatedDb.DefaultFullTextCatalog
+            $actual = $updatedDb.ExecuteWithResults($script:catalogQuery).Tables[0].Rows[0]
+            Write-Information -InformationAction Continue -MessageData "FT first expected='$script:testCatalogName1' returned='$returnedName' refreshed='$refreshedName' SQL='$($actual.DefaultCatalog)' database=$($actual.DatabaseName)"
+            $updatedDb.FullTextCatalogs.Refresh($true)
+            $catalog = $updatedDb.FullTextCatalogs[$script:testCatalogName1]
+            Write-Information -InformationAction Continue -MessageData "FT first IsDefault=$($catalog.IsDefault)"
+
+            $actual.DatabaseName | Should-Be $script:testDatabaseName
+            $actual.DefaultCatalog | Should-Be $script:testCatalogName1
+            $catalog.IsDefault | Should-BeTrue
+            $returnedName | Should-Be $script:testCatalogName1
+            $refreshedName | Should-Be $script:testCatalogName1
         }
 
         It 'Should change to a different catalog' {
             $null = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name $script:testDatabaseName -CatalogName $script:testCatalogName2 -Force -ErrorAction 'Stop'
 
-            # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName2
+            $actual = $updatedDb.ExecuteWithResults($script:catalogQuery).Tables[0].Rows[0]
+            $updatedDb.FullTextCatalogs.Refresh($true)
+            $first = $updatedDb.FullTextCatalogs[$script:testCatalogName1]
+            $second = $updatedDb.FullTextCatalogs[$script:testCatalogName2]
+            Write-Information -InformationAction Continue -MessageData "FT switch expected='$script:testCatalogName2' refreshed='$($updatedDb.DefaultFullTextCatalog)' SQL='$($actual.DefaultCatalog)' first=$($first.IsDefault) second=$($second.IsDefault)"
+
+            $actual.DefaultCatalog | Should-Be $script:testCatalogName2
+            $first.IsDefault | Should-BeFalse
+            $second.IsDefault | Should-BeTrue
+            $updatedDb.DefaultFullTextCatalog | Should-Be $script:testCatalogName2
         }
 
         It 'Should be idempotent when catalog is already set' {
@@ -103,17 +95,17 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
 
             # Verify the value is still correct
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName1
+            $updatedDb.DefaultFullTextCatalog | Should-Be $script:testCatalogName1
         }
 
         It 'Should throw error when trying to set catalog of non-existent database' {
             { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name 'NonExistentDatabase' -CatalogName $script:testCatalogName1 -Force -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
 
         It 'Should throw error when trying to set non-existent catalog' {
             { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name $script:testDatabaseName -CatalogName 'NonExistentCatalog' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
     }
 
@@ -125,7 +117,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName2
+            $updatedDb.DefaultFullTextCatalog | Should-Be $script:testCatalogName2
         }
 
         It 'Should support pipeline input with database object' {
@@ -135,7 +127,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName1
+            $updatedDb.DefaultFullTextCatalog | Should-Be $script:testCatalogName1
         }
     }
 
@@ -145,7 +137,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.DefaultFullTextCatalog | Should -Be $script:testCatalogName2
+            $updatedDb.DefaultFullTextCatalog | Should-Be $script:testCatalogName2
         }
     }
 
@@ -153,10 +145,10 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
         It 'Should return the database object when PassThru is specified' {
             $result = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name $script:testDatabaseName -CatalogName $script:testCatalogName1 -PassThru -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should -Be $script:testDatabaseName
-            $result.DefaultFullTextCatalog | Should -Be $script:testCatalogName1
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.Name | Should-Be $script:testDatabaseName
+            $result.DefaultFullTextCatalog | Should-Be $script:testCatalogName1
         }
     }
 }
