@@ -128,7 +128,14 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
         Context 'When the catalog does not exist' {
             It 'Should reject a missing catalog' {
                 { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' } |
-                    Should-Throw
+                    Should-Throw -FullyQualifiedErrorId 'SSDDF0005,*'
+            }
+        }
+
+        Context 'When previewing a missing catalog' {
+            It 'Should report the missing catalog with WhatIf' {
+                { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' -WhatIf } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDDF0005,*'
             }
         }
     }

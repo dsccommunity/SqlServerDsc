@@ -8,10 +8,11 @@
         that exists in the database. The command uses the SetDefaultFullTextCatalog()
         method on the SMO Database object to set the default catalog.
 
-        After confirmation, the command refreshes the full-text catalogs
-        before it checks the default. After a successful change, it refreshes
-        the catalogs again to clear the previous default flag. Both refreshes
-        occur even if you omit **Refresh** and **PassThru**.
+        The command checks that the catalog exists before confirmation,
+        including when you specify **WhatIf**. After confirmation, it
+        refreshes the catalogs and checks the default. After a successful
+        change, it refreshes the catalogs again to clear the previous
+        default flag.
 
         If the refresh after a successful change fails, the command reports
         `SSDDF0006` and returns no object. The database change remains in
@@ -152,6 +153,46 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
             }
         }
 
+        $catalogs = $sqlDatabaseObject.FullTextCatalogs
+
+        # Report validation errors from the public command so the error ID includes its name.
+        $callingCommand = $PSCmdlet
+        $getValidatedCatalog = {
+            param
+            (
+                [Parameter(Mandatory = $true)]
+                [System.Boolean]
+                $RefreshCatalogs
+            )
+
+            try
+            {
+                if ($RefreshCatalogs)
+                {
+                    $catalogs.Refresh($true)
+                }
+
+                $catalog = $catalogs[$CatalogName]
+            }
+            catch
+            {
+                $callingCommand.ThrowTerminatingError($_)
+            }
+
+            if ($null -eq $catalog)
+            {
+                $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound -f $CatalogName, $sqlDatabaseObject.Name
+                $exception = New-Exception -Message $errorMessage
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0005' -ErrorCategory 'ObjectNotFound' -TargetObject $CatalogName
+                $callingCommand.ThrowTerminatingError($errorRecord)
+            }
+
+            return $catalog
+        }
+
+        # Get-SqlDscDatabase already requested a catalog refresh with Refresh.
+        $null = & $getValidatedCatalog -RefreshCatalogs (-not $Refresh.IsPresent)
+
         $descriptionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $CatalogName, $sqlDatabaseObject.Parent.InstanceName
         $confirmationMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $CatalogName
         $captionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessCaption
@@ -159,25 +200,7 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Another connection can change the default during confirmation.
-            try
-            {
-                $catalogs = $sqlDatabaseObject.FullTextCatalogs
-                $catalogs.Refresh($true)
-            }
-            catch
-            {
-                $PSCmdlet.ThrowTerminatingError($_)
-            }
-
-            $catalog = $catalogs[$CatalogName]
-
-            if ($null -eq $catalog)
-            {
-                $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound -f $CatalogName, $sqlDatabaseObject.Name
-                $exception = New-Exception -Message $errorMessage
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0005' -ErrorCategory 'ObjectNotFound' -TargetObject $CatalogName
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
-            }
+            $catalog = & $getValidatedCatalog -RefreshCatalogs $true
 
             if ($catalog.IsDefault)
             {

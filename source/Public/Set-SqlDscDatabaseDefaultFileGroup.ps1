@@ -10,10 +10,11 @@
         or SetDefaultFileStreamFileGroup() methods on the SMO Database object to change
         the default filegroup.
 
-        After confirmation, the command refreshes the filegroups and checks
-        IsDefault on the requested filegroup. After a successful change, it
+        The command checks that the filegroup exists and has the correct
+        type before confirmation, including when you specify **WhatIf**.
+        After confirmation, it refreshes the filegroups and repeats these
+        checks before it reads IsDefault. After a successful change, it
         refreshes the filegroups again to clear the previous default flag.
-        Both refreshes occur even if you omit **Refresh** and **PassThru**.
 
         SMO can return a null database-level default when it cannot read
         the database properties through a separate connection.
@@ -207,22 +208,30 @@ function Set-SqlDscDatabaseDefaultFileGroup
         }
 
         $databaseName = $sqlDatabaseObject.Name
-        $descriptionMessage = $description -f $databaseName, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
-        $confirmationMessage = $confirmation -f $databaseName, $fileGroupName
-        $captionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessCaption
+        $fileGroups = $sqlDatabaseObject.FileGroups
 
-        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
-        {
-            # Another connection can change the default during confirmation.
+        # Report validation errors from the public command so the error ID includes its name.
+        $callingCommand = $PSCmdlet
+        $getValidatedFileGroup = {
+            param
+            (
+                [Parameter(Mandatory = $true)]
+                [System.Boolean]
+                $RefreshFileGroups
+            )
+
             try
             {
-                $fileGroups = $sqlDatabaseObject.FileGroups
-                $fileGroups.Refresh($true)
+                if ($RefreshFileGroups)
+                {
+                    $fileGroups.Refresh($true)
+                }
+
                 $fileGroup = $fileGroups[$fileGroupName]
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $callingCommand.ThrowTerminatingError($_)
             }
 
             if ($null -eq $fileGroup)
@@ -230,7 +239,7 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_NotFound -f $fileGroupName, $databaseName
                 $exception = New-Exception -Message $errorMessage
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0010' -ErrorCategory 'ObjectNotFound' -TargetObject $fileGroupName
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $callingCommand.ThrowTerminatingError($errorRecord)
             }
 
             # Both SMO setters can change either type of filegroup.
@@ -239,8 +248,23 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_WrongType -f $fileGroupName, $databaseName, $expectedType
                 $exception = New-Exception -Message $errorMessage
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0009' -ErrorCategory 'InvalidArgument' -TargetObject $fileGroup
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $callingCommand.ThrowTerminatingError($errorRecord)
             }
+
+            return $fileGroup
+        }
+
+        # Get-SqlDscDatabase already refreshed the filegroups if Refresh was specified.
+        $null = & $getValidatedFileGroup -RefreshFileGroups (-not $Refresh.IsPresent)
+
+        $descriptionMessage = $description -f $databaseName, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
+        $confirmationMessage = $confirmation -f $databaseName, $fileGroupName
+        $captionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessCaption
+
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        {
+            # Another connection can change the default or replace the filegroup during confirmation.
+            $fileGroup = & $getValidatedFileGroup -RefreshFileGroups $true
 
             if ($fileGroup.IsDefault)
             {

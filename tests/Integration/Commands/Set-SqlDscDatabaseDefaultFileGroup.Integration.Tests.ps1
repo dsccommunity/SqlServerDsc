@@ -193,6 +193,20 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
             { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
+
+        Context 'When previewing a missing filegroup' {
+            It 'Should report the missing filegroup with WhatIf' {
+                { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' -WhatIf } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
+            }
+        }
+
+        Context 'When previewing a row filegroup as the FILESTREAM default' {
+            It 'Should report the type mismatch with WhatIf' {
+                { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' -Refresh -WhatIf } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
+            }
+        }
     }
 
     Context 'When setting default filegroup using DatabaseObject parameter set' {
