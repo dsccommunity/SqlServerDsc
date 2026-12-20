@@ -84,46 +84,6 @@ ADD FILE (
 ) TO FILEGROUP [ObjectTestFileGroup]
 GO
 "@ -Force -ErrorAction 'Stop'
-
-        $level = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query "SELECT SERVERPROPERTY('FilestreamEffectiveLevel')" -ErrorAction 'Stop'
-        $script:fileStreamSupported = $level -gt 0
-
-        if ($script:fileStreamSupported)
-        {
-            # Create two groups so that the test must change the default.
-            $null = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query @"
-CREATE DATABASE [$($script:testDatabaseNameForFileStream)]
-GO
--- SQL Server 2022 RTM can return error 35221 for ADD FILE. CU1 fixes this.
--- Limit the workaround to this session and the affected build.
-DECLARE @needsWorkaround bit = CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) = 16
-    AND CONVERT(int, SERVERPROPERTY('ProductBuild')) = 1000 THEN 1 ELSE 0 END
-
-IF @needsWorkaround = 1 DBCC TRACEON (12324) WITH NO_INFOMSGS
-BEGIN TRY
-    ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
-        ADD FILEGROUP [InitialStreamGroup] CONTAINS FILESTREAM
-    ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
-        ADD FILE (
-            NAME = N'InitialStreamData',
-            FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForFileStream)_InitialStreamData'
-        ) TO FILEGROUP [InitialStreamGroup]
-    ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
-        ADD FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM
-    ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
-        ADD FILE (
-            NAME = N'FileStreamData1',
-            FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForFileStream)_FileStreamData1'
-        ) TO FILEGROUP [FileStreamFileGroup]
-END TRY
-BEGIN CATCH
-    IF @needsWorkaround = 1 DBCC TRACEOFF (12324) WITH NO_INFOMSGS;
-    THROW;
-END CATCH
-IF @needsWorkaround = 1 DBCC TRACEOFF (12324) WITH NO_INFOMSGS
-GO
-"@ -Force -ErrorAction 'Stop'
-        }
     }
 
     AfterAll {
@@ -246,6 +206,32 @@ GO
     }
 
     Context 'When setting the FILESTREAM default' {
+        BeforeAll {
+            $level = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query "SELECT SERVERPROPERTY('FilestreamEffectiveLevel')" -ErrorAction 'Stop'
+            $script:fileStreamSupported = $level -gt 0
+
+            if ($script:fileStreamSupported)
+            {
+                # Create both groups with the database to avoid ADD FILE error 35221 on SQL Server 2022 RTM.
+                $databaseName = $script:testDatabaseNameForFileStream
+                $null = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query @"
+CREATE DATABASE [$databaseName]
+ON PRIMARY (
+    NAME = N'RowData',
+    FILENAME = N'$($script:dataPath)\${databaseName}_RowData.mdf'
+),
+FILEGROUP [InitialStreamGroup] CONTAINS FILESTREAM DEFAULT (
+    NAME = N'InitialStreamData',
+    FILENAME = N'$($script:dataPath)\${databaseName}_InitialStreamData'
+),
+FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
+    NAME = N'FileStreamData1',
+    FILENAME = N'$($script:dataPath)\${databaseName}_FileStreamData1'
+)
+"@ -Force -ErrorAction 'Stop'
+            }
+        }
+
         BeforeEach {
             if (-not $script:fileStreamSupported)
             {
