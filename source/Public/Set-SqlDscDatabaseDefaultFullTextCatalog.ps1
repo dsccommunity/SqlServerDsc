@@ -153,45 +153,20 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
             }
         }
 
-        $catalogs = $sqlDatabaseObject.FullTextCatalogs
-
-        # Report validation errors from the public command so the error ID includes its name.
-        $callingCommand = $PSCmdlet
-        $getValidatedCatalog = {
-            param
-            (
-                [Parameter(Mandatory = $true)]
-                [System.Boolean]
-                $RefreshCatalogs
-            )
-
-            try
-            {
-                if ($RefreshCatalogs)
-                {
-                    $catalogs.Refresh($true)
-                }
-
-                $catalog = $catalogs[$CatalogName]
-            }
-            catch
-            {
-                $callingCommand.ThrowTerminatingError($_)
-            }
-
-            if ($null -eq $catalog)
-            {
-                $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound -f $CatalogName, $sqlDatabaseObject.Name
-                $exception = New-Exception -Message $errorMessage
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0005' -ErrorCategory 'ObjectNotFound' -TargetObject $CatalogName
-                $callingCommand.ThrowTerminatingError($errorRecord)
-            }
-
-            return $catalog
+        $targetParameters = @{
+            DatabaseObject = $sqlDatabaseObject
+            CatalogName    = $CatalogName
         }
 
-        # Get-SqlDscDatabase already requested a catalog refresh with Refresh.
-        $null = & $getValidatedCatalog -RefreshCatalogs (-not $Refresh.IsPresent)
+        # Validate previews too. With Refresh, Get-SqlDscDatabase already refreshed the collection.
+        try
+        {
+            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent)
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         $descriptionMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $CatalogName, $sqlDatabaseObject.Parent.InstanceName
         $confirmationMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $CatalogName
@@ -200,7 +175,14 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Another connection can change the default during confirmation.
-            $catalog = & $getValidatedCatalog -RefreshCatalogs $true
+            try
+            {
+                $catalog = Get-DatabaseDefaultTarget @targetParameters -Refresh
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($catalog.IsDefault)
             {
@@ -225,7 +207,7 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
                 try
                 {
                     # SMO sets the new flag but leaves the previous default cached.
-                    $catalogs.Refresh($true)
+                    $sqlDatabaseObject.FullTextCatalogs.Refresh($true)
                 }
                 catch
                 {
