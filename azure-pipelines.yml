@@ -109,6 +109,7 @@ stages:
                   # Group 2
                   'tests/Integration/Commands/PostInstallationConfiguration.Integration.Tests.ps1'
                   # Group 4
+                  'tests/Integration/Commands/Get-SqlDscDatabase.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscDatabaseDefaultFileGroup.Integration.Tests.ps1'
               )
             name: test
