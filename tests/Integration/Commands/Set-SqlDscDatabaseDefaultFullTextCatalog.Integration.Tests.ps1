@@ -50,103 +50,121 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
     }
 
     Context 'When using the server and database name' {
-        It 'Should select the first default and return the updated database' {
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne' -Refresh -PassThru
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+        Context 'When selecting the first default with Refresh and PassThru' {
+            It 'Should select the first default and return the updated database' {
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne' -Refresh -PassThru
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $storedName | Should-Be 'CatalogOne'
-            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should-Be $script:databaseName
-            $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
-            $result.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+                $storedName | Should-Be 'CatalogOne'
+                $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+                $result.Name | Should-Be $script:databaseName
+                $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $result.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+            }
         }
 
-        It 'Should expose the persisted default through a separate server object after refresh' {
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
-            $before = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
-            $before.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
-            $before.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+        Context 'When another server object has cached the old default' {
+            It 'Should expose the persisted default through a separate server object after refresh' {
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
+                $before = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
+                $before.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $before.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
 
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo'
-            $updated = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo'
+                $updated = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
 
-            $updated.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
-            $updated.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+                $updated.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
+                $updated.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+            }
         }
 
-        It 'Should update both cached flags on the same server without PassThru' {
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
-            $before = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:databaseName -ErrorAction 'Stop'
-            $before.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
-            $before.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+        Context 'When changing the default without PassThru' {
+            It 'Should update both cached flags on the same server without PassThru' {
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
+                $before = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:databaseName -ErrorAction 'Stop'
+                $before.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $before.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
 
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo'
-            $after = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:databaseName -ErrorAction 'Stop'
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo'
+                $after = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:databaseName -ErrorAction 'Stop'
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $result | Should-BeNull
-            $storedName | Should-Be 'CatalogTwo'
-            $after.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
-            $after.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+                $result | Should-BeNull
+                $storedName | Should-Be 'CatalogTwo'
+                $after.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
+                $after.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+            }
         }
 
-        It 'Should keep the same default on a repeated call' {
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne' -PassThru
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+        Context 'When the requested catalog is already the default' {
+            It 'Should keep the same default on a repeated call' {
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne' -PassThru
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $storedName | Should-Be 'CatalogOne'
-            $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $storedName | Should-Be 'CatalogOne'
+                $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+            }
         }
 
-        It 'Should preserve the existing default with WhatIf' {
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
-            $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo' -PassThru -WhatIf
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+        Context 'When WhatIf is specified' {
+            It 'Should preserve the existing default with WhatIf' {
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogOne'
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'CatalogTwo' -PassThru -WhatIf
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $result | Should-BeNull
-            $storedName | Should-Be 'CatalogOne'
+                $result | Should-BeNull
+                $storedName | Should-Be 'CatalogOne'
+            }
         }
 
-        It 'Should reject a missing database' {
-            { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name 'MissingDatabase' -CatalogName 'CatalogOne' -Force -ErrorAction 'Stop' } |
-                Should-Throw
+        Context 'When the database does not exist' {
+            It 'Should reject a missing database' {
+                { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name 'MissingDatabase' -CatalogName 'CatalogOne' -Force -ErrorAction 'Stop' } |
+                    Should-Throw
+            }
         }
 
-        It 'Should reject a missing catalog' {
-            { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' } |
-                Should-Throw
+        Context 'When the catalog does not exist' {
+            It 'Should reject a missing catalog' {
+                { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' } |
+                    Should-Throw
+            }
         }
     }
 
     Context 'When using a database object' {
-        It 'Should change the default on the supplied object' {
-            $script:database.SetDefaultFullTextCatalog('CatalogOne')
+        Context 'When changing the default on the supplied database' {
+            It 'Should change the default on the supplied object' {
+                $script:database.SetDefaultFullTextCatalog('CatalogOne')
 
-            $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $script:database -CatalogName 'CatalogTwo' -Force -ErrorAction 'Stop'
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+                $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $script:database -CatalogName 'CatalogTwo' -Force -ErrorAction 'Stop'
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $storedName | Should-Be 'CatalogTwo'
-            $script:database.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
-            $script:database.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+                $storedName | Should-Be 'CatalogTwo'
+                $script:database.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
+                $script:database.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
+            }
         }
 
-        It 'Should restore a cached default after another connection changes it' {
-            $database = $script:database |
-                Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'CatalogOne' -PassThru -Force -ErrorAction 'Stop'
-            $database.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
-            $other = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
-            $other.SetDefaultFullTextCatalog('CatalogTwo')
-            $changedName = Invoke-SqlDscScalarQuery @readParameters
-            $changedName | Should-Be 'CatalogTwo'
+        Context 'When another connection changes the cached default' {
+            It 'Should restore a cached default after another connection changes it' {
+                $database = $script:database |
+                    Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'CatalogOne' -PassThru -Force -ErrorAction 'Stop'
+                $database.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $other = Get-SqlDscDatabase -ServerObject $script:reader -Name $script:databaseName -Refresh -ErrorAction 'Stop'
+                $other.SetDefaultFullTextCatalog('CatalogTwo')
+                $changedName = Invoke-SqlDscScalarQuery @readParameters
+                $changedName | Should-Be 'CatalogTwo'
 
-            $result = $database |
-                Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'CatalogOne' -PassThru -Force -ErrorAction 'Stop'
-            $storedName = Invoke-SqlDscScalarQuery @readParameters
+                $result = $database |
+                    Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'CatalogOne' -PassThru -Force -ErrorAction 'Stop'
+                $storedName = Invoke-SqlDscScalarQuery @readParameters
 
-            $storedName | Should-Be 'CatalogOne'
-            $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
-            $result.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+                $storedName | Should-Be 'CatalogOne'
+                $result.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+                $result.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+            }
         }
     }
 }

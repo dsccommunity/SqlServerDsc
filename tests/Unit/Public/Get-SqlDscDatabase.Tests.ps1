@@ -144,6 +144,41 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
+    Context 'When the full-text catalog refresh fails' {
+        Context 'When getting a named database' {
+            It 'Should warn and return the named database with refreshed filegroups even with ErrorAction Stop' {
+                $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 1
+                $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_FullTextCatalogRefreshFailed }
+                $parameters = @{
+                    ServerObject    = $mockServerObject
+                    Name            = 'TestDatabase'
+                    Refresh         = $true
+                    ErrorAction     = 'Stop'
+                    WarningVariable = 'catalogWarnings'
+                    WarningAction   = 'SilentlyContinue'
+                }
+
+                $result = Get-SqlDscDatabase @parameters
+
+                $result | Should-BeSame $mockDatabase
+                $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+                $catalogWarnings.Count | Should-Be 1
+                $catalogWarnings[0].Message | Should-Be ($expected -f 'TestDatabase', 'Catalog refresh failed.')
+            }
+        }
+
+        Context 'When getting all databases' {
+            It 'Should continue refreshing the remaining databases' {
+                $mockMaster.FullTextCatalogs.FailOnRefreshCall = 1
+
+                $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop' -WarningAction 'SilentlyContinue'
+
+                $result | Should-BeCollection -Count 2
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            }
+        }
+    }
+
     Context 'When validating parameters' {
         It 'Should have the correct parameters in parameter set __AllParameterSets' -ForEach @(
             @{

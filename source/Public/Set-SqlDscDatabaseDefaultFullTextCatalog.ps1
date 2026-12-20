@@ -36,6 +36,9 @@
     .PARAMETER PassThru
         Returns the database object with refreshed full-text catalog properties.
         This also applies if the specified catalog is already the default.
+        If the refresh fails after a successful write, the command reports
+        `SSDDF0006` and returns no object. The database change remains in
+        effect. Use `Get-SqlDscDatabase -Refresh` to read the catalog flags again.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -150,12 +153,15 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $catalogs = $sqlDatabaseObject.FullTextCatalogs
-
-            # Get-SqlDscDatabase already refreshed the catalogs with -Refresh.
-            if (-not $Refresh.IsPresent)
+            # Another connection can change the default during confirmation.
+            try
             {
+                $catalogs = $sqlDatabaseObject.FullTextCatalogs
                 $catalogs.Refresh($true)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
             }
 
             $catalog = $catalogs[$CatalogName]
@@ -188,8 +194,19 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
                     $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                # SMO sets the new flag but leaves the previous default cached.
-                $catalogs.Refresh($true)
+                try
+                {
+                    # SMO sets the new flag but leaves the previous default cached.
+                    $catalogs.Refresh($true)
+                }
+                catch
+                {
+                    $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed -f $sqlDatabaseObject.Name, $CatalogName
+                    $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0006' -ErrorCategory 'ReadError' -TargetObject $sqlDatabaseObject
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
+                }
+
                 Write-Debug -Message ($script:localizedData.DatabaseDefaultFullTextCatalog_Updated -f $sqlDatabaseObject.Name, $CatalogName)
             }
 
