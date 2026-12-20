@@ -257,6 +257,9 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
     FILENAME = N'$($script:dataPath)\${databaseName}_FileStreamData1'
 )
 "@ -Force -ErrorAction 'Stop'
+
+                # The earlier row tests populated the collection before this database existed.
+                $script:serverObject.Databases.Refresh()
             }
         }
 
