@@ -79,16 +79,27 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             }
         }
 
-        Context 'When the default changes without PassThru' {
-            It 'Should change the default and clear the old flag without PassThru' {
+        Context 'When the default changes without Refresh or PassThru' {
+            It 'Should change the default without refreshing the catalogs or returning a database' {
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters
 
                 $result | Should-BeNull
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
-                $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
                 $mockServer.Databases.RefreshCalls | Should-Be 0
+            }
+        }
+
+        Context 'When PassThru is specified without Refresh' {
+            It 'Should return the database with its existing cache after the write' {
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru
+
+                $result | Should-BeSame $mockDatabase
+                $mockServer.Databases.RefreshCalls | Should-Be 0
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $result.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
+                $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeTrue
             }
         }
 
@@ -107,33 +118,50 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
         Context 'When the database has no default' {
             It 'Should set the first default on a database object' {
                 $mockDatabase.FullTextCatalogs.StoredDefault = $null
+                $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault = $false
 
                 $null = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -Force
 
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
             }
         }
 
         Context 'When the requested catalog is already the default' {
             It 'Should skip the write if the database property is empty and the catalog is already the default' {
                 $mockDatabase.FullTextCatalogs.StoredDefault = 'MyCatalog'
+                $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
+                $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault = $false
 
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -PassThru -Force
 
                 $result | Should-BeSame $mockDatabase
                 $result.SetDefaultFullTextCatalogCalls | Should-Be 0
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
                 $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
                 $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
             }
         }
 
-        Context 'When the cached default is stale' {
+        Context 'When the cached default is stale and Refresh is omitted' {
+            It 'Should use the cached flag to decide whether to write' {
+                $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
+
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru
+
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $result.SetDefaultFullTextCatalogCalls | Should-Be 0
+                $result.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
+            }
+        }
+
+        Context 'When the cached default is stale and Refresh is specified' {
             It 'Should ignore a stale matching database property and cached catalog flag' {
                 $mockDatabase.DefaultFullTextCatalog = 'MyCatalog'
                 $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
 
-                $result = $mockDatabase | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -PassThru -Force
+                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -Refresh -PassThru
 
                 $result | Should-BeSame $mockDatabase
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
@@ -167,6 +195,8 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $result[1] | Should-BeSame $mockSecond
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockSecond.SetDefaultFullTextCatalogCalls | Should-Be 1
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $mockSecond.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
             }
         }
 
@@ -226,11 +256,11 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
         Context 'When the refresh fails after a successful write' {
             It 'Should distinguish a completed write from a failed catalog refresh' {
-                $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 2
+                $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 3
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed }
 
                 $failure = {
-                    Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -PassThru -Force
+                    Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -Refresh -PassThru
                 } | Should-Throw
 
                 $failure.FullyQualifiedErrorId | Should-Be 'SSDDF0006,Set-SqlDscDatabaseDefaultFullTextCatalog'

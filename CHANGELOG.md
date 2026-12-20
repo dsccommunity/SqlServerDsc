@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set-SqlDscDatabaseDefaultFullTextCatalog`
   - Set the default full-text catalog for a database.
     ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
-  - The command checks the default after confirmation. If the write succeeds
-    and the catalog refresh fails, the command reports `SSDDF0006`.
+  - Use `-Refresh` to refresh the catalog flags after confirmation and after
+    a change. Without `-Refresh`, `-PassThru` can return stale catalog flags.
+    If the refresh fails after a successful write, the command reports `SSDDF0006`.
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
