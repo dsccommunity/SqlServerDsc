@@ -8,16 +8,18 @@
         that exists in the database. The command uses the SetDefaultFullTextCatalog()
         method on the SMO Database object to set the default catalog.
 
-        Without **Refresh**, the command uses the cached catalog flags to
-        decide whether to change the default. If you specify **PassThru**
-        without **Refresh**, the returned database object can be stale.
-        For example, both the previous and the new default catalog can
-        have IsDefault set to true.
+        After confirmation, the command refreshes the full-text catalogs
+        before it checks the default. After a successful change, it refreshes
+        the catalogs again to clear the previous default flag. Both refreshes
+        occur even if you omit **Refresh** and **PassThru**.
 
-        To check the default, use `Get-SqlDscDatabase -Refresh` and read the
-        IsDefault property of the catalog in the FullTextCatalogs collection.
-        The SMO DefaultFullTextCatalog property can return an empty name
-        after a database refresh.
+        If the refresh after a successful change fails, the command reports
+        `SSDDF0006` and returns no object. The database change remains in
+        effect. Use `Get-SqlDscDatabase -Refresh` to read the catalog flags again.
+
+        To check the default, read the IsDefault property of the catalog in
+        the FullTextCatalogs collection. The SMO DefaultFullTextCatalog
+        property can return an empty name after a database refresh.
 
     .PARAMETER ServerObject
         Specifies current server connection object.
@@ -31,9 +33,7 @@
     .PARAMETER Refresh
         Refreshes the server's database collection before the command gets the
         named database. Use this parameter with **ServerObject** and **Name**.
-        The command refreshes the full-text catalogs again after confirmation
-        and after a successful change. If the last refresh fails, the command
-        reports `SSDDF0006` and returns no object. The change remains in effect.
+        This parameter controls only the initial database lookup.
 
     .PARAMETER CatalogName
         Specifies the name of the full-text catalog to set as the default for the database.
@@ -42,10 +42,8 @@
         Specifies that the default full-text catalog should be modified without any confirmation.
 
     .PARAMETER PassThru
-        Returns the database object even if the specified catalog is already
-        the default. Without **Refresh**, the object can contain stale catalog
-        flags. If you supply **DatabaseObject**, use `Get-SqlDscDatabase -Refresh`
-        to read the current flags after the change.
+        Returns the database object with refreshed full-text catalog properties.
+        This also applies if the specified catalog is already the default.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -62,7 +60,7 @@
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
-        $database = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $serverObject -Name 'MyDatabase' -CatalogName 'MyCatalog' -Refresh -PassThru
+        $database = Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $serverObject -Name 'MyDatabase' -CatalogName 'MyCatalog' -PassThru
         $database.FullTextCatalogs['MyCatalog'].IsDefault
 
         Sets the default full-text catalog and checks the result on the returned database.
@@ -160,22 +158,18 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
+            # Another connection can change the default during confirmation.
             try
             {
                 $catalogs = $sqlDatabaseObject.FullTextCatalogs
-
-                if ($Refresh.IsPresent)
-                {
-                    # Another connection can change the default during confirmation.
-                    $catalogs.Refresh($true)
-                }
-
-                $catalog = $catalogs[$CatalogName]
+                $catalogs.Refresh($true)
             }
             catch
             {
                 $PSCmdlet.ThrowTerminatingError($_)
             }
+
+            $catalog = $catalogs[$CatalogName]
 
             if ($null -eq $catalog)
             {
@@ -205,20 +199,17 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
                     $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ($Refresh.IsPresent)
+                try
                 {
-                    try
-                    {
-                        # SMO sets the new flag but leaves the previous default cached.
-                        $catalogs.Refresh($true)
-                    }
-                    catch
-                    {
-                        $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed -f $sqlDatabaseObject.Name, $CatalogName
-                        $exception = New-Exception -Message $errorMessage -ErrorRecord $_
-                        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0006' -ErrorCategory 'ReadError' -TargetObject $sqlDatabaseObject
-                        $PSCmdlet.ThrowTerminatingError($errorRecord)
-                    }
+                    # SMO sets the new flag but leaves the previous default cached.
+                    $catalogs.Refresh($true)
+                }
+                catch
+                {
+                    $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed -f $sqlDatabaseObject.Name, $CatalogName
+                    $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0006' -ErrorCategory 'ReadError' -TargetObject $sqlDatabaseObject
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
                 Write-Debug -Message ($script:localizedData.DatabaseDefaultFullTextCatalog_Updated -f $sqlDatabaseObject.Name, $CatalogName)

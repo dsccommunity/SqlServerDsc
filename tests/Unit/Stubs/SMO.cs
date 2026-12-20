@@ -1198,12 +1198,25 @@ namespace Microsoft.SqlServer.Management.Smo
     public class FileGroupCollection : Collection<FileGroup>
     {
         public int RefreshChildObjectsCalls { get; private set; }
+        public FileGroup DefaultAfterFirstRefresh;
 
         public void Refresh(bool refreshChildObjects)
         {
             if (refreshChildObjects)
             {
                 RefreshChildObjectsCalls++;
+
+                // Simulate another connection changing the default during confirmation.
+                if (RefreshChildObjectsCalls == 2 && DefaultAfterFirstRefresh != null)
+                {
+                    foreach (FileGroup group in this)
+                    {
+                        if (group.FileGroupType == DefaultAfterFirstRefresh.FileGroupType)
+                        {
+                            group.IsDefault = group == DefaultAfterFirstRefresh;
+                        }
+                    }
+                }
             }
         }
 

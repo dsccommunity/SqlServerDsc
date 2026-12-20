@@ -138,10 +138,26 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -PassThru @parameters
 
             $mockServer.Databases.RefreshCalls | Should-Be 1
-            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 2
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 3
             $result | Should-BeSame $mockDatabase
             $result.$ParameterName | Should-Be $GroupName
             $result.$SetterCalls | Should-Be 1
+        }
+
+        Context 'When another connection changes the default after lookup' {
+            It 'Should restore the requested filegroup after confirmation' {
+                $mockFileGroup.IsDefault = $true
+                $otherGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'OtherGroup')
+                $otherGroup.FileGroupType = $GroupType
+                $mockDatabase.FileGroups.Add($otherGroup)
+                $mockDatabase.FileGroups.DefaultAfterFirstRefresh = $otherGroup
+
+                $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh @parameters
+
+                $mockDatabase.$SetterCalls | Should-Be 1
+                $mockDatabase.$ParameterName | Should-Be $GroupName
+                $mockDatabase.$OtherSetterCalls | Should-Be 0
+            }
         }
 
         It 'Should set the named filegroup on a database object' {
@@ -215,6 +231,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf -PassThru @parameters
 
             $result | Should-BeNull
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
             $mockDatabase.$SetterCalls | Should-Be 0
             $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
