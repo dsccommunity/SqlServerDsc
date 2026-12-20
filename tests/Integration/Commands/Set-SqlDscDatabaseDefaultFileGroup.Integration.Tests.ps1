@@ -27,63 +27,50 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
 
         $script:dataPath = $script:dataPath.TrimEnd('\')
 
-        # Create test databases with filegroups
-        $null = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query @"
-CREATE DATABASE [$($script:testDatabaseName)]
-GO
-USE [$($script:testDatabaseName)]
-GO
--- Create a secondary filegroup
-ALTER DATABASE [$($script:testDatabaseName)]
-ADD FILEGROUP [UserDataFileGroup]
-GO
--- Add a file to the filegroup
-ALTER DATABASE [$($script:testDatabaseName)]
-ADD FILE (
-    NAME = N'UserData1',
-    FILENAME = N'$($script:dataPath)\$($script:testDatabaseName)_UserData1.ndf',
-    SIZE = 5MB,
-    MAXSIZE = UNLIMITED,
-    FILEGROWTH = 5MB
-) TO FILEGROUP [UserDataFileGroup]
-GO
--- Create another filegroup
-ALTER DATABASE [$($script:testDatabaseName)]
-ADD FILEGROUP [SecondaryFileGroup]
-GO
--- Add a file to the second filegroup
-ALTER DATABASE [$($script:testDatabaseName)]
-ADD FILE (
-    NAME = N'SecondaryData1',
-    FILENAME = N'$($script:dataPath)\$($script:testDatabaseName)_SecondaryData1.ndf',
-    SIZE = 5MB,
-    MAXSIZE = UNLIMITED,
-    FILEGROWTH = 5MB
-) TO FILEGROUP [SecondaryFileGroup]
-GO
-"@ -Force -ErrorAction 'Stop'
+        $primaryFileParameters = @{
+            Name = 'PrimaryData'
+            IsPrimaryFile = $true
+            AsSpec = $true
+            ErrorAction = 'Stop'
+        }
 
-        # Create second test database
-        $null = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query @"
-CREATE DATABASE [$($script:testDatabaseNameForObject)]
-GO
-USE [$($script:testDatabaseNameForObject)]
-GO
--- Create a secondary filegroup
-ALTER DATABASE [$($script:testDatabaseNameForObject)]
-ADD FILEGROUP [ObjectTestFileGroup]
-GO
--- Add a file to the filegroup
-ALTER DATABASE [$($script:testDatabaseNameForObject)]
-ADD FILE (
-    NAME = N'ObjectTest1',
-    FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForObject)_ObjectTest1.ndf',
-    SIZE = 5MB,
-    MAXSIZE = UNLIMITED,
-    FILEGROWTH = 5MB
-) TO FILEGROUP [ObjectTestFileGroup]
-GO
-"@ -Force -ErrorAction 'Stop'
+        $secondaryFileParameters = @{
+            Size = 5120
+            Growth = 5120
+            GrowthType = 'KB'
+            AsSpec = $true
+            ErrorAction = 'Stop'
+        }
+
+        $databaseParameters = @{
+            ServerObject = $script:serverObject
+            Force = $true
+            ErrorAction = 'Stop'
+        }
+
+        $databaseName = $script:testDatabaseName
+        $filePath = Join-Path -Path $script:dataPath -ChildPath $databaseName
+        $primaryFile = New-SqlDscDataFile -FileName "$filePath.mdf" @primaryFileParameters
+        $userFile = New-SqlDscDataFile -Name 'UserData1' -FileName "${filePath}_UserData1.ndf" @secondaryFileParameters
+        $secondaryFile = New-SqlDscDataFile -Name 'SecondaryData1' -FileName "${filePath}_SecondaryData1.ndf" @secondaryFileParameters
+        $fileGroups = @(
+            New-SqlDscFileGroup -Name 'PRIMARY' -Files $primaryFile -AsSpec -ErrorAction 'Stop'
+            New-SqlDscFileGroup -Name 'UserDataFileGroup' -Files $userFile -AsSpec -ErrorAction 'Stop'
+            New-SqlDscFileGroup -Name 'SecondaryFileGroup' -Files $secondaryFile -AsSpec -ErrorAction 'Stop'
+        )
+
+        $null = New-SqlDscDatabase @databaseParameters -Name $databaseName -FileGroup $fileGroups
+
+        $databaseName = $script:testDatabaseNameForObject
+        $filePath = Join-Path -Path $script:dataPath -ChildPath $databaseName
+        $primaryFile = New-SqlDscDataFile -FileName "$filePath.mdf" @primaryFileParameters
+        $objectFile = New-SqlDscDataFile -Name 'ObjectTest1' -FileName "${filePath}_ObjectTest1.ndf" @secondaryFileParameters
+        $fileGroups = @(
+            New-SqlDscFileGroup -Name 'PRIMARY' -Files $primaryFile -AsSpec -ErrorAction 'Stop'
+            New-SqlDscFileGroup -Name 'ObjectTestFileGroup' -Files $objectFile -AsSpec -ErrorAction 'Stop'
+        )
+
+        $null = New-SqlDscDatabase @databaseParameters -Name $databaseName -FileGroup $fileGroups
     }
 
     AfterAll {
@@ -125,7 +112,7 @@ GO
         }
 
         It 'Should switch from PRIMARY to UserDataFileGroup and return the updated filegroups' {
-            # Discover the database created by the setup script.
+            # Read the initial default from the database created in BeforeAll.
             $database = Get-SqlDscDatabase @getDatabaseParameters -Refresh
             $database.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
             $database.FileGroups['UserDataFileGroup'].IsDefault | Should-BeFalse
@@ -240,6 +227,7 @@ GO
 
             if ($script:fileStreamSupported)
             {
+                # New-SqlDscFileGroup cannot specify CONTAINS FILESTREAM yet (issue #2541).
                 # Create both groups with the database to avoid ADD FILE error 35221 on SQL Server 2022 RTM.
                 $databaseName = $script:testDatabaseNameForFileStream
                 $null = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query @"
