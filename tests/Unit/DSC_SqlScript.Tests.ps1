@@ -30,13 +30,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceName = 'DSC_SqlScript'
 
     $env:SqlServerDscCI = $true
 
     $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
+        -DSCModuleName $script:moduleName `
         -DSCResourceName $script:dscResourceName `
         -ResourceType 'Mof' `
         -TestType 'Unit'
@@ -51,13 +51,15 @@ BeforeAll {
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscResourceName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscResourceName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:dscResourceName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
@@ -97,6 +99,7 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
     Context 'When Get-TargetResource returns script results successfully' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 return ''
             }
@@ -108,18 +111,19 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result | Should -BeOfType [System.Collections.Hashtable]
-                $result.Id | Should -Be $mockGetTargetResourceParameters.Id
-                $result.ServerInstance | Should -Be $mockGetTargetResourceParameters.ServerInstance
-                $result.SetFilePath | Should -Be $mockGetTargetResourceParameters.SetFilePath
-                $result.GetFilePath | Should -Be $mockGetTargetResourceParameters.GetFilePath
-                $result.TestFilePath | Should -Be $mockGetTargetResourceParameters.TestFilePath
+                $result | Should-HaveType ([System.Collections.Hashtable])
+                $result.Id | Should-Be $mockGetTargetResourceParameters.Id
+                $result.ServerInstance | Should-Be $mockGetTargetResourceParameters.ServerInstance
+                $result.SetFilePath | Should-Be $mockGetTargetResourceParameters.SetFilePath
+                $result.GetFilePath | Should-Be $mockGetTargetResourceParameters.GetFilePath
+                $result.TestFilePath | Should-Be $mockGetTargetResourceParameters.TestFilePath
             }
         }
     }
 
     Context 'When Get-TargetResource returns script results successfully with query timeout' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 return ''
             }
@@ -133,18 +137,19 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
                 $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                $result | Should -BeOfType [System.Collections.Hashtable]
-                $result.Id | Should -Be $mockGetTargetResourceParameters.Id
-                $result.ServerInstance | Should -Be $mockGetTargetResourceParameters.ServerInstance
-                $result.SetFilePath | Should -Be $mockGetTargetResourceParameters.SetFilePath
-                $result.GetFilePath | Should -Be $mockGetTargetResourceParameters.GetFilePath
-                $result.TestFilePath | Should -Be $mockGetTargetResourceParameters.TestFilePath
+                $result | Should-HaveType ([System.Collections.Hashtable])
+                $result.Id | Should-Be $mockGetTargetResourceParameters.Id
+                $result.ServerInstance | Should-Be $mockGetTargetResourceParameters.ServerInstance
+                $result.SetFilePath | Should-Be $mockGetTargetResourceParameters.SetFilePath
+                $result.GetFilePath | Should-Be $mockGetTargetResourceParameters.GetFilePath
+                $result.TestFilePath | Should-Be $mockGetTargetResourceParameters.TestFilePath
             }
         }
     }
 
     Context 'When Get-TargetResource throws an error when running the script in the GetFilePath parameter' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 throw 'Failed to run SQL Script'
             }
@@ -156,7 +161,23 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = 'Failed to run SQL Script'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            }
+        }
+    }
+
+    Context 'When the GetFilePath file is missing' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $false }
+        }
+
+        It 'Should throw the localized file not found exception' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $expectedError = $script:localizedData.GetScript_FileNotFound -f $script:mockGetTargetResourceParameters.GetFilePath
+
+                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
             }
         }
     }
@@ -186,6 +207,7 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
     Context 'When Set-TargetResource runs script without issue' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 return ''
             }
@@ -202,6 +224,7 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
     Context 'When Set-TargetResource runs script without issue using timeout' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 return ''
             }
@@ -220,6 +243,7 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
     Context 'When Set-TargetResource throws an error when running the script in the SetFilePath parameter' {
         BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $true }
             Mock -CommandName Invoke-SqlScript -MockWith {
                 throw 'Failed to run SQL Script'
             }
@@ -232,7 +256,23 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
                 $mockErrorMessage = 'Failed to run SQL Script'
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            }
+        }
+    }
+
+    Context 'When the SetFilePath file is missing' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $false }
+        }
+
+        It 'Should throw the localized file not found exception' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $expectedError = $script:localizedData.SetScript_FileNotFound -f $script:mockSetTargetResourceParameters.SetFilePath
+
+                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
             }
         }
     }
@@ -263,6 +303,7 @@ Describe 'SqlScript\Test-TargetResource' {
     Context 'When the system is in the desired state' {
         Context 'When Test-TargetResource runs script without issue' {
             BeforeAll {
+                Mock -CommandName Test-Path -MockWith { return $true }
                 Mock -CommandName Invoke-SqlScript
             }
 
@@ -272,13 +313,14 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
 
         Context 'When Test-TargetResource runs script without issue with timeout' {
             BeforeAll {
+                Mock -CommandName Test-Path -MockWith { return $true }
                 Mock -CommandName Invoke-SqlScript
             }
 
@@ -290,7 +332,7 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
@@ -299,6 +341,7 @@ Describe 'SqlScript\Test-TargetResource' {
     Context 'When the system is not in the desired state' {
         Context 'When Invoke-SqlScript returns an SQL error code from the script that was ran' {
             BeforeAll {
+                Mock -CommandName Test-Path -MockWith { return $true }
                 Mock -CommandName Invoke-SqlScript -MockWith {
                     return 1
                 }
@@ -312,13 +355,14 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
 
         Context 'When Test-TargetResource throws the exception SqlPowerShellSqlExecutionException when running the script in the TestFilePath parameter' {
             BeforeAll {
+                Mock -CommandName Test-Path -MockWith { return $true }
                 Mock -CommandName Invoke-SqlScript -MockWith {
                     throw New-Object -TypeName Microsoft.SqlServer.Management.PowerShell.SqlPowerShellSqlExecutionException
                 }
@@ -330,13 +374,14 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
 
         Context 'When Test-TargetResource throws an unexpected error when running the script in the TestFilePath parameter' {
             BeforeAll {
+                Mock -CommandName Test-Path -MockWith { return $true }
                 Mock -CommandName Invoke-SqlScript -MockWith {
                     throw 'Failed to run SQL Script'
                 }
@@ -348,8 +393,24 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $mockErrorMessage = 'Failed to run SQL Script'
 
-                    { Test-TargetResource @mockTestTargetResourceParameters } | Should -Throw -ExpectedMessage $mockErrorMessage
+                    { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
+            }
+        }
+    }
+
+    Context 'When the TestFilePath file is missing' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith { return $false }
+        }
+
+        It 'Should return false' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                $result | Should-BeFalse
             }
         }
     }

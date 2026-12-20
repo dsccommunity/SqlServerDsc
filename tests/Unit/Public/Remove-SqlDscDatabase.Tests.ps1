@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -85,7 +86,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             }
 
             { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
-                Should -Throw -ExpectedMessage ('*{0}*' -f $expectedMessage) -ErrorId 'RSDD0002,Remove-SqlDscDatabase'
+                Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0002,Remove-SqlDscDatabase'
         }
 
         It 'Should throw error when trying to remove system database' {
@@ -94,7 +95,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             }
 
             { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'master' -Force } |
-                Should -Throw -ExpectedMessage ('*{0}*' -f $expectedMessage) -ErrorId 'RSDD0001,Remove-SqlDscDatabase'
+                Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Remove-SqlDscDatabase'
         }
     }
 
@@ -134,7 +135,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             }
 
             { Remove-SqlDscDatabase -DatabaseObject $mockSystemDatabaseObject -Force } |
-                Should -Throw -ExpectedMessage ('*{0}*' -f $expectedMessage) -ErrorId 'RSDD0001,Remove-SqlDscDatabase'
+                Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Remove-SqlDscDatabase'
         }
     }
 
@@ -148,7 +149,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                 $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
                 return $mockParent
             } -Force
-            
+
             $script:alterCalled = $false
             $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Alter' -Value {
                 $script:alterCalled = $true
@@ -156,7 +157,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                     throw 'UserAccess should be set to Single before calling Alter'
                 }
             } -Force
-            
+
             $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Drop' -Value {
                 if (-not $script:alterCalled) {
                     throw 'Alter should be called before Drop when DropConnections is specified'
@@ -177,21 +178,21 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
         It 'Should drop all active connections before removing database with ServerObject' {
             $script:alterCalled = $false
             $mockDatabaseObject.UserAccess = 'Multiple'
-            
+
             $null = Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -DropConnections -Force
-            
-            $script:alterCalled | Should -BeTrue
-            $mockDatabaseObject.UserAccess | Should -Be 'Single'
+
+            $script:alterCalled | Should-BeTrue
+            $mockDatabaseObject.UserAccess | Should-Be 'Single'
         }
 
         It 'Should drop all active connections before removing database with DatabaseObject' {
             $script:alterCalled = $false
             $mockDatabaseObject.UserAccess = 'Multiple'
-            
+
             $null = Remove-SqlDscDatabase -DatabaseObject $mockDatabaseObject -DropConnections -Force
-            
-            $script:alterCalled | Should -BeTrue
-            $mockDatabaseObject.UserAccess | Should -Be 'Single'
+
+            $script:alterCalled | Should-BeTrue
+            $mockDatabaseObject.UserAccess | Should-Be 'Single'
         }
     }
 
@@ -209,8 +210,8 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have the correct parameters in parameter set DatabaseObject' -ForEach @(
@@ -226,8 +227,8 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 }

@@ -32,13 +32,13 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceName = 'DSC_SqlWindowsFirewall'
 
     $env:SqlServerDscCI = $true
 
     $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
+        -DSCModuleName $script:moduleName `
         -DSCResourceName $script:dscResourceName `
         -ResourceType 'Mof' `
         -TestType 'Unit'
@@ -53,13 +53,15 @@ BeforeAll {
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscResourceName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscResourceName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:dscResourceName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Restore-TestEnvironment -TestEnvironment $script:testEnvironment
 
@@ -120,19 +122,19 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'SQLENGINE'
+                MockFeatures        = 'SQLENGINE'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'SQLEngine'
+                MockFeatures        = 'SQLEngine'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed (the service is missing)' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -152,7 +154,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                        $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                     }
                 }
 
@@ -162,11 +164,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                        $result.BrowserFirewall | Should -BeNullOrEmpty
-                        $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                        $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                        $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                        $result.DatabaseEngineFirewall | Should-BeFalsy
+                        $result.BrowserFirewall | Should-BeFalsy
+                        $result.ReportingServicesFirewall | Should-BeFalsy
+                        $result.AnalysisServicesFirewall | Should-BeFalsy
+                        $result.IntegrationServicesFirewall | Should-BeFalsy
                     }
                 }
 
@@ -176,7 +178,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Features | Should -BeNullOrEmpty
+                        $result.Features | Should-BeFalsy
                     }
                 }
 
@@ -186,15 +188,15 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Ensure | Should -Be 'Absent'
+                        $result.Ensure | Should-Be 'Absent'
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -247,7 +249,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -257,11 +259,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.DatabaseEngineFirewall | Should -BeTrue
-                            $result.BrowserFirewall | Should -BeTrue
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.DatabaseEngineFirewall | Should-BeTrue
+                            $result.BrowserFirewall | Should-BeTrue
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -271,7 +273,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'SQLENGINE'
+                            $result.Features | Should-Be 'SQLENGINE'
                         }
                     }
 
@@ -281,7 +283,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Present'
+                            $result.Ensure | Should-Be 'Present'
                         }
                     }
                 }
@@ -307,7 +309,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -317,11 +319,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.DatabaseEngineFirewall | Should -BeFalse
-                            $result.BrowserFirewall | Should -BeTrue
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.DatabaseEngineFirewall | Should-BeFalse
+                            $result.BrowserFirewall | Should-BeTrue
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -331,7 +333,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'SQLENGINE'
+                            $result.Features | Should-Be 'SQLENGINE'
                         }
                     }
 
@@ -341,7 +343,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -367,7 +369,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -377,11 +379,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.DatabaseEngineFirewall | Should -BeTrue
-                            $result.BrowserFirewall | Should -BeFalse
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.DatabaseEngineFirewall | Should-BeTrue
+                            $result.BrowserFirewall | Should-BeFalse
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -391,7 +393,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'SQLENGINE'
+                            $result.Features | Should-Be 'SQLENGINE'
                         }
                     }
 
@@ -401,7 +403,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -427,7 +429,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -437,11 +439,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.DatabaseEngineFirewall | Should -BeFalse
-                            $result.BrowserFirewall | Should -BeFalse
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.DatabaseEngineFirewall | Should-BeFalse
+                            $result.BrowserFirewall | Should-BeFalse
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -451,7 +453,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'SQLENGINE'
+                            $result.Features | Should-Be 'SQLENGINE'
                         }
                     }
 
@@ -461,7 +463,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -475,19 +477,19 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'AS'
+                MockFeatures        = 'AS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'As'
+                MockFeatures        = 'As'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed (the service is missing)' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -507,7 +509,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                        $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                     }
                 }
 
@@ -517,11 +519,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                        $result.BrowserFirewall | Should -BeNullOrEmpty
-                        $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                        $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                        $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                        $result.DatabaseEngineFirewall | Should-BeFalsy
+                        $result.BrowserFirewall | Should-BeFalsy
+                        $result.ReportingServicesFirewall | Should-BeFalsy
+                        $result.AnalysisServicesFirewall | Should-BeFalsy
+                        $result.IntegrationServicesFirewall | Should-BeFalsy
                     }
                 }
 
@@ -531,7 +533,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Features | Should -BeNullOrEmpty
+                        $result.Features | Should-BeFalsy
                     }
                 }
 
@@ -541,15 +543,15 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Ensure | Should -Be 'Absent'
+                        $result.Ensure | Should-Be 'Absent'
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -602,7 +604,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -612,11 +614,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.AnalysisServicesFirewall | Should -BeTrue
-                            $result.BrowserFirewall | Should -BeTrue
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.AnalysisServicesFirewall | Should-BeTrue
+                            $result.BrowserFirewall | Should-BeTrue
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -626,7 +628,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'AS'
+                            $result.Features | Should-Be 'AS'
                         }
                     }
 
@@ -636,7 +638,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Present'
+                            $result.Ensure | Should-Be 'Present'
                         }
                     }
                 }
@@ -662,7 +664,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -672,11 +674,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.AnalysisServicesFirewall | Should -BeFalse
-                            $result.BrowserFirewall | Should -BeTrue
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.AnalysisServicesFirewall | Should-BeFalse
+                            $result.BrowserFirewall | Should-BeTrue
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -686,7 +688,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'AS'
+                            $result.Features | Should-Be 'AS'
                         }
                     }
 
@@ -696,7 +698,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -722,7 +724,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -732,11 +734,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.AnalysisServicesFirewall | Should -BeTrue
-                            $result.BrowserFirewall | Should -BeFalse
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.AnalysisServicesFirewall | Should-BeTrue
+                            $result.BrowserFirewall | Should-BeFalse
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -746,7 +748,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'AS'
+                            $result.Features | Should-Be 'AS'
                         }
                     }
 
@@ -756,7 +758,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -782,7 +784,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -792,11 +794,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.AnalysisServicesFirewall | Should -BeFalse
-                            $result.BrowserFirewall | Should -BeFalse
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.AnalysisServicesFirewall | Should-BeFalse
+                            $result.BrowserFirewall | Should-BeFalse
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -806,7 +808,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'AS'
+                            $result.Features | Should-Be 'AS'
                         }
                     }
 
@@ -816,7 +818,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -830,19 +832,19 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'RS'
+                MockFeatures        = 'RS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'Rs'
+                MockFeatures        = 'Rs'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed (the service is missing)' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -862,7 +864,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                        $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                     }
                 }
 
@@ -872,11 +874,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                        $result.BrowserFirewall | Should -BeNullOrEmpty
-                        $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                        $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                        $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                        $result.DatabaseEngineFirewall | Should-BeFalsy
+                        $result.BrowserFirewall | Should-BeFalsy
+                        $result.ReportingServicesFirewall | Should-BeFalsy
+                        $result.AnalysisServicesFirewall | Should-BeFalsy
+                        $result.IntegrationServicesFirewall | Should-BeFalsy
                     }
                 }
 
@@ -886,7 +888,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Features | Should -BeNullOrEmpty
+                        $result.Features | Should-BeFalsy
                     }
                 }
 
@@ -896,15 +898,15 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Ensure | Should -Be 'Absent'
+                        $result.Ensure | Should-Be 'Absent'
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -957,7 +959,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -967,11 +969,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.ReportingServicesFirewall | Should -BeTrue
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.ReportingServicesFirewall | Should-BeTrue
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -981,7 +983,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'RS'
+                            $result.Features | Should-Be 'RS'
                         }
                     }
 
@@ -991,7 +993,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Present'
+                            $result.Ensure | Should-Be 'Present'
                         }
                     }
                 }
@@ -1017,7 +1019,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1027,11 +1029,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.ReportingServicesFirewall | Should -BeFalse
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.ReportingServicesFirewall | Should-BeFalse
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1041,7 +1043,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'RS'
+                            $result.Features | Should-Be 'RS'
                         }
                     }
 
@@ -1051,7 +1053,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1077,7 +1079,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1087,11 +1089,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.ReportingServicesFirewall | Should -BeFalse
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.ReportingServicesFirewall | Should-BeFalse
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1101,7 +1103,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'RS'
+                            $result.Features | Should-Be 'RS'
                         }
                     }
 
@@ -1111,7 +1113,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1137,7 +1139,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1147,11 +1149,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.ReportingServicesFirewall | Should -BeFalse
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                            $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                            $result.ReportingServicesFirewall | Should-BeFalse
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
+                            $result.IntegrationServicesFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1161,7 +1163,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'RS'
+                            $result.Features | Should-Be 'RS'
                         }
                     }
 
@@ -1171,7 +1173,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1185,19 +1187,19 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'IS'
+                MockFeatures        = 'IS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'Is'
+                MockFeatures        = 'Is'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed (the service is missing)' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -1217,7 +1219,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                        $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                     }
                 }
 
@@ -1227,11 +1229,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                        $result.BrowserFirewall | Should -BeNullOrEmpty
-                        $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                        $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                        $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                        $result.DatabaseEngineFirewall | Should-BeFalsy
+                        $result.BrowserFirewall | Should-BeFalsy
+                        $result.ReportingServicesFirewall | Should-BeFalsy
+                        $result.AnalysisServicesFirewall | Should-BeFalsy
+                        $result.IntegrationServicesFirewall | Should-BeFalsy
                     }
                 }
 
@@ -1241,7 +1243,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Features | Should -BeNullOrEmpty
+                        $result.Features | Should-BeFalsy
                     }
                 }
 
@@ -1251,15 +1253,15 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Ensure | Should -Be 'Absent'
+                        $result.Ensure | Should-Be 'Absent'
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -1305,7 +1307,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1315,11 +1317,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.IntegrationServicesFirewall | Should -BeTrue
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
+                            $result.IntegrationServicesFirewall | Should-BeTrue
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1329,7 +1331,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'IS'
+                            $result.Features | Should-Be 'IS'
                         }
                     }
 
@@ -1339,7 +1341,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Present'
+                            $result.Ensure | Should-Be 'Present'
                         }
                     }
                 }
@@ -1365,7 +1367,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1375,11 +1377,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.IntegrationServicesFirewall | Should -BeFalse
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
+                            $result.IntegrationServicesFirewall | Should-BeFalse
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1389,7 +1391,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'IS'
+                            $result.Features | Should-Be 'IS'
                         }
                     }
 
@@ -1399,7 +1401,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1425,7 +1427,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1435,11 +1437,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.IntegrationServicesFirewall | Should -BeFalse
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
+                            $result.IntegrationServicesFirewall | Should-BeFalse
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1449,7 +1451,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'IS'
+                            $result.Features | Should-Be 'IS'
                         }
                     }
 
@@ -1459,7 +1461,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1484,7 +1486,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1494,11 +1496,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.IntegrationServicesFirewall | Should -BeFalse
-                            $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                            $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                            $result.BrowserFirewall | Should -BeNullOrEmpty
-                            $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
+                            $result.IntegrationServicesFirewall | Should-BeFalse
+                            $result.ReportingServicesFirewall | Should-BeFalsy
+                            $result.AnalysisServicesFirewall | Should-BeFalsy
+                            $result.BrowserFirewall | Should-BeFalsy
+                            $result.DatabaseEngineFirewall | Should-BeFalsy
                         }
                     }
 
@@ -1508,7 +1510,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'IS'
+                            $result.Features | Should-Be 'IS'
                         }
                     }
 
@@ -1518,7 +1520,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Absent'
+                            $result.Ensure | Should-Be 'Absent'
                         }
                     }
                 }
@@ -1532,19 +1534,19 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'RS,AS,SQLENGINE,IS'
+                MockFeatures        = 'RS,AS,SQLENGINE,IS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using another order and lower-case to test that casing and order does not matter.
-                MockFeatures = 'Is,Rs,As,SQLEngine'
+                MockFeatures        = 'Is,Rs,As,SQLEngine'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the features are not installed (the service is missing)' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -1564,7 +1566,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                        $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                     }
                 }
 
@@ -1574,11 +1576,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.DatabaseEngineFirewall | Should -BeNullOrEmpty
-                        $result.BrowserFirewall | Should -BeNullOrEmpty
-                        $result.ReportingServicesFirewall | Should -BeNullOrEmpty
-                        $result.AnalysisServicesFirewall | Should -BeNullOrEmpty
-                        $result.IntegrationServicesFirewall | Should -BeNullOrEmpty
+                        $result.DatabaseEngineFirewall | Should-BeFalsy
+                        $result.BrowserFirewall | Should-BeFalsy
+                        $result.ReportingServicesFirewall | Should-BeFalsy
+                        $result.AnalysisServicesFirewall | Should-BeFalsy
+                        $result.IntegrationServicesFirewall | Should-BeFalsy
                     }
                 }
 
@@ -1588,7 +1590,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Features | Should -BeNullOrEmpty
+                        $result.Features | Should-BeFalsy
                     }
                 }
 
@@ -1598,15 +1600,15 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                         $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                        $result.Ensure | Should -Be 'Absent'
+                        $result.Ensure | Should-Be 'Absent'
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-Service -MockWith {
@@ -1669,7 +1671,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.InstanceName | Should -Be $mockGetTargetResourceParameters.InstanceName
+                            $result.InstanceName | Should-Be $mockGetTargetResourceParameters.InstanceName
                         }
                     }
 
@@ -1679,11 +1681,11 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.IntegrationServicesFirewall | Should -BeTrue
-                            $result.ReportingServicesFirewall | Should -BeTrue
-                            $result.AnalysisServicesFirewall | Should -BeTrue
-                            $result.BrowserFirewall | Should -BeTrue
-                            $result.DatabaseEngineFirewall | Should -BeTrue
+                            $result.IntegrationServicesFirewall | Should-BeTrue
+                            $result.ReportingServicesFirewall | Should-BeTrue
+                            $result.AnalysisServicesFirewall | Should-BeTrue
+                            $result.BrowserFirewall | Should-BeTrue
+                            $result.DatabaseEngineFirewall | Should-BeTrue
                         }
                     }
 
@@ -1693,7 +1695,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Features | Should -Be 'SQLENGINE,RS,AS,IS'
+                            $result.Features | Should-Be 'SQLENGINE,RS,AS,IS'
                         }
                     }
 
@@ -1703,7 +1705,7 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
                             $result = Get-TargetResource @mockGetTargetResourceParameters
 
-                            $result.Ensure | Should -Be 'Present'
+                            $result.Ensure | Should-Be 'Present'
                         }
                     }
                 }
@@ -1712,8 +1714,8 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
 
         Context 'When passing credentials in the parameter SourceCredential' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return $MockSqlMajorVersion
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                 }
 
                 Mock -CommandName Get-Service -MockWith {
@@ -1743,8 +1745,90 @@ Describe 'SqlWindowsFirewall\Get-TargetResource' -Tag 'Get' {
                     $null = Get-TargetResource @mockGetTargetResourceParameters
                 }
 
-                Should -Invoke New-SmbMapping -Exactly -Times 1 -Scope It
-                Should -Invoke Remove-SmbMapping -Exactly -Times 1 -Scope It
+                Should-Invoke New-SmbMapping -Exactly -Scope It -Times 1
+                Should-Invoke Remove-SmbMapping -Exactly -Scope It -Times 1
+            }
+        }
+    }
+
+    Context 'When the default instance has a standalone Reporting Services installed' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '14.0.0.0' }
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return @(
+                    (
+                        New-Object -TypeName Object |
+                            Add-Member -MemberType NoteProperty -Name 'Name' -Value 'SQLServerReportingServices' -PassThru -Force
+                    )
+                )
+            }
+
+            Mock -CommandName Test-IsFirewallRuleInDesiredState -MockWith {
+                return $true
+            }
+        }
+
+        BeforeEach {
+            InModuleScope -ScriptBlock {
+                $script:mockGetTargetResourceParameters.InstanceName = 'MSSQLSERVER'
+                $script:mockGetTargetResourceParameters.Features = 'RS'
+            }
+        }
+
+        It 'Should return the feature as installed and the state as present' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $result = Get-TargetResource @mockGetTargetResourceParameters
+
+                $result.Features | Should-Be 'RS'
+                $result.ReportingServicesFirewall | Should-BeTrue
+                $result.Ensure | Should-Be 'Present'
+            }
+        }
+    }
+
+    Context 'When only the SQL Server Browser rule exists for the database engine' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '16.0.0.0' }
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return @{ Name = 'MSSQLSERVER' }
+            }
+
+            Mock -CommandName Get-SQLPath -MockWith {
+                return $TestDrive
+            }
+
+            Mock -CommandName Get-NetFirewallRule -MockWith {
+                if ($DisplayName -eq 'SQL Server Browser')
+                {
+                    return New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Namespace 'root/standardcimv2' -ClientOnly -Property @{
+                        DisplayName = 'SQL Server Browser'
+                        Enabled     = $true
+                        Profile     = 'Any'
+                        Direction   = 1 # Inbound
+                    }
+                }
+            }
+
+            Mock -CommandName Get-NetFirewallServiceFilter -MockWith {
+                return @{ Service = 'SQLBrowser' }
+            }
+        }
+
+        It 'Should report Absent and report the shared Browser rule as present' {
+            InModuleScope -ScriptBlock {
+                $result = Get-TargetResource -SourcePath $TestDrive -Features 'SQLENGINE' -InstanceName 'MSSQLSERVER'
+
+                $result.Ensure | Should-Be 'Absent'
+                $result.DatabaseEngineFirewall | Should-BeFalse
+                $result.BrowserFirewall | Should-BeTrue
             }
         }
     }
@@ -1783,29 +1867,27 @@ Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
 
         Context 'When the firewall rules should be absent' {
             BeforeAll {
-                Mock -CommandName Get-TargetResource -MockWith {
-                    return @{
-                        Ensure = 'Absent'
-                    }
+                Mock -CommandName Get-NetFirewallRule -MockWith {
+                    return @(
+                        @{ DisplayName = 'SQL Server Browser' }
+                        @{ DisplayName = 'SQL Server Database Engine instance OTHER' }
+                        @{ DisplayName = 'SQL Server Reporting Services 80' }
+                    )
                 }
             }
 
-            It 'Should return $true' {
+            It 'Should return $true when only shared or unrequested rules exist' {
                 InModuleScope -ScriptBlock {
-                    Set-StrictMode -Version 1.0
+                    $result = Test-TargetResource -Ensure 'Absent' @mockTestTargetResourceParameters
 
-                    $mockTestTargetResourceParameters.Ensure = 'Absent'
-
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
-
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
@@ -1827,7 +1909,7 @@ Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
 
                     $result = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -1835,19 +1917,26 @@ Describe 'SqlWindowsFirewall\Test-TargetResource' -Tag 'Test' {
         Context 'When the firewall rules should be absent' {
             BeforeAll {
                 Mock -CommandName Get-TargetResource -MockWith {
+                    return @{ Ensure = 'Absent' }
+                }
+
+                Mock -CommandName Get-NetFirewallRule -MockWith {
                     return @{
-                        Ensure = 'Absent'
+                        DisplayName = $MockRuleName
+                        Enabled     = 'False'
                     }
                 }
             }
 
-            It 'Should return $false' {
-                InModuleScope -ScriptBlock {
-                    Set-StrictMode -Version 1.0
+            It 'Should return $false when only <MockRuleName> remains' -ForEach @(
+                @{ MockFeatures = 'SQLENGINE, AS'; MockRuleName = 'SQL Server Database Engine instance MSSQLSERVER' }
+                @{ MockFeatures = 'RS'; MockRuleName = 'SQL Server Reporting Services 443' }
+                @{ MockFeatures = 'IS'; MockRuleName = 'SQL Server Integration Services Port' }
+            ) {
+                InModuleScope -Parameters $_ -ScriptBlock {
+                    $result = Test-TargetResource -Ensure 'Absent' -Features $MockFeatures -InstanceName 'mssqlserver'
 
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
-
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -1908,19 +1997,19 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'SQLENGINE'
+                MockFeatures        = 'SQLENGINE'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'SQLEngine'
+                MockFeatures        = 'SQLEngine'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-TargetResource -MockWith {
@@ -1942,16 +2031,16 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                        Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 0 -Scope It
-                        Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 0
+                        Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
                 }
 
@@ -1965,9 +2054,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'SQLENGINE'
+                                Features               = 'SQLENGINE'
                                 DatabaseEngineFirewall = $true
-                                BrowserFirewall = $true
+                                BrowserFirewall        = $true
                             }
                         }
                     }
@@ -1978,8 +2067,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 0 -Scope It
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 0
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -1988,9 +2077,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'SQLENGINE'
+                                Features               = 'SQLENGINE'
                                 DatabaseEngineFirewall = $false
-                                BrowserFirewall = $true
+                                BrowserFirewall        = $true
                             }
                         }
 
@@ -2014,8 +2103,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 1 -Scope It
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                                Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 1
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                             }
                         }
                     }
@@ -2031,8 +2120,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 0 -Scope It
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 1 -Scope It
+                                Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 0
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 1
                             }
                         }
                     }
@@ -2042,9 +2131,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'SQLENGINE'
+                                Features               = 'SQLENGINE'
                                 DatabaseEngineFirewall = $true
-                                BrowserFirewall = $false
+                                BrowserFirewall        = $false
                             }
                         }
                     }
@@ -2056,8 +2145,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 0 -Scope It
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 1 -Scope It
+                                Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 0
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 1
                             }
                         }
                     }
@@ -2067,9 +2156,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'SQLENGINE'
+                                Features               = 'SQLENGINE'
                                 DatabaseEngineFirewall = $false
-                                BrowserFirewall = $false
+                                BrowserFirewall        = $false
                             }
                         }
 
@@ -2093,8 +2182,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 1 -Scope It #-Because 'the rule already exist for the Database Engine'
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 1 -Scope It #-Because 'no rule exist for the SQL Browser'
+                                Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 1 #-Because 'the rule already exist for the Database Engine'
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 1 #-Because 'no rule exist for the SQL Browser'
                             }
                         }
                     }
@@ -2110,8 +2199,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName Set-NetFirewallRule -Exactly -Times 0 -Scope It #-Because 'no rules exist to change'
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 2 -Scope It #-Because 'no rule exist for either the Database Engine or SQL Browser'
+                                Should-Invoke -CommandName Set-NetFirewallRule -Exactly -Scope It -Times 0 #-Because 'no rules exist to change'
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 2 #-Because 'no rule exist for either the Database Engine or SQL Browser'
                             }
                         }
                     }
@@ -2126,19 +2215,19 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'AS'
+                MockFeatures        = 'AS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'As'
+                MockFeatures        = 'As'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-TargetResource -MockWith {
@@ -2160,15 +2249,15 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                        Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
                 }
 
@@ -2182,9 +2271,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'AS'
+                                Features                 = 'AS'
                                 AnalysisServicesFirewall = $true
-                                BrowserFirewall = $true
+                                BrowserFirewall          = $true
                             }
                         }
                     }
@@ -2195,7 +2284,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -2204,9 +2293,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'AS'
+                                Features                 = 'AS'
                                 AnalysisServicesFirewall = $false
-                                BrowserFirewall = $true
+                                BrowserFirewall          = $true
                             }
                         }
                     }
@@ -2217,7 +2306,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 1 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 1
                         }
                     }
                 }
@@ -2226,9 +2315,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'AS'
+                                Features                 = 'AS'
                                 AnalysisServicesFirewall = $true
-                                BrowserFirewall = $false
+                                BrowserFirewall          = $false
                             }
                         }
                     }
@@ -2240,7 +2329,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                                 $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                                Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 1 -Scope It
+                                Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 1
                             }
                         }
                     }
@@ -2250,9 +2339,9 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'AS'
+                                Features                 = 'AS'
                                 AnalysisServicesFirewall = $false
-                                BrowserFirewall = $false
+                                BrowserFirewall          = $false
                             }
                         }
                     }
@@ -2263,7 +2352,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 2 -Scope It #-Because 'no rule exist for either Analysis Services or SQL Browser'
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 2 #-Because 'no rule exist for either Analysis Services or SQL Browser'
                         }
                     }
                 }
@@ -2277,19 +2366,19 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'RS'
+                MockFeatures        = 'RS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'Rs'
+                MockFeatures        = 'Rs'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-TargetResource -MockWith {
@@ -2311,15 +2400,15 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                        Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
                 }
 
@@ -2333,7 +2422,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'RS'
+                                Features                  = 'RS'
                                 ReportingServicesFirewall = $true
                             }
                         }
@@ -2345,7 +2434,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -2354,7 +2443,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'RS'
+                                Features                  = 'RS'
                                 ReportingServicesFirewall = $false
                             }
                         }
@@ -2366,7 +2455,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 2 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 2
                         }
                     }
                 }
@@ -2381,19 +2470,19 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                 between the other major versions.
             #>
             @{
-                MockFeatures = 'IS'
+                MockFeatures        = 'IS'
                 MockSqlMajorVersion = '11' # SQL Server 2012
             }
             @{
                 # Using lower-case to test that casing does not matter.
-                MockFeatures = 'Is'
+                MockFeatures        = 'Is'
                 MockSqlMajorVersion = '10' # SQL Server 2008 and 2008 R2
             }
         ) {
             Context 'When the feature is not installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
 
                     Mock -CommandName Get-TargetResource -MockWith {
@@ -2415,15 +2504,15 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                        Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                     }
                 }
             }
 
             Context 'When the feature is installed' {
                 BeforeAll {
-                    Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                        return $MockSqlMajorVersion
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                     }
                 }
 
@@ -2437,7 +2526,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'IS'
+                                Features                    = 'IS'
                                 IntegrationServicesFirewall = $true
                             }
                         }
@@ -2449,7 +2538,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -2458,7 +2547,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     BeforeAll {
                         Mock -CommandName Get-TargetResource -MockWith {
                             return @{
-                                Features = 'IS'
+                                Features                    = 'IS'
                                 IntegrationServicesFirewall = $false
                             }
                         }
@@ -2474,7 +2563,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                             $null = Set-TargetResource @mockSetTargetResourceParameters
 
-                            Should -Invoke -CommandName New-NetFirewallRule -Exactly -Times 2 -Scope It
+                            Should-Invoke -CommandName New-NetFirewallRule -Exactly -Scope It -Times 2
                         }
                     }
                 }
@@ -2483,8 +2572,8 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
         Context 'When passing credentials in the parameter SourceCredential' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return $MockSqlMajorVersion
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2516,15 +2605,15 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
 
-                Should -Invoke New-SmbMapping -Exactly -Times 1 -Scope It
-                Should -Invoke Remove-SmbMapping -Exactly -Times 1 -Scope It
+                Should-Invoke New-SmbMapping -Exactly -Scope It -Times 1
+                Should-Invoke Remove-SmbMapping -Exactly -Scope It -Times 1
             }
         }
 
         Context 'When Test-TargetResource returns false at the end of Set-TargetResource' {
             BeforeAll {
-                Mock -CommandName Get-FilePathMajorVersion -MockWith {
-                    return $MockSqlMajorVersion
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
                 }
 
                 Mock -CommandName Get-TargetResource -MockWith {
@@ -2552,9 +2641,78 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                     $mockErrorMessage = $script:localizedData.TestFailedAfterSet
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should -Throw -ExpectedMessage ('*' + $mockErrorMessage)
+                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
+        }
+    }
+
+    Context 'When the firewall rules should be absent' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return @{ ProductVersion = '16.0.0.0' }
+            }
+
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    Ensure   = 'Absent'
+                    Features = ''
+                }
+            }
+
+            Mock -CommandName Get-NetFirewallRule -MockWith {
+                return $script:mockFirewallRules
+            }
+
+            Mock -CommandName Remove-NetFirewallRule -MockWith {
+                $script:mockFirewallRules = @($script:mockFirewallRules | Where-Object -FilterScript {
+                        $_.DisplayName -notin $InputObject.DisplayName
+                    })
+            }
+        }
+
+        BeforeEach {
+            $script:mockFirewallRules = @(
+                'SQL Server Database Engine instance TEST'
+                'SQL Server Analysis Services instance TEST'
+                'SQL Server Reporting Services 80'
+                'SQL Server Reporting Services 443'
+                'SQL Server Integration Services Application'
+                'SQL Server Integration Services Port'
+                'SQL Server Database Engine instance OTHER'
+                'SQL Server Browser'
+            ) | ForEach-Object -Process {
+                New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Namespace 'root/standardcimv2' -ClientOnly -Property @{
+                    DisplayName = $_
+                }
+            }
+        }
+
+        It 'Should remove all six requested rules and keep the Browser and other instance rules' {
+            InModuleScope -ScriptBlock {
+                Set-TargetResource -Ensure 'Absent' -Features ' sqlengine, AS, RS, IS ' -InstanceName 'test' -SourcePath $TestDrive
+            }
+
+            $mockFirewallRules.Count | Should-Be 2
+            $mockFirewallRules[0].DisplayName | Should-Be 'SQL Server Database Engine instance OTHER'
+            $mockFirewallRules[1].DisplayName | Should-Be 'SQL Server Browser'
+
+            Should-Invoke Remove-NetFirewallRule -Exactly -Scope It -Times 1
+            Should-NotInvoke New-NetFirewallRule -Scope It
+            Should-NotInvoke Set-NetFirewallRule -Scope It
+            Should-NotInvoke Get-FileVersion -Scope It
+        }
+
+        It 'Should leave rules for unrequested features and do nothing on the second run' {
+            InModuleScope -ScriptBlock {
+                Set-TargetResource -Ensure 'Absent' -Features 'SQLENGINE' -InstanceName 'TEST'
+                Set-TargetResource -Ensure 'Absent' -Features 'SQLENGINE' -InstanceName 'TEST'
+            }
+
+            $mockFirewallRules.Count | Should-Be 7
+            ($mockFirewallRules.DisplayName -contains 'SQL Server Database Engine instance TEST') | Should-BeFalse
+
+            Should-Invoke Remove-NetFirewallRule -Exactly -Scope It -Times 1
         }
     }
 }
@@ -2563,16 +2721,16 @@ Describe 'SqlWindowsFirewall/Get-SqlRootPath' -Tag 'Helper' {
     BeforeDiscovery {
         $mockTestCases = @(
             @{
-                MockFeature = 'AS'
+                MockFeature         = 'AS'
                 MockSqlMajorVersion = $null
             }
             @{
                 # Lower-case to test that casing does not matter.
-                MockFeature = 'SQLEngine'
+                MockFeature         = 'SQLEngine'
                 MockSqlMajorVersion = $null
             }
             @{
-                MockFeature = 'IS'
+                MockFeature         = 'IS'
                 MockSqlMajorVersion = '12'
             }
         )
@@ -2618,7 +2776,7 @@ Describe 'SqlWindowsFirewall/Get-SqlRootPath' -Tag 'Helper' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $result = Get-SQLPath -Feature $MockFeature -InstanceName 'MSSQLSERVER' -SQLVersion $MockSqlMajorVersion
 
-                $result | Should -Be 'C:\Mocked\Path'
+                $result | Should-Be 'C:\Mocked\Path'
             }
         }
     }
@@ -2636,7 +2794,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled $true -Profile 'Any' -Direction 'Inbound'
 
-                $result | Should -BeFalse
+                $result | Should-BeFalse
             }
         }
     }
@@ -2647,9 +2805,9 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 return @(
                     @{
                         DisplayName = 'RuleName'
-                        Enabled = 'True'
-                        Profile = 'Any'
-                        Direction = 'Inbound'
+                        Enabled     = 'True'
+                        Profile     = 'Any'
+                        Direction   = 'Inbound'
                     }
                 )
             }
@@ -2660,7 +2818,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 InModuleScope -ScriptBlock {
                     $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'False' -Profile 'Any' -Direction 'Inbound'
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -2670,7 +2828,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 InModuleScope -ScriptBlock {
                     $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Domain' -Direction 'Inbound'
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -2680,7 +2838,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 InModuleScope -ScriptBlock {
                     $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Outbound'
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -2690,7 +2848,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 InModuleScope -ScriptBlock {
                     $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound'
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -2702,9 +2860,9 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                         (
                             New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Property @{
                                 DisplayName = 'RuleName'
-                                Enabled = $true
-                                Profile = 'Any'
-                                Direction = 1 # 1 = Inbound, 2 = Outbound
+                                Enabled     = $true
+                                Profile     = 'Any'
+                                Direction   = 1 # 1 = Inbound, 2 = Outbound
                             } -Namespace 'root/standardcimv2' -ClientOnly
                         )
                     )
@@ -2724,7 +2882,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Program 'WrongProgramName'
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
                 }
             }
@@ -2734,7 +2892,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Program 'ProgramName'
 
-                        $result | Should -BeTrue
+                        $result | Should-BeTrue
                     }
                 }
             }
@@ -2747,9 +2905,9 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                         (
                             New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Property @{
                                 DisplayName = 'RuleName'
-                                Enabled = $true
-                                Profile = 'Any'
-                                Direction = 1 # 1 = Inbound, 2 = Outbound
+                                Enabled     = $true
+                                Profile     = 'Any'
+                                Direction   = 1 # 1 = Inbound, 2 = Outbound
                             } -Namespace 'root/standardcimv2' -ClientOnly
                         )
                     )
@@ -2769,7 +2927,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Service 'WrongServiceName'
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
                 }
             }
@@ -2779,7 +2937,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Service 'ServiceName'
 
-                        $result | Should -BeTrue
+                        $result | Should-BeTrue
                     }
                 }
             }
@@ -2790,7 +2948,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 InModuleScope -ScriptBlock {
                     $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Protocol 'TCP'
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -2802,9 +2960,9 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                         (
                             New-CimInstance -ClassName 'MSFT_NetFirewallRule' -Property @{
                                 DisplayName = 'RuleName'
-                                Enabled = $true
-                                Profile = 'Any'
-                                Direction = 1 # 1 = Inbound, 2 = Outbound
+                                Enabled     = $true
+                                Profile     = 'Any'
+                                Direction   = 1 # 1 = Inbound, 2 = Outbound
                             } -Namespace 'root/standardcimv2' -ClientOnly
                         )
                     )
@@ -2813,7 +2971,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                 Mock -CommandName Get-NetFirewallPortFilter -MockWith {
                     return @(
                         @{
-                            Protocol = 'TCP'
+                            Protocol  = 'TCP'
                             LocalPort = '1433'
                         }
                     )
@@ -2825,7 +2983,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Protocol 'TCP' -LocalPort '1434'
 
-                        $result | Should -BeFalse
+                        $result | Should-BeFalse
                     }
                 }
             }
@@ -2835,7 +2993,7 @@ Describe 'SqlWindowsFirewall/Test-IsFirewallRuleInDesiredState' -Tag 'Helper' {
                     InModuleScope -ScriptBlock {
                         $result = Test-IsFirewallRuleInDesiredState -DisplayName 'RuleName' -Enabled 'True' -Profile 'Any' -Direction 'Inbound' -Protocol 'TCP' -LocalPort '1433'
 
-                        $result | Should -BeTrue
+                        $result | Should-BeTrue
                     }
                 }
             }

@@ -29,24 +29,25 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -55,31 +56,35 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
     Context 'When instantiating the class' {
         It 'Should not throw an error' {
             $script:mockDatabasePermissionInstance = InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
                 [DatabasePermission]::new()
             }
         }
 
         It 'Should be of the correct type' {
-            $mockDatabasePermissionInstance | Should -Not -BeNullOrEmpty
-            $mockDatabasePermissionInstance.GetType().Name | Should -Be 'DatabasePermission'
+            $mockDatabasePermissionInstance | Should-BeTruthy
+            $mockDatabasePermissionInstance.GetType().Name | Should-Be 'DatabasePermission'
         }
     }
 
-    Context 'When setting an reading values' {
+    Context 'When setting and reading values' {
         It 'Should be able to set value in instance' {
             $script:mockDatabasePermissionInstance = InModuleScope -ScriptBlock {
-                $databasPermissionInstance = [DatabasePermission]::new()
+                Set-StrictMode -Version 1.0
 
-                $databasPermissionInstance.State = 'Grant'
-                $databasPermissionInstance.Permission = 'select'
+                $databasePermissionInstance = [DatabasePermission]::new()
 
-                return $databasPermissionInstance
+                $databasePermissionInstance.State = 'Grant'
+                $databasePermissionInstance.Permission = 'select'
+
+                return $databasePermissionInstance
             }
         }
 
         It 'Should be able read the values from instance' {
-            $mockDatabasePermissionInstance.State | Should -Be 'Grant'
-            $mockDatabasePermissionInstance.Permission = 'select'
+            $mockDatabasePermissionInstance.State | Should-Be 'Grant'
+            $mockDatabasePermissionInstance.Permission | Should-Be 'select'
         }
     }
 
@@ -88,17 +93,19 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
             Context 'When property Permission has a single value' {
                 It 'Should return $true' {
                     InModuleScope -ScriptBlock {
-                        $databasPermissionInstance1 = [DatabasePermission]::new()
+                        Set-StrictMode -Version 1.0
 
-                        $databasPermissionInstance1.State = 'Grant'
-                        $databasPermissionInstance1.Permission = 'select'
+                        $databasePermissionInstance1 = [DatabasePermission]::new()
 
-                        $databasPermissionInstance2 = [DatabasePermission]::new()
+                        $databasePermissionInstance1.State = 'Grant'
+                        $databasePermissionInstance1.Permission = 'select'
 
-                        $databasPermissionInstance2.State = 'Grant'
-                        $databasPermissionInstance2.Permission = 'select'
+                        $databasePermissionInstance2 = [DatabasePermission]::new()
 
-                        $databasPermissionInstance1 -eq $databasPermissionInstance2 | Should -BeTrue
+                        $databasePermissionInstance2.State = 'Grant'
+                        $databasePermissionInstance2.Permission = 'select'
+
+                        $databasePermissionInstance1 -eq $databasePermissionInstance2 | Should-BeTrue
                     }
                 }
             }
@@ -106,71 +113,169 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
             Context 'When property Permission has a multiple values' {
                 It 'Should return $true' {
                     InModuleScope -ScriptBlock {
-                        $databasPermissionInstance1 = [DatabasePermission]::new()
+                        Set-StrictMode -Version 1.0
 
-                        $databasPermissionInstance1.State = 'Grant'
-                        $databasPermissionInstance1.Permission = @('select', 'update')
+                        $databasePermissionInstance1 = [DatabasePermission]::new()
 
-                        $databasPermissionInstance2 = [DatabasePermission]::new()
+                        $databasePermissionInstance1.State = 'Grant'
+                        $databasePermissionInstance1.Permission = @('select', 'update')
 
-                        $databasPermissionInstance2.State = 'Grant'
-                        $databasPermissionInstance2.Permission = @('select', 'update')
+                        $databasePermissionInstance2 = [DatabasePermission]::new()
 
-                        $databasPermissionInstance1 -eq $databasPermissionInstance2 | Should -BeTrue
+                        $databasePermissionInstance2.State = 'Grant'
+                        $databasePermissionInstance2.Permission = @('select', 'update')
+
+                        $databasePermissionInstance1 -eq $databasePermissionInstance2 | Should-BeTrue
                     }
                 }
             }
         }
 
         Context 'When object has different value for property State' {
-            It 'Should instantiate two objects' {
-                $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
-                    $databasPermissionInstance = [DatabasePermission]::new()
+            Context 'When comparing Deny with Grant' {
+                It 'Should instantiate two objects' {
+                    $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
 
-                    $databasPermissionInstance.State = 'Deny'
-                    $databasPermissionInstance.Permission = 'select'
+                        $databasePermissionInstance = [DatabasePermission]::new()
 
-                    return $databasPermissionInstance
+                        $databasePermissionInstance.State = 'Deny'
+                        $databasePermissionInstance.Permission = 'select'
+
+                        return $databasePermissionInstance
+                    }
+
+                    $script:mockDatabasePermissionInstance2 = InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $databasePermissionInstance = [DatabasePermission]::new()
+
+                        $databasePermissionInstance.State = 'Grant'
+                        $databasePermissionInstance.Permission = 'select'
+
+                        return $databasePermissionInstance
+                    }
                 }
 
-                $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
-                    $databasPermissionInstance = [DatabasePermission]::new()
-
-                    $databasPermissionInstance.State = 'Grant'
-                    $databasPermissionInstance.Permission = 'select'
-
-                    return $databasPermissionInstance
+                It 'Should return $false' {
+                    $mockDatabasePermissionInstance1 -eq $mockDatabasePermissionInstance2 | Should-BeFalse
                 }
             }
 
-            It 'Should return $false' {
-                $mockDatabasePermissionInstance1 -eq $mockDatabasePermissionInstance2 | Should -BeFalse
+            Context 'When comparing Grant with GrantWithGrant' {
+                It 'Should instantiate two objects' {
+                    $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $databasePermissionInstance = [DatabasePermission]::new()
+
+                        $databasePermissionInstance.State = 'Grant'
+                        $databasePermissionInstance.Permission = 'select'
+
+                        return $databasePermissionInstance
+                    }
+
+                    $script:mockDatabasePermissionInstance2 = InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $databasePermissionInstance = [DatabasePermission]::new()
+
+                        $databasePermissionInstance.State = 'GrantWithGrant'
+                        $databasePermissionInstance.Permission = 'select'
+
+                        return $databasePermissionInstance
+                    }
+                }
+
+                It 'Should return $false' {
+                    $mockDatabasePermissionInstance1 -eq $mockDatabasePermissionInstance2 | Should-BeFalse
+                }
             }
         }
 
         Context 'When object has different value for property Permission' {
             It 'Should instantiate two objects' {
                 $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
-                    $databasPermissionInstance = [DatabasePermission]::new()
+                    Set-StrictMode -Version 1.0
 
-                    $databasPermissionInstance.State = 'Grant'
-                    $databasPermissionInstance.Permission = 'select'
+                    $databasePermissionInstance = [DatabasePermission]::new()
 
-                    return $databasPermissionInstance
+                    $databasePermissionInstance.State = 'Grant'
+                    $databasePermissionInstance.Permission = 'select'
+
+                    return $databasePermissionInstance
                 }
 
-                $script:mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
-                    $databasPermissionInstance = [DatabasePermission]::new()
+                $script:mockDatabasePermissionInstance2 = InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
 
-                    $databasPermissionInstance.State = 'Grant'
-                    $databasPermissionInstance.Permission = 'update'
+                    $databasePermissionInstance = [DatabasePermission]::new()
 
-                    return $databasPermissionInstance
+                    $databasePermissionInstance.State = 'Grant'
+                    $databasePermissionInstance.Permission = 'update'
+
+                    return $databasePermissionInstance
                 }
             }
 
             It 'Should return $false' {
-                $mockDatabasePermissionInstance1 -eq $mockDatabasePermissionInstance2 | Should -BeFalse
+                $mockDatabasePermissionInstance1 -eq $mockDatabasePermissionInstance2 | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When calling method GetHashCode()' {
+        Context 'When two objects are equal' {
+            It 'Should return the same hash code' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $databasePermissionInstance1 = [DatabasePermission]::new()
+                    $databasePermissionInstance1.State = 'Grant'
+                    $databasePermissionInstance1.Permission = @('Select', 'Update')
+
+                    $databasePermissionInstance2 = [DatabasePermission]::new()
+                    $databasePermissionInstance2.State = 'Grant'
+                    $databasePermissionInstance2.Permission = @('Update', 'Select')
+
+                    $databasePermissionInstance1.GetHashCode() | Should-Be $databasePermissionInstance2.GetHashCode()
+                }
+            }
+        }
+
+        Context 'When two objects have different State' {
+            It 'Should return different hash codes' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $databasePermissionInstance1 = [DatabasePermission]::new()
+                    $databasePermissionInstance1.State = 'Grant'
+                    $databasePermissionInstance1.Permission = 'Select'
+
+                    $databasePermissionInstance2 = [DatabasePermission]::new()
+                    $databasePermissionInstance2.State = 'Deny'
+                    $databasePermissionInstance2.Permission = 'Select'
+
+                    $databasePermissionInstance1.GetHashCode() | Should-NotBe $databasePermissionInstance2.GetHashCode()
+                }
+            }
+        }
+
+        Context 'When two objects have different Permission' {
+            It 'Should return different hash codes' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
+                    $databasePermissionInstance1 = [DatabasePermission]::new()
+                    $databasePermissionInstance1.State = 'Grant'
+                    $databasePermissionInstance1.Permission = 'Select'
+
+                    $databasePermissionInstance2 = [DatabasePermission]::new()
+                    $databasePermissionInstance2.State = 'Grant'
+                    $databasePermissionInstance2.Permission = 'Update'
+
+                    $databasePermissionInstance1.GetHashCode() | Should-NotBe $databasePermissionInstance2.GetHashCode()
+                }
             }
         }
     }
@@ -179,6 +284,8 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
         Context 'When the instance is compared against an invalid object' {
             It 'Should return a value less than zero' {
                 $mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
                     [DatabasePermission] @{
                         State      = 'Grant'
                         Permission = 'Select'
@@ -186,6 +293,8 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                 }
 
                 $mockErrorMessage = InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+
                     $script:localizedData.InvalidTypeForCompare
                 }
 
@@ -200,27 +309,33 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                 $mockErrorMessage = $mockErrorMessage -replace '\[', '`['
                 $mockErrorMessage = $mockErrorMessage -replace '\]', '`]'
 
-                { $mockDatabasePermissionInstance1.CompareTo('AnyValue') } | Should -Throw -ExpectedMessage $mockErrorMessage
+                { $mockDatabasePermissionInstance1.CompareTo('AnyValue') } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
 
         Context 'When the instance precedes the object being compared' {
-            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach @(
-                @{
-                    MockInstanceState = 'Grant'
-                    MockObjectState   = 'GrantWithGrant'
-                }
-                @{
-                    MockInstanceState = 'Grant'
-                    MockObjectState   = 'Deny'
-                }
-                @{
-                    MockInstanceState = 'GrantWithGrant'
-                    MockObjectState   = 'Deny'
-                }
-            ) {
+            BeforeDiscovery {
+                $testCases = @(
+                    @{
+                        MockInstanceState = 'Grant'
+                        MockObjectState   = 'GrantWithGrant'
+                    }
+                    @{
+                        MockInstanceState = 'Grant'
+                        MockObjectState   = 'Deny'
+                    }
+                    @{
+                        MockInstanceState = 'GrantWithGrant'
+                        MockObjectState   = 'Deny'
+                    }
+                )
+            }
+
+            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach $testCases {
                 It 'Should return a value less than zero' {
                     $mockDatabasePermissionInstance1 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockInstanceState
                             Permission = 'Select'
@@ -228,34 +343,42 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                     }
 
                     $mockDatabasePermissionInstance2 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockObjectState
                             Permission = 'Select'
                         }
                     }
 
-                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should -BeLessThan 0
+                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should-BeLessThan 0
                 }
             }
         }
 
         Context 'When the instance follows the object being compared' {
-            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach @(
-                @{
-                    MockInstanceState = 'Deny'
-                    MockObjectState   = 'Grant'
-                }
-                @{
-                    MockInstanceState = 'GrantWithGrant'
-                    MockObjectState   = 'Grant'
-                }
-                @{
-                    MockInstanceState = 'Deny'
-                    MockObjectState   = 'GrantWithGrant'
-                }
-            ) {
+            BeforeDiscovery {
+                $testCases = @(
+                    @{
+                        MockInstanceState = 'Deny'
+                        MockObjectState   = 'Grant'
+                    }
+                    @{
+                        MockInstanceState = 'GrantWithGrant'
+                        MockObjectState   = 'Grant'
+                    }
+                    @{
+                        MockInstanceState = 'Deny'
+                        MockObjectState   = 'GrantWithGrant'
+                    }
+                )
+            }
+
+            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach $testCases {
                 It 'Should return a value less than zero' {
                     $mockDatabasePermissionInstance1 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockInstanceState
                             Permission = 'Select'
@@ -263,47 +386,57 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                     }
 
                     $mockDatabasePermissionInstance2 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockObjectState
                             Permission = 'Select'
                         }
                     }
 
-                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should -BeGreaterThan 0
+                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should-BeGreaterThan 0
                 }
             }
 
             Context 'When the instance is compared against an object that is $null' {
                 It 'Should return a value less than zero' {
                     $mockDatabasePermissionInstance1 = InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = 'Grant'
                             Permission = 'Select'
                         }
                     }
 
-                    $mockDatabasePermissionInstance1.CompareTo($null) | Should -BeGreaterThan 0
+                    $mockDatabasePermissionInstance1.CompareTo($null) | Should-BeGreaterThan 0
                 }
             }
         }
 
         Context 'When the instance is in the same position as the object being compared' {
-            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach @(
-                @{
-                    MockInstanceState = 'Grant'
-                    MockObjectState   = 'Grant'
-                }
-                @{
-                    MockInstanceState = 'GrantWithGrant'
-                    MockObjectState   = 'GrantWithGrant'
-                }
-                @{
-                    MockInstanceState = 'Deny'
-                    MockObjectState   = 'Deny'
-                }
-            ) {
+            BeforeDiscovery {
+                $testCases = @(
+                    @{
+                        MockInstanceState = 'Grant'
+                        MockObjectState   = 'Grant'
+                    }
+                    @{
+                        MockInstanceState = 'GrantWithGrant'
+                        MockObjectState   = 'GrantWithGrant'
+                    }
+                    @{
+                        MockInstanceState = 'Deny'
+                        MockObjectState   = 'Deny'
+                    }
+                )
+            }
+
+            Context 'When the instance has the state ''<MockInstanceState>'' and object has state ''<MockObjectState>''' -ForEach $testCases {
                 It 'Should return a value less than zero' {
                     $mockDatabasePermissionInstance1 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockInstanceState
                             Permission = 'Select'
@@ -311,40 +444,48 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                     }
 
                     $mockDatabasePermissionInstance2 = InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         [DatabasePermission] @{
                             State      = $MockObjectState
                             Permission = 'Select'
                         }
                     }
 
-                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should -Be 0
+                    $mockDatabasePermissionInstance1.CompareTo($mockDatabasePermissionInstance2) | Should-Be 0
                 }
             }
         }
 
         Context 'When sorting the instances' {
-            It 'Should always sort in the correct order' -ForEach @(
-                @{
-                    MockState = @('Grant', 'GrantWithGrant', 'Deny')
-                }
-                @{
-                    MockState = @('GrantWithGrant', 'Grant', 'Deny')
-                }
-                @{
-                    MockState = @('GrantWithGrant', 'Deny', 'Grant')
-                }
-                @{
-                    MockState = @('Deny', 'GrantWithGrant', 'Grant')
-                }
-                @{
-                    MockState = @('Grant', 'Deny', 'GrantWithGrant')
-                }
-                @{
-                    MockState = @('Deny', 'Grant', 'GrantWithGrant')
-                }
-            ) {
+            BeforeDiscovery {
+                $testCases = @(
+                    @{
+                        MockState = @('Grant', 'GrantWithGrant', 'Deny')
+                    }
+                    @{
+                        MockState = @('GrantWithGrant', 'Grant', 'Deny')
+                    }
+                    @{
+                        MockState = @('GrantWithGrant', 'Deny', 'Grant')
+                    }
+                    @{
+                        MockState = @('Deny', 'GrantWithGrant', 'Grant')
+                    }
+                    @{
+                        MockState = @('Grant', 'Deny', 'GrantWithGrant')
+                    }
+                    @{
+                        MockState = @('Deny', 'Grant', 'GrantWithGrant')
+                    }
+                )
+            }
+
+            It 'Should always sort in the correct order' -ForEach $testCases {
                 $mockDatabasePermissionArray = @(
                     InModuleScope -Parameters $_ -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
                         foreach ($currentMockState in $MockState)
                         {
                             [DatabasePermission] @{
@@ -357,9 +498,9 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
 
                 $mockSortedArray = $mockDatabasePermissionArray | Sort-Object
 
-                $mockSortedArray[0].State | Should -Be 'Grant'
-                $mockSortedArray[1].State | Should -Be 'GrantWithGrant'
-                $mockSortedArray[2].State | Should -Be 'Deny'
+                $mockSortedArray[0].State | Should-Be 'Grant'
+                $mockSortedArray[1].State | Should-Be 'GrantWithGrant'
+                $mockSortedArray[2].State | Should-Be 'Deny'
             }
         }
     }

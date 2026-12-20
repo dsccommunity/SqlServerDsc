@@ -1,38 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Import the SMO module to ensure real SMO types are available
-    Import-SqlDscPreferredModule
-}
-
-Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -74,10 +43,10 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType [Microsoft.SqlServer.Management.Smo.DataFile]
-            $result.Name | Should -Be 'TestFile'
-            $result.FileName | Should -Be 'C:\Data\TestFile.ndf'
+            $result | Should-BeTruthy
+            $result | Should-HaveType ([Microsoft.SqlServer.Management.Smo.DataFile])
+            $result.Name | Should-Be 'TestFile'
+            $result.FileName | Should-Be 'C:\Data\TestFile.ndf'
         }
 
         It 'Should convert a DatabaseFileSpec with Size to a DataFile object' {
@@ -85,8 +54,8 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Size | Should -Be 100
+            $result | Should-BeTruthy
+            $result.Size | Should-Be 100
         }
 
         It 'Should convert a DatabaseFileSpec with MaxSize to a DataFile object' {
@@ -94,8 +63,8 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.MaxSize | Should -Be 1000
+            $result | Should-BeTruthy
+            $result.MaxSize | Should-Be 1000
         }
 
         It 'Should convert a DatabaseFileSpec with Growth to a DataFile object' {
@@ -103,8 +72,8 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Growth | Should -Be 10
+            $result | Should-BeTruthy
+            $result.Growth | Should-Be 10
         }
 
         It 'Should convert a DatabaseFileSpec with GrowthType to a DataFile object' {
@@ -112,8 +81,8 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.GrowthType | Should -Be 'Percent'
+            $result | Should-BeTruthy
+            $result.GrowthType | Should-Be 'Percent'
         }
 
         It 'Should convert a DatabaseFileSpec with IsPrimaryFile to a DataFile object' {
@@ -124,8 +93,8 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $primaryFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.IsPrimaryFile | Should -Be $true
+            $result | Should-BeTruthy
+            $result.IsPrimaryFile | Should-Be $true
         }
 
         It 'Should convert a DatabaseFileSpec with all optional properties to a DataFile object' {
@@ -133,13 +102,13 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag @('Integration_SQL2017', 'Integration_S
 
             $result = ConvertTo-SqlDscDataFile -FileGroupObject $script:mockFileGroup -DataFileSpec $fileSpec
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestFile'
-            $result.FileName | Should -Be 'C:\Data\TestFile.ndf'
-            $result.Size | Should -Be 100
-            $result.MaxSize | Should -Be 1000
-            $result.Growth | Should -Be 10
-            $result.GrowthType | Should -Be 'Percent'
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestFile'
+            $result.FileName | Should-Be 'C:\Data\TestFile.ndf'
+            $result.Size | Should-Be 100
+            $result.MaxSize | Should-Be 1000
+            $result.Growth | Should-Be 10
+            $result.GrowthType | Should-Be 'Percent'
         }
 
     }

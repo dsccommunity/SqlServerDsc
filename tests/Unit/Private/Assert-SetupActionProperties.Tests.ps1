@@ -24,29 +24,38 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
 
 Describe 'Assert-SetupActionProperties' -Tag 'Private' {
+    BeforeAll {
+        Mock -CommandName Get-FileVersion -MockWith {
+            return [PSCustomObject] @{
+                ProductVersion = '16.0.1000.6'
+            }
+        }
+    }
+
     Context 'When all properties are valid for setup action ''<MockSetupAction>''' -ForEach @(
         @{
             MockSetupAction = 'Install'
@@ -100,6 +109,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
         It 'Should not throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $null = Assert-SetupActionProperties -Property @{
+                    MediaPath     = $TestDrive
                     ValidProperty = 'Value'
                 } -SetupAction $MockSetupAction -ErrorAction 'Stop'
             }
@@ -118,9 +128,10 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath          = $TestDrive
                         $MockParameterName = 'Value'
                     } -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -162,10 +173,11 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 {
+                    $MockParameters.MediaPath = $TestDrive
                     $MockParameters.Role = 'SPI_AS_NewFarm'
 
                     Assert-SetupActionProperties -Property $MockParameters -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -175,9 +187,10 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath    = $TestDrive
                         SecurityMode = 'SQL'
                     } -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -188,6 +201,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                 MockFileStreamLevel = $_
             } -ScriptBlock {
                 $null = Assert-SetupActionProperties -Property @{
+                    MediaPath       = $TestDrive
                     FileStreamLevel = $MockFileStreamLevel
                 } -SetupAction 'NotUsed' -ErrorAction 'Stop'
             }
@@ -201,9 +215,10 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             } -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath       = $TestDrive
                         FileStreamLevel = $MockFileStreamLevel
                     } -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -238,9 +253,10 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath          = $TestDrive
                         $MockParameterName = 'AccountName'
                     } -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -274,7 +290,8 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
         It 'Should not throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $null = Assert-SetupActionProperties -Property @{
-                    $MockParameterName = 'AccountName'
+                    MediaPath                                          = $TestDrive
+                    $MockParameterName                                 = 'AccountName'
                     ($MockParameterName -replace 'Account', 'Password') = 'Password'
                 } -SetupAction 'NotUsed' -ErrorAction 'Stop'
             }
@@ -316,6 +333,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
         It 'Should not throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $null = Assert-SetupActionProperties -Property @{
+                    MediaPath          = $TestDrive
                     $MockParameterName = 'myMSA$'
                 } -SetupAction 'NotUsed' -ErrorAction 'Stop'
             }
@@ -388,9 +406,9 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             Mock -CommandName Assert-Feature
 
             # Required mock for mocking Assert-Feature above.
-            Mock -CommandName Get-FileVersionInformation -MockWith {
-                return @{
-                    ProductVersion = 16
+            Mock -CommandName Get-FileVersion -MockWith {
+                return [PSCustomObject] @{
+                    ProductVersion = '16.0.1000.6'
                 }
             }
         }
@@ -406,7 +424,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                     )
 
                     Assert-SetupActionProperties -Property $MockParameters -SetupAction 'NotUsed'
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -522,9 +540,9 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             Mock -CommandName Assert-Feature
 
             # Required mock for mocking Assert-Feature above.
-            Mock -CommandName Get-FileVersionInformation -MockWith {
-                return @{
-                    ProductVersion = 16
+            Mock -CommandName Get-FileVersion -MockWith {
+                return [PSCustomObject] @{
+                    ProductVersion = '16.0.1000.6'
                 }
             }
         }
@@ -536,7 +554,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath = $TestDrive
                         Features = $MockFeature
                     } -SetupAction $MockSetupAction
-                } | Should -Throw -ErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
             }
         }
     }
@@ -553,9 +571,10 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath    = $TestDrive
                         ASServerMode = 'PowerPivot'
                     } -SetupAction $MockSetupAction
-                } | Should -Throw -ErrorId 'ASAP0001,Assert-SetupActionProperties' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ASAP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -569,9 +588,50 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 {
                     Assert-SetupActionProperties -Property @{
+                        MediaPath     = $TestDrive
                         RsInstallMode = 'DefaultNativeMode'
                     } -SetupAction $MockSetupAction
-                } | Should -Throw -ErrorId 'ASAP0002,Assert-SetupActionProperties' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ASAP0002,Assert-SetupActionProperties' # cSpell: disable-line
+            }
+        }
+    }
+
+    Context 'When specifying AllowDqRemoval with SQL Server version older than 2025 (17.x)' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return [PSCustomObject] @{
+                    ProductVersion = '16.0.1000.6'
+                }
+            }
+        }
+
+        It 'Should throw an exception' {
+            InModuleScope -ScriptBlock {
+                {
+                    Assert-SetupActionProperties -Property @{
+                        MediaPath = $TestDrive
+                        AllowDqRemoval = $true
+                    } -SetupAction 'Upgrade'
+                } | Should-Throw -FullyQualifiedErrorId 'ASAP0003,Assert-SetupActionProperties' # cSpell: disable-line
+            }
+        }
+    }
+
+    Context 'When specifying AllowDqRemoval with SQL Server 2025 (17.x)' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                return [PSCustomObject] @{
+                    ProductVersion = '17.0.1000.6'
+                }
+            }
+        }
+
+        It 'Should not throw an exception' {
+            InModuleScope -ScriptBlock {
+                $null = Assert-SetupActionProperties -Property @{
+                    MediaPath      = $TestDrive
+                    AllowDqRemoval = $true
+                } -SetupAction 'Upgrade' -ErrorAction 'Stop'
             }
         }
     }

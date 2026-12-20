@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'New-SqlDscAgentAlert' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'New-SqlDscAgentAlert' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         # Integration tests are run on the DSCSQLTEST instance
         $script:sqlServerInstance = 'DSCSQLTEST'
@@ -67,9 +39,9 @@ Describe 'New-SqlDscAgentAlert' -Tag @('Integration_SQL2017', 'Integration_SQL20
         $null = $script:sqlServerObject | New-SqlDscAgentAlert -Name 'IntegrationTest_SeverityAlert' -Severity 14 -ErrorAction 'Stop'
 
         $alert = $script:sqlServerObject | Get-SqlDscAgentAlert -Name 'IntegrationTest_SeverityAlert'
-        $alert | Should -Not -BeNullOrEmpty
-        $alert.Name | Should -Be 'IntegrationTest_SeverityAlert'
-        $alert.Severity | Should -Be 14
+        $alert | Should-BeTruthy
+        $alert.Name | Should-Be 'IntegrationTest_SeverityAlert'
+        $alert.Severity | Should-Be 14
     }
 
     It 'Should create alert with message ID' {
@@ -87,17 +59,17 @@ END
         $null = $script:sqlServerObject | New-SqlDscAgentAlert -Name 'IntegrationTest_MessageIdAlert' -MessageId 50002 -ErrorAction 'Stop'
 
         $alert = $script:sqlServerObject | Get-SqlDscAgentAlert -Name 'IntegrationTest_MessageIdAlert'
-        $alert | Should -Not -BeNullOrEmpty
-        $alert.Name | Should -Be 'IntegrationTest_MessageIdAlert'
-        $alert.MessageId | Should -Be 50002
+        $alert | Should-BeTruthy
+        $alert.Name | Should-Be 'IntegrationTest_MessageIdAlert'
+        $alert.MessageId | Should-Be 50002
     }
 
     It 'Should return alert object when PassThru is specified' {
         $result = $script:sqlServerObject | New-SqlDscAgentAlert -Name 'IntegrationTest_PassThruAlert' -Severity 16 -PassThru -ErrorAction 'Stop'
 
-        $result | Should -Not -BeNullOrEmpty
-        $result.Name | Should -Be 'IntegrationTest_PassThruAlert'
-        $result.Severity | Should -Be 16
+        $result | Should-BeTruthy
+        $result.Name | Should-Be 'IntegrationTest_PassThruAlert'
+        $result.Severity | Should-Be 16
     }
 
     It 'Should throw error when alert already exists' {
@@ -106,11 +78,11 @@ END
 
         # Try to create it again - should throw
         { $script:sqlServerObject | New-SqlDscAgentAlert -Name 'IntegrationTest_DuplicateAlert' -Severity 14 -ErrorAction 'Stop' } |
-            Should -Throw
+            Should-Throw
     }
 
     It 'Should throw error when both Severity and MessageId are specified' {
         { $script:sqlServerObject | New-SqlDscAgentAlert -Name 'IntegrationTest_InvalidAlert' -Severity 16 -MessageId 50001 -ErrorAction 'Stop' } |
-            Should -Throw
+            Should-Throw
     }
 }

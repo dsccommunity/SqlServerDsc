@@ -1,0 +1,100 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+# cSpell: ignore RSDB
+Describe 'Set-SqlDscRSDatabaseConnection' {
+    Context 'When setting database connection for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Get the Reporting Services service account from the configuration object.
+            $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
+
+            <#
+                Create the report server database on the RSDB SQL Server instance.
+                This follows the workflow:
+                1. Generate database creation script
+                2. Execute script using Invoke-SqlDscQuery
+                3. Generate database rights script
+                4. Execute rights script using Invoke-SqlDscQuery
+            #>
+
+            # Generate and execute database creation script
+            $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
+
+            # Generate and execute database rights script
+            $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $rightsScript -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should set the database connection' {
+            $script:configuration | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'ReportServer' -Force -ErrorAction 'Stop'
+        }
+    }
+
+    Context 'When setting database connection for SQL Server 2019 Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Get the Reporting Services service account from the configuration object.
+            $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
+
+            $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
+
+            $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $rightsScript -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should set the database connection' {
+            $script:configuration | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'ReportServer' -Force -ErrorAction 'Stop'
+        }
+    }
+
+    Context 'When setting database connection for SQL Server 2022 Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Get the Reporting Services service account from the configuration object.
+            $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
+
+            $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
+
+            $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $rightsScript -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should set the database connection' {
+            $script:configuration | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'ReportServer' -Force -ErrorAction 'Stop'
+        }
+    }
+
+    Context 'When setting database connection for Power BI Report Server' -Tag @('Integration_PowerBI') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+
+            # Get the Power BI Report Server service account from the configuration object.
+            $script:serviceAccount = $script:configuration.WindowsServiceIdentityActual
+
+            $databaseScript = $script:configuration | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $databaseScript -Force -ErrorAction 'Stop'
+
+            $rightsScript = $script:configuration | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName $script:serviceAccount -ErrorAction 'Stop'
+
+            Invoke-SqlDscQuery -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'master' -Query $rightsScript -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should set the database connection' {
+            $script:configuration | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -InstanceName 'RSDB' -DatabaseName 'ReportServer' -Force -ErrorAction 'Stop'
+        }
+    }
+}

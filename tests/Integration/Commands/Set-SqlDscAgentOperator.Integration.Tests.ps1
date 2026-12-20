@@ -1,47 +1,12 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    $env:SqlServerDscCI = $true
-
     # Integration tests are run on the DSCSQLTEST instance
     $script:sqlServerInstance = 'DSCSQLTEST'
 }
 
-AfterAll {
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
-Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022' {
+Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025' {
     BeforeAll {
         $mockSqlAdministratorUserName = 'SqlAdmin' # Using computer name as NetBIOS name throw exception.
         $mockSqlAdministratorPassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
@@ -64,7 +29,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
         It 'Should update the email address' {
             # Get the persistent operator created by New-SqlDscAgentOperator integration test
             $operatorObject = Get-SqlDscAgentOperator -ServerObject $script:serverObject -Name 'SqlDscIntegrationTestOperator_Persistent' -ErrorAction 'Stop'
-            $operatorObject | Should -Not -BeNullOrEmpty
+            $operatorObject | Should-BeTruthy
 
             # Update the email address
             $newEmailAddress = 'updated@example.com'
@@ -72,7 +37,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
             # Verify the email address was updated
             $operatorObject.Refresh()
-            $operatorObject.EmailAddress | Should -Be $newEmailAddress
+            $operatorObject.EmailAddress | Should-Be $newEmailAddress
         }
 
         It 'Should update multiple properties' {
@@ -88,9 +53,9 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
             # Verify all properties were updated
             $operatorObject.Refresh()
-            $operatorObject.EmailAddress | Should -Be $newEmailAddress
-            $operatorObject.NetSendAddress | Should -Be $newNetSendAddress
-            $operatorObject.PagerAddress | Should -Be $newPagerAddress
+            $operatorObject.EmailAddress | Should-Be $newEmailAddress
+            $operatorObject.NetSendAddress | Should-Be $newNetSendAddress
+            $operatorObject.PagerAddress | Should-Be $newPagerAddress
         }
     }
 
@@ -103,7 +68,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
             # Verify the email address was updated
             $operatorObject = Get-SqlDscAgentOperator -ServerObject $script:serverObject -Name 'SqlDscIntegrationTestOperator_Persistent' -ErrorAction 'Stop'
-            $operatorObject.EmailAddress | Should -Be $newEmailAddress
+            $operatorObject.EmailAddress | Should-Be $newEmailAddress
         }
     }
 }

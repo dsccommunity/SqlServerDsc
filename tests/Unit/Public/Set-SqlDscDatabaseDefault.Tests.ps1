@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -68,29 +69,29 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['Name']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should-BeTrue
         }
 
         It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['ServerObject']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should-BeTrue
         }
 
         It 'Should have DatabaseObject as a mandatory parameter in DatabaseObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['DatabaseObject']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObject' }).Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObject' }).Mandatory | Should-BeTrue
         }
 
         It 'Should support ShouldProcess' {
             $commandInfo = Get-Command -Name 'Set-SqlDscDatabaseDefault'
-            $commandInfo.Parameters['WhatIf'] | Should -Not -BeNullOrEmpty
-            $commandInfo.Parameters['Confirm'] | Should -Not -BeNullOrEmpty
+            $commandInfo.Parameters['WhatIf'] | Should-BeTruthy
+            $commandInfo.Parameters['Confirm'] | Should-BeTruthy
         }
     }
 
@@ -129,7 +130,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                     $null = Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'NewFileGroup' -Force
 
                     # Verify that Get-SqlDscDatabase was called
-                    Should -Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }
             }
 
@@ -151,7 +152,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
 
                     $null = Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileStreamFileGroup 'NewFileStreamGroup' -Force
 
-                    Should -Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }
             }
 
@@ -173,7 +174,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
 
                     $null = Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFullTextCatalog 'NewFTCatalog' -Force
 
-                    Should -Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }
             }
 
@@ -193,10 +194,10 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                     Mock -CommandName Get-SqlDscDatabase -MockWith { return $mockDatabaseObject }
 
                     $result = Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'PassThruTest' -PassThru -Force
-                    $result | Should -Be $mockDatabaseObject
-                    $result.DefaultFileGroup | Should -Be 'PassThruTest'
+                    $result | Should-Be $mockDatabaseObject
+                    $result.DefaultFileGroup | Should-Be 'PassThruTest'
 
-                    Should -Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -221,9 +222,9 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                         }
                     }
 
-                    { Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'TestGroup' -Force } | Should -Throw -ExpectedMessage "*Database 'NonExistentDatabase' on instance 'TestInstance'*"
+                    { Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'TestGroup' -Force } | Should-Throw -ExceptionMessage "*Database 'NonExistentDatabase' on instance 'TestInstance'*"
 
-                    Should -Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -246,7 +247,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                 } -Force
 
                 $null = Set-SqlDscDatabaseDefault -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'DirectFileGroup' -Force
-                $mockDatabaseObject.DefaultFileGroup | Should -Be 'DirectFileGroup'
+                $mockDatabaseObject.DefaultFileGroup | Should-Be 'DirectFileGroup'
             }
         }
 
@@ -266,7 +267,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                 } -Force
 
                 $null = Set-SqlDscDatabaseDefault -DatabaseObject $mockDatabaseObject -DefaultFileStreamFileGroup 'DirectStreamGroup' -Force
-                $mockDatabaseObject.DefaultFileStreamFileGroup | Should -Be 'DirectStreamGroup'
+                $mockDatabaseObject.DefaultFileStreamFileGroup | Should-Be 'DirectStreamGroup'
             }
         }
 
@@ -286,7 +287,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                 } -Force
 
                 $null = Set-SqlDscDatabaseDefault -DatabaseObject $mockDatabaseObject -DefaultFullTextCatalog 'DirectFTCatalog' -Force
-                $mockDatabaseObject.DefaultFullTextCatalog | Should -Be 'DirectFTCatalog'
+                $mockDatabaseObject.DefaultFullTextCatalog | Should-Be 'DirectFTCatalog'
             }
         }
 
@@ -306,8 +307,8 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                 } -Force
 
                 $result = Set-SqlDscDatabaseDefault -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'PassThruDirect' -PassThru -Force
-                $result | Should -Be $mockDatabaseObject
-                $result.DefaultFileGroup | Should -Be 'PassThruDirect'
+                $result | Should-Be $mockDatabaseObject
+                $result.DefaultFileGroup | Should-Be 'PassThruDirect'
             }
         }
     }
@@ -335,7 +336,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
 
                 Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'WhatIfTest' -WhatIf
 
-                $mockDatabaseObject.DefaultFileGroup | Should -Be $originalDefaultFileGroup
+                $mockDatabaseObject.DefaultFileGroup | Should-Be $originalDefaultFileGroup
             }
         }
     }
@@ -359,7 +360,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
 
                 Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'TestDatabase' -Force
 
-                $mockDatabaseObject.DefaultFileGroup | Should -Be $originalDefaultFileGroup
+                $mockDatabaseObject.DefaultFileGroup | Should-Be $originalDefaultFileGroup
             }
         }
     }

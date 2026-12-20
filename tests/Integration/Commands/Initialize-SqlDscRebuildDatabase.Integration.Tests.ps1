@@ -2,36 +2,8 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
 # cSpell: ignore DSCSQLTEST
-Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         Write-Verbose -Message ('Running integration test as user ''{0}''.' -f $env:UserName) -Verbose
 
@@ -112,7 +84,7 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
                 Start-Sleep -Seconds 10
 
                 $sqlService = Get-Service -Name $serviceName -ErrorAction 'Stop'
-                $sqlService.Status | Should -Be 'Running'
+                $sqlService.Status | Should-Be 'Running'
             }
 
             It 'Should be able to connect to the instance after rebuild' {
@@ -127,8 +99,8 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
 
                 $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $mockSqlAdminCredential -ErrorAction 'Stop'
 
-                $serverObject | Should -Not -BeNullOrEmpty
-                $serverObject.Name | Should -Match 'DSCSQLTEST'
+                $serverObject | Should-BeTruthy
+                $serverObject.Name | Should-MatchString 'DSCSQLTEST'
 
                 Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject
             }
@@ -172,7 +144,7 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
                 Start-Sleep -Seconds 10
 
                 $sqlService = Get-Service -Name $serviceName -ErrorAction 'Stop'
-                $sqlService.Status | Should -Be 'Running'
+                $sqlService.Status | Should-Be 'Running'
             }
 
             It 'Should have the requested TempDB file count' {
@@ -185,7 +157,7 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
                 )
 
                 $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $mockSqlAdministratorCredential -ErrorAction 'Stop'
-                $server.Databases['tempdb'].FileGroups['PRIMARY'].Files.Count | Should -Be 8
+                $server.Databases['tempdb'].FileGroups['PRIMARY'].Files.Count | Should-Be 8
                 Disconnect-SqlDscDatabaseEngine -ServerObject $server -ErrorAction 'Stop'
             }
         }
@@ -228,7 +200,7 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
                 Start-Sleep -Seconds 10
 
                 $sqlService = Get-Service -Name $serviceName -ErrorAction 'Stop'
-                $sqlService.Status | Should -Be 'Running'
+                $sqlService.Status | Should-Be 'Running'
             }
 
             It 'Should set the requested server collation' {
@@ -241,7 +213,7 @@ Describe 'Initialize-SqlDscRebuildDatabase' -Tag @('Integration_SQL2017', 'Integ
                 )
 
                 $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $mockSqlAdminCredential -ErrorAction 'Stop'
-                $server.Collation | Should -Be 'SQL_Latin1_General_CP1_CI_AS'
+                $server.Collation | Should-Be 'SQL_Latin1_General_CP1_CI_AS'
                 Disconnect-SqlDscDatabaseEngine -ServerObject $server -ErrorAction 'Stop'
             }
         }

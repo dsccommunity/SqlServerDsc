@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -57,14 +29,14 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             # Verify the login exists
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName
-            $loginExists | Should -BeTrue
+            $loginExists | Should-BeTrue
 
             # Remove the login
             $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName -Force
 
             # Verify the login is removed
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName
-            $loginExists | Should -BeFalse
+            $loginExists | Should-BeFalse
         }
 
         It 'Should handle WhatIf parameter correctly' {
@@ -76,7 +48,7 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             # Verify the login still exists
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName
-            $loginExists | Should -BeTrue
+            $loginExists | Should-BeTrue
         }
 
         It 'Should throw an error when the login does not exist' {
@@ -89,7 +61,7 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             # Try to remove a non-existent login
             {
                 $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName -Force -ErrorAction 'Stop'
-            } | Should -Throw
+            } | Should-Throw
         }
     }
 
@@ -108,14 +80,14 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             # Verify the login exists
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName2
-            $loginExists | Should -BeTrue
+            $loginExists | Should-BeTrue
 
             # Remove the login using LoginObject
             $loginObject | Remove-SqlDscLogin -Force
 
             # Verify the login is removed
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName2
-            $loginExists | Should -BeFalse
+            $loginExists | Should-BeFalse
         }
 
         It 'Should handle pipeline input correctly' {
@@ -124,14 +96,14 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             # Verify the login exists
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName2
-            $loginExists | Should -BeTrue
+            $loginExists | Should-BeTrue
 
             # Get the login object and remove it via pipeline
             Get-SqlDscLogin -ServerObject $script:serverObject -Name $script:testLoginName2 | Remove-SqlDscLogin -Force
 
             # Verify the login is removed
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName2
-            $loginExists | Should -BeFalse
+            $loginExists | Should-BeFalse
         }
     }
 
@@ -147,14 +119,82 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             # Verify the login exists
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName3
-            $loginExists | Should -BeTrue
+            $loginExists | Should-BeTrue
 
             # Remove the login with Refresh parameter
             $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName3 -Refresh -Force
 
             # Verify the login is removed
             $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName3
-            $loginExists | Should -BeFalse
+            $loginExists | Should-BeFalse
+        }
+    }
+
+    Context 'When using the KillActiveSessions parameter' {
+        BeforeAll {
+            $script:testLoginName4 = 'TestRemoveLogin4'
+            $script:testLoginPassword4 = ConvertTo-SecureString -String 'P@ssw0rd4!' -AsPlainText -Force
+            $script:testCredential4 = [System.Management.Automation.PSCredential]::new($script:testLoginName4, $script:testLoginPassword4)
+        }
+
+        AfterEach {
+            # Clean up any remaining sessions
+            if ($script:activeConnection)
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $script:activeConnection -ErrorAction 'SilentlyContinue'
+                $script:activeConnection = $null
+            }
+
+            # Clean up the login if it still exists
+            $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName4
+
+            if ($loginExists)
+            {
+                # Use KillActiveSessions to ensure cleanup
+                $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName4 -KillActiveSessions -Force -ErrorAction 'SilentlyContinue'
+            }
+        }
+
+        It 'Should remove a login with active sessions when using KillActiveSessions parameter' {
+            # Create the test login
+            $null = $script:serverObject | New-SqlDscLogin -Name $script:testLoginName4 -SqlLogin -SecurePassword $script:testLoginPassword4 -Force
+
+            # Verify the login exists
+            $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName4
+            $loginExists | Should-BeTrue
+
+            # Connect using the test login to create an active session
+            $script:activeConnection = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -LoginType 'SqlLogin' -Credential $script:testCredential4 -ErrorAction 'Stop'
+
+            # Verify there is an active session for this login
+            $processes = $script:serverObject.EnumProcesses($script:testLoginName4)
+            $processes.Rows.Count | Should-BeGreaterThan 0 -Because 'There should be at least one active session for the login'
+
+            # Remove the login with KillActiveSessions - should succeed
+            $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName4 -KillActiveSessions -Force
+
+            # Verify the login is removed
+            $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName4
+            $loginExists | Should-BeFalse
+        }
+
+        It 'Should fail to remove a login with active sessions when not using KillActiveSessions parameter' {
+            # Create the test login
+            $null = $script:serverObject | New-SqlDscLogin -Name $script:testLoginName4 -SqlLogin -SecurePassword $script:testLoginPassword4 -Force
+
+            # Verify the login exists
+            $loginExists = Test-SqlDscIsLogin -ServerObject $script:serverObject -Name $script:testLoginName4
+            $loginExists | Should-BeTrue
+
+            # Connect using the test login to create an active session
+            $script:activeConnection = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -LoginType 'SqlLogin' -Credential $script:testCredential4 -ErrorAction 'Stop'
+
+            # Verify there is an active session for this login
+            $processes = $script:serverObject.EnumProcesses($script:testLoginName4)
+            $processes.Rows.Count | Should-BeGreaterThan 0 -Because 'There should be at least one active session for the login'
+
+            # Try to remove the login without KillActiveSessions - should fail
+            { $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName4 -Force -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

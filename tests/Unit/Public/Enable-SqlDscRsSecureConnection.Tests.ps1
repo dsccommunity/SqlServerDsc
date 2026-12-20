@@ -1,0 +1,178 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+BeforeDiscovery {
+    try
+    {
+        if (-not (Get-Module -Name 'DscResource.Test'))
+        {
+            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
+            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
+            {
+                # Redirect all streams to $null, except the error stream (stream 2)
+                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
+            }
+
+            # If the dependencies have not been resolved, this will throw an error.
+            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
+        }
+    }
+    catch [System.IO.FileNotFoundException]
+    {
+        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
+    }
+}
+
+BeforeAll {
+    $script:moduleName = 'SqlServerDsc'
+
+    $env:SqlServerDscCI = $true
+
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
+}
+
+AfterAll {
+    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
+    $PSDefaultParameterValues.Remove('Mock:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
+
+    Remove-Item -Path 'env:SqlServerDscCI'
+}
+
+Describe 'Enable-SqlDscRsSecureConnection' {
+    Context 'When validating parameter sets' {
+        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+            @{
+                ExpectedParameterSetName = '__AllParameterSets'
+                ExpectedParameters = '[-Configuration] <Object> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $result = (Get-Command -Name 'Enable-SqlDscRsSecureConnection').ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
+        }
+    }
+
+    Context 'When enabling secure connection successfully' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName          = 'SSRS'
+                SecureConnectionLevel = 0
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+        }
+
+        It 'Should enable secure connection without errors' {
+            $null = & ({ $mockCimInstance | Enable-SqlDscRsSecureConnection -Confirm:$false })
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+                $MethodName -eq 'SetSecureConnectionLevel' -and
+                $Arguments.Level -eq 1
+            } -Times 1
+        }
+
+        It 'Should not return anything by default' {
+            $result = $mockCimInstance | Enable-SqlDscRsSecureConnection -Confirm:$false
+
+            $result | Should-BeFalsy
+        }
+    }
+
+    Context 'When enabling secure connection with PassThru' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName          = 'SSRS'
+                SecureConnectionLevel = 0
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+        }
+
+        It 'Should return the configuration CIM instance' {
+            $result = $mockCimInstance | Enable-SqlDscRsSecureConnection -PassThru -Confirm:$false
+
+            $result | Should-BeTruthy
+            $result.InstanceName | Should-Be 'SSRS'
+        }
+    }
+
+    Context 'When enabling secure connection with Force' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName          = 'SSRS'
+                SecureConnectionLevel = 0
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+        }
+
+        It 'Should enable secure connection without confirmation' {
+            $null = & ({ $mockCimInstance | Enable-SqlDscRsSecureConnection -Force })
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+
+    Context 'When using WhatIf' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName          = 'SSRS'
+                SecureConnectionLevel = 0
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+        }
+
+        It 'Should not call Invoke-RsCimMethod' {
+            $mockCimInstance | Enable-SqlDscRsSecureConnection -WhatIf
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 0
+        }
+    }
+
+    Context 'When passing configuration as parameter' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName          = 'SSRS'
+                SecureConnectionLevel = 0
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+        }
+
+        It 'Should enable secure connection' {
+            $null = & ({ Enable-SqlDscRsSecureConnection -Configuration $mockCimInstance -Confirm:$false })
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+}

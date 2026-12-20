@@ -39,13 +39,24 @@
         When this parameter is not used, the test will return true if the specified
         permissions are present, regardless of any additional permissions.
 
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.Login`
+
+        Accepts input via the pipeline.
+
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.ServerRole`
+
+        Accepts input via the pipeline.
+
     .OUTPUTS
-        [System.Boolean]
+        `System.Boolean`
+
+        Returns $true if the permissions are in the desired state; otherwise $false.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
         $login = $serverInstance | Get-SqlDscLogin -Name 'MyLogin'
-
         $isInDesiredState = Test-SqlDscServerPermission -Login $login -Grant -Permission ConnectSql, ViewServerState
 
         Tests if the specified permissions are granted to the login 'MyLogin'.
@@ -53,7 +64,6 @@
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
         $role = $serverInstance | Get-SqlDscRole -Name 'MyRole'
-
         $isInDesiredState = $role | Test-SqlDscServerPermission -Grant -Permission AlterAnyDatabase -WithGrant
 
         Tests if the specified permissions are granted with grant option to the role 'MyRole'.
@@ -61,7 +71,6 @@
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
         $login = $serverInstance | Get-SqlDscLogin -Name 'MyLogin'
-
         $isInDesiredState = Test-SqlDscServerPermission -Login $login -Grant -Permission @()
 
         Tests if the login 'MyLogin' has no permissions granted (empty permission set).

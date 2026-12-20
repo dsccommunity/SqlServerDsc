@@ -11,16 +11,7 @@
     PSScriptAnalyzer               = 'latest'
     ConvertToSARIF                 = 'latest' # cSpell: disable-line
 
-    <#
-        If preview release of Pester prevents release we should temporary shift
-        back to stable.
-    #>
-    Pester                         = @{
-        Version    = 'latest'
-        Parameters = @{
-            AllowPrerelease = $true
-        }
-    }
+    Pester                         = 'latest'
 
     Plaster                        = 'latest'
     ModuleBuilder                  = 'latest'
@@ -56,6 +47,12 @@
     StorageDsc                     = '5.1.0'
     NetworkingDsc                  = '9.0.0'
     WSManDsc                       = '3.1.1'
+    SChannelDsc                    = @{
+        Version    = 'latest'
+        Parameters = @{
+            AllowPrerelease = $true
+        }
+    }
 
     # Prerequisite modules for documentation.
     #'DscResource.DocGenerator'     = 'latest'
@@ -69,4 +66,12 @@
 
     # For development
     'Viscalyx.Common'              = 'latest' # Invoke-PesterJob to run tests
+
+    # For producing Microsoft DSC resource manifests
+    'DscResource.Authoring' = @{
+        Version    = 'latest'
+        Parameters = @{
+            AllowPrerelease = $true
+        }
+    }
 }

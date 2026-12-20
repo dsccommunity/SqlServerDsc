@@ -2,26 +2,6 @@
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-
     <#
         Need to define that variables here to be used in the Pester Discover to
         build the ForEach-blocks.
@@ -33,16 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlRS'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:dscModuleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
 
     <#
         This is used in both the configuration file and in this script file
@@ -68,12 +39,11 @@ BeforeAll {
 
     Write-Verbose -Message ('Running integration tests for SSRS version {0}' -f $script:sqlVersion) -Verbose
 
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName)_Default.config.ps1"
-    . $configFile
+    . $initializeResourceTest -ConfigurationSuffix '_Default'
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
@@ -82,6 +52,9 @@ AfterAll {
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
+
+        # Allow time for RunAs profile cleanup after the LCM becomes idle (issue #2532).
+        $runAsProfileDelaySeconds = 1
     }
 
     Context ('When using configuration <_>') -ForEach @(
@@ -150,6 +123,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -159,21 +134,20 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                     -and $_.ResourceId -eq $resourceId
             }
 
-            $resourceCurrentState.InstanceName | Should -Be $ConfigurationData.AllNodes.InstanceName
-            $resourceCurrentState.DatabaseServerName | Should -Be $ConfigurationData.AllNodes.DatabaseServerName
-            $resourceCurrentState.DatabaseInstanceName | Should -Be $ConfigurationData.AllNodes.DatabaseInstanceName
-            $resourceCurrentState.IsInitialized | Should -BeTrue
-            $resourceCurrentState.UseSsl | Should -BeFalse
+            $resourceCurrentState.InstanceName | Should-Be $ConfigurationData.AllNodes.InstanceName
+            $resourceCurrentState.DatabaseServerName | Should-Be $ConfigurationData.AllNodes.DatabaseServerName
+            $resourceCurrentState.DatabaseInstanceName | Should-Be $ConfigurationData.AllNodes.DatabaseInstanceName
+            $resourceCurrentState.IsInitialized | Should-BeTrue
+            $resourceCurrentState.UseSsl | Should-BeFalse
         }
 
-        It 'Should return $true when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should -Be 'True'
+        It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
+            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
 
         It 'Should be able to access the ReportServer site without any error' {
-            # Wait for 1 minute for the ReportServer to be ready.
-            Start-Sleep -Seconds 30
-
             if ($script:sqlVersion -in @('140', '150', '160'))
             {
                 # SSRS 2017 and 2019 do not support multiple instances
@@ -184,23 +158,55 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportServerUri = 'http://{0}/ReportServer_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
+            # Retry logic to wait for ReportServer to be ready (up to 2 minutes)
+            $maxRetries = 24
+            $retryIntervalSeconds = 5
+            $webRequestStatusCode = 0
+
+            for ($attempt = 1; $attempt -le $maxRetries; $attempt++)
             {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+                try
+                {
+                    $webRequestReportServer = Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials -UseBasicParsing -ErrorAction Stop
+                    # if the request finishes successfully this should return status code 200.
+                    $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 200)
+                    {
+                        Write-Verbose -Message "ReportServer is accessible (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
+                catch
+                {
+                    <#
+                        If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
+                        we can pull the status code from the Exception.Response property.
+                    #>
+                    $webRequestResponse = $_.Exception.Response
+                    $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 0 -and $attempt -lt $maxRetries)
+                    {
+                        Write-Verbose -Message "ReportServer not yet accessible (attempt $attempt of $maxRetries). Waiting $retryIntervalSeconds seconds..." -Verbose
+                        Start-Sleep -Seconds $retryIntervalSeconds
+                    }
+                    elseif ($webRequestStatusCode -eq 0 -and $attempt -eq $maxRetries)
+                    {
+                        # On the last attempt with status code 0, re-throw to get error details
+                        Write-Verbose -Message "ReportServer still not accessible after $maxRetries attempts. Re-throwing exception for diagnostics." -Verbose
+                        throw $_
+                    }
+                    elseif ($webRequestStatusCode -ne 0)
+                    {
+                        # If we got an actual HTTP error code, break and let the assertion handle it
+                        Write-Verbose -Message "ReportServer returned HTTP status code $webRequestStatusCode (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
             }
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $webRequestStatusCode | Should-Be 200
         }
 
         It 'Should be able to access the Reports site without any error' {
@@ -214,23 +220,55 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportsUri = 'http://{0}/Reports_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
+            # Retry logic to wait for Reports site to be ready (up to 2 minutes)
+            $maxRetries = 24
+            $retryIntervalSeconds = 5
+            $webRequestStatusCode = 0
+
+            for ($attempt = 1; $attempt -le $maxRetries; $attempt++)
             {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportsUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+                try
+                {
+                    $webRequestReportServer = Invoke-WebRequest -Uri $reportsUri -UseDefaultCredentials -UseBasicParsing -ErrorAction Stop
+                    # if the request finishes successfully this should return status code 200.
+                    $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 200)
+                    {
+                        Write-Verbose -Message "Reports site is accessible (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
+                catch
+                {
+                    <#
+                        If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
+                        we can pull the status code from the Exception.Response property.
+                    #>
+                    $webRequestResponse = $_.Exception.Response
+                    $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 0 -and $attempt -lt $maxRetries)
+                    {
+                        Write-Verbose -Message "Reports site not yet accessible (attempt $attempt of $maxRetries). Waiting $retryIntervalSeconds seconds..." -Verbose
+                        Start-Sleep -Seconds $retryIntervalSeconds
+                    }
+                    elseif ($webRequestStatusCode -eq 0 -and $attempt -eq $maxRetries)
+                    {
+                        # On the last attempt with status code 0, re-throw to get error details
+                        Write-Verbose -Message "Reports site still not accessible after $maxRetries attempts. Re-throwing exception for diagnostics." -Verbose
+                        throw $_
+                    }
+                    elseif ($webRequestStatusCode -ne 0)
+                    {
+                        # If we got an actual HTTP error code, break and let the assertion handle it
+                        Write-Verbose -Message "Reports site returned HTTP status code $webRequestStatusCode (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
             }
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $webRequestStatusCode | Should-Be 200
         }
     }
 
@@ -267,6 +305,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -276,11 +316,13 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                     -and $_.ResourceId -eq $resourceId
             }
 
-            $resourceCurrentState.UseSsl | Should -BeTrue
+            $resourceCurrentState.UseSsl | Should-BeTrue
         }
 
-        It 'Should return $true when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should -Be 'True'
+        It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
+            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
 
         <#
@@ -300,7 +342,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportServerUri = 'http://{0}/ReportServer_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            { Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials } | Should -Throw
+            { Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials -UseBasicParsing } | Should-Throw
         }
     }
 
@@ -337,6 +379,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -346,11 +390,13 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                     -and $_.ResourceId -eq $resourceId
             }
 
-            $resourceCurrentState.UseSsl | Should -BeFalse
+            $resourceCurrentState.UseSsl | Should-BeFalse
         }
 
-        It 'Should return $true when Test-DscConfiguration is run' {
-            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should -Be 'True'
+        It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
+            Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
 
         It 'Should be able to access the ReportServer site without any error' {
@@ -364,23 +410,55 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportServerUri = 'http://{0}/ReportServer_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
+            # Retry logic to wait for ReportServer to be ready (up to 2 minutes)
+            $maxRetries = 24
+            $retryIntervalSeconds = 5
+            $webRequestStatusCode = 0
+
+            for ($attempt = 1; $attempt -le $maxRetries; $attempt++)
             {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+                try
+                {
+                    $webRequestReportServer = Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials -UseBasicParsing -ErrorAction Stop
+                    # if the request finishes successfully this should return status code 200.
+                    $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 200)
+                    {
+                        Write-Verbose -Message "ReportServer is accessible (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
+                catch
+                {
+                    <#
+                        If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
+                        we can pull the status code from the Exception.Response property.
+                    #>
+                    $webRequestResponse = $_.Exception.Response
+                    $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 0 -and $attempt -lt $maxRetries)
+                    {
+                        Write-Verbose -Message "ReportServer not yet accessible (attempt $attempt of $maxRetries). Waiting $retryIntervalSeconds seconds..." -Verbose
+                        Start-Sleep -Seconds $retryIntervalSeconds
+                    }
+                    elseif ($webRequestStatusCode -eq 0 -and $attempt -eq $maxRetries)
+                    {
+                        # On the last attempt with status code 0, re-throw to get error details
+                        Write-Verbose -Message "ReportServer still not accessible after $maxRetries attempts. Re-throwing exception for diagnostics." -Verbose
+                        throw $_
+                    }
+                    elseif ($webRequestStatusCode -ne 0)
+                    {
+                        # If we got an actual HTTP error code, break and let the assertion handle it
+                        Write-Verbose -Message "ReportServer returned HTTP status code $webRequestStatusCode (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
             }
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $webRequestStatusCode | Should-Be 200
         }
 
         It 'Should be able to access the Reports site without any error' {
@@ -394,23 +472,55 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportsUri = 'http://{0}/Reports_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            try
+            # Retry logic to wait for Reports site to be ready (up to 2 minutes)
+            $maxRetries = 24
+            $retryIntervalSeconds = 5
+            $webRequestStatusCode = 0
+
+            for ($attempt = 1; $attempt -le $maxRetries; $attempt++)
             {
-                $webRequestReportServer = Invoke-WebRequest -Uri $reportsUri -UseDefaultCredentials
-                # if the request finishes successfully this should return status code 200.
-                $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
-            }
-            catch
-            {
-                <#
-                    If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
-                    we can pull the status code from the Exception.Response property.
-                #>
-                $webRequestResponse = $_.Exception.Response
-                $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+                try
+                {
+                    $webRequestReportServer = Invoke-WebRequest -Uri $reportsUri -UseDefaultCredentials -UseBasicParsing -ErrorAction Stop
+                    # if the request finishes successfully this should return status code 200.
+                    $webRequestStatusCode = $webRequestReportServer.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 200)
+                    {
+                        Write-Verbose -Message "Reports site is accessible (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
+                catch
+                {
+                    <#
+                        If the request generated an exception i.e. "HTTP Error 503. The service is unavailable."
+                        we can pull the status code from the Exception.Response property.
+                    #>
+                    $webRequestResponse = $_.Exception.Response
+                    $webRequestStatusCode = $webRequestResponse.StatusCode -as [int]
+
+                    if ($webRequestStatusCode -eq 0 -and $attempt -lt $maxRetries)
+                    {
+                        Write-Verbose -Message "Reports site not yet accessible (attempt $attempt of $maxRetries). Waiting $retryIntervalSeconds seconds..." -Verbose
+                        Start-Sleep -Seconds $retryIntervalSeconds
+                    }
+                    elseif ($webRequestStatusCode -eq 0 -and $attempt -eq $maxRetries)
+                    {
+                        # On the last attempt with status code 0, re-throw to get error details
+                        Write-Verbose -Message "Reports site still not accessible after $maxRetries attempts. Re-throwing exception for diagnostics." -Verbose
+                        throw $_
+                    }
+                    elseif ($webRequestStatusCode -ne 0)
+                    {
+                        # If we got an actual HTTP error code, break and let the assertion handle it
+                        Write-Verbose -Message "Reports site returned HTTP status code $webRequestStatusCode (attempt $attempt)." -Verbose
+                        break
+                    }
+                }
             }
 
-            $webRequestStatusCode | Should -BeExactly 200
+            $webRequestStatusCode | Should-Be 200
         }
     }
 

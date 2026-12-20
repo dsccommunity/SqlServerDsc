@@ -1,47 +1,12 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    $env:SqlServerDscCI = $true
-
     # Integration tests are run on the DSCSQLTEST instance
     $script:sqlServerInstance = 'DSCSQLTEST'
 }
 
-AfterAll {
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
-Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022' {
+Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025' {
     BeforeAll {
         $mockSqlAdministratorUserName = 'SqlAdmin' # Using computer name as NetBIOS name throw exception.
         $mockSqlAdministratorPassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
@@ -69,11 +34,11 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
         # Verify the operator was created
         $operator = $script:sqlServerObject | Get-SqlDscAgentOperator -Name 'SqlDscIntegrationTestOperator_Persistent'
-        $operator | Should -Not -BeNullOrEmpty
-        $operator.Name | Should -Be 'SqlDscIntegrationTestOperator_Persistent'
-        $operator.EmailAddress | Should -Be 'persistent@example.com'
-        $operator.NetSendAddress | Should -Be 'SERVER\User'
-        $operator.PagerAddress | Should -Be '555-0123'
+        $operator | Should-BeTruthy
+        $operator.Name | Should-Be 'SqlDscIntegrationTestOperator_Persistent'
+        $operator.EmailAddress | Should-Be 'persistent@example.com'
+        $operator.NetSendAddress | Should-Be 'SERVER\User'
+        $operator.PagerAddress | Should-Be '555-0123'
     }
 
     It 'Should create a new operator with email address' {
@@ -81,18 +46,18 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
         # Verify the operator was created
         $operator = $script:sqlServerObject | Get-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator2'
-        $operator | Should -Not -BeNullOrEmpty
-        $operator.Name | Should -Be 'IntegrationTest_NewOperator2'
-        $operator.EmailAddress | Should -Be 'operator2@contoso.com'
+        $operator | Should-BeTruthy
+        $operator.Name | Should-Be 'IntegrationTest_NewOperator2'
+        $operator.EmailAddress | Should-Be 'operator2@contoso.com'
     }
 
     It 'Should create a new operator and return the object with PassThru' {
         $operator = $script:sqlServerObject | New-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator3' -EmailAddress 'operator3@contoso.com' -PassThru -Force -ErrorAction 'Stop'
 
-        $operator | Should -Not -BeNullOrEmpty
-        $operator | Should -BeOfType [Microsoft.SqlServer.Management.Smo.Agent.Operator]
-        $operator.Name | Should -Be 'IntegrationTest_NewOperator3'
-        $operator.EmailAddress | Should -Be 'operator3@contoso.com'
+        $operator | Should-BeTruthy
+        $operator | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Agent.Operator])
+        $operator.Name | Should-Be 'IntegrationTest_NewOperator3'
+        $operator.EmailAddress | Should-Be 'operator3@contoso.com'
     }
 
     It 'Should create a new operator using ServerObject parameter directly' {
@@ -103,8 +68,8 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
         # Verify the operator was created
         $operator = $script:sqlServerObject | Get-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator1'
-        $operator | Should -Not -BeNullOrEmpty
-        $operator.Name | Should -Be 'IntegrationTest_NewOperator1'
+        $operator | Should-BeTruthy
+        $operator.Name | Should-Be 'IntegrationTest_NewOperator1'
     }
 
     It 'Should throw an error when trying to create an operator that already exists' {
@@ -113,6 +78,6 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
 
         # Try to create the same operator again
         { $script:sqlServerObject | New-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator10' -ErrorAction 'Stop' } |
-            Should -Throw
+            Should-Throw
     }
 }

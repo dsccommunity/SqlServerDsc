@@ -18,10 +18,27 @@ applyTo: "**"
 - Public commands: `{Verb}-SqlDsc{Noun}` format
 - Private function: `{Verb}-{Noun}` format
 
+## Documentation
+
+Write all documentation in [ASD-STE100 Simplified Technical English][ste].
+Keep identifiers, literal values, and quoted messages exactly as they appear
+in the product.
+
+Update `.build/README.md` only when you add, remove, or rename a script in
+`.build/` or change its documented behavior. Keep each section specific to
+one script in that directory.
+
+Follow the [resource documentation guidelines][resource-docs] when you write
+or review a DSC resource class's `.DESCRIPTION` or `.PARAMETER` sections,
+parameter descriptions in a `.schema.mof` file, or DSC resource examples.
+
+[ste]: https://www.asd-ste100.org/
+[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
 ## Resources
 - Database Engine resources: inherit `SqlResourceBase`
-  - Add `InstanceName`, `ServerName`, and `Credential` to `$this.ExcludeDscProperties`
-  - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Credential`, `Reasons`, `GetServerObject()`
+  - Add any DSC properties whose values cannot be enforced as desired state to `$this.ExcludeDscProperties`
+  - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Port`, `Protocol`, `Credential`, `Reasons`, `GetServerObject()`
   - Constructor: `MyResourceName() : base () { }` (no $PSScriptRoot parameter)
 
 ## SQL Server Interaction
@@ -37,7 +54,6 @@ applyTo: "**"
 - Unit tests: Add `$env:SqlServerDscCI = $true` in `BeforeAll`, remove in `AfterAll`
 - Integration tests:
   - Use `Connect-SqlDscDatabaseEngine` for SQL Server DB session, and always with correct CI credentials
-  - Use `Disconnect-SqlDscDatabaseEngine` after `Connect-SqlDscDatabaseEngine`
   - Test config: tests/Integration/Commands/README.md and tests/Integration/Resources/README.md
   - Integration test script files must be added to a group within the test stage in ./azure-pipelines.yml.
     - Choose the appropriate group number based on the required dependencies

@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -73,7 +45,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'Simple'
+            $updatedDb.RecoveryModel | Should-Be 'Simple'
         }
 
         It 'Should set compatibility level successfully' {
@@ -82,29 +54,29 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.CompatibilityLevel | Should -Be 'Version140'
+            $updatedDb.CompatibilityLevel | Should-Be 'Version140'
         }
 
         It 'Should set AutoClose successfully' {
-            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoClose $true -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoClose -Force -ErrorAction 'Stop'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.AutoClose | Should -BeTrue
+            $updatedDb.AutoClose | Should-BeTrue
 
             # Reset to default
-            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoClose $false -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoClose:$false -Force -ErrorAction 'Stop'
         }
 
         It 'Should set AutoShrink successfully' {
-            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoShrink $true -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoShrink -Force -ErrorAction 'Stop'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.AutoShrink | Should -BeTrue
+            $updatedDb.AutoShrink | Should-BeTrue
 
             # Reset to default
-            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoShrink $false -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -AutoShrink:$false -Force -ErrorAction 'Stop'
         }
 
         It 'Should set PageVerify successfully' {
@@ -112,21 +84,21 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.PageVerify | Should -Be 'TornPageDetection'
+            $updatedDb.PageVerify | Should-Be 'TornPageDetection'
 
             # Reset to default
             $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -PageVerify 'Checksum' -Force -ErrorAction 'Stop'
         }
 
         It 'Should set multiple properties successfully' {
-            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -RecoveryModel 'Full' -AutoClose $false -AutoShrink $false -PageVerify 'Checksum' -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -RecoveryModel 'Full' -AutoClose:$false -AutoShrink:$false -PageVerify 'Checksum' -Force -ErrorAction 'Stop'
 
             # Verify the changes
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'Full'
-            $updatedDb.AutoClose | Should -BeFalse
-            $updatedDb.AutoShrink | Should -BeFalse
-            $updatedDb.PageVerify | Should -Be 'Checksum'
+            $updatedDb.RecoveryModel | Should-Be 'Full'
+            $updatedDb.AutoClose | Should-BeFalse
+            $updatedDb.AutoShrink | Should-BeFalse
+            $updatedDb.PageVerify | Should-Be 'Checksum'
         }
 
         It 'Should be idempotent when property is already set' {
@@ -138,12 +110,12 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the value is still correct
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'Simple'
+            $updatedDb.RecoveryModel | Should-Be 'Simple'
         }
 
         It 'Should throw error when trying to set properties of non-existent database' {
             { Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+                Should-Throw
         }
     }
 
@@ -155,20 +127,20 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'Simple'
+            $updatedDb.RecoveryModel | Should-Be 'Simple'
         }
 
         It 'Should set AutoClose using database object' {
             $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
 
-            $null = Set-SqlDscDatabaseProperty -DatabaseObject $databaseObject -AutoClose $true -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -DatabaseObject $databaseObject -AutoClose -Force -ErrorAction 'Stop'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-            $updatedDb.AutoClose | Should -BeTrue
+            $updatedDb.AutoClose | Should-BeTrue
 
             # Reset to default
-            $null = Set-SqlDscDatabaseProperty -DatabaseObject $databaseObject -AutoClose $false -Force -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseProperty -DatabaseObject $databaseObject -AutoClose:$false -Force -ErrorAction 'Stop'
         }
 
         It 'Should set multiple properties using database object' {
@@ -178,8 +150,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the changes
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'Full'
-            $updatedDb.PageVerify | Should -Be 'TornPageDetection'
+            $updatedDb.RecoveryModel | Should-Be 'Full'
+            $updatedDb.PageVerify | Should-Be 'TornPageDetection'
         }
 
         It 'Should support pipeline input with database object' {
@@ -188,7 +160,31 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'BulkLogged'
+            $updatedDb.RecoveryModel | Should-Be 'BulkLogged'
+        }
+
+        It 'Should set compatibility level successfully using pipeline database object' {
+            # Use Version140 which is supported on all tested versions (SQL 2017+)
+            $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
+            $databaseObject | Set-SqlDscDatabaseProperty -CompatibilityLevel 'Version140' -Force -ErrorAction 'Stop'
+
+            # Verify the change
+            $updatedDb140 = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
+            $updatedDb140.CompatibilityLevel | Should-Be 'Version140'
+        }
+
+        It 'Should change compatibility level successfully using pipeline database object' {
+            $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
+            $databaseObject | Set-SqlDscDatabaseProperty -CompatibilityLevel 'Version130' -Force -ErrorAction 'Stop'
+
+            # Verify Version130 is set
+            $updatedDb140 = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
+            $updatedDb140.CompatibilityLevel | Should-Be 'Version130'
+
+            # Change to Version140 which is supported on all tested versions (SQL 2017+)
+            $databaseObject | Set-SqlDscDatabaseProperty -CompatibilityLevel 'Version140' -Force -ErrorAction 'Stop'
+            $updatedDb160 = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
+            $updatedDb160.CompatibilityLevel | Should-Be 'Version140'
         }
     }
 
@@ -198,7 +194,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-            $updatedDb.RecoveryModel | Should -Be 'BulkLogged'
+            $updatedDb.RecoveryModel | Should-Be 'BulkLogged'
         }
     }
 
@@ -206,10 +202,10 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
         It 'Should return the database object when PassThru is specified' {
             $result = Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name $script:testDatabaseName -RecoveryModel 'Simple' -PassThru -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType ([Microsoft.SqlServer.Management.Smo.Database])
-            $result.Name | Should -Be $script:testDatabaseName
-            $result.RecoveryModel | Should -Be 'Simple'
+            $result | Should-BeTruthy
+            $result | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Database])
+            $result.Name | Should-Be $script:testDatabaseName
+            $result.RecoveryModel | Should-Be 'Simple'
         }
     }
 }

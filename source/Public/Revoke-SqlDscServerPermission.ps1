@@ -27,13 +27,22 @@
     .PARAMETER Force
         Specifies that the permissions should be revoked without any confirmation.
 
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.Login`
+
+        Accepts input via the pipeline.
+
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.ServerRole`
+
+        Accepts input via the pipeline.
+
     .OUTPUTS
         None.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
         $login = $serverInstance | Get-SqlDscLogin -Name 'MyLogin'
-
         Revoke-SqlDscServerPermission -Login $login -Permission ConnectSql, ViewServerState
 
         Revokes the specified permissions from the login 'MyLogin'.
@@ -41,7 +50,6 @@
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
         $role = $serverInstance | Get-SqlDscRole -Name 'MyRole'
-
         $role | Revoke-SqlDscServerPermission -Permission AlterAnyDatabase -WithGrant -Force
 
         Revokes the specified permissions and the right to grant them from the role 'MyRole' with cascading effect, without prompting for confirmation.

@@ -590,14 +590,21 @@ function Test-TargetResource
             }
         }
 
-        if ($getTargetResourceResult.Ensure -eq 'Present' `
-                -and (
-                $getTargetResourceResult.Port -ne $Port `
-                    -or $getTargetResourceResult.IpAddress -ne $IpAddress
-            )
-        )
+        <#
+            When the endpoint should exist, enforce only the Port and
+            IpAddress values that the user specified.
+        #>
+        if ($getTargetResourceResult.Ensure -eq 'Present')
         {
-            $result = $false
+            if ($PSBoundParameters.ContainsKey('Port') -and $getTargetResourceResult.Port -ne $Port)
+            {
+                $result = $false
+            }
+
+            if ($PSBoundParameters.ContainsKey('IpAddress') -and $getTargetResourceResult.IpAddress -ne $IpAddress)
+            {
+                $result = $false
+            }
         }
     }
     else

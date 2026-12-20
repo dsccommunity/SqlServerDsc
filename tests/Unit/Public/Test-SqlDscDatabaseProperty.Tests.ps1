@@ -50,7 +50,7 @@ BeforeDiscovery {
         'DatabaseOwnershipChaining'                   = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'DataRetentionEnabled'                        = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'DateCorrelationOptimization'                 = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
-        'DelayedDurability'                           = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
+        'DelayedDurability'                           = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DelayedDurability]::Disabled; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DelayedDurability]::Disabled }
         'EncryptionEnabled'                           = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'HasDatabaseEncryptionKey'                    = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'HasFileInCloud'                              = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
@@ -84,15 +84,15 @@ BeforeDiscovery {
         'IsSystemObject'                              = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'IsVarDecimalStorageFormatEnabled'            = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'IsVarDecimalStorageFormatSupported'          = @{ Type = 'Boolean'; TestValue = $true; ExpectedValue = $true }
-        'LegacyCardinalityEstimation'                 = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
-        'LegacyCardinalityEstimationForSecondary'     = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
+        'LegacyCardinalityEstimation'                 = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off }
+        'LegacyCardinalityEstimationForSecondary'     = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off }
         'LocalCursorsDefault'                         = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'NestedTriggersEnabled'                       = @{ Type = 'Boolean'; TestValue = $true; ExpectedValue = $true }
         'NumericRoundAbortEnabled'                    = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
-        'ParameterSniffing'                           = @{ Type = 'Boolean'; TestValue = $true; ExpectedValue = $true }
-        'ParameterSniffingForSecondary'               = @{ Type = 'Boolean'; TestValue = $true; ExpectedValue = $true }
-        'QueryOptimizerHotfixes'                      = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
-        'QueryOptimizerHotfixesForSecondary'          = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
+        'ParameterSniffing'                           = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On }
+        'ParameterSniffingForSecondary'               = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On }
+        'QueryOptimizerHotfixes'                      = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off }
+        'QueryOptimizerHotfixesForSecondary'          = @{ Type = 'Enum'; TestValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off; ExpectedValue = [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off }
         'QuotedIdentifiersEnabled'                    = @{ Type = 'Boolean'; TestValue = $true; ExpectedValue = $true }
         'ReadOnly'                                    = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
         'RecursiveTriggersEnabled'                    = @{ Type = 'Boolean'; TestValue = $false; ExpectedValue = $false }
@@ -221,6 +221,10 @@ BeforeDiscovery {
                     {
                         [Microsoft.SqlServer.Management.Smo.ContainmentType]::Partial
                     }
+                    'DelayedDurability'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DelayedDurability]::Allowed
+                    }
                     'DatabaseEngineEdition'
                     {
                         [Microsoft.SqlServer.Management.Common.DatabaseEngineEdition]::Enterprise
@@ -232,6 +236,30 @@ BeforeDiscovery {
                     'FilestreamNonTransactedAccess'
                     {
                         [Microsoft.SqlServer.Management.Smo.FilestreamNonTransactedAccessType]::ReadOnly
+                    }
+                    'LegacyCardinalityEstimation'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On
+                    }
+                    'LegacyCardinalityEstimationForSecondary'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On
+                    }
+                    'ParameterSniffing'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off
+                    }
+                    'ParameterSniffingForSecondary'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::Off
+                    }
+                    'QueryOptimizerHotfixes'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On
+                    }
+                    'QueryOptimizerHotfixesForSecondary'
+                    {
+                        [Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff]::On
                     }
                     'LogReuseWaitStatus'
                     {
@@ -298,24 +326,25 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -358,47 +387,47 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         It 'Should return true when database exists and no properties specified' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should throw an error when database does not exist' {
-            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' } | Should -Throw -ExpectedMessage "Database 'NonExistentDatabase' was not found."
+            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' } | Should-Throw -ExceptionMessage "Database 'NonExistentDatabase' was not found."
         }
 
         It 'Should return true when single property matches' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'SQL_Latin1_General_CP1_CI_AS'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when single property does not match' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'Different_Collation'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should return true when multiple properties match' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'SQL_Latin1_General_CP1_CI_AS' -CompatibilityLevel 'Version150' -Owner 'sa'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when one of multiple properties does not match' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'SQL_Latin1_General_CP1_CI_AS' -CompatibilityLevel 'Version140' -Owner 'sa'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should return true when boolean property matches' {
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -AutoClose $false
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -AutoClose:$false
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when boolean property does not match' {
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -AutoClose $true
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -AutoClose:$true
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should pass Refresh parameter to Get-SqlDscDatabase when specified' {
@@ -408,9 +437,9 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
 
             Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Refresh
 
-            Should -Invoke -CommandName Get-SqlDscDatabase -ParameterFilter {
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -ParameterFilter {
                 $Refresh -eq $true
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
 
         It 'Should not pass Refresh parameter to Get-SqlDscDatabase when not specified' {
@@ -420,9 +449,9 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
 
             Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase'
 
-            Should -Invoke -CommandName Get-SqlDscDatabase -ParameterFilter {
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -ParameterFilter {
                 -not $PSBoundParameters.ContainsKey('Refresh')
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
     }
 
@@ -448,37 +477,37 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         It 'Should return true when no properties specified' {
             $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockExistingDatabase
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return true when single property matches' {
             $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockExistingDatabase -Collation 'SQL_Latin1_General_CP1_CI_AS'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when single property does not match' {
             $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockExistingDatabase -Collation 'Different_Collation'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should return true when multiple properties match' {
             $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockExistingDatabase -Collation 'SQL_Latin1_General_CP1_CI_AS' -CompatibilityLevel 'Version150' -Owner 'sa'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when one of multiple properties does not match' {
             $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockExistingDatabase -Collation 'SQL_Latin1_General_CP1_CI_AS' -CompatibilityLevel 'Version140' -Owner 'sa'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should accept pipeline input' {
             $result = $mockExistingDatabase | Test-SqlDscDatabaseProperty -Collation 'SQL_Latin1_General_CP1_CI_AS'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
     }
 
@@ -500,13 +529,13 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         It 'Should handle string properties correctly when they match' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -RecoveryModel 'Full'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should handle string properties correctly when they do not match' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -RecoveryModel 'Simple'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 
@@ -531,24 +560,24 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should throw an exception when property does not exist on the database object' {
             # AcceleratedRecoveryEnabled is not added to the minimal database object
-            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled $true -ErrorAction 'Stop' } |
-                Should -Throw -ExpectedMessage "The property 'AcceleratedRecoveryEnabled' does not exist on database 'MinimalDatabase'. This might be due to the property not being supported on this SQL Server version.*"
+            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage "The property 'AcceleratedRecoveryEnabled' does not exist on database 'MinimalDatabase'. This might be due to the property not being supported on this SQL Server version.*"
         }
 
         It 'Should continue testing other properties after encountering a missing property' {
             # Test with both a missing property and an existing property
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled $true -Collation 'SQL_Latin1_General_CP1_CI_AS' -ErrorAction 'SilentlyContinue'
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'SQL_Latin1_General_CP1_CI_AS' -ErrorAction 'SilentlyContinue'
 
             # Should return true because the existing property (Collation) matches
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when a missing property is tested along with a non-matching property' {
             # Test with a missing property and a non-matching existing property
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled $true -Collation 'Different_Collation' -ErrorAction 'SilentlyContinue'
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'Different_Collation' -ErrorAction 'SilentlyContinue'
 
             # Should return false because the existing property (Collation) does not match
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 
@@ -556,11 +585,11 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{
                 ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters       = '-ServerObject <Server> -Name <string> [-Refresh] [-AcceleratedRecoveryEnabled <bool>] [-ActiveDirectory <bool>] [-AnsiNullDefault <bool>] [-AnsiNullsEnabled <bool>] [-AnsiPaddingEnabled <bool>] [-AnsiWarningsEnabled <bool>] [-ArithmeticAbortEnabled <bool>] [-AutoClose <bool>] [-AutoCreateIncrementalStatisticsEnabled <bool>] [-AutoCreateStatisticsEnabled <bool>] [-AutoShrink <bool>] [-AutoUpdateStatisticsAsync <bool>] [-AutoUpdateStatisticsEnabled <bool>] [-BrokerEnabled <bool>] [-CaseSensitive <bool>] [-ChangeTrackingAutoCleanUp <bool>] [-ChangeTrackingEnabled <bool>] [-CloseCursorsOnCommitEnabled <bool>] [-ConcatenateNullYieldsNull <bool>] [-DatabaseOwnershipChaining <bool>] [-DataRetentionEnabled <bool>] [-DateCorrelationOptimization <bool>] [-DelayedDurability <bool>] [-EncryptionEnabled <bool>] [-HasDatabaseEncryptionKey <bool>] [-HasFileInCloud <bool>] [-HasMemoryOptimizedObjects <bool>] [-HonorBrokerPriority <bool>] [-IsAccessible <bool>] [-IsDatabaseSnapshot <bool>] [-IsDatabaseSnapshotBase <bool>] [-IsDbAccessAdmin <bool>] [-IsDbBackupOperator <bool>] [-IsDbDataReader <bool>] [-IsDbDataWriter <bool>] [-IsDbDdlAdmin <bool>] [-IsDbDenyDataReader <bool>] [-IsDbDenyDataWriter <bool>] [-IsDbManager <bool>] [-IsDbOwner <bool>] [-IsDbSecurityAdmin <bool>] [-IsFabricDatabase <bool>] [-IsFullTextEnabled <bool>] [-IsLedger <bool>] [-IsLoginManager <bool>] [-IsMailHost <bool>] [-IsManagementDataWarehouse <bool>] [-IsMaxSizeApplicable <bool>] [-IsMirroringEnabled <bool>] [-IsParameterizationForced <bool>] [-IsReadCommittedSnapshotOn <bool>] [-IsSqlDw <bool>] [-IsSqlDwEdition <bool>] [-IsSystemObject <bool>] [-IsVarDecimalStorageFormatEnabled <bool>] [-IsVarDecimalStorageFormatSupported <bool>] [-LegacyCardinalityEstimation <bool>] [-LegacyCardinalityEstimationForSecondary <bool>] [-LocalCursorsDefault <bool>] [-NestedTriggersEnabled <bool>] [-NumericRoundAbortEnabled <bool>] [-ParameterSniffing <bool>] [-ParameterSniffingForSecondary <bool>] [-QueryOptimizerHotfixes <bool>] [-QueryOptimizerHotfixesForSecondary <bool>] [-QuotedIdentifiersEnabled <bool>] [-ReadOnly <bool>] [-RecursiveTriggersEnabled <bool>] [-RemoteDataArchiveEnabled <bool>] [-RemoteDataArchiveUseFederatedServiceAccount <bool>] [-TemporalHistoryRetentionEnabled <bool>] [-TransformNoiseWords <bool>] [-Trustworthy <bool>] [-WarnOnRename <bool>] [-ActiveConnections <int>] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-ID <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringRoleSequence <int>] [-MirroringSafetySequence <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-Version <int>] [-IndexSpaceUsage <long>] [-MaxSizeInBytes <long>] [-MemoryAllocatedToMemoryOptimizedObjectsInKB <long>] [-MemoryUsedByMemoryOptimizedObjectsInKB <long>] [-MirroringFailoverLogSequenceNumber <long>] [-PersistentVersionStoreSizeKB <long>] [-SpaceAvailable <long>] [-Size <double>] [-AvailabilityGroupName <string>] [-AzureServiceObjective <string>] [-CatalogCollation <string>] [-Collation <string>] [-DboLogin <string>] [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-DefaultSchema <string>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-Owner <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-UserName <string>] [-AzureEdition <string>] [-CreateDate <datetime>] [-LastBackupDate <datetime>] [-LastDifferentialBackupDate <datetime>] [-LastGoodCheckDbTime <datetime>] [-LastLogBackupDate <datetime>] [-DatabaseGuid <guid>] [-MirroringID <guid>] [-RecoveryForkGuid <guid>] [-ServiceBrokerGuid <guid>] [-AvailabilityDatabaseSynchronizationState <AvailabilityDatabaseSynchronizationState>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-CompatibilityLevel <CompatibilityLevel>] [-ContainmentType <ContainmentType>] [-DatabaseEngineEdition <DatabaseEngineEdition>] [-DatabaseEngineType <DatabaseEngineType>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-LogReuseWaitStatus <LogReuseWaitStatus>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-MirroringStatus <MirroringStatus>] [-MirroringWitnessStatus <MirroringWitnessStatus>] [-PageVerify <PageVerify>] [-RecoveryModel <RecoveryModel>] [-ReplicationOptions <ReplicationOptions>] [-SnapshotIsolationState <SnapshotIsolationState>] [-State <SqlSmoState>] [-Status <DatabaseStatus>] [-UserAccess <DatabaseUserAccess>] [<CommonParameters>]'
+                ExpectedParameters       = '-ServerObject <Server> -Name <string> [-Refresh] [-AcceleratedRecoveryEnabled] [-ActiveDirectory] [-AnsiNullDefault] [-AnsiNullsEnabled] [-AnsiPaddingEnabled] [-AnsiWarningsEnabled] [-ArithmeticAbortEnabled] [-AutoClose] [-AutoCreateIncrementalStatisticsEnabled] [-AutoCreateStatisticsEnabled] [-AutoShrink] [-AutoUpdateStatisticsAsync] [-AutoUpdateStatisticsEnabled] [-BrokerEnabled] [-CaseSensitive] [-ChangeTrackingAutoCleanUp] [-ChangeTrackingEnabled] [-CloseCursorsOnCommitEnabled] [-ConcatenateNullYieldsNull] [-DatabaseOwnershipChaining] [-DataRetentionEnabled] [-DateCorrelationOptimization] [-DelayedDurability <DelayedDurability>] [-EncryptionEnabled] [-HasDatabaseEncryptionKey] [-HasFileInCloud] [-HasMemoryOptimizedObjects] [-HonorBrokerPriority] [-IsAccessible] [-IsDatabaseSnapshot] [-IsDatabaseSnapshotBase] [-IsDbAccessAdmin] [-IsDbBackupOperator] [-IsDbDataReader] [-IsDbDataWriter] [-IsDbDdlAdmin] [-IsDbDenyDataReader] [-IsDbDenyDataWriter] [-IsDbManager] [-IsDbOwner] [-IsDbSecurityAdmin] [-IsFabricDatabase] [-IsFullTextEnabled] [-IsLedger] [-IsLoginManager] [-IsMailHost] [-IsManagementDataWarehouse] [-IsMaxSizeApplicable] [-IsMirroringEnabled] [-IsParameterizationForced] [-IsReadCommittedSnapshotOn] [-IsSqlDw] [-IsSqlDwEdition] [-IsSystemObject] [-IsVarDecimalStorageFormatEnabled] [-IsVarDecimalStorageFormatSupported] [-LegacyCardinalityEstimation <DatabaseScopedConfigurationOnOff>] [-LegacyCardinalityEstimationForSecondary <DatabaseScopedConfigurationOnOff>] [-LocalCursorsDefault] [-NestedTriggersEnabled] [-NumericRoundAbortEnabled] [-ParameterSniffing <DatabaseScopedConfigurationOnOff>] [-ParameterSniffingForSecondary <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixes <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixesForSecondary <DatabaseScopedConfigurationOnOff>] [-QuotedIdentifiersEnabled] [-ReadOnly] [-RecursiveTriggersEnabled] [-RemoteDataArchiveEnabled] [-RemoteDataArchiveUseFederatedServiceAccount] [-TemporalHistoryRetentionEnabled] [-TransformNoiseWords] [-Trustworthy] [-WarnOnRename] [-ActiveConnections <int>] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-ID <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringRoleSequence <int>] [-MirroringSafetySequence <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-Version <int>] [-IndexSpaceUsage <long>] [-MaxSizeInBytes <long>] [-MemoryAllocatedToMemoryOptimizedObjectsInKB <long>] [-MemoryUsedByMemoryOptimizedObjectsInKB <long>] [-MirroringFailoverLogSequenceNumber <long>] [-PersistentVersionStoreSizeKB <long>] [-SpaceAvailable <long>] [-Size <double>] [-AvailabilityGroupName <string>] [-AzureServiceObjective <string>] [-CatalogCollation <string>] [-Collation <string>] [-DboLogin <string>] [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-DefaultSchema <string>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-Owner <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-UserName <string>] [-AzureEdition <string>] [-CreateDate <datetime>] [-LastBackupDate <datetime>] [-LastDifferentialBackupDate <datetime>] [-LastGoodCheckDbTime <datetime>] [-LastLogBackupDate <datetime>] [-DatabaseGuid <guid>] [-MirroringID <guid>] [-RecoveryForkGuid <guid>] [-ServiceBrokerGuid <guid>] [-AvailabilityDatabaseSynchronizationState <AvailabilityDatabaseSynchronizationState>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-CompatibilityLevel <CompatibilityLevel>] [-ContainmentType <ContainmentType>] [-DatabaseEngineEdition <DatabaseEngineEdition>] [-DatabaseEngineType <DatabaseEngineType>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-LogReuseWaitStatus <LogReuseWaitStatus>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-MirroringStatus <MirroringStatus>] [-MirroringWitnessStatus <MirroringWitnessStatus>] [-PageVerify <PageVerify>] [-RecoveryModel <RecoveryModel>] [-ReplicationOptions <ReplicationOptions>] [-SnapshotIsolationState <SnapshotIsolationState>] [-State <SqlSmoState>] [-Status <DatabaseStatus>] [-UserAccess <DatabaseUserAccess>] [<CommonParameters>]'
             }
             @{
                 ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters       = '-DatabaseObject <Database> [-AcceleratedRecoveryEnabled <bool>] [-ActiveDirectory <bool>] [-AnsiNullDefault <bool>] [-AnsiNullsEnabled <bool>] [-AnsiPaddingEnabled <bool>] [-AnsiWarningsEnabled <bool>] [-ArithmeticAbortEnabled <bool>] [-AutoClose <bool>] [-AutoCreateIncrementalStatisticsEnabled <bool>] [-AutoCreateStatisticsEnabled <bool>] [-AutoShrink <bool>] [-AutoUpdateStatisticsAsync <bool>] [-AutoUpdateStatisticsEnabled <bool>] [-BrokerEnabled <bool>] [-CaseSensitive <bool>] [-ChangeTrackingAutoCleanUp <bool>] [-ChangeTrackingEnabled <bool>] [-CloseCursorsOnCommitEnabled <bool>] [-ConcatenateNullYieldsNull <bool>] [-DatabaseOwnershipChaining <bool>] [-DataRetentionEnabled <bool>] [-DateCorrelationOptimization <bool>] [-DelayedDurability <bool>] [-EncryptionEnabled <bool>] [-HasDatabaseEncryptionKey <bool>] [-HasFileInCloud <bool>] [-HasMemoryOptimizedObjects <bool>] [-HonorBrokerPriority <bool>] [-IsAccessible <bool>] [-IsDatabaseSnapshot <bool>] [-IsDatabaseSnapshotBase <bool>] [-IsDbAccessAdmin <bool>] [-IsDbBackupOperator <bool>] [-IsDbDataReader <bool>] [-IsDbDataWriter <bool>] [-IsDbDdlAdmin <bool>] [-IsDbDenyDataReader <bool>] [-IsDbDenyDataWriter <bool>] [-IsDbManager <bool>] [-IsDbOwner <bool>] [-IsDbSecurityAdmin <bool>] [-IsFabricDatabase <bool>] [-IsFullTextEnabled <bool>] [-IsLedger <bool>] [-IsLoginManager <bool>] [-IsMailHost <bool>] [-IsManagementDataWarehouse <bool>] [-IsMaxSizeApplicable <bool>] [-IsMirroringEnabled <bool>] [-IsParameterizationForced <bool>] [-IsReadCommittedSnapshotOn <bool>] [-IsSqlDw <bool>] [-IsSqlDwEdition <bool>] [-IsSystemObject <bool>] [-IsVarDecimalStorageFormatEnabled <bool>] [-IsVarDecimalStorageFormatSupported <bool>] [-LegacyCardinalityEstimation <bool>] [-LegacyCardinalityEstimationForSecondary <bool>] [-LocalCursorsDefault <bool>] [-NestedTriggersEnabled <bool>] [-NumericRoundAbortEnabled <bool>] [-ParameterSniffing <bool>] [-ParameterSniffingForSecondary <bool>] [-QueryOptimizerHotfixes <bool>] [-QueryOptimizerHotfixesForSecondary <bool>] [-QuotedIdentifiersEnabled <bool>] [-ReadOnly <bool>] [-RecursiveTriggersEnabled <bool>] [-RemoteDataArchiveEnabled <bool>] [-RemoteDataArchiveUseFederatedServiceAccount <bool>] [-TemporalHistoryRetentionEnabled <bool>] [-TransformNoiseWords <bool>] [-Trustworthy <bool>] [-WarnOnRename <bool>] [-ActiveConnections <int>] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-ID <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringRoleSequence <int>] [-MirroringSafetySequence <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-Version <int>] [-IndexSpaceUsage <long>] [-MaxSizeInBytes <long>] [-MemoryAllocatedToMemoryOptimizedObjectsInKB <long>] [-MemoryUsedByMemoryOptimizedObjectsInKB <long>] [-MirroringFailoverLogSequenceNumber <long>] [-PersistentVersionStoreSizeKB <long>] [-SpaceAvailable <long>] [-Size <double>] [-AvailabilityGroupName <string>] [-AzureServiceObjective <string>] [-CatalogCollation <string>] [-Collation <string>] [-DboLogin <string>] [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-DefaultSchema <string>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-Owner <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-UserName <string>] [-AzureEdition <string>] [-CreateDate <datetime>] [-LastBackupDate <datetime>] [-LastDifferentialBackupDate <datetime>] [-LastGoodCheckDbTime <datetime>] [-LastLogBackupDate <datetime>] [-DatabaseGuid <guid>] [-MirroringID <guid>] [-RecoveryForkGuid <guid>] [-ServiceBrokerGuid <guid>] [-AvailabilityDatabaseSynchronizationState <AvailabilityDatabaseSynchronizationState>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-CompatibilityLevel <CompatibilityLevel>] [-ContainmentType <ContainmentType>] [-DatabaseEngineEdition <DatabaseEngineEdition>] [-DatabaseEngineType <DatabaseEngineType>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-LogReuseWaitStatus <LogReuseWaitStatus>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-MirroringStatus <MirroringStatus>] [-MirroringWitnessStatus <MirroringWitnessStatus>] [-PageVerify <PageVerify>] [-RecoveryModel <RecoveryModel>] [-ReplicationOptions <ReplicationOptions>] [-SnapshotIsolationState <SnapshotIsolationState>] [-State <SqlSmoState>] [-Status <DatabaseStatus>] [-UserAccess <DatabaseUserAccess>] [<CommonParameters>]'
+                ExpectedParameters       = '-DatabaseObject <Database> [-AcceleratedRecoveryEnabled] [-ActiveDirectory] [-AnsiNullDefault] [-AnsiNullsEnabled] [-AnsiPaddingEnabled] [-AnsiWarningsEnabled] [-ArithmeticAbortEnabled] [-AutoClose] [-AutoCreateIncrementalStatisticsEnabled] [-AutoCreateStatisticsEnabled] [-AutoShrink] [-AutoUpdateStatisticsAsync] [-AutoUpdateStatisticsEnabled] [-BrokerEnabled] [-CaseSensitive] [-ChangeTrackingAutoCleanUp] [-ChangeTrackingEnabled] [-CloseCursorsOnCommitEnabled] [-ConcatenateNullYieldsNull] [-DatabaseOwnershipChaining] [-DataRetentionEnabled] [-DateCorrelationOptimization] [-DelayedDurability <DelayedDurability>] [-EncryptionEnabled] [-HasDatabaseEncryptionKey] [-HasFileInCloud] [-HasMemoryOptimizedObjects] [-HonorBrokerPriority] [-IsAccessible] [-IsDatabaseSnapshot] [-IsDatabaseSnapshotBase] [-IsDbAccessAdmin] [-IsDbBackupOperator] [-IsDbDataReader] [-IsDbDataWriter] [-IsDbDdlAdmin] [-IsDbDenyDataReader] [-IsDbDenyDataWriter] [-IsDbManager] [-IsDbOwner] [-IsDbSecurityAdmin] [-IsFabricDatabase] [-IsFullTextEnabled] [-IsLedger] [-IsLoginManager] [-IsMailHost] [-IsManagementDataWarehouse] [-IsMaxSizeApplicable] [-IsMirroringEnabled] [-IsParameterizationForced] [-IsReadCommittedSnapshotOn] [-IsSqlDw] [-IsSqlDwEdition] [-IsSystemObject] [-IsVarDecimalStorageFormatEnabled] [-IsVarDecimalStorageFormatSupported] [-LegacyCardinalityEstimation <DatabaseScopedConfigurationOnOff>] [-LegacyCardinalityEstimationForSecondary <DatabaseScopedConfigurationOnOff>] [-LocalCursorsDefault] [-NestedTriggersEnabled] [-NumericRoundAbortEnabled] [-ParameterSniffing <DatabaseScopedConfigurationOnOff>] [-ParameterSniffingForSecondary <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixes <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixesForSecondary <DatabaseScopedConfigurationOnOff>] [-QuotedIdentifiersEnabled] [-ReadOnly] [-RecursiveTriggersEnabled] [-RemoteDataArchiveEnabled] [-RemoteDataArchiveUseFederatedServiceAccount] [-TemporalHistoryRetentionEnabled] [-TransformNoiseWords] [-Trustworthy] [-WarnOnRename] [-ActiveConnections <int>] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-ID <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringRoleSequence <int>] [-MirroringSafetySequence <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-Version <int>] [-IndexSpaceUsage <long>] [-MaxSizeInBytes <long>] [-MemoryAllocatedToMemoryOptimizedObjectsInKB <long>] [-MemoryUsedByMemoryOptimizedObjectsInKB <long>] [-MirroringFailoverLogSequenceNumber <long>] [-PersistentVersionStoreSizeKB <long>] [-SpaceAvailable <long>] [-Size <double>] [-AvailabilityGroupName <string>] [-AzureServiceObjective <string>] [-CatalogCollation <string>] [-Collation <string>] [-DboLogin <string>] [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-DefaultSchema <string>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-Owner <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-UserName <string>] [-AzureEdition <string>] [-CreateDate <datetime>] [-LastBackupDate <datetime>] [-LastDifferentialBackupDate <datetime>] [-LastGoodCheckDbTime <datetime>] [-LastLogBackupDate <datetime>] [-DatabaseGuid <guid>] [-MirroringID <guid>] [-RecoveryForkGuid <guid>] [-ServiceBrokerGuid <guid>] [-AvailabilityDatabaseSynchronizationState <AvailabilityDatabaseSynchronizationState>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-CompatibilityLevel <CompatibilityLevel>] [-ContainmentType <ContainmentType>] [-DatabaseEngineEdition <DatabaseEngineEdition>] [-DatabaseEngineType <DatabaseEngineType>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-LogReuseWaitStatus <LogReuseWaitStatus>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-MirroringStatus <MirroringStatus>] [-MirroringWitnessStatus <MirroringWitnessStatus>] [-PageVerify <PageVerify>] [-RecoveryModel <RecoveryModel>] [-ReplicationOptions <ReplicationOptions>] [-SnapshotIsolationState <SnapshotIsolationState>] [-State <SqlSmoState>] [-Status <DatabaseStatus>] [-UserAccess <DatabaseUserAccess>] [<CommonParameters>]'
             }
         ) {
             $result = (Get-Command -Name 'Test-SqlDscDatabaseProperty').ParameterSets |
@@ -570,26 +599,26 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscDatabaseProperty').Parameters['ServerObject']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscDatabaseProperty').Parameters['Name']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have DatabaseObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscDatabaseProperty').Parameters['DatabaseObject']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
     }
 
@@ -729,7 +758,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             @{ ParameterName = 'UserAccess' }
         ) {
             $command = Get-Command -Name 'Test-SqlDscDatabaseProperty'
-            $command.Parameters.Keys | Should -Contain $ParameterName
+            $command.Parameters.Keys | Should-ContainCollection $ParameterName
         }
 
         It 'Should return true when property <PropertyName> matches expected value' -ForEach $script:testCases {
@@ -741,7 +770,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             }
 
             $result = Test-SqlDscDatabaseProperty @params
-            $result | Should -BeTrue -Because "Property '$PropertyName' with value '$TestValue' should match"
+            $result | Should-BeTrue -Because "Property '$PropertyName' with value '$TestValue' should match"
         }
 
         It 'Should return false when property <PropertyName> does not match expected value' -ForEach $script:mismatchTestCases {
@@ -753,31 +782,31 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             }
 
             $result = Test-SqlDscDatabaseProperty @params
-            $result | Should -BeFalse -Because "Property '$PropertyName' with different value should not match"
+            $result | Should-BeFalse -Because "Property '$PropertyName' with different value should not match"
         }
 
         It 'Should test multiple properties together and return true when all match' {
             # Test a combination of different property types
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObjectForAll -Name 'TestDatabase' `
                 -Collation 'SQL_Latin1_General_CP1_CI_AS' `
-                -AutoClose $false `
+                -AutoClose:$false `
                 -MaxDop 0 `
                 -RecoveryModel 'Full' `
                 -Owner 'sa'
 
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should test multiple properties together and return false when one does not match' {
             # Test a combination where one property doesn't match
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObjectForAll -Name 'TestDatabase' `
                 -Collation 'SQL_Latin1_General_CP1_CI_AS' `
-                -AutoClose $true `
+                -AutoClose:$true `
                 -MaxDop 0 `
                 -RecoveryModel 'Full' `
                 -Owner 'sa'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 }

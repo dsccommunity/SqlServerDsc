@@ -24,27 +24,28 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
+    $script:moduleName = 'SqlServerDsc'
 
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
+    # PowerShell class types to get new identities, breaking type comparisons.
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Loading mocked classes
     Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
     Remove-Item -Path 'env:SqlServerDscCI'
 }
@@ -75,15 +76,15 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When passing $null as ServiceObject' {
         It 'Should throw the correct error' {
             $mockErrorMessage = 'Cannot bind argument to parameter ''ServiceObject'' because it is null.'
 
-            { Set-SqlDscTraceFlag -ServiceObject $null } | Should -Throw -ExpectedMessage $mockErrorMessage
+            { Set-SqlDscTraceFlag -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -99,9 +100,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should call the mocked method and have correct value in the object' {
                 $null = Set-SqlDscTraceFlag -ServiceObject $mockServiceObject -TraceFlag 4199 -Confirm:$false -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $TraceFlag -contains 4199
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -109,9 +110,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should call the mocked method and have correct value in the object' {
                 $null = Set-SqlDscTraceFlag -ServiceObject $mockServiceObject -TraceFlag 4199 -Force -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $TraceFlag -contains 4199
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -119,7 +120,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should not call the mocked method and should not have changed the value in the object' {
                 $null = Set-SqlDscTraceFlag -ServiceObject $mockServiceObject -TraceFlag 4199 -WhatIf -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Scope It -Times 0
             }
         }
 
@@ -127,9 +128,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should call the mocked method and have correct value in the object' {
                 $null = $mockServiceObject | Set-SqlDscTraceFlag -TraceFlag 4199 -Force -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $TraceFlag -contains 4199
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
     }
@@ -143,9 +144,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should call the mocked method and have correct value in the object' {
                 $null = Set-SqlDscTraceFlag -TraceFlag 4199 -Confirm:$false -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $TraceFlag -contains 4199
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -153,9 +154,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should call the mocked method and have correct value in the object' {
                 $null = Set-SqlDscTraceFlag -TraceFlag 4199 -Force -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                     $TraceFlag -contains 4199
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -163,7 +164,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
             It 'Should not call the mocked method and should not have changed the value in the object' {
                 $null = Set-SqlDscTraceFlag -TraceFlag 4199 -WhatIf -ErrorAction 'Stop'
 
-                Should -Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Scope It -Times 0
             }
         }
     }
@@ -176,9 +177,9 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
         It 'Should call the mocked method and have correct value in the object' {
             $null = Set-SqlDscTraceFlag -TraceFlag @() -Force -ErrorAction 'Stop'
 
-            Should -Invoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+            Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -ParameterFilter {
                 $TraceFlag.Count -eq 0
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
     }
 }
