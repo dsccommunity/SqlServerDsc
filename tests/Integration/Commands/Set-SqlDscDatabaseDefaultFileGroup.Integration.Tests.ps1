@@ -120,13 +120,13 @@ GO
             $getDatabaseParameters = @{
                 ServerObject = $script:serverObject
                 Name = $script:testDatabaseName
-                Refresh = $true
                 ErrorAction = 'Stop'
             }
         }
 
         It 'Should switch from PRIMARY to UserDataFileGroup and return the updated filegroups' {
-            $database = Get-SqlDscDatabase @getDatabaseParameters
+            # Discover the database created by the setup script.
+            $database = Get-SqlDscDatabase @getDatabaseParameters -Refresh
             $database.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
             $database.FileGroups['UserDataFileGroup'].IsDefault | Should-BeFalse
 
@@ -137,14 +137,16 @@ GO
             $result.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
             $result.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
 
-            # Refresh the child objects so the check does not reuse the PassThru values.
             $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
-            $updatedDatabase.FileGroups.Refresh($true)
             $updatedDatabase.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
             $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
         }
 
-        It 'Should switch to SecondaryFileGroup without returning output' {
+        It 'Should expose the new default on the same server object without PassThru or Refresh' {
+            # Read the target before the change so SMO caches its previous value.
+            $database = Get-SqlDscDatabase @getDatabaseParameters -Refresh
+            $database.FileGroups['SecondaryFileGroup'].IsDefault | Should-BeFalse
+
             $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'SecondaryFileGroup'
 
             $result | Should-BeNull
@@ -183,7 +185,6 @@ GO
             $null = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup $targetName -WhatIf
 
             $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
-            $updatedDatabase.FileGroups.Refresh($true)
             $updatedDatabase.FileGroups[$originalName].IsDefault | Should-BeTrue
             $updatedDatabase.FileGroups[$targetName].IsDefault | Should-BeFalse
         }
@@ -276,7 +277,6 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
             $getDatabaseParameters = @{
                 ServerObject = $script:serverObject
                 Name = $script:testDatabaseNameForFileStream
-                Refresh = $true
                 ErrorAction = 'Stop'
             }
 
@@ -293,9 +293,37 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
             $result.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
 
             $updatedDatabase = Get-SqlDscDatabase @getDatabaseParameters
-            $updatedDatabase.FileGroups.Refresh($true)
             $updatedDatabase.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
             $updatedDatabase.FileGroups['InitialStreamGroup'].IsDefault | Should-BeFalse
+            $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
+        }
+
+        It 'Should expose the FILESTREAM default on the same server object without PassThru or Refresh' {
+            $databaseName = $script:testDatabaseNameForFileStream
+            $database = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -ErrorAction 'Stop'
+            $targetName = if ($database.FileGroups['InitialStreamGroup'].IsDefault)
+            {
+                'FileStreamFileGroup'
+            }
+            else
+            {
+                'InitialStreamGroup'
+            }
+
+            $database.FileGroups[$targetName].IsDefault | Should-BeFalse
+            $parameters = @{
+                ServerObject = $script:serverObject
+                Name = $databaseName
+                DefaultFileStreamFileGroup = $targetName
+                Force = $true
+                ErrorAction = 'Stop'
+            }
+
+            $result = Set-SqlDscDatabaseDefaultFileGroup @parameters
+
+            $result | Should-BeNull
+            $updatedDatabase = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -ErrorAction 'Stop'
+            $updatedDatabase.FileGroups[$targetName].IsDefault | Should-BeTrue
             $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
         }
 
