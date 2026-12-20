@@ -202,8 +202,12 @@ function Set-SqlDscDatabaseDefaultFileGroup
             $errorId = 'SSDDFG0008'
         }
 
-        # Database.Refresh() does not invalidate cached child properties.
-        $sqlDatabaseObject.FileGroups.Refresh($true)
+        # Get-SqlDscDatabase already refreshed the filegroups if Refresh was specified.
+        if (-not $Refresh.IsPresent)
+        {
+            $sqlDatabaseObject.FileGroups.Refresh($true)
+        }
+
         $fileGroup = $sqlDatabaseObject.FileGroups[$fileGroupName]
         $databaseName = $sqlDatabaseObject.Name
 
