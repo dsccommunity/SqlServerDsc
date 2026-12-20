@@ -1,6 +1,7 @@
-# .build scripts
+# Scripts in `.build`
 
-Documentation for the SqlServerDsc module build and pipeline scripts.
+This document covers only the PowerShell scripts in the `.build` directory.
+Each section describes one script, its purpose, parameters, output, and usage.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
