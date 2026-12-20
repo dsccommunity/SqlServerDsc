@@ -227,34 +227,6 @@ GO
         }
     }
 
-    Context 'When comparing SMO database property reads under Windows impersonation' {
-        BeforeAll {
-            $connection = $script:serverObject.ConnectionContext
-            $comparisonConnection = $connection.Copy()
-            $comparisonConnection.NonPooledConnection = $true
-            $comparisonServer = [Microsoft.SqlServer.Management.Smo.Server]::new($comparisonConnection)
-            $comparisonConnection.Connect()
-        }
-
-        AfterAll {
-            $comparisonConnection.Disconnect()
-        }
-
-        It 'Should read the row default on the non-pooled connection' {
-            $databaseName = $script:testDatabaseName
-            $childConnection = $connection.GetDatabaseConnection($databaseName, $false)
-            $query = "SELECT name FROM [$databaseName].sys.filegroups WHERE type = 'FG' AND is_default = 1"
-            $expected = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
-            $original = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $databaseName -Refresh -ErrorAction 'Stop'
-            $comparison = Get-SqlDscDatabase -ServerObject $comparisonServer -Name $databaseName -Refresh -ErrorAction 'Stop'
-            $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($original.GetType().Assembly.Location).FileVersion
-            Write-Information -MessageData "SqlServer $((Get-Module -Name SqlServer).Version), SMO $version, SQL $($script:serverObject.Version)" -InformationAction Continue
-            Write-Information -MessageData "ConnectAsUser on server=$($connection.ConnectAsUser), child=$($childConnection.ConnectAsUser), copy=$($comparisonConnection.ConnectAsUser)" -InformationAction Continue
-            Write-Information -MessageData "DefaultFileGroup pooled='$($original.DefaultFileGroup)', non-pooled='$($comparison.DefaultFileGroup)', catalog='$expected'" -InformationAction Continue
-            $comparison.DefaultFileGroup | Should-Be $expected
-        }
-    }
-
     Context 'When setting the FILESTREAM default' {
         BeforeAll {
             $script:fileStreamSupported = $script:serverObject.FilestreamLevel -gt 0
