@@ -475,6 +475,7 @@ ConvertFrom-StringData @'
     Database_GetAll = Getting all databases.
     Database_Found = Found database '{0}'.
     Database_NotFound = Database '{0}' was not found.
+    Database_FullTextCatalogRefreshFailed = Could not refresh full-text catalogs for database '{0}'. The catalog properties can be out of date. {1} (GSDD0003)
 
     ## New-SqlDscDatabase
     Database_Create = Creating database '{0}' on instance '{1}'.
@@ -596,6 +597,7 @@ ConvertFrom-StringData @'
     DatabaseDefaultFullTextCatalog_AlreadyCorrect = Default full-text catalog of database '{0}' is already set to '{1}'. (SSDDF0003)
     DatabaseDefaultFullTextCatalog_SetFailed = Failed to set default full-text catalog of database '{0}' to '{1}'. (SSDDF0004)
     DatabaseDefaultFullTextCatalog_NotFound = Full-text catalog '{0}' was not found in database '{1}'. (SSDDF0005)
+    DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed = SQL Server set '{1}' as the default full-text catalog for database '{0}'. The catalog refresh failed. Cached flags can be out of date. Use Get-SqlDscDatabase -Refresh to check the default. (SSDDF0006)
     DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription = Setting the default full-text catalog of the database '{0}' to '{1}' on the instance '{2}'.
     DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning = Are you sure you want to change the default full-text catalog of the database '{0}' to '{1}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.

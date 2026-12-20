@@ -20,6 +20,9 @@
         parameter after a change through another connection. Specify **Name**
         to limit the additional queries to one database.
 
+        If the full-text catalog refresh fails, the command returns the
+        database with a warning. The catalog properties can be out of date.
+
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
         $serverObject | Get-SqlDscDatabase
@@ -126,7 +129,18 @@ function Get-SqlDscDatabase
                 if ($database.IsAccessible)
                 {
                     $database.FileGroups.Refresh($true)
-                    $database.FullTextCatalogs.Refresh($true)
+
+                    # A catalog read failure must not block other database operations.
+                    try
+                    {
+                        $database.FullTextCatalogs.Refresh($true)
+                    }
+                    catch
+                    {
+                        Write-Warning -Message (
+                            $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
+                        )
+                    }
                 }
             }
         }

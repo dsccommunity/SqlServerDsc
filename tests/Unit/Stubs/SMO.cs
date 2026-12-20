@@ -1158,6 +1158,8 @@ namespace Microsoft.SqlServer.Management.Smo
     public class FullTextCatalogCollection : Collection<FullTextCatalog>
     {
         public string StoredDefault;
+        public string StoredDefaultAfterFirstRefresh;
+        public int FailOnRefreshCall;
         public int RefreshChildObjectsCalls { get; private set; }
 
         public FullTextCatalog this[string name]
@@ -1170,9 +1172,20 @@ namespace Microsoft.SqlServer.Management.Smo
             if (refreshChildObjects)
             {
                 RefreshChildObjectsCalls++;
+                if (RefreshChildObjectsCalls == FailOnRefreshCall)
+                {
+                    throw new InvalidOperationException("Catalog refresh failed.");
+                }
+
                 foreach (var catalog in this)
                 {
                     catalog.IsDefault = catalog.Name == StoredDefault;
+                }
+
+                // Simulate another session changing the default after the first read.
+                if (RefreshChildObjectsCalls == 1 && StoredDefaultAfterFirstRefresh != null)
+                {
+                    StoredDefault = StoredDefaultAfterFirstRefresh;
                 }
             }
         }
