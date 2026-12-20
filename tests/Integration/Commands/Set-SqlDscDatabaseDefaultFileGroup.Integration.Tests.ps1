@@ -180,12 +180,12 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
             $missingDatabase = $serverParameters.Clone()
             $missingDatabase.Name = 'NonExistentDatabase'
 
-            { Set-SqlDscDatabaseDefaultFileGroup @missingDatabase -DefaultFileGroup 'UserDataFileGroup' } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @missingDatabase -DefaultFileGroup 'UserDataFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'GSDD0001,*'
         }
 
         It 'Should reject a missing filegroup' {
-            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
         }
 
@@ -197,7 +197,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
 
         Context 'When previewing a missing filegroup' {
             It 'Should report the missing filegroup with WhatIf' {
-                { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' -WhatIf } |
+                $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' -WhatIf } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
             }
         }

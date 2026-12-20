@@ -250,7 +250,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             It 'Should report a missing catalog without calling the setter' {
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFullTextCatalog_NotFound }
 
-                { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'Missing' -Force } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'Missing' -Force } |
                     Should-Throw -ExceptionMessage ($expected -f 'Missing', 'TestDatabase')
 
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
@@ -261,7 +261,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             It 'Should report a failed write' {
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFullTextCatalog_SetFailed }
 
-                { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'ThrowException' -Force } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'ThrowException' -Force } |
                     Should-Throw -ExceptionMessage ($expected -f 'TestDatabase', 'ThrowException')
 
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
@@ -291,7 +291,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             It 'Should report a missing database' {
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
 
-                { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'Missing' -CatalogName 'MyCatalog' -Force } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'Missing' -CatalogName 'MyCatalog' -Force } |
                     Should-Throw -ExceptionMessage ($expected -f 'Missing')
             }
         }

@@ -211,7 +211,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $mockFileGroup.FileGroupType = $OtherType
             $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_WrongType }
 
-            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
                 Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name, $GroupType)
             $mockDatabase.$SetterCalls | Should-Be 0
             $mockDatabase.$OtherSetterCalls | Should-Be 0
@@ -221,7 +221,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $mockDatabase.FileGroups.Clear()
             $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_NotFound }
 
-            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
                 Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name)
             $mockDatabase.$SetterCalls | Should-Be 0
             $mockDatabase.$OtherSetterCalls | Should-Be 0
@@ -281,7 +281,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
         It 'Should report a missing database' {
             $message = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
 
-            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' @parameters } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' @parameters } |
                 Should-Throw -ExceptionMessage ($message -f 'MissingDatabase')
             $mockDatabase.$SetterCalls | Should-Be 0
         }

@@ -120,21 +120,21 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag @('Integration_SQL2017'
 
         Context 'When the database does not exist' {
             It 'Should reject a missing database' {
-                { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name 'MissingDatabase' -CatalogName 'CatalogOne' -Force -ErrorAction 'Stop' } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $script:serverObject -Name 'MissingDatabase' -CatalogName 'CatalogOne' -Force -ErrorAction 'Stop' } |
                     Should-Throw
             }
         }
 
         Context 'When the catalog does not exist' {
             It 'Should reject a missing catalog' {
-                { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDF0005,*'
             }
         }
 
         Context 'When previewing a missing catalog' {
             It 'Should report the missing catalog with WhatIf' {
-                { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' -WhatIf } |
+                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -CatalogName 'MissingCatalog' -WhatIf } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDF0005,*'
             }
         }

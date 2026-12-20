@@ -133,7 +133,7 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
             $expectedMessage = $expectedMessage -f 'NonExistentDatabase'
 
-            { Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage $expectedMessage
         }
 

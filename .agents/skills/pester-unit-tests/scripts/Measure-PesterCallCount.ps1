@@ -5,7 +5,7 @@
     .DESCRIPTION
         Parses the file without running it. Checks block names, mock placement,
         call counts, calls outside It, and strict mode in module scope. Flags
-        literal exception messages for review against the localized strings.
+        uncaptured Should-Throw output and literal exception messages.
 
     .PARAMETER Path
         Specifies the path to one PowerShell test file.
@@ -268,6 +268,46 @@ $findings = foreach ($command in $commands)
 
     if ($name -eq 'Should-Throw')
     {
+        # Follow a bare assertion through InModuleScope to the enclosing It.
+        $outputCommand = $command
+
+        while ($outputCommand.Redirections.Count -eq 0)
+        {
+            $pipeline = $outputCommand.Parent
+
+            if ($pipeline.PipelineElements[-1] -ne $outputCommand -or $pipeline.Parent -isnot [NamedBlockAst])
+            {
+                break
+            }
+
+            $scriptBlock = $pipeline.Parent.Parent
+            $owner = $scriptBlock.Parent.Parent
+
+            if ($owner -isnot [CommandAst])
+            {
+                break
+            }
+
+            $blockName = $owner.GetCommandName() -replace '^.*\\', ''
+
+            if ($blockName -eq 'It')
+            {
+                [PSCustomObject] @{
+                    Line     = $line
+                    Rule     = 'ShouldThrowOutput'
+                    Severity = 'Violation'
+                    Review   = 'Assign the Should-Throw pipeline to $null unless the test uses the error record.'
+                }
+            }
+
+            if ($blockName -ne 'InModuleScope')
+            {
+                break
+            }
+
+            $outputCommand = $owner
+        }
+
         # ExceptionMessage is the first positional argument in Pester 6.
         $expectedMessage = $null
 

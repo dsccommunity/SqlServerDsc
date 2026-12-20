@@ -88,7 +88,7 @@ Describe 'Get-DatabaseDefaultTarget' -Tag 'Private' {
         It 'Should reject the filegroup type' {
             InModuleScope -Parameters @{ Database = $mockDatabase } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                { Get-DatabaseDefaultTarget -DatabaseObject $Database -FileGroupName 'Data' -FileGroupType 'FileStreamDataFileGroup' -Refresh } |
+                $null = { Get-DatabaseDefaultTarget -DatabaseObject $Database -FileGroupName 'Data' -FileGroupType 'FileStreamDataFileGroup' -Refresh } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
             }
         }
@@ -98,7 +98,7 @@ Describe 'Get-DatabaseDefaultTarget' -Tag 'Private' {
         It 'Should report the filegroup lookup error' {
             InModuleScope -Parameters @{ Database = $mockDatabase } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                { Get-DatabaseDefaultTarget -DatabaseObject $Database -FileGroupName 'Missing' -FileGroupType 'RowsFileGroup' } |
+                $null = { Get-DatabaseDefaultTarget -DatabaseObject $Database -FileGroupName 'Missing' -FileGroupType 'RowsFileGroup' } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
             }
         }
@@ -108,7 +108,7 @@ Describe 'Get-DatabaseDefaultTarget' -Tag 'Private' {
         It 'Should report the catalog lookup error' {
             InModuleScope -Parameters @{ Database = $mockDatabase } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                { Get-DatabaseDefaultTarget -DatabaseObject $Database -CatalogName 'Missing' } |
+                $null = { Get-DatabaseDefaultTarget -DatabaseObject $Database -CatalogName 'Missing' } |
                     Should-Throw -FullyQualifiedErrorId 'SSDDF0005,*'
             }
         }
