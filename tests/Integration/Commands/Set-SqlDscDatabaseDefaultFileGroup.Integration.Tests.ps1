@@ -109,6 +109,7 @@ GO
                 }
             }
 
+            Write-Information -MessageData "Database $($Database.Name), $PropertyName='$propertyValue', sys.filegroups ($Type)='$catalogName'" -InformationAction Continue
             $Database.FileGroups.Refresh($true)
             $group = $Database.FileGroups[$catalogName]
             $message = "Database $($Database.Name), $PropertyName='$propertyValue', sys.filegroups ($Type)='$catalogName', IsDefault=$($group.IsDefault), FileGroupType=$($group.FileGroupType)"
@@ -288,6 +289,34 @@ GO
             $catalogName = & $script:readDefault $result 'FG' 'DefaultFileGroup'
             $catalogName | Should-Be $fileGroupName
             $result.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
+        }
+    }
+
+    Context 'When SMO opens a database connection for the Windows user' {
+        BeforeAll {
+            $script:comparisonServer = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -Credential $script:mockSqlAdminCredential -ErrorAction 'Stop'
+        }
+
+        AfterAll {
+            Disconnect-SqlDscDatabaseEngine -ServerObject $script:comparisonServer -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should read the row default on a non-pooled connection' {
+            $connection = $script:serverObject.ConnectionContext
+            $childConnection = $connection.GetDatabaseConnection($script:testDatabaseName, $false)
+            $message = "ConnectAsUser on server=$($connection.ConnectAsUser), on database=$($childConnection.ConnectAsUser)"
+            Write-Information -MessageData $message -InformationAction Continue
+
+            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
+            $catalogName = & $script:readDefault $database 'FG' 'DefaultFileGroup'
+
+            # Compare the same database with the same credential and change only pooling.
+            $script:comparisonServer.ConnectionContext.NonPooledConnection = $true
+            $script:comparisonServer.ConnectionContext.Connect()
+            $comparison = Get-SqlDscDatabase -ServerObject $script:comparisonServer -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
+            $message = "Non-pooled DefaultFileGroup='$($comparison.DefaultFileGroup)', expected '$catalogName'"
+            Write-Information -MessageData $message -InformationAction Continue
+            $comparison.DefaultFileGroup | Should-Be $catalogName
         }
     }
 
