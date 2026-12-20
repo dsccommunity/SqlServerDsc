@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Set-SqlDscDatabaseDefaultFileGroup`
+  - Set the default filegroup for row data or FILESTREAM data in a database.
+    ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -58,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Get-SqlDscDatabase`
+  - **Refresh** now updates filegroup properties for each accessible database
+    in the result. This includes changes to the default filegroup made through
+    another connection.
 - Set-SqlDscStartupParameter
   - Restore the missing null terminator if a trace flag update leaves the
     startup log file argument unchanged except for its terminator. This
