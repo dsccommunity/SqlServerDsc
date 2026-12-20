@@ -280,17 +280,30 @@ $findings = foreach ($command in $commands)
 
             $pipeline = $outputCommand.Parent
 
-            if ($redirectsOutput.Count -gt 0 -or $pipeline.PipelineElements[-1] -ne $outputCommand)
+            if ($redirectsOutput.Count -gt 0 -or $pipeline -isnot [PipelineAst] -or
+                $pipeline.PipelineElements[-1] -ne $outputCommand)
             {
                 break
             }
 
-            # Only statement bodies forward output. Conditions and assignments consume it.
             $block = $pipeline.Parent
 
+            # Each executed pipeline in a chain forwards its success output.
+            while ($block -is [PipelineChainAst])
+            {
+                $block = $block.Parent
+            }
+
+            # Only statement bodies forward output. Conditions and assignments consume it.
             while ($block -is [StatementBlockAst])
             {
                 $statement = $block.Parent
+
+                if ($statement -is [SubExpressionAst] -or $statement -is [ArrayExpressionAst])
+                {
+                    $block = $statement
+                    break
+                }
 
                 if ($statement -is [CatchClauseAst])
                 {
@@ -304,6 +317,18 @@ $findings = foreach ($command in $commands)
                 }
 
                 $block = $statement.Parent
+            }
+
+            # Recheck the outer pipeline for redirection or a command that uses the result.
+            if ($block -is [ParenExpressionAst] -or $block -is [SubExpressionAst] -or $block -is [ArrayExpressionAst])
+            {
+                if ($block.Parent -isnot [CommandExpressionAst])
+                {
+                    break
+                }
+
+                $outputCommand = $block.Parent
+                continue
             }
 
             if ($block -isnot [NamedBlockAst])
