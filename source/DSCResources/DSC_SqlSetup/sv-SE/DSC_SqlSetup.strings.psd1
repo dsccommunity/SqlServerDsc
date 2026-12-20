@@ -63,6 +63,7 @@ ConvertFrom-StringData @'
     UnableToFindFeature = Kunde inte hitta funktion '{0}' bland som installerade funktionerna: '{1}'.
     EvaluatingClusterParameters = Klustrad installation, kontrollerar parametrar.
     ClusterParameterIsNotInDesiredState = {0} '{1}' är inte i önskat läge för detta kluster.
+    AnalysisServicesNotClustered = Analysis Services är inte en klustrad instans, vilket installationsåtgärden '{0}' kräver.
     EvaluateMasterDataServicesFeature = Letar efter Master Data Services (MDS) funktion ({0}).
     MasterDataServicesFeatureFound = Master Data Services (MDS) funktionen hittad.
     MasterDataServicesFeatureNotFound = Master Data Services (MDS) funktionen hittades inte.
