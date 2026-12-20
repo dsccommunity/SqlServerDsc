@@ -69,4 +69,65 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             $result.Name | Should-ContainCollection 'master'
         }
     }
+
+    Context 'When another server object changes the default filegroup' {
+        BeforeAll {
+            $writer = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -Credential $script:mockSqlAdminCredential -ErrorAction 'Stop'
+            $databaseName = 'SqlDscTestRefresh_' + (Get-Random)
+            $dataPath = $writer.Settings.DefaultFile
+
+            if (-not $dataPath)
+            {
+                $dataPath = $writer.Information.MasterDBPath
+            }
+
+            $primaryPath = Join-Path -Path $dataPath -ChildPath "$databaseName.mdf"
+            $secondaryPath = Join-Path -Path $dataPath -ChildPath "$databaseName.ndf"
+            $primary = New-SqlDscDataFile -Name 'PrimaryData' -FileName $primaryPath -IsPrimaryFile -AsSpec -ErrorAction 'Stop'
+            $secondary = New-SqlDscDataFile -Name 'SecondaryData' -FileName $secondaryPath -AsSpec -ErrorAction 'Stop'
+            $groups = @(
+                New-SqlDscFileGroup -Name 'PRIMARY' -Files $primary -AsSpec -ErrorAction 'Stop'
+                New-SqlDscFileGroup -Name 'Secondary' -Files $secondary -AsSpec -ErrorAction 'Stop'
+            )
+
+            $writerDatabase = New-SqlDscDatabase -ServerObject $writer -Name $databaseName -FileGroup $groups -Force -ErrorAction 'Stop'
+        }
+
+        AfterAll {
+            if ($writerDatabase)
+            {
+                $null = Remove-SqlDscDatabase -DatabaseObject $writerDatabase -Force -ErrorAction 'Stop'
+            }
+
+            if ($writer)
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $writer -Force -ErrorAction 'Stop'
+            }
+        }
+
+        It 'Should refresh cached filegroup properties for a named database' {
+            $database = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -Refresh -ErrorAction 'Stop'
+            $database.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
+            $database.FileGroups['Secondary'].IsDefault | Should-BeFalse
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $writerDatabase -DefaultFileGroup 'Secondary' -Force -ErrorAction 'Stop'
+
+            $updated = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -Refresh -ErrorAction 'Stop'
+            $updated.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
+            $updated.FileGroups['Secondary'].IsDefault | Should-BeTrue
+        }
+
+        It 'Should refresh cached filegroup properties for all databases' {
+            $database = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -Refresh -ErrorAction 'Stop'
+            $previous = $database.FileGroups | Where-Object -Property 'IsDefault'
+            $target = $database.FileGroups | Where-Object -Property 'IsDefault' -EQ $false
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $writerDatabase -DefaultFileGroup $target.Name -Force -ErrorAction 'Stop'
+
+            $updated = $script:serverObject | Get-SqlDscDatabase -Refresh -ErrorAction 'Stop' |
+                Where-Object -Property 'Name' -EQ $databaseName
+            $updated.FileGroups[$previous.Name].IsDefault | Should-BeFalse
+            $updated.FileGroups[$target.Name].IsDefault | Should-BeTrue
+        }
+    }
 }
