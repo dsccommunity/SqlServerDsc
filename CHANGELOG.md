@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Get-SqlDscDatabase`
+  - **Refresh** now updates filegroup properties for each accessible database
+    in the result. This includes changes to the default filegroup made through
+    another connection.
 - Set-SqlDscStartupParameter
   - Restore the missing null terminator if a trace flag update leaves the
     startup log file argument unchanged except for its terminator. This

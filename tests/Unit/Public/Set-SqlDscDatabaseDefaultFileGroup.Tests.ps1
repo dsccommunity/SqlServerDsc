@@ -138,6 +138,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -PassThru @parameters
 
             $mockServer.Databases.RefreshCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 2
             $result | Should-BeSame $mockDatabase
             $result.$ParameterName | Should-Be $GroupName
             $result.$SetterCalls | Should-Be 1

@@ -41,7 +41,7 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
     }
 
     Context 'When getting a specific SQL Server database' {
-        It 'Should return the specified database when it exists (system database)' {
+        It 'Should return the specified system database' {
             $result = Get-SqlDscDatabase -ServerObject $script:serverObject -Name 'master'
 
             $result | Should-BeTruthy
@@ -49,12 +49,12 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
         }
 
-        It 'Should throw error when getting a non-existent database' {
+        It 'Should throw an error for a missing database' {
             { Get-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
-        It 'Should return nothing when getting a non-existent database with SilentlyContinue' {
+        It 'Should return nothing for a missing database with SilentlyContinue' {
             $result = Get-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -ErrorAction 'SilentlyContinue'
 
             $result | Should-BeFalsy
@@ -124,7 +124,7 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $writerDatabase -DefaultFileGroup $target.Name -Force -ErrorAction 'Stop'
 
-            $updated = $script:serverObject | Get-SqlDscDatabase -Refresh -ErrorAction 'Stop' |
+            $updated = Get-SqlDscDatabase -ServerObject $script:serverObject -Refresh -ErrorAction 'Stop' |
                 Where-Object -Property 'Name' -EQ $databaseName
             $updated.FileGroups[$previous.Name].IsDefault | Should-BeFalse
             $updated.FileGroups[$target.Name].IsDefault | Should-BeTrue
