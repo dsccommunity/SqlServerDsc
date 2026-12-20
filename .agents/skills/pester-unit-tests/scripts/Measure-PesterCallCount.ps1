@@ -271,16 +271,47 @@ $findings = foreach ($command in $commands)
         # Follow a bare assertion through InModuleScope to the enclosing It.
         $outputCommand = $command
 
-        while ($outputCommand.Redirections.Count -eq 0)
+        while ($true)
         {
+            # Merging other streams into success output still passes the record on.
+            $redirectsOutput = $outputCommand.Redirections.Where({
+                $_ -is [FileRedirectionAst] -and $_.FromStream -in [RedirectionStream]::Output, [RedirectionStream]::All
+            })
+
             $pipeline = $outputCommand.Parent
 
-            if ($pipeline.PipelineElements[-1] -ne $outputCommand -or $pipeline.Parent -isnot [NamedBlockAst])
+            if ($redirectsOutput.Count -gt 0 -or $pipeline.PipelineElements[-1] -ne $outputCommand)
             {
                 break
             }
 
-            $scriptBlock = $pipeline.Parent.Parent
+            # Only statement bodies forward output. Conditions and assignments consume it.
+            $block = $pipeline.Parent
+
+            while ($block -is [StatementBlockAst])
+            {
+                $statement = $block.Parent
+
+                if ($statement -is [CatchClauseAst])
+                {
+                    $statement = $statement.Parent
+                }
+
+                if ($statement -isnot [IfStatementAst] -and $statement -isnot [SwitchStatementAst] -and
+                    $statement -isnot [LoopStatementAst] -and $statement -isnot [TryStatementAst])
+                {
+                    break
+                }
+
+                $block = $statement.Parent
+            }
+
+            if ($block -isnot [NamedBlockAst])
+            {
+                break
+            }
+
+            $scriptBlock = $block.Parent
             $owner = $scriptBlock.Parent.Parent
 
             if ($owner -isnot [CommandAst])
