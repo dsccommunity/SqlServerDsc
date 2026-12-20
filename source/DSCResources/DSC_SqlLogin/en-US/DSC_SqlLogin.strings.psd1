@@ -26,7 +26,7 @@ ConvertFrom-StringData @'
     ExpectedLoginPasswordPolicyEnforcedEnabled = The login '{0}' has the password policy enforced disabled, but expected it to be enabled.
     PasswordValidButLoginDisabled = The password for the login '{0}' is valid, but the login is disabled.
     PasswordValidationFailed = The password was not correct, password validation failed for the login '{0}'.
-    PasswordValidationFailedMessage = The returned error message was: {0}
+    PasswordHash_Unavailable = Cannot compare the password. Check access to the login password metadata and LOGINPROPERTY.
     PasswordValidationError = Password validation failed with an error.
     AlterLoginFailed = Altering the login '{0}' failed.
     CreateLoginFailedOnPassword = Creation of the login '{0}' failed due to a problem with the password.

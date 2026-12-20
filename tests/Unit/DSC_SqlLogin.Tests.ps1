@@ -357,7 +357,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Connect-SQL -ParameterFilter {
-                        $DatabaseName -eq 'master'
+                        [string]::IsNullOrEmpty($DatabaseName)
                     } -Exactly -Scope It -Times 1
                 }
             }
@@ -594,9 +594,17 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
         }
 
         Context 'When evaluating the login credentials for a SQL login' {
-            Context 'When the parameter Disabled is set to True for a SQL login (if login fails the login credentials are not in desired state)' {
+            Context 'When the parameter Disabled is set to True for a SQL login (ambiguous failure)' {
                 BeforeAll {
                     Mock -CommandName Connect-SQL -MockWith {
+                        if ($LoginType -ne 'SqlLogin')
+                        {
+                            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'Login1')
+                            $mockLogin.IsDisabled = $true
+                            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+                            return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin } }
+                        }
+
                         $mockLoginFailedException = New-Object System.Exception 'Login failed'
                         $mockLoginFailedException | Add-Member -Name 'Number' -Value 18456 -MemberType NoteProperty
 
@@ -612,7 +620,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     }
                 }
 
-                It 'Should return $false' {
+                It 'Should stop before treating a disabled login as password drift' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -623,9 +631,8 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Disabled = $true
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
-                        $result = Test-TargetResource @mockTestTargetResourceParameters
-
-                        $result | Should-BeFalse
+                        { Test-TargetResource @mockTestTargetResourceParameters } |
+                            Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -635,6 +642,14 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
             Context 'When the parameter Disabled is set to False for a SQL login (if login fails the login credentials are not in desired state)' {
                 BeforeAll {
                     Mock -CommandName Connect-SQL -MockWith {
+                        if ($LoginType -ne 'SqlLogin')
+                        {
+                            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'Login1')
+                            $mockLogin.IsDisabled = $false
+                            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+                            return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin } }
+                        }
+
                         $mockLoginFailedException = New-Object System.Exception 'Login failed'
                         $mockLoginFailedException | Add-Member -Name 'Number' -Value 18456 -MemberType NoteProperty
 
@@ -1896,7 +1911,49 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     Mock -CommandName Set-SQLServerLoginPassword
                 }
 
-                It 'Should not throw and call the correct mocks' {
+                It 'Should update only the policy if the password matches' {
+                    Mock -CommandName Update-SQLServerLogin
+
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockSetTargetResourceParameters.Name = 'SqlLogin1'
+                        $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
+                        $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+
+                        Set-TargetResource @mockSetTargetResourceParameters
+                    }
+
+                    Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
+                    Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
+                }
+
+                It 'Should stop before changing policy if comparison is unavailable' {
+                    Mock -CommandName Get-SqlLoginPasswordState
+                    Mock -CommandName Update-SQLServerLogin
+
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+
+                        $mockSetTargetResourceParameters.Name = 'SqlLogin1'
+                        $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
+                        $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
+                        $mockSetTargetResourceParameters.PasswordValidationMethod = 'PasswordHash'
+                        $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+
+                        { Set-TargetResource @mockSetTargetResourceParameters } |
+                            Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordHash_Unavailable)
+                    }
+
+                    Should-NotInvoke -CommandName Update-SQLServerLogin -Scope It
+                    Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
+                    Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                }
+
+                It 'Should set a mismatched password once' {
+                    Mock -CommandName Test-SqlLoginCredential -MockWith { return $false }
+
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -1912,6 +1969,129 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Scope It -Times 1
                 }
+            }
+        }
+    }
+}
+
+Describe 'SqlLogin\Test-SqlLoginCredential' {
+    BeforeAll {
+        InModuleScope -ScriptBlock {
+            $script:mockValidation = @{
+                ServerName   = 'localhost'
+                InstanceName = 'MSSQLSERVER'
+                Name         = 'SqlLogin1'
+                Credential   = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                ServerObject = @{ LoginMode = 'Mixed' }
+            }
+        }
+    }
+
+    Context 'When the default database cannot open' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($DatabaseName -ne 'master')
+                {
+                    $mockFailure = [System.Exception]::new('Default database inaccessible')
+                    $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 4064
+                    throw $mockFailure
+                }
+            }
+        }
+
+        It 'Should connect to master once after the default fails' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Test-SqlLoginCredential @mockValidation -Method Login | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Connect-SQL -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                $DatabaseName -eq 'master'
+            } -Exactly -Times 1 -Scope It
+        }
+    }
+
+    Context 'When the default database and master both reject access' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                $mockFailure = [System.Exception]::new('Database inaccessible')
+                $mockNumber = if ($DatabaseName -eq 'master') { 18456 } else { 976 }
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $mockNumber
+                throw $mockFailure
+            }
+        }
+
+        It 'Should stop after the fallback without reporting password drift' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                { Test-SqlLoginCredential @mockValidation -Method Login } |
+                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*')
+            }
+
+            Should-Invoke -CommandName Connect-SQL -Exactly -Times 2 -Scope It
+        }
+    }
+
+    Context 'When the server accepts Windows authentication only' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL -MockWith {
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+                throw $mockFailure
+            }
+        }
+
+        It 'Should stop on ambiguous login failure without retrying' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockParameters = $mockValidation.Clone()
+                $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+                $mockParameters.ServerObject = @{ LoginMode = 'Integrated'; Logins = @{ SqlLogin1 = $mockLogin } }
+
+                { Test-SqlLoginCredential @mockParameters -Method Login } |
+                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
+            }
+
+            Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+        }
+    }
+
+    Context 'When the password comparison uses the server' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL
+        }
+
+        It 'Should accept a match without a login attempt' {
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 1 }
+
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true | Should-BeTrue
+            }
+
+            Should-NotInvoke -CommandName Connect-SQL -Scope It
+        }
+
+        It 'Should report a mismatch' {
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 0 }
+
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Test-SqlLoginCredential @mockValidation -Method PasswordHash | Should-BeFalse
+            }
+
+            Should-NotInvoke -CommandName Connect-SQL -Scope It
+        }
+
+        It 'Should reset expired or must-change passwords only for an enabled login' {
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
+
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Test-SqlLoginCredential @mockValidation -Method PasswordHash | Should-BeFalse
+                { Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true } |
+                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
             }
         }
     }

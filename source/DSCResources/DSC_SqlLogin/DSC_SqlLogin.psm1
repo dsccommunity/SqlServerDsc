@@ -108,6 +108,9 @@ function Get-TargetResource
     .PARAMETER LoginCredential
         The credential containing the password for a SQL Login. Only applies if the login type is SqlLogin.
 
+    .PARAMETER PasswordValidationMethod
+        Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
+
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins. Does not update pre-existing SQL Logins.
 
@@ -170,6 +173,11 @@ function Set-TargetResource
         $LoginCredential,
 
         [Parameter()]
+        [ValidateSet('Login', 'PasswordHash')]
+        [System.String]
+        $PasswordValidationMethod = 'Login',
+
+        [Parameter()]
         [System.Boolean]
         $LoginMustChangePassword,
 
@@ -220,6 +228,24 @@ function Set-TargetResource
 
                     # Update SQL login data if either `PasswordPolicyEnforced or `PasswordExpirationEnabled` is specified and not in desired state.
                     # Avoids executing `Update-SQLServerLogin` twice if both are not in desired state.
+                    # Validate before changing any property of the existing login.
+                    $changePassword = $false
+
+                    if ($LoginCredential)
+                    {
+                        $validationParameters = @{
+                            Name         = $Name
+                            ServerName   = $ServerName
+                            InstanceName = $InstanceName
+                            Credential   = $LoginCredential
+                            Method       = $PasswordValidationMethod
+                            Disabled     = $Disabled
+                            ServerObject = $serverObject
+                        }
+
+                        $changePassword = -not (Test-SqlLoginCredential @validationParameters)
+                    }
+
                     if ( ( $PSBoundParameters.ContainsKey('LoginPasswordPolicyEnforced') -and $login.PasswordPolicyEnforced -ne $LoginPasswordPolicyEnforced ) -or
                          ( $PSBoundParameters.ContainsKey('LoginPasswordExpirationEnabled') -and $login.PasswordExpirationEnabled -ne $LoginPasswordExpirationEnabled ) )
                     {
@@ -250,7 +276,7 @@ function Set-TargetResource
                     }
 
                     # Set the password if it is specified
-                    if ( $LoginCredential )
+                    if ($changePassword)
                     {
                         Write-Verbose -Message (
                             $script:localizedData.SetPassword -f $Name, $ServerName, $InstanceName
@@ -427,6 +453,9 @@ function Set-TargetResource
     .PARAMETER LoginCredential
         The credential containing the password for a SQL Login. Only applies if the login type is SqlLogin.
 
+    .PARAMETER PasswordValidationMethod
+        Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
+
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins.
 
@@ -489,6 +518,11 @@ function Test-TargetResource
         [Parameter()]
         [System.Management.Automation.PSCredential]
         $LoginCredential,
+
+        [Parameter()]
+        [ValidateSet('Login', 'PasswordHash')]
+        [System.String]
+        $PasswordValidationMethod = 'Login',
 
         [Parameter()]
         [System.Boolean]
@@ -630,74 +664,275 @@ function Test-TargetResource
             }
 
             # If testPassed is still true and a login credential was specified, test the password
-            if ( $testPassed -and $LoginCredential )
+            if ($testPassed -and $LoginCredential)
             {
-                $userCredential = [System.Management.Automation.PSCredential]::new($Name, $LoginCredential.Password)
-
-                try
-                {
-                    <#
-                        Connect to master so that the check does not depend on
-                        the login's default database being available, for
-                        example a database in an availability group on a
-                        secondary replica.
-                    #>
-                    Connect-SQL -ServerName $ServerName -InstanceName $InstanceName -SetupCredential $userCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop' | Out-Null
+                $validationParameters = @{
+                    Name         = $Name
+                    ServerName   = $ServerName
+                    InstanceName = $InstanceName
+                    Credential   = $LoginCredential
+                    Method       = $PasswordValidationMethod
+                    Disabled     = $Disabled
                 }
-                catch
-                {
-                    <#
-                        Check the error codes for expected error numbers.
-                        Recursively search the Exception variable and inner
-                        Exceptions for the specific numbers.
-                        18470 - Username and password are correct, but
-                        account is disabled.
-                        18456 - Login failed for user.
-                        18487 - Login failed, the password has expired.
-                        18488 - Login failed, the password must be changed.
-                        Both are handled as before this change: for a login
-                        that is not expected to be disabled the password is
-                        set again, otherwise the error is rethrown.
-                        Any other error does not show that the password is
-                        wrong, so it is not reported as password drift.
-                    #>
-                    if ((Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18470))
-                    {
-                        Write-Verbose -Message (
-                            $script:localizedData.PasswordValidButLoginDisabled -f $Name
-                        )
-                    }
-                    elseif (
-                        (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18456) -or
-                        (
-                            -not $Disabled -and (
-                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18487) -or
-                                (Find-ExceptionByNumber -ExceptionToSearch $_.Exception -ErrorNumber 18488)
-                            )
-                        )
-                    )
-                    {
-                        Write-Verbose -Message (
-                            '{0} {1}' -f
-                            ($script:localizedData.PasswordValidationFailed -f $Name),
-                            ($script:localizedData.PasswordValidationFailedMessage -f $_.Exception.message)
-                        )
 
-                        # The password was not correct, has expired or must be changed
-                        $testPassed = $false
-                    }
-                    else
-                    {
-                        # Something else went wrong, rethrow error
-                        $errorMessage = $script:localizedData.PasswordValidationError
-                        New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
-                    }
-                }
+                $testPassed = Test-SqlLoginCredential @validationParameters
             }
         }
     }
 
     return $testPassed
+}
+
+<#
+    .SYNOPSIS
+        Compares a SQL login password on the target instance.
+    .DESCRIPTION
+        Uses the administrative connection. Only the comparison result and
+        password state leave SQL Server. A missing result is indeterminate.
+    .PARAMETER ServerObject
+        Administrative SMO connection.
+    .PARAMETER Name
+        SQL login name.
+    .PARAMETER Credential
+        Desired password.
+    .EXAMPLE
+        Get-SqlLoginPasswordState -ServerObject $server -Name $name -Credential $credential
+    .OUTPUTS
+        `System.Int32` - Zero for mismatch, one for match, two for a required reset.
+#>
+function Get-SqlLoginPasswordState
+{
+    [CmdletBinding()]
+    [OutputType([System.Int32])]
+    param
+    (
+        [Parameter(Mandatory)]
+        [System.Object]
+        $ServerObject,
+
+        [Parameter(Mandatory)]
+        [System.String]
+        $Name,
+
+        [Parameter(Mandatory)]
+        [System.Management.Automation.PSCredential]
+        $Credential
+    )
+
+    $ErrorActionPreference = 'Stop'
+    $connection = $ServerObject.ConnectionContext.SqlConnectionObject
+    $openedHere = $connection.State -eq 'Closed'
+    $command = $connection.CreateCommand()
+
+    try
+    {
+        if ($openedHere)
+        {
+            $connection.Open()
+        }
+
+        # Do not convert hidden metadata or truncated input to a mismatch.
+        $command.CommandText = @'
+SELECT CASE
+    WHEN password_hash IS NULL OR DATALENGTH(@candidate) > 256 THEN NULL
+    WHEN PWDCOMPARE(@candidate, password_hash) = 0 THEN 0
+    WHEN PWDCOMPARE(@candidate, password_hash) = 1 THEN
+        CASE WHEN LOGINPROPERTY(name, 'IsExpired') = 1 OR LOGINPROPERTY(name, 'IsMustChange') = 1 THEN 2
+             WHEN LOGINPROPERTY(name, 'IsExpired') = 0 AND LOGINPROPERTY(name, 'IsMustChange') = 0 THEN 1 END
+END
+FROM sys.sql_logins WHERE name = @login;
+'@
+        $command.Parameters.Add('@login', [System.Data.SqlDbType]::NVarChar, -1).Value = $Name
+        $command.Parameters.Add('@candidate', [System.Data.SqlDbType]::NVarChar, -1).Value = $Credential.GetNetworkCredential().Password
+        return $command.ExecuteScalar()
+    }
+    finally
+    {
+        $command.Parameters.Clear()
+        $command.Dispose()
+
+        if ($openedHere)
+        {
+            $connection.Close()
+        }
+    }
+}
+
+<#
+    .SYNOPSIS
+        Checks the password of an existing SQL login.
+    .DESCRIPTION
+        Returns false only for password drift or a required reset.
+        Stops on an indeterminate result before Set changes the login.
+    .PARAMETER Name
+        SQL login name.
+    .PARAMETER ServerName
+        Target host.
+    .PARAMETER InstanceName
+        Target SQL Server instance.
+    .PARAMETER Credential
+        Desired password.
+    .PARAMETER Method
+        Login or PasswordHash.
+    .PARAMETER Disabled
+        Desired disabled state.
+    .PARAMETER ServerObject
+        Administrative SMO connection from Set.
+    .EXAMPLE
+        Test-SqlLoginCredential @validationParameters
+    .OUTPUTS
+        `System.Boolean` - True if no password change is needed.
+#>
+function Test-SqlLoginCredential
+{
+    [CmdletBinding()]
+    [OutputType([System.Boolean])]
+    param
+    (
+        [Parameter(Mandatory)]
+        [System.String]
+        $Name,
+
+        [Parameter(Mandatory)]
+        [System.String]
+        $ServerName,
+
+        [Parameter(Mandatory)]
+        [System.String]
+        $InstanceName,
+
+        [Parameter(Mandatory)]
+        [System.Management.Automation.PSCredential]
+        $Credential,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Login', 'PasswordHash')]
+        [System.String]
+        $Method,
+
+        [Parameter()]
+        [System.Boolean]
+        $Disabled,
+
+        [Parameter()]
+        [System.Object]
+        $ServerObject
+    )
+
+    $ErrorActionPreference = 'Stop'
+    $target = @{
+        ServerName   = $ServerName
+        InstanceName = $InstanceName
+    }
+
+    if ($Method -eq 'PasswordHash')
+    {
+        try
+        {
+            if (-not $ServerObject)
+            {
+                $ServerObject = Connect-SQL @target
+            }
+
+            $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential
+        }
+        catch
+        {
+            # Do not include driver diagnostics or parameter values.
+            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+        }
+
+        if ($state -isnot [int] -or $state -notin @(0, 1, 2))
+        {
+            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+        }
+
+        if ($state -eq 2 -and $Disabled)
+        {
+            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+        }
+
+        return $state -eq 1
+    }
+
+    $parameters = $target.Clone()
+    $parameters.SetupCredential = [PSCredential]::new($Name, $Credential.Password)
+    $parameters.LoginType = 'SqlLogin'
+
+    foreach ($database in @('Default', 'master'))
+    {
+        if ($database -eq 'master')
+        {
+            $parameters.DatabaseName = 'master'
+        }
+
+        try
+        {
+            $null = Connect-SQL @parameters -ErrorAction 'Stop'
+            return $true
+        }
+        catch
+        {
+            $failure = $_.Exception
+
+            if (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18470)
+            {
+                Write-Verbose -Message ($script:localizedData.PasswordValidButLoginDisabled -f $Name)
+                return $true
+            }
+
+            if ((Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18487) -or
+                (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18488))
+            {
+                if (-not $Disabled)
+                {
+                    return $false
+                }
+
+                New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+            }
+
+            if ($database -eq 'Default')
+            {
+                if ((Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 4064) -or
+                    (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 4060) -or
+                    (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 976))
+                {
+                    continue
+                }
+
+                if (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18456)
+                {
+                    if (-not $ServerObject)
+                    {
+                        $ServerObject = Connect-SQL @target
+                    }
+
+                    $login = $ServerObject.Logins[$Name]
+
+                    if (-not $login -or $login.IsDisabled -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
+                    {
+                        New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                    }
+
+                    if ($login.DefaultDatabase)
+                    {
+                        $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
+
+                        if ($defaultDatabase -and $defaultDatabase.Status -ne 'Normal')
+                        {
+                            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                        }
+                    }
+
+                    Write-Verbose -Message ($script:localizedData.PasswordValidationFailed -f $Name)
+                    return $false
+                }
+            }
+
+            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+        }
+    }
 }
 
 <#

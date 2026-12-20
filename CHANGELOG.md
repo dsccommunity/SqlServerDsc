@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlLogin_
+  - Select **PasswordValidationMethod** `PasswordHash` to check the password
+    on the server without a login attempt. The default is `Login`.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
@@ -64,16 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- SqlLogin
-  - The password check in `Test-TargetResource` now connects to the `master`
-    database, so it no longer depends on the login's default database being
-    available, for example a database in an availability group on a secondary
-    replica. A connection error other than a failed login (error 18456), an
-    expired password (18487) or a password that must be changed (18488) is now
-    thrown instead of being reported as a wrong password, which made
-    `Set-TargetResource` reset the password. A disabled login whose password is
-    correct (error 18470) is in desired state also when `Disabled` is not
-    specified. ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- _SqlLogin_
+  - **Test** and **Set** now check the password before a reset. Changes to
+    other properties preserve a matching password. The default login check
+    tries `master` only for specific database errors. An indeterminate
+    fallback stops the change.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - `Get-SqlDscDatabase`
   - **Refresh** now updates filegroup properties for each accessible database
     in the result. This includes changes to the default filegroup made through

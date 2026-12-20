@@ -29,3 +29,43 @@ for a SQL Server instance.
 ## Known issues
 
 All issues are not listed here, see [here for all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlLogin).
+
+## Check the password of an existing SQL login
+
+Set **LoginCredential** to supply the desired password. **Test** checks
+the password if the other properties match. **Set** checks the password
+before it changes the login. If the password matches and does not require
+a reset, a change to a policy flag does not reset the password.
+
+### Use the default database
+
+**PasswordValidationMethod** defaults to `Login`. The resource connects
+as the login. If SQL Server reports database error 4060, 4064 or 976,
+the resource tries `master` once. The login needs access to that database
+for this fallback. If the result is uncertain, the resource stops.
+
+An initial error 18456 can have several causes. The resource checks
+the authentication mode, login status and available default database
+status. It stops for a disabled or locked login, Windows-only mode or
+a known abnormal database state. If no cause is apparent, the resource
+treats 18456 as a password mismatch for compatibility. This can cause an
+unnecessary reset. Failed connections can count toward lockout. Use
+`PasswordHash` if you need to avoid these attempts.
+
+### Compare on the server
+
+With **PasswordValidationMethod** set to `PasswordHash`, the configuration
+account uses `PWDCOMPARE` on SQL Server. The resource does not sign in as
+the target login. Use an encrypted connection to protect the submitted
+password. The account needs access to the login's password hash in
+`sys.sql_logins` and its expiration and change flags from `LOGINPROPERTY`.
+These permissions expose sensitive metadata. On SQL Server 2022 and later
+check `VIEW ANY CRYPTOGRAPHICALLY SECURED DEFINITION`. Earlier versions
+can require `CONTROL SERVER`. Use `Login` if you cannot grant this access.
+If comparison is unavailable, the resource stops before it changes the
+login. It does not switch to `Login`.
+
+For both methods, a confirmed match on a disabled login does not require
+a password change. An expired password or a required password change
+causes a reset for an enabled configuration. If **Disabled** is `true`,
+the resource stops instead.
