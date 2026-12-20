@@ -86,7 +86,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $result | Should-BeNull
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 3
                 $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
                 $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
                 $mockServer.Databases.RefreshCalls | Should-Be 0
@@ -99,7 +99,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
                 $result | Should-BeSame $mockDatabase
                 $mockServer.Databases.RefreshCalls | Should-Be 0
-                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 3
                 $result.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
                 $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
                 $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
@@ -127,7 +127,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 3
             }
         }
 
@@ -141,7 +141,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
                 $result | Should-BeSame $mockDatabase
                 $result.SetDefaultFullTextCatalogCalls | Should-Be 0
-                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
                 $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
                 $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
             }
@@ -198,8 +198,8 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $result[1] | Should-BeSame $mockSecond
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockSecond.SetDefaultFullTextCatalogCalls | Should-Be 1
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
-                $mockSecond.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 3
+                $mockSecond.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 3
             }
         }
 
@@ -208,6 +208,18 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'MyCatalog' -WhatIf -PassThru -Force
 
                 $result | Should-BeNull
+                $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
+                $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
+            }
+        }
+
+        Context 'When previewing a missing catalog' {
+            It 'Should report the missing catalog without calling the setter' {
+                $failure = {
+                    Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'Missing' -WhatIf -PassThru -Force
+                } | Should-Throw
+
+                $failure.FullyQualifiedErrorId | Should-Be 'SSDDF0005,Set-SqlDscDatabaseDefaultFullTextCatalog'
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
             }

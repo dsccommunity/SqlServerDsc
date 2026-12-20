@@ -174,7 +174,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $result | Should-BeSame $mockDatabase
             $result.$ParameterName | Should-Be $GroupName
             $result.$SetterCalls | Should-Be 1
-            $result.FileGroups.RefreshChildObjectsCalls | Should-Be 2
+            $result.FileGroups.RefreshChildObjectsCalls | Should-Be 3
         }
 
         It 'Should skip the setter for a matching default even if the database property is null' {
@@ -186,7 +186,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $result | Should-BeSame $mockDatabase
             $mockDatabase.$SetterCalls | Should-Be 0
             $mockDatabase.$OtherSetterCalls | Should-Be 0
-            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 2
         }
 
         It 'Should skip the setter for a matching database and filegroup' {
@@ -227,13 +227,43 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should make no changes with WhatIf' {
-            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf -PassThru @parameters
+        Context 'When previewing a valid filegroup' {
+            It 'Should validate the target without writing or returning a database' {
+                $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf -PassThru @parameters
 
-            $result | Should-BeNull
-            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
-            $mockDatabase.$SetterCalls | Should-Be 0
-            $mockDatabase.$OtherSetterCalls | Should-Be 0
+                $result | Should-BeNull
+                $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+                $mockDatabase.$SetterCalls | Should-Be 0
+                $mockDatabase.$OtherSetterCalls | Should-Be 0
+            }
+        }
+
+        Context 'When previewing a missing filegroup' {
+            It 'Should report the missing filegroup without calling either setter' {
+                $mockDatabase.FileGroups.Clear()
+
+                $failure = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf @parameters } |
+                    Should-Throw
+
+                $failure.FullyQualifiedErrorId | Should-Be 'SSDDFG0010,Set-SqlDscDatabaseDefaultFileGroup'
+                $mockDatabase.$SetterCalls | Should-Be 0
+                $mockDatabase.$OtherSetterCalls | Should-Be 0
+            }
+        }
+
+        Context 'When previewing a filegroup of the wrong type' {
+            It 'Should report the type mismatch without calling either setter' {
+                $mockFileGroup.FileGroupType = $OtherType
+
+                $failure = {
+                    Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -WhatIf @parameters
+                } | Should-Throw
+
+                $failure.FullyQualifiedErrorId | Should-Be 'SSDDFG0009,Set-SqlDscDatabaseDefaultFileGroup'
+                $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+                $mockDatabase.$SetterCalls | Should-Be 0
+                $mockDatabase.$OtherSetterCalls | Should-Be 0
+            }
         }
 
         It 'Should report the setter failure and preserve the original exception' {
