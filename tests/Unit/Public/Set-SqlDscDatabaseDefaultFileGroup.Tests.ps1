@@ -32,29 +32,26 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
+    $script:moduleName = 'SqlServerDsc'
+    $script:previousSqlServerDscCI = $env:SqlServerDscCI
     $env:SqlServerDscCI = $true
 
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
+    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
+    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
 }
 
 AfterAll {
     $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
     $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
+    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
+    $env:SqlServerDscCI = $script:previousSqlServerDscCI
 }
 
 Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
@@ -84,362 +81,161 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
-    Context 'When setting default filegroup using ServerObject and Name' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileGroupCalled = $true
-                $this.DefaultFileGroup = $FileGroupName
-            } -Force
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileStreamFileGroupCalled = $true
-                $this.DefaultFileStreamFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
-
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{
-                    'TestDatabase' = $mockDatabaseObject
-                } | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should set default filegroup successfully' {
-            $script:setDefaultFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'UserData' -Force
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'UserData'
-            $script:setDefaultFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileGroup should be called to change the default filegroup'
-        }
-
-        It 'Should return a database object when PassThru is specified' {
-            # Reset default filegroup to ensure the test starts with a different filegroup
-            $mockDatabaseObject.DefaultFileGroup = 'PRIMARY'
-            $script:setDefaultFileGroupCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'UserData' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
-        }
-
-        It 'Should refresh database properties when Refresh is specified' {
-            # Reset default filegroup for this test
-            $mockDatabaseObject.DefaultFileGroup = 'PRIMARY'
-            $script:setDefaultFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'UserData' -Force -Refresh
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'UserData'
-        }
-
-        It 'Should call SetDefaultFileGroup with correct filegroup name' {
-            # Reset default filegroup for this test
-            $mockDatabaseObject.DefaultFileGroup = 'PRIMARY'
-            $script:setDefaultFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileGroup 'NewFileGroup' -Force
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'NewFileGroup'
-            $script:setDefaultFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileGroup should be called to change the default filegroup'
-        }
+    BeforeDiscovery {
+        $fileGroupCases = @(
+            @{
+                ParameterName = 'DefaultFileGroup'
+                GroupName = 'UserData'
+                GroupType = 'RowsFileGroup'
+                OtherType = 'FileStreamDataFileGroup'
+                SetterCalls = 'SetDefaultFileGroupCalls'
+                OtherSetterCalls = 'SetDefaultFileStreamFileGroupCalls'
+            }
+            @{
+                ParameterName = 'DefaultFileStreamFileGroup'
+                GroupName = 'FileStreamData'
+                GroupType = 'FileStreamDataFileGroup'
+                OtherType = 'RowsFileGroup'
+                SetterCalls = 'SetDefaultFileStreamFileGroupCalls'
+                OtherSetterCalls = 'SetDefaultFileGroupCalls'
+            }
+        )
     }
 
-    Context 'When setting default FILESTREAM filegroup using ServerObject and Name' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileGroupCalled = $true
-                $this.DefaultFileGroup = $FileGroupName
-            } -Force
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileStreamFileGroupCalled = $true
-                $this.DefaultFileStreamFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+    Context 'When setting <ParameterName>' -ForEach $fileGroupCases {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.InstanceName = 'TestInstance'
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'TestDatabase')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, $GroupName)
+            $mockFileGroup.FileGroupType = $GroupType
+            $mockDatabase.FileGroups.Add($mockFileGroup)
 
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{
-                    'TestDatabase' = $mockDatabaseObject
-                } | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
+            $parameters = @{
+                Force = $true
+            }
+
+            $parameters[$ParameterName] = $GroupName
         }
 
-        It 'Should set default FILESTREAM filegroup successfully' {
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileStreamFileGroup 'FileStreamData' -Force
-            $mockDatabaseObject.DefaultFileStreamFileGroup | Should -Be 'FileStreamData'
-            $script:setDefaultFileStreamFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileStreamFileGroup should be called to change the default FILESTREAM filegroup'
+        It 'Should set the named filegroup on the server without returning output' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name @parameters
+
+            $result | Should-BeNull
+            $mockDatabase.$ParameterName | Should-Be $GroupName
+            $mockDatabase.$SetterCalls | Should-Be 1
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+            $mockServer.Databases.RefreshCalls | Should-Be 0
         }
 
-        It 'Should return a database object when PassThru is specified' {
-            # Reset default FILESTREAM filegroup to ensure the test starts with a different filegroup
-            $mockDatabaseObject.DefaultFileStreamFileGroup = ''
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'TestDatabase' -DefaultFileStreamFileGroup 'FileStreamData' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
-        }
-    }
+        It 'Should refresh the server databases and return the database with PassThru' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -PassThru @parameters
 
-    Context 'When setting default filegroup using DatabaseObject' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileGroupCalled = $true
-                $this.DefaultFileGroup = $FileGroupName
-            } -Force
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileStreamFileGroupCalled = $true
-                $this.DefaultFileStreamFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            $mockServer.Databases.RefreshCalls | Should-Be 1
+            $result | Should-BeSame $mockDatabase
+            $result.$ParameterName | Should-Be $GroupName
+            $result.$SetterCalls | Should-Be 1
         }
 
-        It 'Should set default filegroup successfully' {
-            $script:setDefaultFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'UserData' -Force
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'UserData'
-            $script:setDefaultFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileGroup should be called to change the default filegroup'
+        It 'Should set the named filegroup on a database object' {
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$ParameterName | Should-Be $GroupName
+            $mockDatabase.$SetterCalls | Should-Be 1
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should return a database object when PassThru is specified' {
-            # Reset default filegroup to ensure the test starts with a different filegroup
-            $mockDatabaseObject.DefaultFileGroup = 'PRIMARY'
-            $script:setDefaultFileGroupCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'UserData' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
+        It 'Should return the database object from the pipeline with PassThru' {
+            $result = $mockDatabase | Set-SqlDscDatabaseDefaultFileGroup -PassThru @parameters
+
+            $result | Should-BeSame $mockDatabase
+            $result.$ParameterName | Should-Be $GroupName
+            $result.$SetterCalls | Should-Be 1
+            $result.FileGroups.RefreshChildObjectsCalls | Should-Be 2
         }
 
-        It 'Should call SetDefaultFileGroup with correct filegroup name' {
-            $mockDatabaseObject.DefaultFileGroup = 'PRIMARY'
-            $script:setDefaultFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'CustomFileGroup' -Force
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'CustomFileGroup'
-            $script:setDefaultFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileGroup should be called to change the default filegroup'
-        }
-    }
+        It 'Should skip the setter for a matching default even if the database property is null' {
+            $mockDatabase.$ParameterName = $null
+            $mockFileGroup.IsDefault = $true
 
-    Context 'When setting default FILESTREAM filegroup using DatabaseObject' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $script:setDefaultFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileGroupCalled = $true
-                $this.DefaultFileGroup = $FileGroupName
-            } -Force
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileStreamFileGroupCalled = $true
-                $this.DefaultFileStreamFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -PassThru @parameters
+
+            $result | Should-BeSame $mockDatabase
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
         }
 
-        It 'Should set default FILESTREAM filegroup successfully' {
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileStreamFileGroup 'FileStreamData' -Force
-            $mockDatabaseObject.DefaultFileStreamFileGroup | Should -Be 'FileStreamData'
-            $script:setDefaultFileStreamFileGroupCalled | Should -BeTrue -Because 'SetDefaultFileStreamFileGroup should be called to change the default FILESTREAM filegroup'
+        It 'Should skip the setter for a matching database and filegroup' {
+            $mockDatabase.$ParameterName = $GroupName
+            $mockFileGroup.IsDefault = $true
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should return a database object when PassThru is specified' {
-            # Reset default FILESTREAM filegroup to ensure the test starts with a different filegroup
-            $mockDatabaseObject.DefaultFileStreamFileGroup = ''
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileStreamFileGroup 'FileStreamData' -Force -PassThru
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
-        }
-    }
+        It 'Should change a non-default filegroup despite a stale database property' {
+            $mockDatabase.$ParameterName = $GroupName
 
-    Context 'When default filegroup is already set to desired value' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'UserData' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            # Track whether SetDefaultFileGroup was called using script-scoped variables
-            $script:setDefaultFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileGroupCalled = $true
-                $this.DefaultFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters
+
+            $mockDatabase.$SetterCalls | Should-Be 1
         }
 
-        It 'Should not call SetDefaultFileGroup when default filegroup already matches the desired value' {
-            # Reset the flags before the test
-            $script:setDefaultFileGroupCalled = $false
+        It 'Should reject a filegroup of the wrong type before calling either setter' {
+            $mockFileGroup.FileGroupType = $OtherType
+            $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_WrongType }
 
-            # The command should skip calling SetDefaultFileGroup when the default filegroup already matches
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'UserData' -Force
-
-            # Verify SetDefaultFileGroup was not called (idempotent behavior)
-            $script:setDefaultFileGroupCalled | Should -BeFalse -Because 'SetDefaultFileGroup should not be called when the default filegroup already matches'
-            $mockDatabaseObject.DefaultFileGroup | Should -Be 'UserData'
-        }
-    }
-
-    Context 'When default FILESTREAM filegroup is already set to desired value' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value 'FileStreamData' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            # Track whether SetDefaultFileStreamFileGroup was called using script-scoped variables
-            $script:setDefaultFileStreamFileGroupCalled = $false
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                $script:setDefaultFileStreamFileGroupCalled = $true
-                $this.DefaultFileStreamFileGroup = $FileGroupName
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name, $GroupType)
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should not call SetDefaultFileStreamFileGroup when default FILESTREAM filegroup already matches the desired value' {
-            # Reset the flags before the test
-            $script:setDefaultFileStreamFileGroupCalled = $false
+        It 'Should report a missing filegroup without calling either setter' {
+            $mockDatabase.FileGroups.Clear()
+            $message = InModuleScope -ScriptBlock { $script:localizedData.DatabaseDefaultFileGroup_NotFound }
 
-            # The command should skip calling SetDefaultFileStreamFileGroup when the default FILESTREAM filegroup already matches
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileStreamFileGroup 'FileStreamData' -Force
-
-            # Verify SetDefaultFileStreamFileGroup was not called (idempotent behavior)
-            $script:setDefaultFileStreamFileGroupCalled | Should -BeFalse -Because 'SetDefaultFileStreamFileGroup should not be called when the default FILESTREAM filegroup already matches'
-            $mockDatabaseObject.DefaultFileStreamFileGroup | Should -Be 'FileStreamData'
-        }
-    }
-
-    Context 'When database modification fails' {
-        BeforeAll {
-            $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'TestDatabase' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileGroup' -Value 'PRIMARY' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'NoteProperty' -Name 'DefaultFileStreamFileGroup' -Value '' -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptProperty' -Name 'Parent' -Value {
-                $mockParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-                $mockParent | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-                return $mockParent
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileGroup' -Value {
-                param($FileGroupName)
-                throw 'Simulated SetDefaultFileGroup() failure'
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'SetDefaultFileStreamFileGroup' -Value {
-                param($FileGroupName)
-                throw 'Simulated SetDefaultFileStreamFileGroup() failure'
-            } -Force
-            $mockDatabaseObject | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                # Mock implementation - in real SMO this updates properties from server
-            } -Force
+            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $GroupName, $mockDatabase.Name)
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should throw error when SetDefaultFileGroup() fails' {
-            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileGroup 'UserData' -Force } |
-                Should -Throw -ExpectedMessage '*Failed to set default filegroup of database*'
+        It 'Should make no changes with WhatIf' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf -PassThru @parameters
+
+            $result | Should-BeNull
+            $mockDatabase.$SetterCalls | Should-Be 0
+            $mockDatabase.$OtherSetterCalls | Should-Be 0
         }
 
-        It 'Should throw error when SetDefaultFileStreamFileGroup() fails' {
-            { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabaseObject -DefaultFileStreamFileGroup 'FileStreamData' -Force } |
-                Should -Throw -ExpectedMessage '*Failed to set default FILESTREAM filegroup of database*'
-        }
-    }
+        It 'Should report the setter failure and preserve the original exception' {
+            $mockFileGroup.Name = 'ThrowException'
+            $parameters[$ParameterName] = $mockFileGroup.Name
+            $messages = InModuleScope -ScriptBlock { $script:localizedData }
+            $message = $messages["DatabaseDefaultFileGroup_SetFailed_$ParameterName"]
 
-    Context 'When database does not exist' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
+            $failure = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase @parameters } |
+                Should-Throw -ExceptionMessage ($message -f $mockDatabase.Name, $mockFileGroup.Name)
+            $failure.Exception.InnerException | Should-BeTruthy
+            $mockDatabase.$SetterCalls | Should-Be 1
         }
 
-        It 'Should throw error when database does not exist for DefaultFileGroup' {
-            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'UserData' -Force } |
-                Should -Throw -ExpectedMessage '*Database * was not found*'
-        }
+        It 'Should report a missing database' {
+            $message = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
 
-        It 'Should throw error when database does not exist for DefaultFileStreamFileGroup' {
-            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileStreamFileGroup 'FileStreamData' -Force } |
-                Should -Throw -ExpectedMessage '*Database * was not found*'
+            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' @parameters } |
+                Should-Throw -ExceptionMessage ($message -f 'MissingDatabase')
+            $mockDatabase.$SetterCalls | Should-Be 0
         }
     }
 }

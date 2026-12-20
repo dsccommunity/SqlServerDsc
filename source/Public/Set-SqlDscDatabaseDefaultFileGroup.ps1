@@ -10,6 +10,10 @@
         or SetDefaultFileStreamFileGroup() methods on the SMO Database object to change
         the default filegroup.
 
+        The command checks IsDefault on the requested filegroup. SMO can return
+        a null database-level default when it cannot read the database properties
+        through a separate connection.
+
     .PARAMETER ServerObject
         Specifies current server connection object.
 
@@ -41,7 +45,8 @@
         Specifies that the default filegroup should be modified without any confirmation.
 
     .PARAMETER PassThru
-        Specifies that the database object should be returned after modification.
+        Returns the refreshed database object. To check the default, read
+        IsDefault on the corresponding member of the FileGroups collection.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -76,17 +81,17 @@
         Sets the default filegroup and returns the updated database object.
 
     .INPUTS
-        Microsoft.SqlServer.Management.Smo.Database
+        `Microsoft.SqlServer.Management.Smo.Database`
 
         The database object to modify (from Get-SqlDscDatabase).
 
     .OUTPUTS
-        None
+        None.
 
         No output is returned by default.
 
     .OUTPUTS
-        Microsoft.SqlServer.Management.Smo.Database
+        `Microsoft.SqlServer.Management.Smo.Database`
 
         Returns the database object when PassThru is specified.
 #>
@@ -170,52 +175,72 @@ function Set-SqlDscDatabaseDefaultFileGroup
             }
         }
 
-        # Determine which filegroup type to set
-        if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
+        $isRowFileGroup = $PSBoundParameters.ContainsKey('DefaultFileGroup')
+
+        if ($isRowFileGroup)
         {
             $fileGroupName = $DefaultFileGroup
-            $currentFileGroup = $sqlDatabaseObject.DefaultFileGroup
-            $verboseDescriptionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
-            $verboseWarningMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName
+            $expectedType = 'RowsFileGroup'
+            $description = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileGroup
+            $confirmation = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileGroup
+            $alreadyCorrect = $script:localizedData.DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileGroup
+            $updating = $script:localizedData.DatabaseDefaultFileGroup_Updating_DefaultFileGroup
+            $updated = $script:localizedData.DatabaseDefaultFileGroup_Updated_DefaultFileGroup
+            $setFailed = $script:localizedData.DatabaseDefaultFileGroup_SetFailed_DefaultFileGroup
+            $errorId = 'SSDDFG0004'
         }
         else
         {
             $fileGroupName = $DefaultFileStreamFileGroup
-            $currentFileGroup = $sqlDatabaseObject.DefaultFileStreamFileGroup
-            $verboseDescriptionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
-            $verboseWarningMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName
+            $expectedType = 'FileStreamDataFileGroup'
+            $description = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileStreamFileGroup
+            $confirmation = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileStreamFileGroup
+            $alreadyCorrect = $script:localizedData.DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileStreamFileGroup
+            $updating = $script:localizedData.DatabaseDefaultFileGroup_Updating_DefaultFileStreamFileGroup
+            $updated = $script:localizedData.DatabaseDefaultFileGroup_Updated_DefaultFileStreamFileGroup
+            $setFailed = $script:localizedData.DatabaseDefaultFileGroup_SetFailed_DefaultFileStreamFileGroup
+            $errorId = 'SSDDFG0008'
         }
 
+        # Database.Refresh() does not invalidate cached child properties.
+        $sqlDatabaseObject.FileGroups.Refresh($true)
+        $fileGroup = $sqlDatabaseObject.FileGroups[$fileGroupName]
+        $databaseName = $sqlDatabaseObject.Name
+
+        if ($null -eq $fileGroup)
+        {
+            $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_NotFound -f $fileGroupName, $databaseName
+            $exception = New-Exception -Message $errorMessage
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0010' -ErrorCategory 'ObjectNotFound' -TargetObject $fileGroupName
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
+        }
+
+        # Both SMO setters can change either type of filegroup.
+        if ($fileGroup.FileGroupType -ne $expectedType)
+        {
+            $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_WrongType -f $fileGroupName, $databaseName, $expectedType
+            $exception = New-Exception -Message $errorMessage
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0009' -ErrorCategory 'InvalidArgument' -TargetObject $fileGroup
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
+        }
+
+        $descriptionMessage = $description -f $databaseName, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
+        $confirmationMessage = $confirmation -f $databaseName, $fileGroupName
         $captionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # Check if the default filegroup is already correct (idempotence)
-            if ($currentFileGroup -eq $fileGroupName)
+            if ($fileGroup.IsDefault)
             {
-                if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
-                else
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
+                Write-Debug -Message ($alreadyCorrect -f $databaseName, $fileGroupName)
             }
             else
             {
-                if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_Updating_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
-                else
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_Updating_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
+                Write-Debug -Message ($updating -f $databaseName, $fileGroupName)
 
                 try
                 {
-                    if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
+                    if ($isRowFileGroup)
                     {
                         $sqlDatabaseObject.SetDefaultFileGroup($fileGroupName)
                     }
@@ -226,38 +251,19 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
                 catch
                 {
-                    if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
-                    {
-                        $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_SetFailed_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName
-                    }
-                    else
-                    {
-                        $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_SetFailed_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName
-                    }
-
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'SSDDFG0004', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorMessage = $setFailed -f $databaseName, $fileGroupName
+                    $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId $errorId -ErrorCategory 'InvalidOperation' -TargetObject $sqlDatabaseObject
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ($PSBoundParameters.ContainsKey('DefaultFileGroup'))
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_Updated_DefaultFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
-                else
-                {
-                    Write-Debug -Message ($script:localizedData.DatabaseDefaultFileGroup_Updated_DefaultFileStreamFileGroup -f $sqlDatabaseObject.Name, $fileGroupName)
-                }
+                # Refresh both the previous and the new default on the caller's object.
+                $sqlDatabaseObject.FileGroups.Refresh($true)
+                Write-Debug -Message ($updated -f $databaseName, $fileGroupName)
             }
 
             if ($PassThru.IsPresent)
             {
-                # Refresh the database object to get the updated default filegroup property
                 $sqlDatabaseObject.Refresh()
 
                 $sqlDatabaseObject
