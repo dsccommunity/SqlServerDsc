@@ -108,7 +108,7 @@ GO
         Disconnect-SqlDscDatabaseEngine -ServerObject $script:serverObject -Force -ErrorAction 'Stop'
     }
 
-    Context 'When setting the row default by database name' {
+    Context 'When setting default filegroup using ServerObject parameter set' {
         BeforeAll {
             $serverParameters = @{
                 ServerObject = $script:serverObject
@@ -208,16 +208,22 @@ GO
         }
     }
 
-    Context 'When setting the row default with a database object' {
+    Context 'When setting default filegroup using DatabaseObject parameter set' {
         BeforeAll {
             $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
         }
 
         It 'Should set ObjectTestFileGroup as the default' {
+            $database.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeFalse
+
             $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $database -DefaultFileGroup 'ObjectTestFileGroup' -Force -ErrorAction 'Stop'
 
             $database.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeTrue
             $database.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
+
+            $updatedDatabase = $script:serverObject | Get-SqlDscDatabase -Name $database.Name -ErrorAction 'Stop'
+            $updatedDatabase.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeTrue
+            $updatedDatabase.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
         }
 
         It 'Should restore PRIMARY through the pipeline' {
