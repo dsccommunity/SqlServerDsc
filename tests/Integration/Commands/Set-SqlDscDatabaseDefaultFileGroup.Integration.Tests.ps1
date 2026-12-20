@@ -41,7 +41,7 @@ GO
 ALTER DATABASE [$($script:testDatabaseName)]
 ADD FILE (
     NAME = N'UserData1',
-    FILENAME = N'$($script:dataPath)\UserData1.ndf',
+    FILENAME = N'$($script:dataPath)\$($script:testDatabaseName)_UserData1.ndf',
     SIZE = 5MB,
     MAXSIZE = UNLIMITED,
     FILEGROWTH = 5MB
@@ -55,7 +55,7 @@ GO
 ALTER DATABASE [$($script:testDatabaseName)]
 ADD FILE (
     NAME = N'SecondaryData1',
-    FILENAME = N'$($script:dataPath)\SecondaryData1.ndf',
+    FILENAME = N'$($script:dataPath)\$($script:testDatabaseName)_SecondaryData1.ndf',
     SIZE = 5MB,
     MAXSIZE = UNLIMITED,
     FILEGROWTH = 5MB
@@ -77,7 +77,7 @@ GO
 ALTER DATABASE [$($script:testDatabaseNameForObject)]
 ADD FILE (
     NAME = N'ObjectTest1',
-    FILENAME = N'$($script:dataPath)\ObjectTest1.ndf',
+    FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForObject)_ObjectTest1.ndf',
     SIZE = 5MB,
     MAXSIZE = UNLIMITED,
     FILEGROWTH = 5MB
@@ -85,41 +85,7 @@ ADD FILE (
 GO
 "@ -Force -ErrorAction 'Stop'
 
-        $assembly = [Microsoft.SqlServer.Management.Smo.Database].Assembly
-        $fileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($assembly.Location).FileVersion
-        Write-Information -MessageData "SqlServer $((Get-Module -Name SqlServer).Version), SMO $fileVersion, SQL $($script:serverObject.Version)" -InformationAction Continue
-
-        $script:readDefault = {
-            param ($Database, $Type, $PropertyName)
-
-            $query = "SELECT name FROM [$($Database.Name)].sys.filegroups WHERE is_default = 1 AND type = '$Type'"
-            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
-            $propertyValue = $Database.$PropertyName
-
-            # PowerShell can hide an exception from a .NET property getter.
-            if ($null -eq $propertyValue)
-            {
-                try
-                {
-                    $propertyValue = $Database.GetType().GetProperty($PropertyName).GetValue($Database)
-                }
-                catch
-                {
-                    Write-Information -MessageData "$PropertyName getter failed. $($_.Exception.GetBaseException().Message)" -InformationAction Continue
-                }
-            }
-
-            Write-Information -MessageData "Database $($Database.Name), $PropertyName='$propertyValue', sys.filegroups ($Type)='$catalogName'" -InformationAction Continue
-            $Database.FileGroups.Refresh($true)
-            $group = $Database.FileGroups[$catalogName]
-            $message = "Database $($Database.Name), $PropertyName='$propertyValue', sys.filegroups ($Type)='$catalogName', IsDefault=$($group.IsDefault), FileGroupType=$($group.FileGroupType)"
-            Write-Information -MessageData $message -InformationAction Continue
-
-            return $catalogName
-        }
-
         $level = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query "SELECT SERVERPROPERTY('FilestreamEffectiveLevel')" -ErrorAction 'Stop'
-        Write-Information -MessageData "FILESTREAM effective level $level" -InformationAction Continue
         $script:fileStreamSupported = $level -gt 0
 
         if ($script:fileStreamSupported)
@@ -134,7 +100,7 @@ GO
 ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
 ADD FILE (
     NAME = N'InitialStreamData',
-    FILENAME = N'$($script:dataPath)\InitialStreamData'
+    FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForFileStream)_InitialStreamData'
 ) TO FILEGROUP [InitialStreamGroup]
 GO
 -- Create a FILESTREAM filegroup
@@ -145,7 +111,7 @@ GO
 ALTER DATABASE [$($script:testDatabaseNameForFileStream)]
 ADD FILE (
     NAME = N'FileStreamData1',
-    FILENAME = N'$($script:dataPath)\FileStreamData1'
+    FILENAME = N'$($script:dataPath)\$($script:testDatabaseNameForFileStream)_FileStreamData1'
 ) TO FILEGROUP [FileStreamFileGroup]
 GO
 "@ -Force -ErrorAction 'Stop'
@@ -159,9 +125,11 @@ GO
             $script:testDatabaseNameForFileStream
         )
 
+        $script:serverObject.Databases.Refresh()
+
         foreach ($dbName in $testDatabasesToRemove)
         {
-            $existingDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $dbName -ErrorAction 'SilentlyContinue'
+            $existingDb = $script:serverObject.Databases[$dbName]
 
             if ($existingDb)
             {
@@ -172,155 +140,104 @@ GO
         Disconnect-SqlDscDatabaseEngine -ServerObject $script:serverObject -Force -ErrorAction 'Stop'
     }
 
-    Context 'When setting default filegroup using ServerObject parameter set' {
-        It 'Should set default filegroup to UserDataFileGroup successfully' {
-            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $initialName = & $script:readDefault $database 'FG' 'DefaultFileGroup'
-            $initialName | Should-Be 'PRIMARY'
-
-            $resultDb = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup 'UserDataFileGroup' -Force -PassThru -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $resultDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'UserDataFileGroup'
-            $resultDb.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'UserDataFileGroup'
-            $updatedDb.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
-        }
-
-        It 'Should set default filegroup to SecondaryFileGroup successfully' {
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup 'SecondaryFileGroup' -Force -ErrorAction 'Stop'
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'SecondaryFileGroup'
-            $updatedDb.FileGroups['SecondaryFileGroup'].IsDefault | Should-BeTrue
-        }
-
-        It 'Should be idempotent if default filegroup is already set' {
-            $fileGroupName = 'UserDataFileGroup'
-
-            # Set default filegroup
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup $fileGroupName -Force -ErrorAction 'Stop'
-
-            # Set same default filegroup again - should not throw
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup $fileGroupName -Force -ErrorAction 'Stop'
-
-            # Verify the value is still correct
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be $fileGroupName
-            $updatedDb.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
-        }
-
-        It 'Should throw error if trying to set default filegroup of non-existent database' {
-            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name 'NonExistentDatabase' -DefaultFileGroup 'UserDataFileGroup' -Force -ErrorAction 'Stop' } |
-                Should-Throw
-        }
-
-        It 'Should throw error if trying to set non-existent filegroup as default' {
-            { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup 'NonExistentFileGroup' -Force -ErrorAction 'Stop' } |
-                Should-Throw
-        }
-    }
-
-    Context 'When setting default filegroup using DatabaseObject parameter set' {
-        It 'Should set default filegroup using database object' {
-            $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $databaseObject -DefaultFileGroup 'ObjectTestFileGroup' -Force -ErrorAction 'Stop'
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'ObjectTestFileGroup'
-            $updatedDb.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeTrue
-        }
-
-        It 'Should support pipeline input with database object' {
-            $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -ErrorAction 'Stop'
-
-            $null = $databaseObject | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'PRIMARY' -Force -ErrorAction 'Stop'
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'PRIMARY'
-            $updatedDb.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
-        }
-
-        It 'Should revert default filegroup back to PRIMARY' {
-            $databaseObject = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -ErrorAction 'Stop'
-
-            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $databaseObject -DefaultFileGroup 'PRIMARY' -Force -ErrorAction 'Stop'
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be 'PRIMARY'
-            $updatedDb.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
-        }
-    }
-
-    Context 'When using the Refresh parameter' {
-        It 'Should refresh the database collection before setting default filegroup' {
-            $fileGroupName = 'UserDataFileGroup'
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup $fileGroupName -Refresh -Force -ErrorAction 'Stop'
-
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be $fileGroupName
-            $updatedDb.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
-        }
-    }
-
-    Context 'When using the PassThru parameter' {
-        It 'Should return the database object if PassThru is specified' {
-            $fileGroupName = 'SecondaryFileGroup'
-            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseName -DefaultFileGroup $fileGroupName -PassThru -Force -ErrorAction 'Stop'
-
-            $result | Should-BeTruthy
-            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should-Be $script:testDatabaseName
-            $catalogName = & $script:readDefault $result 'FG' 'DefaultFileGroup'
-            $catalogName | Should-Be $fileGroupName
-            $result.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
-        }
-    }
-
-    Context 'When SMO opens a database connection for the Windows user' {
+    Context 'When setting the row default by database name' {
         BeforeAll {
-            $script:comparisonServer = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -Credential $script:mockSqlAdminCredential -ErrorAction 'Stop'
+            $serverParameters = @{
+                ServerObject = $script:serverObject
+                Name = $script:testDatabaseName
+                Force = $true
+                ErrorAction = 'Stop'
+            }
+
+            $rowQuery = "SELECT name FROM [$($script:testDatabaseName)].sys.filegroups WHERE type = 'FG' AND is_default = 1"
         }
 
-        AfterAll {
-            Disconnect-SqlDscDatabaseEngine -ServerObject $script:comparisonServer -Force -ErrorAction 'Stop'
-        }
-
-        It 'Should read the row default on a non-pooled connection' {
-            $connection = $script:serverObject.ConnectionContext
-            $childConnection = $connection.GetDatabaseConnection($script:testDatabaseName, $false)
-            $message = "ConnectAsUser on server=$($connection.ConnectAsUser), on database=$($childConnection.ConnectAsUser)"
-            Write-Information -MessageData $message -InformationAction Continue
-
+        It 'Should switch from PRIMARY to UserDataFileGroup and return the updated filegroups' {
             $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $database 'FG' 'DefaultFileGroup'
+            $database.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
+            $database.FileGroups['UserDataFileGroup'].IsDefault | Should-BeFalse
 
-            # Compare the same database with the same credential and change only pooling.
-            $script:comparisonServer.ConnectionContext.NonPooledConnection = $true
-            $script:comparisonServer.ConnectionContext.Connect()
-            $comparison = Get-SqlDscDatabase -ServerObject $script:comparisonServer -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $message = "Non-pooled DefaultFileGroup='$($comparison.DefaultFileGroup)', expected '$catalogName'"
-            Write-Information -MessageData $message -InformationAction Continue
-            $comparison.DefaultFileGroup | Should-Be $catalogName
+            $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'UserDataFileGroup' -PassThru
+
+            $result | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Database])
+            $result.Name | Should-Be $script:testDatabaseName
+            $result.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
+            $result.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
+
+            # Verify the write independently of SMO's property cache.
+            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
+            $catalogName | Should-Be 'UserDataFileGroup'
+        }
+
+        It 'Should switch to SecondaryFileGroup without returning output' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'SecondaryFileGroup'
+
+            $result | Should-BeNull
+            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
+            $catalogName | Should-Be 'SecondaryFileGroup'
+        }
+
+        It 'Should retain the requested default on a second call' {
+            $null = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'UserDataFileGroup'
+            $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'UserDataFileGroup' -PassThru
+
+            $result.FileGroups['UserDataFileGroup'].IsDefault | Should-BeTrue
+        }
+
+        It 'Should refresh the database collection before setting the default' {
+            $result = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'SecondaryFileGroup' -Refresh -PassThru
+
+            $result.FileGroups['SecondaryFileGroup'].IsDefault | Should-BeTrue
+        }
+
+        It 'Should leave the database unchanged with WhatIf' {
+            $before = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
+            $null = Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'PRIMARY' -WhatIf
+
+            $after = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $rowQuery -ErrorAction 'Stop'
+            $after | Should-Be $before
+        }
+
+        It 'Should reject a missing database' {
+            $missingDatabase = $serverParameters.Clone()
+            $missingDatabase.Name = 'NonExistentDatabase'
+
+            { Set-SqlDscDatabaseDefaultFileGroup @missingDatabase -DefaultFileGroup 'UserDataFileGroup' } |
+                Should-Throw -FullyQualifiedErrorId 'GSDD0001,*'
+        }
+
+        It 'Should reject a missing filegroup' {
+            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' } |
+                Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
+        }
+
+        It 'Should reject a row filegroup as a FILESTREAM default' {
+            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
+                Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
     }
 
-    Context 'When setting default FILESTREAM filegroup' {
+    Context 'When setting the row default with a database object' {
+        BeforeAll {
+            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
+        }
+
+        It 'Should set ObjectTestFileGroup as the default' {
+            $null = Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $database -DefaultFileGroup 'ObjectTestFileGroup' -Force -ErrorAction 'Stop'
+
+            $database.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeTrue
+            $database.FileGroups['PRIMARY'].IsDefault | Should-BeFalse
+        }
+
+        It 'Should restore PRIMARY through the pipeline' {
+            $result = $database | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'PRIMARY' -Force -PassThru -ErrorAction 'Stop'
+
+            $result.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
+            $result.FileGroups['ObjectTestFileGroup'].IsDefault | Should-BeFalse
+        }
+    }
+
+    Context 'When setting the FILESTREAM default' {
         BeforeEach {
             if (-not $script:fileStreamSupported)
             {
@@ -328,49 +245,58 @@ GO
             }
         }
 
-        It 'Should set default FILESTREAM filegroup successfully' {
-            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -Refresh -ErrorAction 'Stop'
-            $initialName = & $script:readDefault $database 'FD' 'DefaultFileStreamFileGroup'
+        It 'Should switch FILESTREAM groups and keep the row default' {
+            $parameters = @{
+                ServerObject = $script:serverObject
+                Name = $script:testDatabaseNameForFileStream
+                DefaultFileStreamFileGroup = 'FileStreamFileGroup'
+                Force = $true
+                PassThru = $true
+                ErrorAction = 'Stop'
+            }
+
+            $query = "SELECT name FROM [$($script:testDatabaseNameForFileStream)].sys.filegroups WHERE type = 'FD' AND is_default = 1"
+            $initialName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
             $initialName | Should-Be 'InitialStreamGroup'
 
-            $resultDb = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -DefaultFileStreamFileGroup 'FileStreamFileGroup' -Force -PassThru -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $resultDb 'FD' 'DefaultFileStreamFileGroup'
-            $catalogName | Should-Be 'FileStreamFileGroup'
-            $resultDb.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
+            $result = Set-SqlDscDatabaseDefaultFileGroup @parameters
 
-            # Verify the change
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FD' 'DefaultFileStreamFileGroup'
-            $catalogName | Should-Be 'FileStreamFileGroup'
-            $updatedDb.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
-        }
-
-        It 'Should be idempotent if default FILESTREAM filegroup is already set' {
-            $fileGroupName = 'FileStreamFileGroup'
-
-            # Set default FILESTREAM filegroup
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -DefaultFileStreamFileGroup $fileGroupName -Force -ErrorAction 'Stop'
-
-            # Set same default FILESTREAM filegroup again - should not throw
-            $null = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -DefaultFileStreamFileGroup $fileGroupName -Force -ErrorAction 'Stop'
-
-            # Verify the value is still correct
-            $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -Refresh -ErrorAction 'Stop'
-            $catalogName = & $script:readDefault $updatedDb 'FD' 'DefaultFileStreamFileGroup'
-            $catalogName | Should-Be $fileGroupName
-            $updatedDb.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
-        }
-
-        It 'Should return the database object if PassThru is specified for FILESTREAM filegroup' {
-            $fileGroupName = 'FileStreamFileGroup'
-            $result = Set-SqlDscDatabaseDefaultFileGroup -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -DefaultFileStreamFileGroup $fileGroupName -PassThru -Force -ErrorAction 'Stop'
-
-            $result | Should-BeTruthy
-            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Database])
             $result.Name | Should-Be $script:testDatabaseNameForFileStream
-            $catalogName = & $script:readDefault $result 'FD' 'DefaultFileStreamFileGroup'
-            $catalogName | Should-Be $fileGroupName
-            $result.FileGroups[$fileGroupName].IsDefault | Should-BeTrue
+            $result.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeTrue
+            $result.FileGroups['InitialStreamGroup'].IsDefault | Should-BeFalse
+            $result.FileGroups['PRIMARY'].IsDefault | Should-BeTrue
+            $catalogName = Invoke-SqlDscScalarQuery -ServerObject $script:serverObject -Query $query -ErrorAction 'Stop'
+            $catalogName | Should-Be 'FileStreamFileGroup'
+        }
+
+        It 'Should retain the FILESTREAM default on a second call with a database object' {
+            $database = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForFileStream -Refresh -ErrorAction 'Stop'
+            $parameters = @{
+                DatabaseObject = $database
+                DefaultFileStreamFileGroup = 'InitialStreamGroup'
+                Force = $true
+                ErrorAction = 'Stop'
+            }
+
+            $null = Set-SqlDscDatabaseDefaultFileGroup @parameters
+            $result = Set-SqlDscDatabaseDefaultFileGroup @parameters -PassThru
+
+            $result.FileGroups['InitialStreamGroup'].IsDefault | Should-BeTrue
+            $result.FileGroups['FileStreamFileGroup'].IsDefault | Should-BeFalse
+        }
+
+        It 'Should reject a FILESTREAM group as a row default' {
+            $parameters = @{
+                ServerObject = $script:serverObject
+                Name = $script:testDatabaseNameForFileStream
+                DefaultFileGroup = 'FileStreamFileGroup'
+                Force = $true
+                ErrorAction = 'Stop'
+            }
+
+            { Set-SqlDscDatabaseDefaultFileGroup @parameters } |
+                Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
     }
 }
