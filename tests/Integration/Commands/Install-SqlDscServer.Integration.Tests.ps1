@@ -157,6 +157,7 @@ Describe 'Install-SqlDscServer' -Tag @('Integration_SQL2017', 'Integration_SQL20
                     Install               = $true
                     AcceptLicensingTerms  = $true
                     InstanceName          = 'DSCSQLTEST'
+                    FileStreamLevel       = 1
                     Features              = 'SQLENGINE'
                     SqlSysAdminAccounts   = @(
                         ('{0}\SqlAdmin' -f $computerName)

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Set-SqlDscDatabaseDefaultFileGroup`
+  - Set the default filegroup for row data or FILESTREAM data in a database.
+    ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -882,11 +885,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   created standalone and added to a Database later using `Add-SqlDscFileGroup`.
 - Added public command `New-SqlDscDataFile` to create DataFile objects for SQL
   Server FileGroups. This command simplifies creating DataFile objects with
-- Added public command `Set-SqlDscDatabaseDefaultFileGroup` to set the default
-  filegroup or default FILESTREAM filegroup for a database in a SQL Server Database
-  Engine instance. This command uses the SMO `SetDefaultFileGroup()` or
-  `SetDefaultFileStreamFileGroup()` methods to change the default filegroup settings
-  ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328)).
   specified physical file paths, supporting both regular database files (.mdf, .ndf)
   and sparse files for database snapshots (.ss). The `FileGroup` parameter is
   mandatory, requiring DataFile objects to be created with an associated FileGroup.
