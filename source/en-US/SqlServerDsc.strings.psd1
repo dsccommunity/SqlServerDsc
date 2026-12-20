@@ -586,6 +586,8 @@ ConvertFrom-StringData @'
     DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileStreamFileGroup = Setting the default FILESTREAM filegroup of the database '{0}' to '{1}' on the instance '{2}'.
     DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileStreamFileGroup = Are you sure you want to change the default FILESTREAM filegroup of the database '{0}' to '{1}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    DatabaseDefaultFileGroup_WrongType = Filegroup '{0}' in database '{1}' must be of type '{2}'. (SSDDFG0009)
+    DatabaseDefaultFileGroup_NotFound = Filegroup '{0}' was not found in database '{1}'. (SSDDFG0010)
     DatabaseDefaultFileGroup_Set_ShouldProcessCaption = Set database default filegroup on instance
 
     ## Enable-SqlDscDatabaseSnapshotIsolation
