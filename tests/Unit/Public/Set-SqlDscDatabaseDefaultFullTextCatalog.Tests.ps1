@@ -80,26 +80,29 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
         }
 
         Context 'When the default changes without Refresh or PassThru' {
-            It 'Should change the default without refreshing the catalogs or returning a database' {
+            It 'Should refresh both catalog flags without returning a database' {
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters
 
                 $result | Should-BeNull
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $mockDatabase.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
+                $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
                 $mockServer.Databases.RefreshCalls | Should-Be 0
             }
         }
 
         Context 'When PassThru is specified without Refresh' {
-            It 'Should return the database with its existing cache after the write' {
+            It 'Should return the updated catalog flags without refreshing the server databases' {
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru
 
                 $result | Should-BeSame $mockDatabase
                 $mockServer.Databases.RefreshCalls | Should-Be 0
-                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
                 $result.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeTrue
+                $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
+                $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
             }
         }
 
@@ -124,7 +127,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
             }
         }
 
@@ -138,30 +141,30 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
                 $result | Should-BeSame $mockDatabase
                 $result.SetDefaultFullTextCatalogCalls | Should-Be 0
-                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
                 $result.FullTextCatalogs['MyCatalog'].IsDefault | Should-BeTrue
                 $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
             }
         }
 
         Context 'When the cached default is stale and Refresh is omitted' {
-            It 'Should use the cached flag to decide whether to write' {
+            It 'Should refresh the cached flag before deciding whether to write' {
                 $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
 
                 $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru
 
-                $result.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-                $result.SetDefaultFullTextCatalogCalls | Should-Be 0
-                $result.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
+                $result.SetDefaultFullTextCatalogCalls | Should-Be 1
+                $result.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
+                $result.FullTextCatalogs['OldCatalog'].IsDefault | Should-BeFalse
             }
         }
 
-        Context 'When the cached default is stale and Refresh is specified' {
+        Context 'When the supplied database object has a stale default' {
             It 'Should ignore a stale matching database property and cached catalog flag' {
                 $mockDatabase.DefaultFullTextCatalog = 'MyCatalog'
                 $mockDatabase.FullTextCatalogs['MyCatalog'].IsDefault = $true
 
-                $result = Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -Refresh -PassThru
+                $result = $mockDatabase | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -PassThru -Force
 
                 $result | Should-BeSame $mockDatabase
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
@@ -195,8 +198,8 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $result[1] | Should-BeSame $mockSecond
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockSecond.SetDefaultFullTextCatalogCalls | Should-Be 1
-                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-                $mockSecond.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
+                $mockSecond.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 2
             }
         }
 

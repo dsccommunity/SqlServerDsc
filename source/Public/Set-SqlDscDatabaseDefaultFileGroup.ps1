@@ -10,9 +10,13 @@
         or SetDefaultFileStreamFileGroup() methods on the SMO Database object to change
         the default filegroup.
 
-        The command checks IsDefault on the requested filegroup. SMO can return
-        a null database-level default when it cannot read the database properties
-        through a separate connection.
+        After confirmation, the command refreshes the filegroups and checks
+        IsDefault on the requested filegroup. After a successful change, it
+        refreshes the filegroups again to clear the previous default flag.
+        Both refreshes occur even if you omit **Refresh** and **PassThru**.
+
+        SMO can return a null database-level default when it cannot read
+        the database properties through a separate connection.
 
     .PARAMETER ServerObject
         Specifies current server connection object.
@@ -202,38 +206,42 @@ function Set-SqlDscDatabaseDefaultFileGroup
             $errorId = 'SSDDFG0008'
         }
 
-        # Get-SqlDscDatabase already refreshed the filegroups if Refresh was specified.
-        if (-not $Refresh.IsPresent)
-        {
-            $sqlDatabaseObject.FileGroups.Refresh($true)
-        }
-
-        $fileGroup = $sqlDatabaseObject.FileGroups[$fileGroupName]
         $databaseName = $sqlDatabaseObject.Name
-
-        if ($null -eq $fileGroup)
-        {
-            $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_NotFound -f $fileGroupName, $databaseName
-            $exception = New-Exception -Message $errorMessage
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0010' -ErrorCategory 'ObjectNotFound' -TargetObject $fileGroupName
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
-        # Both SMO setters can change either type of filegroup.
-        if ($fileGroup.FileGroupType -ne $expectedType)
-        {
-            $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_WrongType -f $fileGroupName, $databaseName, $expectedType
-            $exception = New-Exception -Message $errorMessage
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0009' -ErrorCategory 'InvalidArgument' -TargetObject $fileGroup
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
         $descriptionMessage = $description -f $databaseName, $fileGroupName, $sqlDatabaseObject.Parent.InstanceName
         $confirmationMessage = $confirmation -f $databaseName, $fileGroupName
         $captionMessage = $script:localizedData.DatabaseDefaultFileGroup_Set_ShouldProcessCaption
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
+            # Another connection can change the default during confirmation.
+            try
+            {
+                $fileGroups = $sqlDatabaseObject.FileGroups
+                $fileGroups.Refresh($true)
+                $fileGroup = $fileGroups[$fileGroupName]
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            if ($null -eq $fileGroup)
+            {
+                $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_NotFound -f $fileGroupName, $databaseName
+                $exception = New-Exception -Message $errorMessage
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0010' -ErrorCategory 'ObjectNotFound' -TargetObject $fileGroupName
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
+            }
+
+            # Both SMO setters can change either type of filegroup.
+            if ($fileGroup.FileGroupType -ne $expectedType)
+            {
+                $errorMessage = $script:localizedData.DatabaseDefaultFileGroup_WrongType -f $fileGroupName, $databaseName, $expectedType
+                $exception = New-Exception -Message $errorMessage
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDFG0009' -ErrorCategory 'InvalidArgument' -TargetObject $fileGroup
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
+            }
+
             if ($fileGroup.IsDefault)
             {
                 Write-Debug -Message ($alreadyCorrect -f $databaseName, $fileGroupName)
@@ -262,7 +270,7 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
 
                 # Refresh both the previous and the new default on the caller's object.
-                $sqlDatabaseObject.FileGroups.Refresh($true)
+                $fileGroups.Refresh($true)
                 Write-Debug -Message ($updated -f $databaseName, $fileGroupName)
             }
 

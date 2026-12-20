@@ -10,12 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
+  - Check the filegroup flags after confirmation so that a change from
+    another connection during the prompt does not cause a skipped write.
 - `Set-SqlDscDatabaseDefaultFullTextCatalog`
   - Set the default full-text catalog for a database.
     ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
-  - Use `-Refresh` to refresh the catalog flags after confirmation and after
-    a change. Without `-Refresh`, `-PassThru` can return stale catalog flags.
-    If the refresh fails after a successful write, the command reports `SSDDF0006`.
+  - The command refreshes the catalog flags after confirmation and after
+    a change, even without `-Refresh`. If the refresh fails after a successful
+    write, the command reports `SSDDF0006`.
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
