@@ -180,18 +180,33 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag @('Integration_SQL2017', 'Int
             $missingDatabase = $serverParameters.Clone()
             $missingDatabase.Name = 'NonExistentDatabase'
 
-            { Set-SqlDscDatabaseDefaultFileGroup @missingDatabase -DefaultFileGroup 'UserDataFileGroup' } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @missingDatabase -DefaultFileGroup 'UserDataFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'GSDD0001,*'
         }
 
         It 'Should reject a missing filegroup' {
-            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
         }
 
         It 'Should reject a row filegroup as a FILESTREAM default' {
-            { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
+            # Should-Throw returns an error record whose SMO filegroup would be serialized after SQL Server is uninstalled.
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
+        }
+
+        Context 'When previewing a missing filegroup' {
+            It 'Should report the missing filegroup with WhatIf' {
+                $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileGroup 'NonExistentFileGroup' -WhatIf } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDDFG0010,*'
+            }
+        }
+
+        Context 'When previewing a row filegroup as the FILESTREAM default' {
+            It 'Should report the type mismatch with WhatIf' {
+                $null = { Set-SqlDscDatabaseDefaultFileGroup @serverParameters -DefaultFileStreamFileGroup 'UserDataFileGroup' -Refresh -WhatIf } |
+                    Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
+            }
         }
     }
 
@@ -346,7 +361,7 @@ FILEGROUP [FileStreamFileGroup] CONTAINS FILESTREAM (
                 ErrorAction = 'Stop'
             }
 
-            { Set-SqlDscDatabaseDefaultFileGroup @parameters } |
+            $null = { Set-SqlDscDatabaseDefaultFileGroup @parameters } |
                 Should-Throw -FullyQualifiedErrorId 'SSDDFG0009,*'
         }
     }
