@@ -1,11 +1,15 @@
 <#
     .SYNOPSIS
-        Loads DscResource.Test for integration test discovery.
+        Loads test dependencies and acquires integration media during discovery.
 
     .DESCRIPTION
         Pester 6.2.0 or later runs this script before it discovers each test file
         under tests/Integration. If DscResource.Test is unavailable, the script
         runs the noop build task before it tries to import the module.
+        TEST_CONFIGURATION selects the SQL ISO and, for command Reporting
+        Services categories, the standalone installer. Acquisition errors fail
+        discovery before runtime setup. Completed files and terminal errors are
+        reused across the ordered containers.
 
     .NOTES
         When CI selects Commands/Prerequisites.Integration.Tests.ps1, Pester
@@ -34,5 +38,23 @@ BeforeDiscovery {
     catch [System.IO.FileNotFoundException]
     {
         throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
+    }
+
+    if ([System.String]::IsNullOrEmpty($env:TEST_CONFIGURATION))
+    {
+        throw 'Set TEST_CONFIGURATION to a valid category before running integration tests.'
+    }
+
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Stop'
+    Import-Module -Name "$PSScriptRoot/../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+    $ErrorActionPreference = $previousErrorActionPreference
+    $env:IsoImagePath = (Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION).FullName
+
+    if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI' -or $env:TEST_CONFIGURATION -like '*_RS')
+    {
+        $env:ReportingServicesMediaPath = (
+            Initialize-SqlIntegrationMedia -Configuration $env:TEST_CONFIGURATION -ReportingServices
+        ).FullName
     }
 }
