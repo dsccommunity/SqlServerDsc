@@ -253,7 +253,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
-  - Bump codeql-action/upload-sarif to v4.37.4
+  - Bump codeql-action/upload-sarif to v4.39.1
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.
