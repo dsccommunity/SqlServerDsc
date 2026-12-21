@@ -20,8 +20,6 @@ errors, use `Should-Throw` without matching exception message text.
 
 ## Adapt the template
 
-Put dependency setup and checks that all integration tests need in the
-[shared discovery script][setup]. _Pester_ loads it automatically.
 
 Replace `ExampleModule` and `ExampleResource` in the header and CLI calls.
 Set the resource friendly name in `BeforeDiscovery` for the `Describe` name
@@ -54,5 +52,3 @@ select its Pester tests. For automatic discovery, place each new file where
 its path and name match the job's discovery rules. For an explicit file
 list, add any missing path after the tests it depends on. Check that the
 job's path and tag filters include the intended tests in every new file.
-
-[setup]: ../../../tests/Integration/Pester.BeforeContainer.ps1

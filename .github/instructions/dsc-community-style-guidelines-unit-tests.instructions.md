@@ -15,57 +15,54 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 
 ## Test Setup Requirements
 
-Every new unit test file must begin with the following header template,
-before the first `Describe` block. In both new and existing files, extend the
-header with any setup or cleanup the test requires.
-
-- Load stub types referenced by module classes before importing the module.
-- If setup changes an existing environment variable, restore its previous
-  value in `AfterAll`.
+Start each new unit test file with this header before the first `Describe`
+block. Include `BeforeAll` only if the file needs additional setup and
+`AfterAll` only if it needs additional cleanup. Omit empty blocks.
 
 ```powershell
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
+BeforeAll {}
 
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
+AfterAll {}
+```
 
+
+### MOF resource unit tests
+
+Put each test in `tests/Unit/DSCResources/DSC_{Name}.Tests.ps1`.
+The folder's `Pester.BeforeContainer.ps1` imports _SqlServerDsc_ and the
+SQL command stubs. Use `Get-Module` to get the `ModuleBase` of the loaded
+_SqlServerDsc_ module.
+
+In the test file's `BeforeAll` block, import the resource and set the
+_Pester_ defaults before any file-specific mocks. Use the module name
+with its `DSC_` prefix. For example, use this block in `DSC_SqlAG.Tests.ps1`.
+
+<!-- markdownlint-disable MD013 -->
+```powershell
 BeforeAll {
-    $script:moduleName = '{ModuleName}'
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+    $dscResourceName = 'DSC_SqlAG'
+    $moduleBase = (Get-Module -Name 'SqlServerDsc').ModuleBase
+    $resourcePath = "$moduleBase/DSCResources/$dscResourceName/$dscResourceName.psm1"
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Stop'
+    $script:resourceModule = Import-Module -Name $resourcePath -PassThru -ErrorAction 'Stop'
+    $ErrorActionPreference = $previousErrorActionPreference
 
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 ```
+<!-- markdownlint-enable MD013 -->
+
+Save the imported module in `$script:resourceModule` so the folder's
+`AfterAll` block can remove it. Shared cleanup also removes the SQL
+command stub module. SMO types remain in the PowerShell session.
 
 ## Required Test Templates
 

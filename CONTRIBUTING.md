@@ -194,7 +194,7 @@ source/DSCResources/DSC_SqlConfiguration/README.md
 source/Examples/Resources/SqlConfiguration/1-AddConfigurationOption.ps1
 source/Examples/Resources/SqlConfiguration/2-RemoveConfigurationOption.ps1
 
-tests/Unit/DSC_SqlConfiguration.Tests.ps1
+tests/Unit/DSCResources/DSC_SqlConfiguration.Tests.ps1
 
 tests/Integration/Resources/DSC_SqlConfiguration.config.ps1
 tests/Integration/Resources/DSC_SqlConfiguration.Integration.Tests.ps1
@@ -246,25 +246,32 @@ For a review of a Pull Request (PR) to start, all tests must pass without error.
 If you need help to figure why some test don't pass, just write a comment in the
 Pull Request (PR), or submit an issue, and somebody will come along and assist.
 
-If want to know how to run this module's tests you can look at the [Testing Guidelines](https://dsccommunity.org/guidelines/testing-guidelines/#running-tests)
+See the [testing guidelines][testing] for general instructions.
+
+#### MOF resource unit tests
+
+Put each MOF resource test in `tests/Unit/DSCResources`. Keep the `DSC_`
+prefix in the file name and the resource module name. Class-based resource
+tests stay in `tests/Unit/Classes`.
 
 #### Using SMO stub classes
 
-There are [stub classes](https://github.com/PowerShell/SqlServerDsc/blob/main/Tests/Unit/Stubs/SMO.cs)
-for the SMO classes which can be used and improved on when creating tests where
-SMO classes are used in the code being tested.
+The [unit test setup][unit-setup] loads the [SMO stub types][smo] during
+discovery and imports _CommonTestHelper_ before each test file runs.
+SMO types stay in the PowerShell session. If you change `SMO.cs`, start
+a new session before you run the tests.
 
 #### Using stub modules
 
-There are [stub modules](https://github.com/PowerShell/SqlServerDsc/blob/main/Tests/Unit/Stubs)
-for the modules SQLPS and SqlServer. The stub modules should be used when
-writing unit test so that mocks have something to hook onto without the
-need to have the real modules installed.
+Use [stub modules][stubs] to mock commands from _SQLPS_ and _SqlServer_
+without installing those modules. The `Classes` and `DSCResources` folders
+load the _SqlServer_ command stubs automatically. Shared cleanup removes
+the stub module after each file runs.
 
-There is documentation how to generate the stub modules for the unit tests in
-['tests/Unit/Stubs`](https://github.com/dsccommunity/SqlServerDsc/tree/main/tests/Unit/Stubs).
-The stub modules only need to be updated when there is changes to the source
-module.
+[testing]: https://dsccommunity.org/guidelines/testing-guidelines/#running-tests
+[unit-setup]: tests/Unit/Pester.BeforeContainer.ps1
+[smo]: tests/Unit/Stubs/SMO.cs
+[stubs]: tests/Unit/Stubs/README.md
 
 ### Integration tests
 

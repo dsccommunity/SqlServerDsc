@@ -24,22 +24,10 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
 - Call commands with `-Force` parameter where applicable (avoids prompting).
 - Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
-## Integration shared setup
-
-_Pester_ loads `tests/Integration/Pester.BeforeContainer.ps1`
-before it discovers each integration test file. Put dependency setup and
-checks that all integration tests need in this shared script.
-
-_Pester_ also loads `tests/Integration/Commands/Pester.BeforeContainer.ps1`
-before it discovers each command integration test file. Put dependency setup and
-checks that all **public command** integration tests need in this shared
-script.
-
 ## Integration test headers
 
-Every new integration test file must begin with the header template for its
-test type, before the first `Describe` block. In both new and existing files,
-extend the header with any setup or cleanup the test requires.
+Start each new file with the header for its test type before the
+first `Describe` block.
 
 ### DSC v3 resource header
 
@@ -79,10 +67,3 @@ AfterAll {
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 ```
-
-## Public Commands
-
-The `BeforeAll` block in `tests/Integration/Commands/Pester.BeforeContainer.ps1`
-sets `$script:moduleName` and imports module being tested before each command
-test file runs. Keep the import in that shared script. Reloading the module with
-**-Force** or unloading it in `AfterAll` breaks class type comparisons.

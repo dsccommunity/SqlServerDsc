@@ -24,7 +24,9 @@ applyTo: "**"
 - Private functions: `source/Private/{FunctionName}.ps1`
 - Classes: `source/Classes/{DependencyGroupNumber}.{ClassName}.ps1`
 - Enums: `source/Enum/{DependencyGroupNumber}.{EnumName}.ps1`
-- Unit tests: `tests/Unit/{Classes|Public|Private}/{Name}.Tests.ps1`
+- Class, public command, and private function unit tests use
+  `tests/Unit/{Classes|Public|Private}/{Name}.Tests.ps1`.
+- MOF resource unit tests: `tests/Unit/DSCResources/DSC_{Name}.Tests.ps1`
 - Integration tests: `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`
 
 ## Requirements
