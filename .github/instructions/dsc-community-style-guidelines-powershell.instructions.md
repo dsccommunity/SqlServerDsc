@@ -85,7 +85,6 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Never use backtick as line continuation in production code.
 - Set `$ErrorActionPreference = 'Stop'` before commands using `-ErrorAction 'Stop'`;
   restore previous value directly after invocation (do not use try-catch-finally).
-  See [the rationale](../../CONTRIBUTING.md#stopping-a-calling-function).
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
 ## Output streams

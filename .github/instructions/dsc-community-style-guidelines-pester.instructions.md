@@ -9,7 +9,9 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
-- Test code only inside `Describe` blocks
+- Keep test cases inside `Describe` blocks. For setup and cleanup that apply
+  to the whole file, you can use a top-level `BeforeAll` for setup and a
+  top-level `AfterAll` for cleanup.
 - Assertions only in `It` blocks
 - Never test verbose messages, debug messages or parameter binding behavior
 - Pass all mandatory parameters to avoid prompts
@@ -61,7 +63,8 @@ resources the test has already released.
 - Invoke commands directly when they are expected to succeed
 - Never add an empty `-MockWith` block
 - Omit `-MockWith` when returning `$null`
-- Set `$PSDefaultParameterValues` for `Mock:ModuleName`,
+- Use the defaults from `Pester.BeforeContainer.ps1` when available.
+  Otherwise, set `$PSDefaultParameterValues` for `Mock:ModuleName`,
   `Should-Invoke:ModuleName`, `Should-NotInvoke:ModuleName`, and
   `InModuleScope:ModuleName`
 - Omit `-ModuleName` parameter on Pester commands

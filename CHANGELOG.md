@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
-  - Documented why the PowerShell instructions set the error action preference
-    before a command that must stop its calling function on failure.
+  - Documented in `.github/instructions/README.md` why the PowerShell
+    instructions set the error action preference before a command that
+    must stop its calling function on failure.
+  - Clarified how agents set up the build environment and when to use
+    `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
     `.github/instructions/` that match each file's path.
     Added the `pester-unit-tests` skill to review, write, and update unit
