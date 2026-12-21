@@ -12,7 +12,10 @@ applyTo: "**"
 
 ## Build & Test Workflow Requirements
 - Run PowerShell script files from repository root
-- Setup build and test environment (once per `pwsh` session): `./build.ps1 -Tasks noop`
+- Run `./build.ps1 -Tasks noop` once per `pwsh` session to set up the build
+  and test environment.
+- If setup, the build, or a test reports a missing project dependency, run
+  `./build.ps1 -ResolveDependency -Tasks noop` once. Retry the failed step.
 - Build project before running tests: `./build.ps1 -Tasks build`
 - Always run tests in new `pwsh` session: `Invoke-Pester -Path @({test paths}) -Output Detailed`
 
