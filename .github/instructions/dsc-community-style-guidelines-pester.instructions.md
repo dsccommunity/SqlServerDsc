@@ -15,11 +15,24 @@ applyTo: "**/*.[Tt]ests.ps1"
 - Pass all mandatory parameters to avoid prompts
 
 ## Requirements
-- Inside `It` blocks, assign unused return objects to `$null` (unless part of pipeline)
+
 - Tested entity must be called from within the `It` blocks
 - Keep results and assertions in same `It` block
 - Avoid try-catch-finally for cleanup, use `AfterAll` or `AfterEach`
 - Avoid unnecessary remove/recreate cycles
+
+### Output from `It` blocks
+
+Output from an `It` block goes into the test result's `StandardOutput`
+property. Exporting the result can trigger property getters that need
+resources the test has already released.
+
+- Assign unused output from the command under test to `$null`, as in
+  `$null = Get-Something`. If the test uses the output, save it in a
+  variable or pass it to the next command in the pipeline.
+- `Should-Throw` returns an `ErrorRecord`. If the test does not use the
+  record, assign the entire assertion pipeline to `$null`, as in
+  `$null = { Get-Something } | Should-Throw`.
 
 ## Naming
 

@@ -16,9 +16,12 @@
     .PARAMETER Refresh
         Refreshes the database collection and each database that the command
         returns. For accessible databases, the command also refreshes the
-        filegroups and their properties. Use this parameter after a change
-        through another connection. Specify **Name** to limit the additional
-        queries to one database.
+        filegroups, full-text catalogs, and their properties. Use this
+        parameter after a change through another connection. Specify **Name**
+        to limit the additional queries to one database.
+
+        If the full-text catalog refresh fails, the command returns the
+        database with a warning. The catalog properties can be out of date.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
@@ -38,6 +41,13 @@
 
         Check if **UserData** is the default filegroup after a change through
         another connection.
+
+    .EXAMPLE
+        $database = $serverObject | Get-SqlDscDatabase -Name 'MyDatabase' -Refresh
+        $database.FullTextCatalogs['MyCatalog'].IsDefault
+
+        Check if `MyCatalog` is the default full-text catalog after a change
+        through another connection.
 
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
@@ -115,10 +125,22 @@ function Get-SqlDscDatabase
             {
                 $database.Refresh()
 
-                # Database.Refresh() leaves cached filegroup properties unchanged.
+                # Database.Refresh() leaves cached properties of child objects unchanged.
                 if ($database.IsAccessible)
                 {
                     $database.FileGroups.Refresh($true)
+
+                    # A catalog read failure must not block other database operations.
+                    try
+                    {
+                        $database.FullTextCatalogs.Refresh($true)
+                    }
+                    catch
+                    {
+                        Write-Warning -Message (
+                            $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
+                        )
+                    }
                 }
             }
         }

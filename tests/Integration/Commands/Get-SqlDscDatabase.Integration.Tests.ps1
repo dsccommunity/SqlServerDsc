@@ -50,7 +50,7 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
         }
 
         It 'Should throw an error for a missing database' {
-            { Get-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
@@ -67,6 +67,41 @@ Describe 'Get-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
             @($result).Count | Should-BeGreaterThanOrEqual 1
             $result.Name | Should-ContainCollection 'master'
+        }
+    }
+
+    Context 'When another server object changes the default full-text catalog' {
+        BeforeAll {
+            $writer = Connect-SqlDscDatabaseEngine -InstanceName $script:mockInstanceName -Credential $script:mockSqlAdminCredential -ErrorAction 'Stop'
+            $databaseName = 'SqlDscTestRefreshCatalog_' + (Get-Random)
+            $writerDatabase = New-SqlDscDatabase -ServerObject $writer -Name $databaseName -Force -ErrorAction 'Stop'
+            $writerDatabase.ExecuteNonQuery('CREATE FULLTEXT CATALOG [CatalogOne] AS DEFAULT')
+            $writerDatabase.ExecuteNonQuery('CREATE FULLTEXT CATALOG [CatalogTwo]')
+        }
+
+        AfterAll {
+            if ($writerDatabase)
+            {
+                $null = Remove-SqlDscDatabase -DatabaseObject $writerDatabase -Force -ErrorAction 'Stop'
+            }
+
+            if ($writer)
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $writer -Force -ErrorAction 'Stop'
+            }
+        }
+
+        It 'Should refresh cached full-text catalog properties for all databases' {
+            $database = $script:serverObject | Get-SqlDscDatabase -Name $databaseName -Refresh -ErrorAction 'Stop'
+            $database.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeTrue
+            $database.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeFalse
+
+            $writerDatabase.SetDefaultFullTextCatalog('CatalogTwo')
+
+            $updated = Get-SqlDscDatabase -ServerObject $script:serverObject -Refresh -ErrorAction 'Stop' |
+                Where-Object -Property 'Name' -EQ $databaseName
+            $updated.FullTextCatalogs['CatalogOne'].IsDefault | Should-BeFalse
+            $updated.FullTextCatalogs['CatalogTwo'].IsDefault | Should-BeTrue
         }
     }
 

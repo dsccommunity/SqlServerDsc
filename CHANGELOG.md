@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
+  - Check the filegroup flags after confirmation so that a change from
+    another connection during the prompt does not cause a skipped write.
+- `Set-SqlDscDatabaseDefaultFullTextCatalog`
+  - Set the default full-text catalog for a database.
+    ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
+  - The command refreshes the catalog flags after confirmation and after
+    a change, even without `-Refresh`. If the refresh fails after a successful
+    write, the command reports `SSDDF0006`.
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -21,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Clarified how to discard unused test output. The style checker now
+    flags uncaptured `Should-Throw` results.
   - Documented why the PowerShell instructions set the error action preference
     before a command that must stop its calling function on failure.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
@@ -62,9 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `Get-SqlDscDatabase`
-  - **Refresh** now updates filegroup properties for each accessible database
-    in the result. This includes changes to the default filegroup made through
-    another connection.
+  - **Refresh** now updates filegroup and full-text catalog properties for
+    each accessible database in the result. This includes changes to the
+    default filegroup or full-text catalog made through another connection.
+    If the catalog refresh fails, the command warns and returns the database.
 - Set-SqlDscStartupParameter
   - Restore the missing null terminator if a trace flag update leaves the
     startup log file argument unchanged except for its terminator. This
