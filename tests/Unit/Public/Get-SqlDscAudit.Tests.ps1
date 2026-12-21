@@ -48,7 +48,7 @@ Describe 'Get-SqlDscAudit' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscAudit @mockDefaultParameters -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscAudit @mockDefaultParameters -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'Log1')
             }
         }

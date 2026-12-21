@@ -407,7 +407,7 @@ Describe 'SqlProtocolTcpIp\Compare-TargetResourceState' -Tag 'Compare' {
                     TcpPort        = '1433'
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
     }
@@ -930,7 +930,7 @@ Describe 'SqlProtocolTcpIp\Set-TargetResource' -Tag 'Set' {
                     IpAddressGroup = 'IPAll'
                 }
 
-                { Set-TargetResource @setTargetResourceParameters } |
+                $null = { Set-TargetResource @setTargetResourceParameters } |
                     Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }
@@ -973,7 +973,7 @@ Describe 'SqlProtocolTcpIp\Set-TargetResource' -Tag 'Set' {
                     IpAddressGroup = 'IP2'
                 }
 
-                { Set-TargetResource @setTargetResourceParameters } |
+                $null = { Set-TargetResource @setTargetResourceParameters } |
                     Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }

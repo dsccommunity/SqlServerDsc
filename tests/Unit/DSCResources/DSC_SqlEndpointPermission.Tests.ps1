@@ -136,7 +136,7 @@ Describe 'SqlEndpointPermission\Get-TargetResource' -Tag 'Get' {
                         ($script:localizedData.EndpointNotFound -f 'MissingEndpoint')
                     )
 
-                    { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                 }
             }
         }
@@ -440,7 +440,7 @@ Describe 'SqlEndpointPermission\Set-TargetResource' -Tag 'Set' {
 
                     $mockErrorMessage = $script:localizedData.EndpointNotFound -f 'MissingEndpoint'
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
         }

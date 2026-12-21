@@ -76,7 +76,7 @@ Describe 'DSC_SqlAgentFailsafe\Get-TargetResource' -Tag 'Get' {
                     $script:localizedData.ConnectServerFailed -f $mockTestParameters.ServerName, $mockTestParameters.InstanceName
                 )
 
-                { Get-TargetResource @mockTestParameters } |
+                $null = { Get-TargetResource @mockTestParameters } |
                     Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }
@@ -437,7 +437,7 @@ Describe 'DSC_SqlAgentFailsafe\Set-TargetResource' -Tag 'Set' {
                     $script:localizedData.ConnectServerFailed -f $mockTestParameters.ServerName, $mockTestParameters.InstanceName
                 )
 
-                { Set-TargetResource @mockTestParameters } |
+                $null = { Set-TargetResource @mockTestParameters } |
                     Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }
@@ -499,7 +499,7 @@ Describe 'DSC_SqlAgentFailsafe\Set-TargetResource' -Tag 'Set' {
                     NotificationMethod  = 'Letter'
                 }
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 0
@@ -522,7 +522,7 @@ Describe 'DSC_SqlAgentFailsafe\Set-TargetResource' -Tag 'Set' {
                     $script:localizedData.UpdateFailsafeOperatorError -f $mockTestParameters.Name, $mockTestParameters.ServerName, $mockTestParameters.InstanceName
                 )
 
-                { Set-TargetResource @mockTestParameters } |
+                $null = { Set-TargetResource @mockTestParameters } |
                     Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
             }
 
@@ -573,7 +573,7 @@ Describe 'DSC_SqlAgentFailsafe\Set-TargetResource' -Tag 'Set' {
                     $script:localizedData.UpdateFailsafeOperatorError -f $mockTestParameters.Name, $mockTestParameters.ServerName, $mockTestParameters.InstanceName
                 )
 
-                { Set-TargetResource @mockTestParameters } |
+                $null = { Set-TargetResource @mockTestParameters } |
                     Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
             }
 

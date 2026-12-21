@@ -100,7 +100,7 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } | Should-Throw -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } | Should-Throw -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
         }
     }
 

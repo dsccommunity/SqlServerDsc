@@ -161,7 +161,7 @@ Describe 'SqlServerDsc.Common\Copy-ItemWithRobocopy' -Tag 'CopyItemWithRobocopy'
 
             $mockErrorMessage.Exception.Message | Should-BeTruthy
 
-            { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
 
             Should-Invoke -CommandName Get-Command -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Start-Process -Exactly -Scope It -Times 1
@@ -186,7 +186,7 @@ Describe 'SqlServerDsc.Common\Copy-ItemWithRobocopy' -Tag 'CopyItemWithRobocopy'
 
             $mockErrorMessage.Exception.Message | Should-BeTruthy
 
-            { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
 
             Should-Invoke -CommandName Get-Command -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Start-Process -Exactly -Scope It -Times 1
@@ -210,7 +210,7 @@ Describe 'SqlServerDsc.Common\Copy-ItemWithRobocopy' -Tag 'CopyItemWithRobocopy'
 
             $mockErrorMessage | Should-BeTruthy
 
-            { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Copy-ItemWithRobocopy @copyItemWithRobocopyParameter } | Should-Throw -ExceptionMessage $mockErrorMessage
 
             Should-Invoke -CommandName Get-Command -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Start-Process -Exactly -Scope It -Times 1

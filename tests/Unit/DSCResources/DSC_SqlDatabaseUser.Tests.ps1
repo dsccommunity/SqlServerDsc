@@ -198,7 +198,7 @@ Describe 'SqlDatabaseUser\Get-TargetResource' -Tag 'Get' {
 
                     $mockErrorMessage = $script:localizedData.DatabaseNotFound -f 'MissingDatabase1'
 
-                    {
+                    $null = {
                         Get-TargetResource @mockGetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -701,7 +701,7 @@ Describe 'DSC_SqlDatabaseUser\Set-TargetResource' -Tag 'Set' {
                         Set-StrictMode -Version 1.0
 
                         $mockErrorMessage = $script:localizedData.FailedDropDatabaseUser -f 'DatabaseUser1', 'TestDB'
-                        {
+                        $null = {
                             Set-TargetResource @mockSetTargetResourceParameters
                         } | Should-Throw ('*' + $mockErrorMessage + '*')
                     }
@@ -881,7 +881,7 @@ Describe 'DSC_SqlDatabaseUser\Set-TargetResource' -Tag 'Set' {
 
                         $mockErrorMessage = $script:localizedData.FailedCreateDatabaseUser -f 'DatabaseUser1', 'TestDB', 'NoLogin'
 
-                        {
+                        $null = {
                             Set-TargetResource @mockSetTargetResourceParameters
                         } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
@@ -995,7 +995,7 @@ Describe 'DSC_SqlDatabaseUser\Set-TargetResource' -Tag 'Set' {
                             Set-StrictMode -Version 1.0
 
                             $mockErrorMessage = $script:localizedData.FailedUpdateDatabaseUser -f 'DatabaseUser1', 'TestDB', 'Login'
-                            {
+                            $null = {
                                 Set-TargetResource @mockSetTargetResourceParameters
                             } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                         }
@@ -1176,7 +1176,7 @@ Describe 'DSC_SqlDatabaseUser\Set-TargetResource' -Tag 'Set' {
 
                         $mockErrorMessage = $script:localizedData.ForceNotEnabled
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -1195,7 +1195,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.LoginNameProvidedWithWrongUserType -f 'NoLogin'
 
-                {
+                $null = {
                     Assert-Parameters -LoginName 'AnyValue' -UserType 'NoLogin'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1209,7 +1209,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.CertificateNameProvidedWithWrongUserType -f 'NoLogin'
 
-                {
+                $null = {
                     Assert-Parameters -CertificateName 'AnyValue' -UserType 'NoLogin'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1223,7 +1223,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.AsymmetricKeyNameProvidedWithWrongUserType -f 'NoLogin'
 
-                {
+                $null = {
                     Assert-Parameters -AsymmetricKeyName 'AnyValue' -UserType 'NoLogin'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1237,7 +1237,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.LoginUserTypeWithoutLoginName -f 'Login'
 
-                {
+                $null = {
                     Assert-Parameters -UserType 'Login'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1251,7 +1251,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.AsymmetricKeyUserTypeWithoutAsymmetricKeyName -f 'AsymmetricKey'
 
-                {
+                $null = {
                     Assert-Parameters -UserType 'AsymmetricKey'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1265,7 +1265,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.CertificateUserTypeWithoutCertificateName -f 'Certificate'
 
-                {
+                $null = {
                     Assert-Parameters -UserType 'Certificate'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
             }
@@ -1322,7 +1322,7 @@ Describe 'ConvertTo-UserType' -Tag 'Helper' {
                     Set-StrictMode -Version 1.0
 
                     $mockErrorMessage = $script:localizedData.UnknownAuthenticationType -f 'UnsupportedValue', 'SqlLogin'
-                    {
+                    $null = {
                         ConvertTo-UserType -AuthenticationType 'UnsupportedValue' -LoginType 'SqlLogin'
                     } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -1378,7 +1378,7 @@ Describe 'Assert-SqlLogin' -Tag 'Helper' {
                 }
 
                 $mockErrorMessage = $script:localizedData.SqlLoginNotFound -f 'AnyValue'
-                {
+                $null = {
                     Assert-SqlLogin @assertSqlLoginParameters
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
@@ -1450,7 +1450,7 @@ Describe 'Assert-DatabaseCertificate' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 $mockErrorMessage = ($script:localizedData.CertificateNotFound -f 'AnyValue', 'TestDB')
-                {
+                $null = {
                     Assert-DatabaseCertificate @assertDatabaseCertificateParameters
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
@@ -1523,7 +1523,7 @@ Describe 'Assert-DatabaseAsymmetricKey' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.AsymmetryKeyNotFound -f 'AnyValue', 'TestDB'
 
-                {
+                $null = {
                     Assert-DatabaseAsymmetricKey @assertDatabaseAsymmetricKeyParameters
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }

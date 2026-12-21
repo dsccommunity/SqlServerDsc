@@ -267,7 +267,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                     SqlVersion       = '14.0'
                 }
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
             }
         }
     }
@@ -1112,7 +1112,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                    $null = { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
                         Should-Throw -ExceptionMessage 'Mocked connection failure'
                 }
 
@@ -1198,7 +1198,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
+                    $null = { Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS' } |
                         Should-Throw -ExceptionMessage 'Mocked engine connection failure'
                 }
 
@@ -2203,7 +2203,7 @@ Describe 'SqlSetup\Test-TargetResource' -Tag 'Test' {
                     $script:localizedData.ParameterSqlVersionNotAllowedForSetupActionUpgrade
                 )
 
-                { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
 
         }
@@ -3015,7 +3015,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SqlVersion       = '14.0'
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
             }
         }
     }
@@ -3857,7 +3857,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SourcePath       = $TestDrive
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "*'SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "*'SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
         }
 
@@ -3872,7 +3872,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     SourcePath       = $TestDrive
                 }
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage "*'ADV_SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage "*'ADV_SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
         }
     }
@@ -4257,7 +4257,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
                     }
 
-                    {
+                    $null = {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
@@ -4356,7 +4356,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -4404,7 +4404,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -4973,7 +4973,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLUserDBDir               = 'C:\MSSQL\' # Pass in a bad path
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
             }
         }
@@ -5071,7 +5071,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -5119,7 +5119,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         SQLBackupDir               = 'O:\MSSQL\Backup'
                     }
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
             }
         }
@@ -6234,7 +6234,7 @@ Describe 'Get-SqlClusterProperties' -Tag 'Helper' {
 
             $mockErrorMessage = $script:localizedData.FailoverClusterResourceNotFound -f 'MSSQLSERVER'
 
-            { Get-SqlClusterProperties -InstanceName 'MSSQLSERVER' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+            $null = { Get-SqlClusterProperties -InstanceName 'MSSQLSERVER' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
         }
     }
 }

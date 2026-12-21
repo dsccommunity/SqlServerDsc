@@ -54,7 +54,7 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
             InModuleScope -Parameters @{ mockServerObject = $mockServerObject } -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
+                $null = { Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
             }
         }

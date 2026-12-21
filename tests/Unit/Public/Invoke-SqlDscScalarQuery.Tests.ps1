@@ -163,7 +163,7 @@ Describe 'Invoke-SqlDscScalarQuery' -Tag 'Public' {
 
         Context 'When ErrorAction is set to Stop' {
             It 'Should throw the correct error' {
-                {
+                $null = {
                     Invoke-SqlDscScalarQuery -ServerObject $mockServerObject -Query 'SELECT invalid' -ErrorAction 'Stop'
                 } | Should-Throw -ExceptionMessage '*Mocked error*'
 

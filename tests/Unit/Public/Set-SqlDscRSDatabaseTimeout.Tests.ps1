@@ -404,7 +404,7 @@ Describe 'Set-SqlDscRSDatabaseTimeout' {
         }
 
         It 'Should throw a terminating error with correct error ID' {
-            { $mockCimInstance | Set-SqlDscRSDatabaseTimeout -LogonTimeout 30 -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDT0001,Set-SqlDscRSDatabaseTimeout'
+            $null = { $mockCimInstance | Set-SqlDscRSDatabaseTimeout -LogonTimeout 30 -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDT0001,Set-SqlDscRSDatabaseTimeout'
         }
     }
 
@@ -420,7 +420,7 @@ Describe 'Set-SqlDscRSDatabaseTimeout' {
         }
 
         It 'Should throw a terminating error with correct error ID' {
-            { $mockCimInstance | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDT0002,Set-SqlDscRSDatabaseTimeout'
+            $null = { $mockCimInstance | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDT0002,Set-SqlDscRSDatabaseTimeout'
         }
     }
 

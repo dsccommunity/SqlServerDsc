@@ -244,7 +244,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
             $mockErrorMessage = "Cannot validate argument on parameter 'Path'. " + ($mockErrorMessage -f (Get-TemporaryFolder))
 
-            { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -261,7 +261,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                 $script:localizedData.Audit_MaximumFileSizeParameterValueInvalid
             }
 
-            { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -278,7 +278,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                 $script:localizedData.Audit_QueueDelayParameterValueInvalid
             }
 
-            { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Set-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -605,7 +605,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                     $script:localizedData.Audit_AuditGuidChangeRequiresAllowParameter -f 'Log1'
                 }
 
-                { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters } |
+                $null = { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -617,7 +617,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                 # Escape bracket so that Should -Throw works.
                 $mockErrorMessage = $mockErrorMessage -replace '\[', '`['
 
-                { Set-SqlDscAudit -AuditGuid 'not a guid' @mockDefaultParameters } |
+                $null = { Set-SqlDscAudit -AuditGuid 'not a guid' @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }

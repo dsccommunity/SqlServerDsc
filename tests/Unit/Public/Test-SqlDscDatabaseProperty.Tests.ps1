@@ -344,7 +344,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw an error when database does not exist' {
-            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' } | Should-Throw -ExceptionMessage "Database 'NonExistentDatabase' was not found."
+            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' } | Should-Throw -ExceptionMessage "Database 'NonExistentDatabase' was not found."
         }
 
         It 'Should return true when single property matches' {
@@ -513,7 +513,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should throw an exception when property does not exist on the database object' {
             # AcceleratedRecoveryEnabled is not added to the minimal database object
-            { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -ErrorAction 'Stop' } |
+            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage "The property 'AcceleratedRecoveryEnabled' does not exist on database 'MinimalDatabase'. This might be due to the property not being supported on this SQL Server version.*"
         }
 

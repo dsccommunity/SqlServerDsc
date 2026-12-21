@@ -105,6 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
     when distribution is absent.
 - SqlServerDsc
+  - Unit and integration tests now discard unused `Should-Throw` results.
+    This keeps the error records out of the test results so that export
+    does not try to access resources after cleanup.
+    ([issue #2550](https://github.com/dsccommunity/SqlServerDsc/issues/2550))
   - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
     in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
     reduce intermittent failures with registry error 1018.

@@ -342,7 +342,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 $reportServerUri = 'http://{0}/ReportServer_{1}' -f $env:COMPUTERNAME, $ConfigurationData.AllNodes.InstanceName
             }
 
-            { Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials -UseBasicParsing } | Should-Throw
+            $null = { Invoke-WebRequest -Uri $reportServerUri -UseDefaultCredentials -UseBasicParsing } | Should-Throw
         }
     }
 

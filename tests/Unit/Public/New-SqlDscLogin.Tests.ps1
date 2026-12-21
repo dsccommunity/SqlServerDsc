@@ -283,7 +283,7 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
             }
 
             It 'Should throw an error when login already exists' {
-                { New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'ExistingLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Confirm:$false } | Should-Throw -ExceptionMessage '*already exists*'
+                $null = { New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'ExistingLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Confirm:$false } | Should-Throw -ExceptionMessage '*already exists*'
 
                 Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Scope It -Times 1
             }

@@ -153,7 +153,7 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
                 }
             } -Force
 
-            { New-SqlDscDatabase -ServerObject $mockServerObjectWithExistingDb -Name 'ExistingDatabase' -Force } |
+            $null = { New-SqlDscDatabase -ServerObject $mockServerObjectWithExistingDb -Name 'ExistingDatabase' -Force } |
                 Should-Throw -ExceptionMessage '*already exists*'
         }
     }
@@ -336,7 +336,7 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
                 return @{}
             } -Force
 
-            { New-SqlDscDatabase -ServerObject $mockServerObjectNoSourceDb -Name 'TestSnapshot' -DatabaseSnapshotBaseName 'NonExistentDatabase' -Force } |
+            $null = { New-SqlDscDatabase -ServerObject $mockServerObjectNoSourceDb -Name 'TestSnapshot' -DatabaseSnapshotBaseName 'NonExistentDatabase' -Force } |
                 Should-Throw -ExceptionMessage '*does not exist*'
         }
     }

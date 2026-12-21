@@ -94,7 +94,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 # This test verifies the fix for issue #2070 where Assert-ElevatedUser
                 # would throw an error but the function would continue executing
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage '*This command must run in an elevated PowerShell session*'
             }
 
@@ -120,7 +120,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the MediaPath does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'MediaPath'. The specified executable does not exist."
             }
         }
@@ -147,7 +147,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the InstallFolder does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'InstallFolder'. The parent of the specified install folder does not exist."
             }
         }
@@ -299,7 +299,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
                         Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }
@@ -768,7 +768,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
                         Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }

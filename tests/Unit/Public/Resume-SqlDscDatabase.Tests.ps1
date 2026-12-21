@@ -206,7 +206,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when SetOnline fails' {
-            { Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force } | Should-Throw -ExceptionMessage '*Failed to bring database*online*'
+            $null = { Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force } | Should-Throw -ExceptionMessage '*Failed to bring database*online*'
         }
     }
 }

@@ -129,7 +129,7 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'NT SERVICE\SQLServerReportingServices' } | Should-Throw -FullyQualifiedErrorId 'RSRDBRS0001,Request-SqlDscRSDatabaseRightsScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'NT SERVICE\SQLServerReportingServices' } | Should-Throw -FullyQualifiedErrorId 'RSRDBRS0001,Request-SqlDscRSDatabaseRightsScript'
         }
     }
 
@@ -144,7 +144,7 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
         }
 
         It 'Should throw terminating error for UserName without backslash with IsRemote' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
 
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
                 $MethodName -eq 'GenerateDatabaseRightsScript'
@@ -152,7 +152,7 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
         }
 
         It 'Should throw terminating error for UserName with multiple backslashes with IsRemote' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\SUB\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\SUB\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
 
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
                 $MethodName -eq 'GenerateDatabaseRightsScript'
@@ -160,7 +160,7 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
         }
 
         It 'Should throw terminating error for UserName with only domain with IsRemote' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
 
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
                 $MethodName -eq 'GenerateDatabaseRightsScript'
@@ -168,7 +168,7 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
         }
 
         It 'Should throw terminating error for UserName with only username with IsRemote' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName '\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName '\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,New-ArgumentException'
 
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
                 $MethodName -eq 'GenerateDatabaseRightsScript'

@@ -44,7 +44,7 @@ Describe 'Assert-ManagedServiceType' -Tag 'Private' {
 
                     $mockErrorMessage = $script:localizedData.ManagedServiceType_Assert_WrongServiceType -f 'SqlServerAgent', 'DatabaseEngine'
 
-                    {
+                    $null = {
                         $MockServiceObject |
                             Assert-ManagedServiceType -ServiceType 'SqlServerAgent' -ErrorAction 'Stop'
                     } | Should-Throw -ExceptionMessage $mockErrorMessage
@@ -61,7 +61,7 @@ Describe 'Assert-ManagedServiceType' -Tag 'Private' {
 
                     $mockErrorMessage = $script:localizedData.ManagedServiceType_Assert_WrongServiceType -f 'SqlServerAgent', 'DatabaseEngine'
 
-                    {
+                    $null = {
                         $MockServiceObject |
                             Assert-ManagedServiceType -ServiceType 'SqlServerAgent' -ErrorAction 'SilentlyContinue'
                     } | Should-Throw -ExceptionMessage $mockErrorMessage

@@ -189,7 +189,7 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should throw an error' {
-                { $mockCimInstance | Test-SqlDscRSAccessible } | Should-Throw
+                $null = { $mockCimInstance | Test-SqlDscRSAccessible } | Should-Throw
             }
         }
 

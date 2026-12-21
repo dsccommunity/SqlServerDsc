@@ -78,7 +78,7 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
             # Test the exact error message first
             $expectedMessage = 'Server role ''NonExistentRole'' was not found. (GSDR0001)'
 
-            { Get-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage $expectedMessage
         }
 

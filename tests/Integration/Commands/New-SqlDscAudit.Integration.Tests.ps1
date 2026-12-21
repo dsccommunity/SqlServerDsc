@@ -282,14 +282,14 @@ Describe 'New-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
             $null = New-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -LogType 'ApplicationLog' -Force -ErrorAction 'Stop'
 
             # Then try to create another audit with the same name
-            { New-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -LogType 'ApplicationLog' -Force -ErrorAction 'Stop' } |
+            $null = { New-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -LogType 'ApplicationLog' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw error when path does not exist for file audit' {
             $nonExistentPath = Join-Path -Path $env:TEMP -ChildPath 'NonExistentPath'
 
-            { New-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Path $nonExistentPath -Force -ErrorAction 'Stop' } |
+            $null = { New-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Path $nonExistentPath -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

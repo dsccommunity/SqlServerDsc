@@ -157,7 +157,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -172,7 +172,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -191,7 +191,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -216,7 +216,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error after retrying' {
-            { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
 
             # Should retry once (default RetryCount = 1) plus initial attempt = 2 calls
             Should-Invoke -CommandName Get-CimInstance -Exactly -Times 2
@@ -226,7 +226,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw immediately with -SkipRetry' {
-            { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
 
             # Should not retry
             Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1
@@ -305,7 +305,7 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should retry the specified number of times with specified delay' {
-            { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -RetryCount 3 -RetryDelaySeconds 10 } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -RetryCount 3 -RetryDelaySeconds 10 } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
 
             # 1 initial + 3 retries = 4 calls
             Should-Invoke -CommandName Get-CimInstance -Exactly -Times 4

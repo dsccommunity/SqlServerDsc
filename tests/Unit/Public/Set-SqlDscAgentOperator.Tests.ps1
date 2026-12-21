@@ -58,7 +58,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should throw when no settable parameters are provided' {
             $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
-            { Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -Force } | Should-Throw -ExceptionMessage '*At least one*'
+            $null = { Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -Force } | Should-Throw -ExceptionMessage '*At least one*'
         }
 
         It 'Should successfully execute when at least one settable parameter is provided' {
@@ -139,7 +139,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when operator does not exist' {
-            { Set-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*SQL Agent Operator ''NonExistentOperator'' was not found*'
         }
 
@@ -484,7 +484,7 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when alter operation fails' {
-            { Set-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -EmailAddress 'new@contoso.com' -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -EmailAddress 'new@contoso.com' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Failed to update SQL Agent Operator ''TestOperator''*'
         }
     }

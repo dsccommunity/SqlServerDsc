@@ -22,7 +22,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
                 $script:localizedData.DatabasePermission_MissingDatabase
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
+            $null = { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }
@@ -51,7 +51,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
                 $script:localizedData.DatabasePermission_MissingDatabase
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
+            $null = { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }
@@ -83,7 +83,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
                 $script:localizedData.DatabasePermission_MissingPrincipal
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
+            $null = { Set-SqlDscDatabasePermission -ServerObject $mockServerObject @mockDefaultParameters } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'UnknownUser', 'AdventureWorks')
         }
     }

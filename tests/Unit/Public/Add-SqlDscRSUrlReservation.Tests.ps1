@@ -125,7 +125,7 @@ Describe 'Add-SqlDscRSUrlReservation' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRUR0001,Add-SqlDscRSUrlReservation'
+            $null = { $mockCimInstance | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRUR0001,Add-SqlDscRSUrlReservation'
         }
     }
 
@@ -141,7 +141,7 @@ Describe 'Add-SqlDscRSUrlReservation' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRUR0001,Add-SqlDscRSUrlReservation'
+            $null = { $mockCimInstance | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRUR0001,Add-SqlDscRSUrlReservation'
         }
     }
 

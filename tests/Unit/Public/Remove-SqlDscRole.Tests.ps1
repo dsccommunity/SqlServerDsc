@@ -63,7 +63,7 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         It 'Should throw an error when role does not exist' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -Force } |
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -Force } |
                 Should-Throw '*was not found*'
         }
     }
@@ -112,14 +112,14 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         It 'Should throw an error when trying to remove a built-in role using ServerObject' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'sysadmin' -Force } |
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'sysadmin' -Force } |
                 Should-Throw '*Cannot remove built-in*'
         }
 
         It 'Should throw an error when trying to remove a built-in role using RoleObject' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -RoleObject $mockBuiltInRole -Force } |
+            $null = { Remove-SqlDscRole -RoleObject $mockBuiltInRole -Force } |
                 Should-Throw '*Cannot remove built-in*'
         }
     }
@@ -150,7 +150,7 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         It 'Should throw an error when role removal fails' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'CustomRole' -Force } |
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'CustomRole' -Force } |
                 Should-Throw '*Failed to remove*'
         }
     }

@@ -234,7 +234,7 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
         }
 
         It 'Should throw the correct error when Drop() method fails' {
-            { Remove-SqlDscLogin -Force @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Removal of the login ''TestLogin'' failed*'
+            $null = { Remove-SqlDscLogin -Force @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Removal of the login ''TestLogin'' failed*'
         }
     }
 

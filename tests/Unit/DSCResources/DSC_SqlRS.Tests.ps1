@@ -318,7 +318,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Get-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ReportingServicesNotFound -f $mockDefaultParameters.InstanceName))
+                $null = { Get-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ReportingServicesNotFound -f $mockDefaultParameters.InstanceName))
             }
         }
     }
@@ -642,7 +642,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
                     $parameters = @{ InstanceName = $mockNamedInstanceName; DatabaseServerName = $mockReportingServicesDatabaseServerName; DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName }
-                    { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0003*'
+                    $null = { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0003*'
                 }
                 Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Get-SqlDscRSDatabaseInstallation -Exactly -Times 1 -Scope It
@@ -682,7 +682,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                         $expectedError = '*ReportServer*SERVER\INSTANCE*VIEW ANY DATABASE*DSC_SQLRS0004*'
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                     }
 
                     Should-Invoke -CommandName Set-SqlDscRSVirtualDirectory -Exactly -Times 0 -Scope It
@@ -779,7 +779,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                             $expectedError = '*LOCALSERVER\INSTANCE*INITIALIZEDSERVER\INSTANCE*Scale-out Deployment*Add Server*DSC_SQLRS0003*'
 
-                            { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
+                            $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                         }
 
                         Should-Invoke -CommandName Get-SqlDscRSDatabaseInstallation -Exactly -Scope It -Times 1
@@ -821,7 +821,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                         $expectedError = '*ReportServer*SERVER\INSTANCE*schema could not be verified*will not run*DSC_SQLRS0005*'
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                     }
 
                     Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
@@ -918,7 +918,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                             $expectedError = '*LOCALSERVER\INSTANCE*INITIALIZEDSERVER\INSTANCE*Scale-out Deployment*Add Server*DSC_SQLRS0003*'
 
-                            { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
+                            $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage $expectedError
                         }
 
                         Should-Invoke -CommandName Get-SqlDscRSDatabaseInstallation -Exactly -Scope It -Times 1
@@ -1084,7 +1084,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                                 DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName
                             }
 
-                            { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Database already exists*'
+                            $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Database already exists*'
                         }
 
                         Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
@@ -1111,7 +1111,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                             Encrypt              = 'Mandatory'
                         }
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + $script:localizedData.TestFailedAfterSet)
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + $script:localizedData.TestFailedAfterSet)
 
                         Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter {
                             $PesterBoundParameters.Keys -contains 'Encrypt'
@@ -1138,7 +1138,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                             UseSsl               = $true
                         }
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw ('*' + 'Unable to find WMI object Win32_OperatingSystem.')
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw ('*' + 'Unable to find WMI object Win32_OperatingSystem.')
                     }
                 }
             }
@@ -1198,7 +1198,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                             DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName
                         }
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ServiceNameIsNullOrEmpty -f $mockNamedInstanceName))
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ServiceNameIsNullOrEmpty -f $mockNamedInstanceName))
                     }
                 }
 
@@ -1236,7 +1236,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                             DatabaseInstanceName = $mockReportingServicesDatabaseNamedInstanceName
                         }
 
-                        { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ServiceNameIsNullOrEmpty -f $mockNamedInstanceName))
+                        $null = { Set-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ServiceNameIsNullOrEmpty -f $mockNamedInstanceName))
                     }
                 }
             }
@@ -1459,7 +1459,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                             $parameters.Remove('DatabaseName')
                         }
 
-                        { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0006*'
+                        $null = { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0006*'
 
                         Should-Invoke -CommandName Request-SqlDscRSDatabaseScript -Exactly -Scope It -Times 0
                         Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Scope It -Times 0
@@ -1510,7 +1510,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $parameters = $testParameters.Clone()
                     $parameters.DatabaseServerName = 'NEW_SERVER'
 
-                    { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0007*'
+                    $null = { Set-TargetResource @parameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0007*'
                     Should-Invoke -CommandName Request-SqlDscRSDatabaseRightsScript -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Set-SqlDscRSDatabaseConnection -Exactly -Times 0 -Scope It
                     Should-Invoke -CommandName Set-SqlDscRSVirtualDirectory -Exactly -Times 0 -Scope It
@@ -2193,7 +2193,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                     @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 0 }) }) }
                 }
             }
-            { Test-TargetResource @availabilityParameters -StatementTimeout $Timeout } | Should-Throw -ExceptionMessage '*DSC_SQLRS0005*'
+            $null = { Test-TargetResource @availabilityParameters -StatementTimeout $Timeout } | Should-Throw -ExceptionMessage '*DSC_SQLRS0005*'
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 2 -Scope It -ParameterFilter {
                 $StatementTimeout -eq $Timeout -and $PassThru
             }
@@ -2208,7 +2208,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
 
         It 'Should propagate a SQL connection failure without accepting WMI state' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith { throw 'SQL unavailable' }
-            { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*SQL unavailable*'
+            $null = { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*SQL unavailable*'
         }
 
         It 'Should reject absent markers with metadata visibility <CanInspect> and error <ErrorCode>' -ForEach @(
@@ -2225,7 +2225,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                     @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 0 }) }) }
                 }
             }
-            { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage "*$ErrorCode*"
+            $null = { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage "*$ErrorCode*"
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Times 1 -Scope It -ParameterFilter {
                 $PassThru -and $Query -match 'ConfigurationInfo.*IS NOT NULL AND OBJECT_ID\(.*Catalog.*IS NOT NULL'
             }
@@ -2239,14 +2239,14 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith {
                 @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 0; CanViewAnyDatabase = 1 }) }) }
             }
-            { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0006*'
+            $null = { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0006*'
         }
 
         It 'Should fail closed when missing-catalog visibility is uncertain' {
             Mock -CommandName Invoke-SqlDscQuery -MockWith {
                 @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 0; CanViewAnyDatabase = 0 }) }) }
             }
-            { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0004*'
+            $null = { Test-TargetResource @availabilityParameters } | Should-Throw -ExceptionMessage '*DSC_SQLRS0004*'
         }
 
         It 'Should allow an uninitialized node to request greenfield creation' {

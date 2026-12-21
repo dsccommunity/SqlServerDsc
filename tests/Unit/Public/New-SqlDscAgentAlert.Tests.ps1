@@ -214,7 +214,7 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         It 'Should throw error' {
-            { New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'ExistingAlert' -Severity 16 } |
+            $null = { New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'ExistingAlert' -Severity 16 } |
                 Should-Throw -ExceptionMessage '*already exists*'
         }
     }

@@ -320,7 +320,7 @@ Describe 'SqlServerDsc.Common\Restart-SqlService' -Tag 'RestartSqlService' {
 
                     $mockErrorMessage.Exception.Message | Should-BeTruthy
 
-                    {
+                    $null = {
                         Restart-SqlService -ServerName (Get-ComputerName) -InstanceName 'MSSQLSERVER' -Timeout 4 -SkipClusterCheck
                     } | Should-Throw -ExceptionMessage $mockErrorMessage
 
@@ -381,7 +381,7 @@ Describe 'SqlServerDsc.Common\Restart-SqlService' -Tag 'RestartSqlService' {
 
                     $mockErrorMessage.Exception.Message | Should-BeTruthy
 
-                    {
+                    $null = {
                         Restart-SqlService -ServerName (Get-ComputerName) -InstanceName 'MSSQLSERVER' -Timeout 4 -SkipClusterCheck
                     } | Should-Throw -ExceptionMessage $mockErrorMessage
 

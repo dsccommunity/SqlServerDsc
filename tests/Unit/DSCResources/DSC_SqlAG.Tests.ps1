@@ -518,7 +518,7 @@ Describe 'SqlAG\Set-TargetResource' {
 
                     $mockErrorMessage = Get-InvalidOperationRecord -Message ($script:localizedData.NotPrimaryReplica -f $setTargetResourceParameters.ServerName, $setTargetResourceParameters.Name, 'Server2')
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -555,7 +555,7 @@ Describe 'SqlAG\Set-TargetResource' {
                     ($script:localizedData.FailedRemoveAvailabilityGroup -f $setTargetResourceParameters.Name, $setTargetResourceParameters.InstanceName) + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -598,7 +598,7 @@ Describe 'SqlAG\Set-TargetResource' {
                     $script:localizedData.HadrNotEnabled # cSpell: disable-line
                 )
 
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -635,7 +635,7 @@ Describe 'SqlAG\Set-TargetResource' {
                     $script:localizedData.DatabaseMirroringEndpointNotFound -f 'ServerWithoutEndpoint\MSSQLSERVER'
                 )
 
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -782,7 +782,7 @@ Describe 'SqlAG\Set-TargetResource' {
                         ($script:localizedData.FailedCreateAvailabilityGroupReplica -f $setTargetResourceParameters.ServerName, $setTargetResourceParameters.InstanceName) + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -837,7 +837,7 @@ Describe 'SqlAG\Set-TargetResource' {
                         ($script:localizedData.FailedCreateAvailabilityGroup -f $setTargetResourceParameters.Name, $setTargetResourceParameters.InstanceName) + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {

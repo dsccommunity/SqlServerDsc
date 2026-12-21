@@ -95,7 +95,7 @@ Describe 'Disable-SqlDscLogin' -Tag 'Public' {
             }
 
             It 'Should throw a terminating error when login is not found' {
-                { Disable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } | Should-Throw
+                $null = { Disable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } | Should-Throw
 
                 Should-Invoke -CommandName Get-SqlDscLogin -Exactly -ParameterFilter {
                     $ServerObject -eq $mockServerObject -and $Name -eq 'NonExistent'

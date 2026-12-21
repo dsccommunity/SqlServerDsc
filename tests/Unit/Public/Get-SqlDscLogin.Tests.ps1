@@ -65,7 +65,7 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'TestLogin')
             }
         }

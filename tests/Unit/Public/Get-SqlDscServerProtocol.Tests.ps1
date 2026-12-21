@@ -267,7 +267,7 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
 
         It 'Should throw an error when instance is not found' {
-            { Get-SqlDscServerProtocol -InstanceName 'NONEXISTENT' -ProtocolName 'TcpIp' } | Should-Throw '*Could not find SQL Server instance*'
+            $null = { Get-SqlDscServerProtocol -InstanceName 'NONEXISTENT' -ProtocolName 'TcpIp' } | Should-Throw '*Could not find SQL Server instance*'
         }
     }
 
@@ -292,11 +292,11 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
 
         It 'Should throw an error when protocol is not found' {
-            { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } | Should-Throw '*Could not find server protocol*'
+            $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } | Should-Throw '*Could not find server protocol*'
         }
 
         It 'Should throw terminating error with correct error record properties when protocol is not found' {
-            { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } | Should-Throw -FullyQualifiedErrorId 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
+            $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } | Should-Throw -FullyQualifiedErrorId 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
         }
     }
 

@@ -250,12 +250,12 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
         }
 
         It 'Should throw error when using DatabaseObject with unsupported edition' {
-            { New-SqlDscDatabaseSnapshot -DatabaseObject $mockDatabaseObject -Name 'TestSnapshot' -Force } |
+            $null = { New-SqlDscDatabaseSnapshot -DatabaseObject $mockDatabaseObject -Name 'TestSnapshot' -Force } |
                 Should-Throw -ExceptionMessage '*not supported*'
         }
 
         It 'Should not call New-SqlDscDatabase when edition is not supported' {
-            { New-SqlDscDatabaseSnapshot -ServerObject $mockServerObjectStandard -Name 'TestSnapshot' -DatabaseName 'MyDatabase' -Force } |
+            $null = { New-SqlDscDatabaseSnapshot -ServerObject $mockServerObjectStandard -Name 'TestSnapshot' -DatabaseName 'MyDatabase' -Force } |
                 Should-Throw
 
             Should-Invoke -CommandName 'New-SqlDscDatabase' -Exactly -Times 0

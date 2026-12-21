@@ -269,7 +269,7 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         }
 
         It 'Should throw error when SetSnapshotIsolation() fails' {
-            { Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force } |
+            $null = { Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force } |
                 Should-Throw -ExceptionMessage '*Failed to enable snapshot isolation for database*'
         }
     }
@@ -286,7 +286,7 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         }
 
         It 'Should throw error when database does not exist' {
-            { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
+            $null = { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
                 Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }

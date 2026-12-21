@@ -249,7 +249,7 @@ Describe 'Set-SqlDscRSSmtpConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Set-SqlDscRSSmtpConfiguration -SmtpServer 'smtp.example.com' -SenderEmailAddress 'reports@example.com' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSC0001,Set-SqlDscRSSmtpConfiguration'
+            $null = { $mockCimInstance | Set-SqlDscRSSmtpConfiguration -SmtpServer 'smtp.example.com' -SenderEmailAddress 'reports@example.com' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSC0001,Set-SqlDscRSSmtpConfiguration'
         }
     }
 

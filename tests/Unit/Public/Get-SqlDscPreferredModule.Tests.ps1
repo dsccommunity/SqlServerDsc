@@ -65,7 +65,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                         $script:localizedData.PreferredModule_ModuleNotFound
                     }
 
-                    { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
+                    $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
                 }
             }
         }
@@ -247,7 +247,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                         $script:localizedData.PreferredModule_ModuleNotFound
                     }
 
-                    { Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
+                    $null = { Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
                 }
             }
         }
@@ -385,7 +385,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }
@@ -443,7 +443,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }
@@ -501,7 +501,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }

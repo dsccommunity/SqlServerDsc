@@ -187,7 +187,7 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when using ErrorAction Stop' {
-            {
+            $null = {
                 Get-SqlDscSetupLog -Path 'C:\NonExistentPath' -ErrorAction 'Stop'
             } | Should-Throw -FullyQualifiedErrorId 'GSDSL0006,Get-SqlDscSetupLog'
         }

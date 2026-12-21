@@ -164,7 +164,7 @@ Describe 'Start-SqlDscRSWindowsService' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Start-SqlDscRSWindowsService -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSWS0001,Start-SqlDscRSWindowsService'
+            $null = { $mockCimInstance | Start-SqlDscRSWindowsService -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSWS0001,Start-SqlDscRSWindowsService'
         }
     }
 }

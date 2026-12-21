@@ -96,7 +96,7 @@ Describe 'Deny-SqlDscServerPermission' -Tag 'Public' {
             InModuleScope -Parameters @{
                 mockLogin = $mockLogin
             } -ScriptBlock {
-                { Deny-SqlDscServerPermission -Login $mockLogin -Permission ConnectSql -Force } |
+                $null = { Deny-SqlDscServerPermission -Login $mockLogin -Permission ConnectSql -Force } |
                     Should-Throw -ExceptionMessage '*Failed to deny server permissions*'
             }
         }

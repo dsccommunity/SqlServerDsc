@@ -12,11 +12,11 @@ param ()
 Describe 'SqlServerDsc.Common\Split-FullSqlInstanceName' -Tag 'SplitFullSqlInstanceName' {
     Context 'When the "FullSqlInstanceName" parameter is not supplied' {
         It 'Should throw when the "FullSqlInstanceName" parameter is $null' {
-            { Split-FullSqlInstanceName -FullSqlInstanceName $null } | Should-Throw
+            $null = { Split-FullSqlInstanceName -FullSqlInstanceName $null } | Should-Throw
         }
 
         It 'Should throw when the "FullSqlInstanceName" parameter is an empty string' {
-            { Split-FullSqlInstanceName -FullSqlInstanceName '' } | Should-Throw
+            $null = { Split-FullSqlInstanceName -FullSqlInstanceName '' } | Should-Throw
         }
     }
 

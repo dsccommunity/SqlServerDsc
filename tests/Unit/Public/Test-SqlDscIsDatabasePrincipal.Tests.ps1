@@ -19,7 +19,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         }
 
         It 'Should throw the correct error' {
-            { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
+            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }

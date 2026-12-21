@@ -24,7 +24,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscServerPermission -ServerObject $mockServerObject -Name 'UnknownUser' -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscServerPermission -ServerObject $mockServerObject -Name 'UnknownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'UnknownUser', 'MockInstance')
             }
         }
@@ -404,7 +404,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
             }
 
             It 'Should throw an error when principal is not found as login' {
-                { Get-SqlDscServerPermission -ServerObject $mockServerObject -Name 'NotALogin' -PrincipalType 'Login' -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscServerPermission -ServerObject $mockServerObject -Name 'NotALogin' -PrincipalType 'Login' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'NotALogin', 'MockInstance')
             }
         }

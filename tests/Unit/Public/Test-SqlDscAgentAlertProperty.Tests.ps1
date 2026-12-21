@@ -91,7 +91,7 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should throw an error when no property parameters are specified' {
-            { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' } |
+            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' } |
                 Should-Throw
 
             Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ModuleName $script:moduleName -Times 1
@@ -203,7 +203,7 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should call parameter validation with both severity and message ID and throw' {
-            { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -MessageId 50001 } |
+            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -MessageId 50001 } |
                 Should-Throw
 
             Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ModuleName $script:moduleName -Times 2

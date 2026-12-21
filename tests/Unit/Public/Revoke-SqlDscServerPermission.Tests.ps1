@@ -94,7 +94,7 @@ Describe 'Revoke-SqlDscServerPermission' -Tag 'Public' {
         }
 
         It 'Should throw a descriptive error when operation fails' {
-            { Revoke-SqlDscServerPermission -Login $script:mockLogin -Permission 'ConnectSql' -Force } |
+            $null = { Revoke-SqlDscServerPermission -Login $script:mockLogin -Permission 'ConnectSql' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to revoke server permissions*'
         }
     }

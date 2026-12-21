@@ -236,7 +236,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 1*Extended error message*'
             }
 
@@ -264,7 +264,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 2*Error property message*'
             }
         }
@@ -290,7 +290,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 3*Fallback error message*'
             }
         }
@@ -316,7 +316,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 4*No error details were returned*'
             }
         }
@@ -337,7 +337,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*Connection failure*'
             }
 
@@ -365,7 +365,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -SkipRetry } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -SkipRetry } |
                     Should-Throw -ExceptionMessage '*TestMethod*Single attempt failure*'
             }
 
@@ -392,7 +392,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 5 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 5 } |
                     Should-Throw
             }
 
@@ -407,7 +407,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryDelaySeconds 60 -RetryCount 2 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryDelaySeconds 60 -RetryCount 2 } |
                     Should-Throw
             }
 
@@ -436,7 +436,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 0 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 0 } |
                     Should-Throw -ExceptionMessage '*TestMethod*No retry failure*'
             }
 

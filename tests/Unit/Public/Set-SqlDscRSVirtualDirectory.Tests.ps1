@@ -125,7 +125,7 @@ Describe 'Set-SqlDscRSVirtualDirectory' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Set-SqlDscRSVirtualDirectory -Application 'ReportServerWebService' -VirtualDirectory 'ReportServer' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSVD0001,Set-SqlDscRSVirtualDirectory'
+            $null = { $mockCimInstance | Set-SqlDscRSVirtualDirectory -Application 'ReportServerWebService' -VirtualDirectory 'ReportServer' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSVD0001,Set-SqlDscRSVirtualDirectory'
         }
     }
 

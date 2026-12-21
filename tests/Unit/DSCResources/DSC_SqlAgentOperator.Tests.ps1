@@ -153,7 +153,7 @@ Describe 'DSC_SqlAgentOperator\Get-TargetResource' -Tag 'Get' {
 
                 $errorMessage = $script:localizedData.ConnectServerFailed -f $mockServerName, $mockInstanceName
 
-                { Get-TargetResource @testParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
+                $null = { Get-TargetResource @testParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
             }
         }
     }
@@ -568,7 +568,7 @@ Describe 'DSC_SqlAgentOperator\Set-TargetResource' -Tag 'Set' {
                         Using wildcard for comparison due to that the mock throws and adds
                         the mocked exception message on top of the original message.
                     #>
-                    { Set-TargetResource @setParameters } |
+                    $null = { Set-TargetResource @setParameters } |
                         Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
 
@@ -598,7 +598,7 @@ Describe 'DSC_SqlAgentOperator\Set-TargetResource' -Tag 'Set' {
                         Using wildcard for comparison due to that the mock throws and adds
                         the mocked exception message on top of the original message.
                     #>
-                    { Set-TargetResource @setParameters } |
+                    $null = { Set-TargetResource @setParameters } |
                         Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
 
@@ -627,7 +627,7 @@ Describe 'DSC_SqlAgentOperator\Set-TargetResource' -Tag 'Set' {
                         Using wildcard for comparison due to that the mock throws and adds
                         the mocked exception message on top of the original message.
                     #>
-                    { Set-TargetResource @setParameters } |
+                    $null = { Set-TargetResource @setParameters } |
                         Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
 
@@ -653,7 +653,7 @@ Describe 'DSC_SqlAgentOperator\Set-TargetResource' -Tag 'Set' {
 
                     $errorMessage = $script:localizedData.ConnectServerFailed -f $mockServerName, $mockInstanceName
 
-                    { Set-TargetResource @setParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
+                    $null = { Set-TargetResource @setParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
                 }
             }
         }

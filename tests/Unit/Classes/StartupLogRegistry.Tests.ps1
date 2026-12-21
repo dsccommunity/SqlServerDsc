@@ -44,7 +44,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
 
         Context 'When constructing the reader without a Parameters key' {
             It 'Should fail before returning a reader' {
-                { $registryType::new($hive, 'TEST') } | Should-Throw -ExceptionMessage '*SLR0004*'
+                $null = { $registryType::new($hive, 'TEST') } | Should-Throw -ExceptionMessage '*SLR0004*'
             }
         }
 
@@ -55,7 +55,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $parameters.SetValue('SQLArg4', '-lC:\Other\mastlog.ldf')
                 $reader = $registryType::new($hive, 'TEST')
 
-                { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
+                $null = { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
             }
         }
 
@@ -66,7 +66,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $parameters.SetValue('SQLArg5', $bytes, [Microsoft.Win32.RegistryValueKind]::Binary)
                 $reader = $registryType::new($hive, 'TEST')
 
-                { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
+                $null = { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
             }
         }
 
@@ -140,7 +140,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                     $replacement = '-lC:\Other\mastlog.ldf'
                     $parameters.SetValue('SQLArg5', $replacement)
 
-                    { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
+                    $null = { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
 
                     $parameters.GetValue('SQLArg5') | Should-BeString -CaseSensitive $replacement
                 }
@@ -157,7 +157,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $reader.Dispose()
 
                 $handle.IsClosed | Should-BeTrue
-                { $reader.Read() } | Should-Throw
+                $null = { $reader.Read() } | Should-Throw
             }
         }
     }
@@ -215,7 +215,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
 
         It 'Should reject an embedded null character' {
             $bytes = [System.Text.Encoding]::Unicode.GetBytes('-lfile' + [System.Char] 0 + '.ldf')
-            { $registryType::Inspect('SQLArg2', 1, $bytes, $bytes.Length) } | Should-Throw
+            $null = { $registryType::Inspect('SQLArg2', 1, $bytes, $bytes.Length) } | Should-Throw
         }
     }
 }

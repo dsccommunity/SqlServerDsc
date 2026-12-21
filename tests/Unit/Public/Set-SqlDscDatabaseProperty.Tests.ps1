@@ -87,7 +87,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         It 'Should throw error when database does not exist' {
             $script:mockAlterCalled = $false
 
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*not found*' -FullyQualifiedErrorId 'GSDD0001,Get-SqlDscDatabase'
 
             $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not have been called when database does not exist'
@@ -150,7 +150,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw error when CompatibilityLevel is invalid for SQL Server version' {
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -CompatibilityLevel 'Version80' -Force } |
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -CompatibilityLevel 'Version80' -Force } |
                 Should-Throw -ExceptionMessage '*not a valid compatibility level*' -FullyQualifiedErrorId 'SSDD0002,Set-SqlDscDatabaseProperty'
         }
 
@@ -208,7 +208,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw error when Collation is invalid' {
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'InvalidCollation' -Force } |
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'InvalidCollation' -Force } |
                 Should-Throw -ExceptionMessage '*not a valid collation*' -FullyQualifiedErrorId 'SSDD0003,Set-SqlDscDatabaseProperty'
         }
 
@@ -309,7 +309,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw terminating error when Alter() fails' {
-            { Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force } |
+            $null = { Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to set properties*' -FullyQualifiedErrorId 'SSDD0004,Set-SqlDscDatabaseProperty'
         }
     }

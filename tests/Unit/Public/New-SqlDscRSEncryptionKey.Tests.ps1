@@ -90,7 +90,7 @@ Describe 'New-SqlDscRSEncryptionKey' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | New-SqlDscRSEncryptionKey -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'NSRSEK0001,New-SqlDscRSEncryptionKey'
+            $null = { $mockCimInstance | New-SqlDscRSEncryptionKey -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'NSRSEK0001,New-SqlDscRSEncryptionKey'
         }
     }
 

@@ -879,7 +879,7 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
                     $mockSqlDatabaseInstance.localizedData.CatalogCollationCannotBeChanged
                 )
 
-                {
+                $null = {
                     $script:mockSqlDatabaseInstance.AssertProperties(
                         @{
                             CatalogCollation = 'SqlLatin1GeneralCp1CiAs'
@@ -921,7 +921,7 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
                     $mockSqlDatabaseInstance.localizedData.IsLedgerCannotBeChanged
                 )
 
-                {
+                $null = {
                     $script:mockSqlDatabaseInstance.AssertProperties(
                         @{
                             IsLedger = $true
@@ -962,7 +962,7 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
                     $mockSqlDatabaseInstance.localizedData.InvalidCollation -f 'Invalid_Collation', 'NamedInstance'
                 )
 
-                {
+                $null = {
                     $script:mockSqlDatabaseInstance.AssertProperties(
                         @{
                             Collation = 'Invalid_Collation'
@@ -1000,7 +1000,7 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
                     $mockSqlDatabaseInstance.localizedData.InvalidCompatibilityLevel -f 'Version80', 'NamedInstance'
                 )
 
-                {
+                $null = {
                     $script:mockSqlDatabaseInstance.AssertProperties(
                         @{
                             CompatibilityLevel = 'Version80'

@@ -62,7 +62,7 @@ Describe 'Mounted integration media readiness' {
 
         It 'Times out with the last missing-volume observation and caps the final delay' {
             Mock Get-Volume { @() }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 2.5 -PollIntervalSeconds 2 } |
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 2.5 -PollIntervalSeconds 2 } |
                 Should-Throw '*No volume*'
             $script:elapsed | Should-Be 2.5
             Should-Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Milliseconds -eq 500 }
@@ -70,29 +70,29 @@ Describe 'Mounted integration media readiness' {
 
         It 'Reports a missing drive letter at timeout' {
             Mock Get-Volume { [PSCustomObject] @{ DriveLetter = $null } }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*drive letter*'
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*drive letter*'
         }
 
         It 'Reports inaccessible setup.exe at timeout' {
             Mock Test-Path { $false }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*setup.exe*'
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image -TimeoutSeconds 1 } | Should-Throw '*setup.exe*'
         }
 
         It 'Rejects ambiguous drive volumes without polling' {
             Mock Get-Volume { @([PSCustomObject] @{ DriveLetter = 'R' }, [PSCustomObject] @{ DriveLetter = 'S' }) }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*ambiguous*'
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*ambiguous*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
 
         It 'Propagates unexpected storage failures immediately' {
             Mock Get-Volume { throw 'storage-inspection-denied' }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*storage-inspection-denied*'
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*storage-inspection-denied*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
 
         It 'Propagates access errors instead of waiting for setup.exe' {
             Mock Test-Path { throw [System.UnauthorizedAccessException]::new('setup-access-denied') }
-            { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*setup-access-denied*'
+            $null = { Wait-SqlIntegrationMediaVolume -DiskImage $image } | Should-Throw '*setup-access-denied*'
             Should-Invoke Start-Sleep -Times 0 -Exactly
         }
     }

@@ -30,7 +30,7 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Backup_SqlDscDatabase_NotFound -f 'NonExistentDatabase'
             }
 
-            { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -BackupFile 'C:\Backups\Test.bak' -Force } |
+            $null = { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -BackupFile 'C:\Backups\Test.bak' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'BSDD0001,Backup-SqlDscDatabase'
         }
     }
@@ -58,7 +58,7 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Database_Backup_LogBackupSimpleRecoveryModel -f 'SimpleDatabase'
             }
 
-            { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'SimpleDatabase' -BackupFile 'C:\Backups\Test.trn' -BackupType 'Log' -Force } |
+            $null = { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'SimpleDatabase' -BackupFile 'C:\Backups\Test.trn' -BackupType 'Log' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'BSDD0002,Backup-SqlDscDatabase'
         }
     }
@@ -86,7 +86,7 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Database_Backup_DatabaseNotOnline -f 'OfflineDatabase', 'Offline'
             }
 
-            { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'OfflineDatabase' -BackupFile 'C:\Backups\Test.bak' -Force } |
+            $null = { Backup-SqlDscDatabase -ServerObject $mockServerObject -Name 'OfflineDatabase' -BackupFile 'C:\Backups\Test.bak' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'BSDD0003,Backup-SqlDscDatabase'
         }
     }

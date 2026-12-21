@@ -104,7 +104,7 @@ Describe 'Set-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
             $newGuid = [System.Guid]::NewGuid().ToString()
 
             # Attempt to modify the audit GUID without AllowAuditGuidChange should throw an error
-            { Set-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -AuditGuid $newGuid -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -AuditGuid $newGuid -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
@@ -160,7 +160,7 @@ Describe 'Set-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
         }
 
         It 'Should throw error when trying to modify non-existent audit' {
-            { Set-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -QueueDelay 5000 -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -QueueDelay 5000 -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

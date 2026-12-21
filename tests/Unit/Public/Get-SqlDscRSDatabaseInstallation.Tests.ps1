@@ -94,7 +94,7 @@ Describe 'Get-SqlDscRSDatabaseInstallation' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Get-SqlDscRSDatabaseInstallation } | Should-Throw -FullyQualifiedErrorId 'GSRSDI0001,Get-SqlDscRSDatabaseInstallation'
+            $null = { $mockCimInstance | Get-SqlDscRSDatabaseInstallation } | Should-Throw -FullyQualifiedErrorId 'GSRSDI0001,Get-SqlDscRSDatabaseInstallation'
         }
     }
 

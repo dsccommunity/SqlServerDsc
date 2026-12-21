@@ -76,7 +76,7 @@ Describe 'Get-OperatingSystem' -Tag 'Private' {
 
         It 'Should throw a terminating error' {
             InModuleScope -ScriptBlock {
-                { Get-OperatingSystem } | Should-Throw -FullyQualifiedErrorId 'GOS0001,Get-OperatingSystem'
+                $null = { Get-OperatingSystem } | Should-Throw -FullyQualifiedErrorId 'GOS0001,Get-OperatingSystem'
             }
         }
     }

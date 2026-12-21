@@ -246,7 +246,7 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when SetOffline fails' {
-            { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to take database*offline*'
+            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to take database*offline*'
         }
 
         It 'Should throw a terminating error when KillAllProcesses fails' {
@@ -255,7 +255,7 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
                 throw 'Failed to kill processes'
             } -Force
 
-            { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to kill processes*'
+            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to kill processes*'
         }
     }
 }
