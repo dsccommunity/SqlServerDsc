@@ -236,6 +236,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     distributor is local.
     The SQL Server 2022 test verifies the connection type and
     instance name with the stub in `SMO.cs`.
+    Tests now discard unused error records from `Should-Throw` so they
+    do not appear in the test output.
   - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
     `BeforeEach` into each affected `It` block. Unit tests enable strict mode
     version 1.0 before calling the functions under test in `InModuleScope`.

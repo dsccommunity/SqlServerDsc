@@ -235,7 +235,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                {
+                $null = {
                     Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection `
                         -TimeoutSeconds 0.05 -PollIntervalSeconds 0.01
                 } |
@@ -255,7 +255,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -273,7 +273,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -316,7 +316,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$($script:mockAgentConnection.QueryError)*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -366,7 +366,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -384,7 +384,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -403,7 +403,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -422,7 +422,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -441,7 +441,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -460,7 +460,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
+                $null = { Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection } |
                     Should-Throw -ExceptionMessage "*$expectedMessage*"
 
                 $script:mockAgentConnection.QueryCount | Should-Be 1
@@ -476,7 +476,7 @@ Describe 'Wait-SqlReplicationAgent' {
 
                 Set-StrictMode -Version 1.0
 
-                {
+                $null = {
                     Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection `
                         -TimeoutSeconds 0.05 -PollIntervalSeconds 0.01
                 } |
@@ -604,7 +604,7 @@ Describe 'Set-TargetResource - SQL Agent readiness' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Set-TargetResource @script:mockAgentSetParameters } |
+                $null = { Set-TargetResource @script:mockAgentSetParameters } |
                     Should-Throw -ExceptionType ([System.TimeoutException])
 
                 $script:mockAgentEvents.Count | Should-Be 0
@@ -632,7 +632,7 @@ Describe 'Set-TargetResource - SQL Agent readiness' {
 
                 Set-StrictMode -Version 1.0
 
-                { Set-TargetResource @script:mockAgentSetParameters } |
+                $null = { Set-TargetResource @script:mockAgentSetParameters } |
                     Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
                 ($script:mockAgentEvents -join ',') | Should-Be 'wait:PUBLISHER'
@@ -1330,7 +1330,8 @@ Describe 'DSC_SqlReplication' {
 
                     Set-StrictMode -Version 1.0
 
-                    { Set-TargetResource @script:mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Set-TargetResource @script:mockTestParameters } |
+                        Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
         }
