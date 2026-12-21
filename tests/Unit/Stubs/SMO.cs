@@ -915,6 +915,8 @@ namespace Microsoft.SqlServer.Management.Smo
         public string DefaultFileGroup = "PRIMARY";
         public string DefaultFileStreamFileGroup = "FileStreamGroup";
         public string DefaultFullTextCatalog = "TestCatalog";
+        public FullTextCatalogCollection FullTextCatalogs = new FullTextCatalogCollection();
+        public int SetDefaultFullTextCatalogCalls;
         public string DefaultSchema = "dbo";
         public string FilestreamDirectoryName = "TestDirectory";
         public string MirroringPartner = "TestPartner";
@@ -1036,8 +1038,12 @@ namespace Microsoft.SqlServer.Management.Smo
         {
         }
 
+        public int SetDefaultFileGroupCalls { get; private set; }
+        public int SetDefaultFileStreamFileGroupCalls { get; private set; }
+
         public void SetDefaultFileGroup( string fileGroupName )
         {
+            SetDefaultFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default filegroup");
@@ -1047,6 +1053,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFileStreamFileGroup( string fileGroupName )
         {
+            SetDefaultFileStreamFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default FILESTREAM filegroup");
@@ -1056,11 +1063,19 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFullTextCatalog( string catalogName )
         {
+            SetDefaultFullTextCatalogCalls++;
             if (catalogName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default Full-Text catalog");
             }
             this.DefaultFullTextCatalog = catalogName;
+            FullTextCatalogs.StoredDefault = catalogName;
+            // SMO updates the chosen catalog but leaves the previous flag cached.
+            var catalog = FullTextCatalogs[catalogName];
+            if (catalog != null)
+            {
+                catalog.IsDefault = true;
+            }
         }
 
         public void SetSnapshotIsolation( bool enable )
@@ -1084,6 +1099,13 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             this.Status = DatabaseStatus.Offline;
         }
+    }
+
+    public enum FileGroupType
+    {
+        RowsFileGroup = 0,
+        FileStreamDataFileGroup = 2,
+        MemoryOptimizedDataFileGroup = 3
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.FileGroup
@@ -1115,9 +1137,57 @@ namespace Microsoft.SqlServer.Management.Smo
         public DataFileCollection Files { get; set; }
         public bool ReadOnly { get; set; }
         public bool IsDefault { get; set; }
+        public FileGroupType FileGroupType { get; set; }
 
         public void Create()
         {
+        }
+    }
+
+    public class FullTextCatalog
+    {
+        public string Name;
+        public bool IsDefault;
+
+        public FullTextCatalog(Database database, string name)
+        {
+            Name = name;
+        }
+    }
+
+    public class FullTextCatalogCollection : Collection<FullTextCatalog>
+    {
+        public string StoredDefault;
+        public string StoredDefaultAfterFirstRefresh;
+        public int FailOnRefreshCall;
+        public int RefreshChildObjectsCalls { get; private set; }
+
+        public FullTextCatalog this[string name]
+        {
+            get { return this.FirstOrDefault(catalog => catalog.Name == name); }
+        }
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                RefreshChildObjectsCalls++;
+                if (RefreshChildObjectsCalls == FailOnRefreshCall)
+                {
+                    throw new InvalidOperationException("Catalog refresh failed.");
+                }
+
+                foreach (var catalog in this)
+                {
+                    catalog.IsDefault = catalog.Name == StoredDefault;
+                }
+
+                // Simulate another session changing the default after the first read.
+                if (RefreshChildObjectsCalls == 1 && StoredDefaultAfterFirstRefresh != null)
+                {
+                    StoredDefault = StoredDefaultAfterFirstRefresh;
+                }
+            }
         }
     }
 
@@ -1127,6 +1197,29 @@ namespace Microsoft.SqlServer.Management.Smo
     //  New-SqlDscDatabaseSnapshot.Tests.ps1
     public class FileGroupCollection : Collection<FileGroup>
     {
+        public int RefreshChildObjectsCalls { get; private set; }
+        public FileGroup DefaultAfterFirstRefresh;
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                RefreshChildObjectsCalls++;
+
+                // Simulate another connection changing the default during confirmation.
+                if (RefreshChildObjectsCalls == 2 && DefaultAfterFirstRefresh != null)
+                {
+                    foreach (FileGroup group in this)
+                    {
+                        if (group.FileGroupType == DefaultAfterFirstRefresh.FileGroupType)
+                        {
+                            group.IsDefault = group == DefaultAfterFirstRefresh;
+                        }
+                    }
+                }
+            }
+        }
+
         public FileGroup this[string name]
         {
             get
@@ -1386,6 +1479,13 @@ namespace Microsoft.SqlServer.Management.Smo
     //  SqlAGDatabase
     public class DatabaseCollection : Collection<Database>
     {
+        public int RefreshCalls { get; private set; }
+
+        public void Refresh()
+        {
+            RefreshCalls++;
+        }
+
         public Database this[string name]
         {
             get

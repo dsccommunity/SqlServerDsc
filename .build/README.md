@@ -1,6 +1,7 @@
-# .build scripts
+# Scripts in `.build`
 
-Documentation for the SqlServerDsc module build and pipeline scripts.
+This document covers only the PowerShell scripts in the `.build` directory.
+Each section describes one script, its purpose, parameters, output, and usage.
 
 ## `Test-ShouldRunDscResourceIntegrationTests.ps1`
 
@@ -16,19 +17,19 @@ resources and classes, then checks if any relevant files have been modified.
 
 ### How It Works
 
-The script performs an optimized analysis by checking for changes in this order:
+1. If the script finds no changed files, it selects the resource tests.
+1. The script selects the resource tests if any file under
+   `tests/Integration/Resources/` or the [shared discovery script][setup]
+   at `tests/Integration/Pester.BeforeContainer.ps1` changed.
+1. Otherwise, the script skips the resource tests if no files changed
+   under **-SourcePath** (default `source/`).
+1. For source changes, the script checks these files in order. It selects
+   the tests as soon as it finds a match.
+   - Resources in `source/DSCResources/` and classes in `source/Classes/`.
+   - Public commands that the resources or classes use.
+   - Private functions that those commands or resource classes use.
 
-1. **Early Source Check**: First checks if any files under the configured
-   source path (`-SourcePath`, default `source/`) have changed
-   - If no source changes, skips integration tests immediately
-1. **DSC Resources**: Files under `source/DSCResources/`
-1. **Classes**: Files under `source/Classes/`
-1. **Public Commands**: Commands that are actually used by DSC resources or
-   classes (dynamically discovered)
-1. **Private Functions**: Functions used by the monitored public commands or
-   class-based DSC resources
-1. **Integration Tests**: DSC resource integration test files under
-   `tests/Integration/Resources/`
+[setup]: ../tests/Integration/Pester.BeforeContainer.ps1
 
 ### Flow Diagram
 
@@ -43,7 +44,9 @@ flowchart TD
     GetChanges --> HasChanges{Any Changed<br/>Files?}
     HasChanges -->|No| RunTrue[Return TRUE<br/>Run integration tests]
 
-    HasChanges -->|Yes| CheckSource{Any Changes<br/>Under SourcePath?}
+    HasChanges -->|Yes| CheckTests{Resource Test Files or<br/>Shared Discovery Script Changed?}
+    CheckTests -->|Yes| RunTrue
+    CheckTests -->|No| CheckSource{Any Changes<br/>Under SourcePath?}
     CheckSource -->|No| Skip[Return FALSE<br/>Skip integration tests]
 
     CheckSource -->|Yes| Discover[Discover Public Commands<br/>Used by DSC Resources]
@@ -56,10 +59,7 @@ flowchart TD
     CheckPublic -->|No| CheckPrivate{Private Functions<br/>Used by DSC-related<br/>Commands Changed?<br/>source/Private/}
     CheckPrivate -->|Yes| RunTrue
 
-    CheckPrivate -->|No| CheckTests{Integration Test<br/>Files Changed?<br/>tests/Integration/Resources/}
-    CheckTests -->|Yes| RunTrue
-
-    CheckTests -->|No| Skip
+    CheckPrivate -->|No| Skip
 
     RunTrue --> End([End])
     Skip --> End
@@ -84,7 +84,7 @@ flowchart TD
 <!-- markdownlint-disable MD013 - Table with long descriptions -->
 | Output | Type | Description |
 |--------|------|-------------|
-| Return value | Boolean | `$true` when the monitored categories have relevant changes between the specified refs, `$false` when no such changes are detected |
+| Return value | Boolean | `$true` if a monitored file changed or the script found no changed files. Otherwise, `$false`. |
 <!-- markdownlint-enable MD013 -->
 
 ### Usage

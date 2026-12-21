@@ -177,6 +177,12 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
 
+    ## StartupLogRegistry
+    StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
+    StartupLogRegistry_InvalidArgument = Expected one valid startup log argument in the registry. (SLR0002)
+    StartupLogRegistry_ReadFailed = Cannot read registry value '{0}'. Windows returned error {1}. (SLR0003)
+    StartupLogRegistry_ParametersUnavailable = Cannot open the startup Parameters registry key for reading. (SLR0004)
+
     ## StartupParameters
     StartupParameters_DebugFoundTraceFlags = {0}: Found the trace flags: {1}
     StartupParameters_DebugParsingStartupParameters = {0}: Parsing the startup parameters: {1}
@@ -198,6 +204,10 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     StartupParameter_Set_ShouldProcessCaption = Set startup parameter on instance
     StartupParameter_Set_FailedToFindServiceObject = Failed to find the service object.
+    StartupParameter_RegistryUnavailable = Cannot check the startup log argument on '{0}' with the current credentials. The SMO update will continue without registry verification. Run the command on the target to enable verification. (GSLR0002)
+    StartupParameter_RegistryOpenFailed = Cannot open the startup parameter registry key for instance '{0}' on '{1}'. (GSLR0001)
+    StartupParameter_Set_InvalidLog = The startup log argument lacks a null terminator or differs from the SMO value. Check the startup parameters before you retry. (SSDSP0003)
+    StartupParameter_Set_LogVerificationFailed = Could not verify the startup log argument after the update. Check the startup parameters before you restart SQL Server. (SSDSP0004)
 
     ## Get-SqlDscTraceFlag
     TraceFlag_Get_ReturnTraceFlags = Returning the trace flags for instance {0} on server {1}.
@@ -465,6 +475,7 @@ ConvertFrom-StringData @'
     Database_GetAll = Getting all databases.
     Database_Found = Found database '{0}'.
     Database_NotFound = Database '{0}' was not found.
+    Database_FullTextCatalogRefreshFailed = Could not refresh full-text catalogs for database '{0}'. The catalog properties can be out of date. {1} (GSDD0003)
 
     ## New-SqlDscDatabase
     Database_Create = Creating database '{0}' on instance '{1}'.
@@ -561,6 +572,36 @@ ConvertFrom-StringData @'
     DatabaseOwner_Set_ShouldProcessVerboseWarning = Are you sure you want to change the owner of the database '{0}' to '{1}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     DatabaseOwner_Set_ShouldProcessCaption = Set database owner on instance
+
+    ## Set-SqlDscDatabaseDefaultFileGroup
+    DatabaseDefaultFileGroup_Updating_DefaultFileGroup = Setting default filegroup of database '{0}' to '{1}'. (SSDDFG0001)
+    DatabaseDefaultFileGroup_Updated_DefaultFileGroup = Default filegroup of database '{0}' was set to '{1}'. (SSDDFG0002)
+    DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileGroup = Default filegroup of database '{0}' is already set to '{1}'. (SSDDFG0003)
+    DatabaseDefaultFileGroup_SetFailed_DefaultFileGroup = Failed to set default filegroup of database '{0}' to '{1}'. (SSDDFG0004)
+    DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileGroup = Setting the default filegroup of the database '{0}' to '{1}' on the instance '{2}'.
+    DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileGroup = Are you sure you want to change the default filegroup of the database '{0}' to '{1}'?
+    DatabaseDefaultFileGroup_Updating_DefaultFileStreamFileGroup = Setting default FILESTREAM filegroup of database '{0}' to '{1}'. (SSDDFG0005)
+    DatabaseDefaultFileGroup_Updated_DefaultFileStreamFileGroup = Default FILESTREAM filegroup of database '{0}' was set to '{1}'. (SSDDFG0006)
+    DatabaseDefaultFileGroup_AlreadyCorrect_DefaultFileStreamFileGroup = Default FILESTREAM filegroup of database '{0}' is already set to '{1}'. (SSDDFG0007)
+    DatabaseDefaultFileGroup_SetFailed_DefaultFileStreamFileGroup = Failed to set default FILESTREAM filegroup of database '{0}' to '{1}'. (SSDDFG0008)
+    DatabaseDefaultFileGroup_Set_ShouldProcessVerboseDescription_DefaultFileStreamFileGroup = Setting the default FILESTREAM filegroup of the database '{0}' to '{1}' on the instance '{2}'.
+    DatabaseDefaultFileGroup_Set_ShouldProcessVerboseWarning_DefaultFileStreamFileGroup = Are you sure you want to change the default FILESTREAM filegroup of the database '{0}' to '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    DatabaseDefaultFileGroup_WrongType = Filegroup '{0}' in database '{1}' must be of type '{2}'. (SSDDFG0009)
+    DatabaseDefaultFileGroup_NotFound = Filegroup '{0}' was not found in database '{1}'. (SSDDFG0010)
+    DatabaseDefaultFileGroup_Set_ShouldProcessCaption = Set database default filegroup on instance
+
+    ## Set-SqlDscDatabaseDefaultFullTextCatalog
+    DatabaseDefaultFullTextCatalog_Updating = Setting default full-text catalog of database '{0}' to '{1}'. (SSDDF0001)
+    DatabaseDefaultFullTextCatalog_Updated = Default full-text catalog of database '{0}' was set to '{1}'. (SSDDF0002)
+    DatabaseDefaultFullTextCatalog_AlreadyCorrect = Default full-text catalog of database '{0}' is already set to '{1}'. (SSDDF0003)
+    DatabaseDefaultFullTextCatalog_SetFailed = Failed to set default full-text catalog of database '{0}' to '{1}'. (SSDDF0004)
+    DatabaseDefaultFullTextCatalog_NotFound = Full-text catalog '{0}' was not found in database '{1}'. (SSDDF0005)
+    DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed = SQL Server set '{1}' as the default full-text catalog for database '{0}'. The catalog refresh failed. Cached flags can be out of date. Use Get-SqlDscDatabase -Refresh to check the default. (SSDDF0006)
+    DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseDescription = Setting the default full-text catalog of the database '{0}' to '{1}' on the instance '{2}'.
+    DatabaseDefaultFullTextCatalog_Set_ShouldProcessVerboseWarning = Are you sure you want to change the default full-text catalog of the database '{0}' to '{1}'?
+    # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
+    DatabaseDefaultFullTextCatalog_Set_ShouldProcessCaption = Set database default full-text catalog on instance
 
     ## Enable-SqlDscDatabaseSnapshotIsolation
     DatabaseSnapshotIsolation_Enabling = Enabling snapshot isolation for database '{0}'. (ESDSI0002)

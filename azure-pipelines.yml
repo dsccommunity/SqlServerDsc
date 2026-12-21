@@ -48,7 +48,7 @@ stages:
               Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
               Remove-Module -Name CommonTestHelper
               Write-Information -MessageData 'Installing latest SqlServer on the CI worker' -InformationAction Continue
-              Install-Module -Name SqlServer -Force -Confirm:$false -Verbose
+              Install-PSResource -Name SqlServer -Repository PSGallery -TrustRepository -Scope CurrentUser -Confirm:$false -Verbose
               Get-Module -Name SqlServer -ListAvailable |
                   Select-Object -Property Name,Version,@{Name='Prerelease'; Expression={$_.PrivateData.PSData.Prerelease}}, Path
             displayName: Install SqlServer module
@@ -288,7 +288,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -385,6 +385,8 @@ stages:
                   'tests/Integration/Commands/Get-SqlDscCompatibilityLevel.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscDatabaseProperty.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscDatabaseOwner.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Set-SqlDscDatabaseDefaultFileGroup.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Set-SqlDscDatabaseDefaultFullTextCatalog.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscIsDatabase.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscDatabaseProperty.Integration.Tests.ps1'
                   'tests/Integration/Commands/Get-SqlDscDatabasePermission.Integration.Tests.ps1'
@@ -460,7 +462,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -535,7 +537,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2022_RS'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -644,7 +646,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_PowerBI'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -752,7 +754,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_PowerBI'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -857,7 +859,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -952,7 +954,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         variables:
           SMODefaultModuleName: 'dbatools'
         steps:
@@ -1058,7 +1060,7 @@ stages:
           SMODefaultModuleName: 'SqlServer'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -1125,7 +1127,7 @@ stages:
           SMODefaultModuleName: 'SqlServer'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -1183,7 +1185,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_PowerBI'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: 0
+        timeoutInMinutes: 120
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -1271,7 +1273,7 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2025'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: 0
+        timeoutInMinutes: 120
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'
@@ -1363,7 +1365,7 @@ stages:
           SMODefaultModuleName: 'dbatools'
         pool:
           vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '0'
+        timeoutInMinutes: '120'
         steps:
           - task: DownloadPipelineArtifact@2
             displayName: 'Download Build Artifact'

@@ -26,14 +26,14 @@ BeforeDiscovery {
 BeforeAll {
     $script:moduleName = 'SqlServerDsc'
 
+    $script:previousSqlServerDscCI = $env:SqlServerDscCI
     $env:SqlServerDscCI = $true
+
+    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
 
     # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
     # PowerShell class types to get new identities, breaking type comparisons.
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
 
     $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
     $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
@@ -47,90 +47,139 @@ AfterAll {
     $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
     $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 
-    Remove-Item -Path 'env:SqlServerDscCI'
+    $env:SqlServerDscCI = $script:previousSqlServerDscCI
 }
 
 Describe 'Get-SqlDscDatabase' -Tag 'Public' {
-    Context 'When getting all databases' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                $databaseCollection = @(
-                    (New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList @($mockServerObject, 'master')),
-                    (New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList @($mockServerObject, 'TestDatabase'))
-                )
-                return $databaseCollection | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
+    BeforeEach {
+        $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+        $mockServerObject.InstanceName = 'TestInstance'
+        $mockMaster = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'master')
+        $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'TestDatabase')
+        $mockServerObject.Databases.Add($mockMaster)
+        $mockServerObject.Databases.Add($mockDatabase)
+    }
 
-        It 'Should return all databases when no Name parameter is specified' {
+    Context 'When getting all databases' {
+        It 'Should return all databases without refreshing filegroups or full-text catalogs by default' {
             $result = Get-SqlDscDatabase -ServerObject $mockServerObject
 
             $result | Should-BeCollection -Count 2
             $result[0].Name | Should-Be 'master'
             $result[1].Name | Should-Be 'TestDatabase'
+            $mockServerObject.Databases.RefreshCalls | Should-Be 0
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
 
-        It 'Should call Refresh when Refresh parameter is specified' {
-            $script:refreshCalled = $false
-            $mockServerObjectWithRefresh = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObjectWithRefresh | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObjectWithRefresh | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                $databaseCollection = @(
-                    (New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList @($mockServerObjectWithRefresh, 'master'))
-                )
-                return $databaseCollection | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    $script:refreshCalled = $true
-                } -PassThru -Force
-            } -Force
+        It 'Should refresh filegroups and full-text catalogs for each accessible database' {
+            $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh
 
-            $result = Get-SqlDscDatabase -ServerObject $mockServerObjectWithRefresh -Refresh
+            $result | Should-BeCollection -Count 2
+            $mockServerObject.Databases.RefreshCalls | Should-Be 1
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
 
-            $result | Should-BeCollection -Count 1
-            $script:refreshCalled | Should-BeTrue
+        It 'Should return inaccessible databases without querying their filegroups or full-text catalogs' {
+            $mockDatabase.IsAccessible = $false
+
+            $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh
+
+            $result | Should-BeCollection -Count 2
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
     }
 
     Context 'When getting a specific database' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{
-                    'master' = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList @($mockServerObject, 'master')
-                    'TestDatabase' = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList @($mockServerObject, 'TestDatabase')
-                } | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
+        It 'Should refresh filegroups and full-text catalogs only for the requested database' {
+            $result = $mockServerObject | Get-SqlDscDatabase -Name 'TestDatabase' -Refresh
+
+            $result | Should-BeSame $mockDatabase
+            $mockServerObject.Databases.RefreshCalls | Should-Be 1
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
         }
 
-        It 'Should return the specified database when it exists' {
+        It 'Should skip filegroups and full-text catalogs for an inaccessible database' {
+            $mockDatabase.IsAccessible = $false
+
+            $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Refresh
+
+            $result | Should-BeSame $mockDatabase
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+        }
+
+        It 'Should return the named database without refreshing filegroups or full-text catalogs by default' {
             $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'master'
 
             $result | Should-BeTruthy
             $result.Name | Should-Be 'master'
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
 
-        It 'Should throw the correct error when the specified database does not exist' {
-            # Test the exact error message first
-            $expectedMessage = 'Database ''NonExistentDatabase'' was not found.'
+        It 'Should report a missing database' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+            $expectedMessage = $expectedMessage -f 'NonExistentDatabase'
 
-            { Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage $expectedMessage
         }
 
-        It 'Should return empty result when ignoring the error' {
-            $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'SilentlyContinue'
+        It 'Should return no result for a missing database with SilentlyContinue' {
+            $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Refresh -ErrorAction 'SilentlyContinue'
 
             $result | Should-BeFalsy
         }
     }
 
-    Context 'Parameter validation' {
+    Context 'When the full-text catalog refresh fails' {
+        Context 'When getting a named database' {
+            It 'Should warn and return the named database with refreshed filegroups even with ErrorAction Stop' {
+                $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 1
+                $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_FullTextCatalogRefreshFailed }
+                $parameters = @{
+                    ServerObject    = $mockServerObject
+                    Name            = 'TestDatabase'
+                    Refresh         = $true
+                    ErrorAction     = 'Stop'
+                    WarningVariable = 'catalogWarnings'
+                    WarningAction   = 'SilentlyContinue'
+                }
+
+                $result = Get-SqlDscDatabase @parameters
+
+                $result | Should-BeSame $mockDatabase
+                $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+                $catalogWarnings.Count | Should-Be 1
+                $catalogWarnings[0].Message | Should-Be ($expected -f 'TestDatabase', 'Catalog refresh failed.')
+            }
+        }
+
+        Context 'When getting all databases' {
+            It 'Should continue refreshing the remaining databases' {
+                $mockMaster.FullTextCatalogs.FailOnRefreshCall = 1
+
+                $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop' -WarningAction 'SilentlyContinue'
+
+                $result | Should-BeCollection -Count 2
+                $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When validating parameters' {
         It 'Should have the correct parameters in parameter set __AllParameterSets' -ForEach @(
             @{
                 ExpectedParameterSetName = '__AllParameterSets'

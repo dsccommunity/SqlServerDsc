@@ -32,7 +32,7 @@ else
 
 <#
     .SYNOPSIS
-        Starting the default instance because it is a prerequisites.
+        Starts both instances and their Agent services for replication tests.
 #>
 Configuration DSC_SqlReplication_Prerequisites_Config
 {
@@ -48,8 +48,22 @@ Configuration DSC_SqlReplication_Prerequisites_Config
 
         xService ('StopSqlServerAgentForInstance{0}' -f $Node.DefaultInstanceName)
         {
-            Name  = 'SQLSERVERAGENT'
+            Name      = 'SQLSERVERAGENT'
+            State     = 'Running'
+            DependsOn = '[xService]StopSqlServerInstance{0}' -f $Node.DefaultInstanceName
+        }
+
+        xService ('StartSqlServerInstance{0}' -f $Node.InstanceName)
+        {
+            Name  = 'MSSQL${0}' -f $Node.InstanceName
             State = 'Running'
+        }
+
+        xService ('StartSqlServerAgentForInstance{0}' -f $Node.InstanceName)
+        {
+            Name      = 'SQLAgent${0}' -f $Node.InstanceName
+            State     = 'Running'
+            DependsOn = '[xService]StartSqlServerInstance{0}' -f $Node.InstanceName
         }
 
         File 'CreateTempFolder'

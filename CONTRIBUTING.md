@@ -196,8 +196,8 @@ source/Examples/Resources/SqlConfiguration/2-RemoveConfigurationOption.ps1
 
 tests/Unit/DSC_SqlConfiguration.Tests.ps1
 
-tests/Integration/DSC_SqlConfiguration.config.ps1
-tests/Integration/DSC_SqlConfiguration.Integration.Tests.ps1
+tests/Integration/Resources/DSC_SqlConfiguration.config.ps1
+tests/Integration/Resources/DSC_SqlConfiguration.Integration.Tests.ps1
 ```
 
 ##### Schema mof file
@@ -268,21 +268,13 @@ module.
 
 ### Integration tests
 
-Integration tests should be written for resources so they can be validated by
-the CI.
+Add integration tests for public commands and DSC resources. For setup and
+dependencies, see the [command test guide](tests/Integration/Commands/README.md)
+or the [resource test guide](tests/Integration/Resources/README.md).
 
-There are also configuration made by existing integration tests that can be reused
-to write integration tests for other resources. This is documented in
-[Integration tests for SqlServerDsc](https://github.com/PowerShell/SqlServerDsc/blob/main/Tests/Integration/README.md).
-
-Since integration tests must run in order because they are dependent on each
-other to some degree. Most resource are dependent on that integration tests
-for the DSC resource _SqlSetup_ have installed the instance to connect to.
-To make sure a integration tests is run in the correct order the integration
-tests are grouped in the file `azure-pipelines.yml` in the integration tests
-jobs.
-
-There are multiple, separate integration test jobs that independently test SQL Server 2017, SQL Server 2019, SQL Server 2022 and SQL Server 2025.
+Each CI job runs tests in dependency order. For example, many resource tests
+use the SQL Server instance that the _SqlSetup_ tests install. Check the
+prerequisites for each SQL Server version that the test supports.
 
 ### Testing of examples files
 

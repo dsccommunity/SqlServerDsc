@@ -2,26 +2,6 @@
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-
     <#
         Need to define that variables here to be used in the Pester Discover to
         build the ForEach-blocks.
@@ -33,19 +13,9 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlRSSetup'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
-
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 
     # Download Microsoft SQL Server Reporting Services (October 2017) executable
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.MediaPath))
@@ -113,7 +83,7 @@ BeforeAll {
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
@@ -128,13 +98,16 @@ AfterAll {
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_PowerBI') -Skip:([System.Boolean] $env:APPVEYOR) {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
+
+        # Allow time for RunAs profile cleanup after the LCM becomes idle (issue #2532).
+        $runAsProfileDelaySeconds = 1
     }
 
     <#
         Skips on AppVeyor because the build image already has a different version
         of Microsoft SQL Server Reporting Services installed.
     #>
-    Context ('When using configuration <_>') -Skip:($env:APPVEYOR) -ForEach @(
+    Context ('When using configuration <_>') -Skip:([System.Boolean] $env:APPVEYOR) -ForEach @(
         "$($script:dscResourceName)_InstallReportingServicesAsUser_Config"
     ) {
         BeforeAll {
@@ -167,6 +140,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should be able to call Get-DscConfiguration without throwing' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             $script:currentConfiguration = Get-DscConfiguration -Verbose -ErrorAction 'Stop'
         }
 
@@ -184,11 +159,13 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         }
 
         It 'Should return True when Test-DscConfiguration is run' {
+            Start-Sleep -Seconds $runAsProfileDelaySeconds
+
             Test-DscConfiguration -Verbose -ErrorAction 'Stop' | Should-Be 'True'
         }
     }
 
-    Context ('When using configuration <_>') -Skip:($env:APPVEYOR) -ForEach @(
+    Context ('When using configuration <_>') -Skip:([System.Boolean] $env:APPVEYOR) -ForEach @(
         "$($script:dscResourceName)_StopReportingServicesInstance_Config"
     ) {
         BeforeAll {

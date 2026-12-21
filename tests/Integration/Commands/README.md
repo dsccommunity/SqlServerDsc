@@ -99,6 +99,8 @@ Restore-SqlDscDatabase | 6 | 5 (Backup-SqlDscDatabase), 4 (New-SqlDscDatabase), 
 Get-SqlDscCompatibilityLevel | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscDatabaseProperty | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscDatabaseOwner | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Set-SqlDscDatabaseDefaultFileGroup | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Set-SqlDscDatabaseDefaultFullTextCatalog | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | Test database and two full-text catalogs
 Test-SqlDscIsDatabase | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Test-SqlDscDatabaseProperty | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Get-SqlDscDatabasePermission | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | Test database, Test user
@@ -347,16 +349,32 @@ with Simple recovery model that remains on the instance for other tests to use.
 
 ### SqlServer module
 
-There is different module version of [_SqlServer_](https://www.powershellgallery.com/packages/SqlServer)
-used depending on SQL Server release. The integration tests installs the
-required module version according to the below table.
+Azure Pipelines sets `TEST_CONFIGURATION` and passes the same value to
+**-PesterTag**. During discovery, `Pester.BeforeContainer.ps1` uses the
+environment variable to select the required version of
+[_SqlServer_](https://www.powershellgallery.com/packages/SqlServer).
 
-SQL Server release | SqlServer module version
---- | ---
-SQL Server 2016 | 21.1.18256
-SQL Server 2017 | 21.1.18256
-SQL Server 2019 | 21.1.18256
-SQL Server 2022 | 22.2.0
+`TEST_CONFIGURATION` | SQL Server release | _SqlServer_ version
+--- | --- | ---
+`Integration_SQL2016` | SQL Server 2016 | `21.1.18256`
+`Integration_SQL2017` | SQL Server 2017 | `21.1.18256`
+`Integration_SQL2019` | SQL Server 2019 | `21.1.18256`
+`Integration_SQL2022` | SQL Server 2022 | `22.2.0`
+`Integration_PowerBI` | Power BI | `22.2.0`
+`Integration_SQL2017_RS` | SQL Server 2017 Reporting Services | `22.2.0`
+`Integration_SQL2019_RS` | SQL Server 2019 Reporting Services | `22.2.0`
+`Integration_SQL2022_RS` | SQL Server 2022 Reporting Services | `22.2.0`
+`Integration_SQL2025` | SQL Server 2025 | `22.4.5.1`
+
+If the version is missing, discovery installs it from `PSGallery` for all
+users. This can occur even if a tag filter excludes the tests. If the
+installation fails, discovery fails for that file. The next command file
+tries again if the required version is still missing.
+
+Command test discovery fails if `TEST_CONFIGURATION` is missing, empty,
+or set to an unknown category. When you call `Invoke-Pester` directly,
+set `$env:TEST_CONFIGURATION` to the same category as **-TagFilter**.
+This is required even if the module is already installed.
 
 ### Instances
 

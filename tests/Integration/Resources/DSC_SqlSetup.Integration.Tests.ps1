@@ -2,26 +2,6 @@
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-
     <#
         Need to define that variables here to be used in the Pester Discover to
         build the ForEach-blocks.
@@ -33,16 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
 
-    # Need to define the variables here which will be used in Pester Run.
-    $script:moduleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlSetup'
-    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
-
-    $script:testEnvironment = Initialize-TestEnvironment `
-        -DSCModuleName $script:moduleName `
-        -DSCResourceName $script:dscResourceName `
-        -ResourceType 'Mof' `
-        -TestType 'Integration'
 
     <#
     .SYNOPSIS
@@ -91,17 +62,17 @@ BeforeAll {
     if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2025')
     {
         $script:sqlVersion = '170'
-        $script:mockSourceDownloadExeUrl = 'https://download.microsoft.com/download/4ba126fc-a6a0-4810-80e9-c0182d3e1f62/SQL2025-SSEI-EntDev.exe'
+        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022', 'Integration_PowerBI')
     {
         $script:sqlVersion = '160'
-        $script:mockSourceDownloadExeUrl = 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe'
+        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
     {
         $script:sqlVersion = '150'
-        $script:mockSourceDownloadExeUrl = 'https://download.microsoft.com/download/d/a/2/da259851-b941-459d-989c-54a18a5d44dd/SQL2019-SSEI-Dev.exe'
+        $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
     }
     elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
     {
@@ -116,8 +87,7 @@ BeforeAll {
 
     Write-Verbose -Message ('Running integration tests for SQL Server version {0}' -f $script:sqlVersion) -Verbose
 
-    $configFile = Join-Path -Path $PSScriptRoot -ChildPath "$($script:dscResourceName).config.ps1"
-    . $configFile
+    . $initializeResourceTest
 
     # Download SQL Server media
     if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
@@ -130,31 +100,16 @@ BeforeAll {
 
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-        if ($script:mockSourceDownloadExeUrl)
+        try
         {
-            # Download the EXE used to download the ISO
-            Invoke-WebRequest -Uri $script:mockSourceDownloadExeUrl -OutFile $ConfigurationData.AllNodes.DownloadExePath -UseBasicParsing | Out-Null
-
-            # Download ISO using the EXE
-            $imageDirectoryPath = Split-Path -Path $ConfigurationData.AllNodes.ImagePath -Parent
-            $downloadExeArgumentList = '/ENU /Quiet /HideProgressBar /Action=Download /Language=en-US /MediaType=ISO /MediaPath={0}' -f $imageDirectoryPath
-            Start-Process -FilePath $ConfigurationData.AllNodes.DownloadExePath `
-                -ArgumentList $downloadExeArgumentList `
-                -Wait
-
-            # Rename the ISO to maintain consistency of names within integration tests
-            Rename-Item -Path $ConfigurationData.AllNodes.DownloadIsoPath `
-                -NewName $(Split-Path -Path $ConfigurationData.AllNodes.ImagePath -Leaf) | Out-Null
+            Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.ImagePath -UseBasicParsing -ErrorAction 'Stop'
         }
-        else
+        finally
         {
-            # Direct ISO download
-            Invoke-WebRequest -Uri $script:mockSourceMediaUrl -OutFile $ConfigurationData.AllNodes.ImagePath -UseBasicParsing
+            $ProgressPreference = $previousProgressPreference
         }
 
         Write-Verbose -Message ('SQL Server media file has SHA1 hash ''{0}''' -f (Get-FileHash -Path $ConfigurationData.AllNodes.ImagePath -Algorithm 'SHA1').Hash) -Verbose
-
-        $ProgressPreference = $previousProgressPreference
 
         # Double check that the SQL media was downloaded.
         if (-not (Test-Path -Path $ConfigurationData.AllNodes.ImagePath))
@@ -174,7 +129,7 @@ BeforeAll {
 }
 
 AfterAll {
-    Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+    . $restoreResourceTest
 
     Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
@@ -643,10 +598,12 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             $resourceCurrentState.ASTempDir                  | Should-Be (Join-Path -Path $ConfigurationData.AllNodes.InstallSharedDir -ChildPath "$($ConfigurationData.AllNodes.AnalysisServiceInstanceIdPrefix).$($ConfigurationData.AllNodes.AnalysisServicesMultiInstanceName)\OLAP\Temp")
             $resourceCurrentState.ASSvcAccount               | Should-BeFalsy
             $resourceCurrentState.ASSvcAccountUsername       | Should-Be ('.\{0}' -f (Split-Path -Path $ConfigurationData.AllNodes.SqlServicePrimaryAccountUserName -Leaf))
-            $resourceCurrentState.ASSysAdminAccounts         | Should-BeCollection @(
+            # Windows account names are case-insensitive.
+            $expectedASAdminAccounts = @(
                 $ConfigurationData.AllNodes.SqlAdministratorAccountUserName,
                 "NT SERVICE\SSASTELEMETRY`$$($ConfigurationData.AllNodes.AnalysisServicesMultiInstanceName)"
             )
+            $resourceCurrentState.ASSysAdminAccounts.ToUpperInvariant() | Should-BeCollection ($expectedASAdminAccounts.ToUpperInvariant())
             $resourceCurrentState.BrowserSvcStartupType      | Should-BeFalsy
             $resourceCurrentState.ErrorReporting             | Should-BeFalsy
             $resourceCurrentState.FailoverClusterGroupName   | Should-BeFalsy
@@ -803,10 +760,12 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             $resourceCurrentState.ASTempDir                  | Should-Be (Join-Path -Path $ConfigurationData.AllNodes.InstallSharedDir -ChildPath "$($ConfigurationData.AllNodes.AnalysisServiceInstanceIdPrefix).$($ConfigurationData.AllNodes.AnalysisServicesTabularInstanceName)\OLAP\Temp")
             $resourceCurrentState.ASSvcAccount               | Should-BeFalsy
             $resourceCurrentState.ASSvcAccountUsername       | Should-Be ('.\{0}' -f (Split-Path -Path $ConfigurationData.AllNodes.SqlServicePrimaryAccountUserName -Leaf))
-            $resourceCurrentState.ASSysAdminAccounts         | Should-BeCollection @(
+            # Windows account names are case-insensitive.
+            $expectedASAdminAccounts = @(
                 $ConfigurationData.AllNodes.SqlAdministratorAccountUserName,
                 "NT SERVICE\SSASTELEMETRY`$$($ConfigurationData.AllNodes.AnalysisServicesTabularInstanceName)"
             )
+            $resourceCurrentState.ASSysAdminAccounts.ToUpperInvariant() | Should-BeCollection ($expectedASAdminAccounts.ToUpperInvariant())
             $resourceCurrentState.BrowserSvcStartupType      | Should-BeFalsy
             $resourceCurrentState.ErrorReporting             | Should-BeFalsy
             $resourceCurrentState.FailoverClusterGroupName   | Should-BeFalsy
