@@ -106,6 +106,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
     reduce intermittent failures with registry error 1018.
     ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
+  - Retry identified transient PowerShell Gallery HTTP failures during
+    PSResourceGet dependency restore and CI module installation, with bounded
+    attempts and delays while preserving immediate failure for other errors.
+    ([issue #2514](https://github.com/dsccommunity/SqlServerDsc/issues/2514))
   - Wait for mounted integration media to expose a drive letter and accessible
     setup.exe before exporting the ISO drive path.
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
