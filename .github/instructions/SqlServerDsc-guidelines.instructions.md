@@ -41,7 +41,6 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
 
 ## SQL Server Interaction
 - Always prefer SMO over T-SQL
-- Unit tests: Use SMO stub types from SMO.cs, never mock SMO types
 
 ## Testing CI Environment
 - Database Engine: instance `DSCSQLTEST`
@@ -49,7 +48,7 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
 - Power BI Report Server: instance `PBIRS`
 
 ## Tests Requirements
-- Unit tests: Add `$env:SqlServerDscCI = $true` in `BeforeAll`, remove in `AfterAll`
+
 - Integration tests:
   - Use `Connect-SqlDscDatabaseEngine` for SQL Server DB session, and always with correct CI credentials
   - Test config: tests/Integration/Commands/README.md and tests/Integration/Resources/README.md
@@ -57,7 +56,15 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
     - Choose the appropriate group number based on the required dependencies
 
 ## Unit tests
-- When unit test tests classes or commands that contain SMO types, e.g. `[Microsoft.SqlServer.Management.Smo.*]`
-  - Ensure they are properly stubbed in SMO.cs
-  - Load SMO stub types from SMO.cs in unit test files, e.g. `Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"`
-  - After changing SMO stub types, run tests in a new PowerShell session for changes to take effect.
+
+- Use the types in `tests/Unit/Stubs/SMO.cs` for SMO objects (Sql Server Management Objects).
+  Add missing types there. Never mock SMO types. Start a new PowerShell
+  session after you change `SMO.cs`.
+- The shared setup loads SMO types during discovery. You can use them in
+  the test file's `BeforeDiscovery`, 'BeforeAll' or 'AfterAll' blocks, and
+  inside the test file's blocks.
+
+### File Organization
+- Class resources: `tests/Unit/Classes/{Name}.Tests.ps1`
+- Public commands: `tests/Unit/Public/{Name}.Tests.ps1`
+- Private functions: `tests/Unit/Private/{Name}.Tests.ps1`

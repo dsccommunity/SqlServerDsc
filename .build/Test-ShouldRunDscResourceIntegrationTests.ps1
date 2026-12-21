@@ -465,6 +465,7 @@ function Test-ShouldRunDscResourceIntegrationTests
     # Check test files and shared discovery before skipping changes outside the source folder.
     $changedIntegrationTests = $changedFiles | Where-Object -FilterScript {
         $_ -match '^tests/Integration/Resources/' -or
+        $_ -eq 'tests/Pester.BeforeContainer.ps1' -or
         $_ -eq 'tests/Integration/Pester.BeforeContainer.ps1'
     }
 

@@ -18,9 +18,10 @@ resources and classes, then checks if any relevant files have been modified.
 ### How It Works
 
 1. If the script finds no changed files, it selects the resource tests.
-1. The script selects the resource tests if any file under
-   `tests/Integration/Resources/` or the [shared discovery script][setup]
-   at `tests/Integration/Pester.BeforeContainer.ps1` changed.
+1. The script selects the resource tests if a file under
+   `tests/Integration/Resources/` changed. It also selects them if
+   [`Pester.BeforeContainer.ps1`][setup] changed in `tests/` or
+   `tests/Integration/`.
 1. Otherwise, the script skips the resource tests if no files changed
    under **-SourcePath** (default `source/`).
 1. For source changes, the script checks these files in order. It selects
@@ -29,7 +30,7 @@ resources and classes, then checks if any relevant files have been modified.
    - Public commands that the resources or classes use.
    - Private functions that those commands or resource classes use.
 
-[setup]: ../tests/Integration/Pester.BeforeContainer.ps1
+[setup]: ../tests/Pester.BeforeContainer.ps1
 
 ### Flow Diagram
 

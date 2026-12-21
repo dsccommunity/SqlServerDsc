@@ -128,9 +128,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     occupy a Microsoft-hosted agent for approximately six hours.
     ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
   - `Test-ShouldRunDscResourceIntegrationTests.ps1` now selects the DSC
-    resource integration tests when files under `tests/Integration/Resources/`
-    or `tests/Integration/Pester.BeforeContainer.ps1` change, even if no
-    source files change.
+    resource integration tests when a file under `tests/Integration/Resources/`
+    changes or when `Pester.BeforeContainer.ps1` changes in `tests/` or
+    `tests/Integration/`. This applies even if no source files change.
 - SqlSetup
   - The test for the Replication feature now also treats the registry value
     `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
@@ -251,6 +251,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
+    Unit tests now share SMO stub types during discovery and import
+    _CommonTestHelper_ before each file runs. Test folders that use one
+    module set the default module for _Pester_ commands.
+    MOF resource unit tests now run from `tests/Unit/DSCResources`.
+    Each resource test file uses `Get-Module` to locate the built resource,
+    imports it, and sets the _Pester_ defaults in `BeforeAll`.
+    Each unit test file restores the previous value of `SqlServerDscCI`.
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
   - Bump codeql-action/upload-sarif to v4.39.1
