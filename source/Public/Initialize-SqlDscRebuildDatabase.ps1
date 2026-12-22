@@ -143,5 +143,15 @@ function Initialize-SqlDscRebuildDatabase
         $Force
     )
 
-    Invoke-SetupAction -RebuildDatabase @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -RebuildDatabase @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

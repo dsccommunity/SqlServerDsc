@@ -70,7 +70,7 @@ function Test-SqlDscRSInitialized
 
         Write-Verbose -Message ($script:localizedData.Test_SqlDscRSInitialized_Testing -f $instanceName)
 
-        $isInitialized = $Configuration.IsInitialized
+        $isInitialized = [System.Boolean] $Configuration.IsInitialized
 
         if ($isInitialized)
         {

@@ -86,15 +86,23 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
             # Mock server object using SMO stub types
             $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
-            Mock -CommandName 'Assert-BoundParameter' -ModuleName $script:moduleName -MockWith { throw 'At least one parameter required' }
-            Mock -CommandName 'Get-AgentAlertObject' -ModuleName $script:moduleName
+            Mock -CommandName 'Assert-BoundParameter' -MockWith { throw 'At least one parameter required' }
+            Mock -CommandName 'Get-AgentAlertObject'
         }
 
-        It 'Should throw an error when no property parameters are specified' {
-            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' } |
-                Should-Throw
+        It 'Should return false and skip the lookup after failed validation' {
+            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -ErrorAction 'SilentlyContinue' -ErrorVariable validationErrors
 
-            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ModuleName $script:moduleName -Times 1
+            $result | Should-BeFalse
+            $validationErrors[-1].Exception.Message | Should-Be 'At least one parameter required'
+            Should-NotInvoke -CommandName Get-AgentAlertObject
+        }
+
+        It 'Should throw the validation error with ErrorAction Stop' {
+            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'At least one parameter required'
+
+            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1 -Scope It
         }
     }
 
@@ -197,16 +205,16 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
             # Mock server object using SMO stub types
             $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
-            Mock -CommandName 'Assert-BoundParameter' -ModuleName $script:moduleName -ParameterFilter { $MutuallyExclusiveList1 } -MockWith { throw 'Mutually exclusive parameters' }
-            Mock -CommandName 'Assert-BoundParameter' -ModuleName $script:moduleName -ParameterFilter { $AtLeastOneList }
-            Mock -CommandName 'Get-AgentAlertObject' -ModuleName $script:moduleName
+            Mock -CommandName 'Assert-BoundParameter' -ParameterFilter { $MutuallyExclusiveList1 } -MockWith { throw 'Mutually exclusive parameters' }
+            Mock -CommandName 'Assert-BoundParameter' -ParameterFilter { $AtLeastOneList }
+            Mock -CommandName 'Get-AgentAlertObject'
         }
 
         It 'Should call parameter validation with both severity and message ID and throw' {
-            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -MessageId 50001 } |
-                Should-Throw
+            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -MessageId 50001 -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'Mutually exclusive parameters'
 
-            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ModuleName $script:moduleName -Times 2
+            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 2 -Scope It
         }
     }
 

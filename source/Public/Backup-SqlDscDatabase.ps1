@@ -220,7 +220,14 @@ function Backup-SqlDscDatabase
             if ($Refresh.IsPresent)
             {
                 # Refresh the server object's databases collection
-                $ServerObject.Databases.Refresh()
+                try
+                {
+                    $ServerObject.Databases.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             # Get the database object
@@ -230,14 +237,14 @@ function Backup-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Backup_SqlDscDatabase_NotFound -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.Management.Automation.ItemNotFoundException]::new($errorMessage),
-                        'BSDD0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = [System.Management.Automation.ItemNotFoundException]::new($errorMessage)
+                    ErrorId       = 'BSDD0001'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
         else
@@ -255,14 +262,14 @@ function Backup-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_Backup_LogBackupSimpleRecoveryModel -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage),
-                        'BSDD0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $DatabaseObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'BSDD0002'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $DatabaseObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
@@ -271,14 +278,14 @@ function Backup-SqlDscDatabase
         {
             $errorMessage = $script:localizedData.Database_Backup_DatabaseNotOnline -f $Name, $DatabaseObject.Status
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'BSDD0003', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $DatabaseObject
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'BSDD0003'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $DatabaseObject
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         # Determine the backup type description for messages
@@ -309,7 +316,7 @@ function Backup-SqlDscDatabase
             try
             {
                 # Create the backup object
-                $backup = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Backup'
+                $backup = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Backup' -ErrorAction 'Stop'
 
                 # Set the database name
                 $backup.Database = $Name
@@ -336,7 +343,7 @@ function Backup-SqlDscDatabase
                 }
 
                 # Create and add the backup device
-                $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File'
+                $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File' -ErrorAction 'Stop'
                 $backup.Devices.Add($backupDevice)
 
                 # Set optional properties
@@ -384,14 +391,14 @@ function Backup-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_Backup_Failed -f $backupTypeDescription, $Name, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'BSDD0004', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $DatabaseObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'BSDD0004'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $DatabaseObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

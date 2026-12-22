@@ -2,12 +2,21 @@
 param ()
 
 Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
+    Context 'When the database collection is unavailable' {
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServerObject.Databases = $null
+        }
+
+        It 'Should propagate the lookup failure even with ErrorAction Ignore' {
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Ignore' } |
+                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscDatabasePermission'
+        }
+    }
+
     Context 'When no databases exist' {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                    return $null
-                } -PassThru -Force
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
         }
 
         Context 'When specifying to throw on error' {

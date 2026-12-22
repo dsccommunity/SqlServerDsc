@@ -140,7 +140,14 @@ function Remove-SqlDscRSSslCertificateBinding
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
         {
-            $Lcid = (Get-OperatingSystem).OSLanguage
+            try
+            {
+                $Lcid = (Get-OperatingSystem -ErrorAction 'Stop').OSLanguage
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Remove_SqlDscRSSslCertificateBinding_Removing -f $CertificateHash, $Application, $instanceName)

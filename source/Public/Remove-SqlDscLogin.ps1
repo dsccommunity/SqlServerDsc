@@ -111,17 +111,24 @@ function Remove-SqlDscLogin
             }
 
             # If this command does not find the login it will throw an exception.
-            $loginObjectArray = Get-SqlDscLogin @getSqlDscLoginParameters
+            try
+            {
+                $loginObjectArray = Get-SqlDscLogin @getSqlDscLoginParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Pick the only object in the array.
             $LoginObject = $loginObjectArray | Select-Object -First 1
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Login_Remove_ShouldProcessVerboseDescription -f $LoginObject.Name, $LoginObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Login_Remove_ShouldProcessVerboseWarning -f $LoginObject.Name
+        $descriptionMessage = $script:localizedData.Login_Remove_ShouldProcessVerboseDescription -f $LoginObject.Name, $LoginObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Login_Remove_ShouldProcessVerboseWarning -f $LoginObject.Name
         $captionMessage = $script:localizedData.Login_Remove_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             if ($KillActiveSessions.IsPresent)
             {
@@ -131,11 +138,14 @@ function Remove-SqlDscLogin
                     $script:localizedData.Login_Remove_KillingActiveSessions -f $LoginObject.Name
                 )
 
-                $processes = $serverObjectToUse.EnumProcesses($LoginObject.Name)
-
-                $originalErrorActionPreference = $ErrorActionPreference
-
-                $ErrorActionPreference = 'Stop'
+                try
+                {
+                    $processes = $serverObjectToUse.EnumProcesses($LoginObject.Name)
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 # cSpell:ignore Spid
                 foreach ($process in $processes.Rows)
@@ -144,47 +154,42 @@ function Remove-SqlDscLogin
                         $script:localizedData.Login_Remove_KillingProcess -f $process.Spid, $LoginObject.Name
                     )
 
-                    # Ignore errors if process already terminated.
                     try
                     {
                         $serverObjectToUse.KillProcess($process.Spid)
                     }
                     catch
                     {
-                        # Ignore error if process already terminated.
+                        # SQL Server error 6106 means the session ended before KILL ran.
+                        $failure = $_.Exception.GetBaseException()
+                        if ($failure -isnot [System.Data.Common.DbException] -or $failure.Number -ne 6106)
+                        {
+                            $PSCmdlet.ThrowTerminatingError($_)
+                        }
+
                         Write-Debug -Message (
                             $script:localizedData.Login_Remove_KillProcessFailed -f $process.Spid, $_.Exception.Message
                         )
                     }
                 }
-
-                $ErrorActionPreference = $originalErrorActionPreference
             }
 
             try
             {
-                $originalErrorActionPreference = $ErrorActionPreference
-
-                $ErrorActionPreference = 'Stop'
-
                 $LoginObject.Drop()
             }
             catch
             {
                 $errorMessage = $script:localizedData.Login_Remove_Failed -f $LoginObject.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSDL0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $LoginObject
-                    )
-                )
-            }
-            finally
-            {
-                $ErrorActionPreference = $originalErrorActionPreference
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSDL0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $LoginObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

@@ -50,13 +50,15 @@ function Assert-SqlDscAgentOperator
 
     process
     {
-        $originalErrorActionPreference = $ErrorActionPreference
-        $ErrorActionPreference = 'Stop'
-
         # This will throw a terminating error if the operator is not found
-        $null = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
+        try
+        {
+            $null = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # This command does not return anything if the operator exists
     }

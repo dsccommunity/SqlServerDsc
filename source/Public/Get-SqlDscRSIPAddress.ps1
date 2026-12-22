@@ -76,7 +76,7 @@ function Get-SqlDscRSIPAddress
 
         try
         {
-            $result = Invoke-RsCimMethod @invokeRsCimMethodParameters
+            $result = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
 
             # Return the IP addresses as ReportServerIPAddress objects
             if ($result.IPAddress -and $result.IPAddress.Count -gt 0)

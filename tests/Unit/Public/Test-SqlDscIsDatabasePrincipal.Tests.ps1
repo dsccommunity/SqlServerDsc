@@ -18,8 +18,15 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             }
         }
 
-        It 'Should throw the correct error' {
-            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
+        It 'Should report a missing prerequisite and return false' {
+            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'SilentlyContinue' -ErrorVariable databaseErrors
+
+            $result | Should-BeFalse
+            $databaseErrors[-1].FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+        }
+
+        It 'Should throw the database error with ErrorAction Stop' {
+            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }

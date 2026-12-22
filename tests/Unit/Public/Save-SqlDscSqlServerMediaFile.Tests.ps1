@@ -41,7 +41,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         Mock -CommandName Invoke-WebRequest
 
         # Mock the Start-Process cmdlet to prevent actual process execution during testing
-        Mock -CommandName  Start-Process
+        Mock -CommandName Start-Process -MockWith {
+            return [PSCustomObject] @{ ExitCode = 0 }
+        }
 
         # Mock the Remove-Item cmdlet to prevent actual file deletion during testing
         Mock -CommandName  Remove-Item
@@ -153,7 +155,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
     Context 'When the Language parameter is used' {
         It 'Should download the media file in the specified language' {
             Mock -CommandName Invoke-WebRequest
-            Mock -CommandName Start-Process
 
             Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Language 'fr-FR'  -Confirm:$false
 
@@ -215,7 +216,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             }
 
             Mock -CommandName Invoke-WebRequest
-            Mock -CommandName Start-Process
             Mock -CommandName Remove-Item
             Mock -CommandName Rename-Item
         }

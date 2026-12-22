@@ -146,14 +146,14 @@ function New-SqlDscFileGroup
         {
             $errorMessage = $script:localizedData.FileGroup_DatabaseMissingServerObject
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $errorMessage,
-                    'NSDFG0003',
-                    [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                    $Database
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message $errorMessage
+                ErrorId       = 'NSDFG0003'
+                ErrorCategory = 'InvalidArgument'
+                TargetObject  = $Database
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         $serverObject = $Database.Parent
@@ -177,11 +177,25 @@ function New-SqlDscFileGroup
             if ($PSCmdlet.ParameterSetName -eq 'WithDatabaseFromSpec')
             {
                 # Convert the spec object to SMO FileGroup
-                $fileGroupObject = ConvertTo-SqlDscFileGroup -DatabaseObject $Database -FileGroupSpec $FileGroupSpec
+                try
+                {
+                    $fileGroupObject = ConvertTo-SqlDscFileGroup -DatabaseObject $Database -FileGroupSpec $FileGroupSpec -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
             else
             {
-                $fileGroupObject = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($Database, $Name)
+                try
+                {
+                    $fileGroupObject = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($Database, $Name)
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
         }
     }
@@ -189,7 +203,14 @@ function New-SqlDscFileGroup
     {
         if ($AsSpec.IsPresent)
         {
-            $fileGroupObject = [DatabaseFileGroupSpec]::new($Name)
+            try
+            {
+                $fileGroupObject = [DatabaseFileGroupSpec]::new($Name)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($PSBoundParameters.ContainsKey('Files'))
             {
@@ -208,7 +229,14 @@ function New-SqlDscFileGroup
         }
         else
         {
-            $fileGroupObject = [Microsoft.SqlServer.Management.Smo.FileGroup]::new()
+            try
+            {
+                $fileGroupObject = [Microsoft.SqlServer.Management.Smo.FileGroup]::new()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             $fileGroupObject.Name = $Name
         }

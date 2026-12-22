@@ -100,8 +100,17 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
             }
         }
 
-        It 'Should throw a localized error' {
-            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' } | Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
+        It 'Should report the verification failure and return false' {
+            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable verificationErrors
+
+            $result | Should-BeFalse
+            $verificationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $verificationErrors[-1].TargetObject | Should-Be 'C:\Backups\CorruptBackup.bak'
+        }
+
+        It 'Should throw the verification error with ErrorAction Stop' {
+            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
         }
     }
 

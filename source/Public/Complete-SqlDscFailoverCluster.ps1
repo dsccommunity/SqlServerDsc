@@ -309,5 +309,15 @@ function Complete-SqlDscFailoverCluster
         $Force
     )
 
-    Invoke-SetupAction -CompleteFailoverCluster @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -CompleteFailoverCluster @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

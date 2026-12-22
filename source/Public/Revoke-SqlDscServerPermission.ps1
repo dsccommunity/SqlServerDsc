@@ -56,9 +56,8 @@
 
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
-        where the permissions will be revoked. If specifying `-ErrorAction 'SilentlyContinue'`
-        then the command will silently continue if any errors occur. If specifying
-        `-ErrorAction 'Stop'` the command will throw an error on any failure.
+        where the permissions will be revoked.
+        The command stops if the permission change fails.
 
         When revoking permission with -WithGrant, both the
         grantee and all the other users the grantee has granted the same permission
@@ -67,7 +66,6 @@
 function Revoke-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType()]
     param
@@ -112,21 +110,22 @@ function Revoke-SqlDscServerPermission
             $serverObject = $ServerRole.Parent
         }
 
-        $verboseDescriptionMessage = $script:localizedData.ServerPermission_Revoke_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
-        $verboseWarningMessage = $script:localizedData.ServerPermission_Revoke_ShouldProcessVerboseWarning -f $principalName
+        $descriptionMessage = $script:localizedData.ServerPermission_Revoke_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
+        $confirmationMessage = $script:localizedData.ServerPermission_Revoke_ShouldProcessVerboseWarning -f $principalName
         $captionMessage = $script:localizedData.ServerPermission_Revoke_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Convert enum array to ServerPermissionSet object
-            $permissionSet = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
-            foreach ($permissionName in $Permission)
-            {
-                $permissionSet.$permissionName = $true
-            }
-
             try
             {
+                $permissionSet = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+
+                foreach ($permissionName in $Permission)
+                {
+                    $permissionSet.$permissionName = $true
+                }
+
                 if ($WithGrant.IsPresent)
                 {
                     $serverObject.Revoke($permissionSet, $principalName, $false, $true)
@@ -140,16 +139,16 @@ function Revoke-SqlDscServerPermission
             {
                 $errorMessage = $script:localizedData.ServerPermission_Revoke_FailedToRevokePermission -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
 
-                $exception = [System.InvalidOperationException]::new($errorMessage, $_.Exception)
+                $exception = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        $exception,
-                        'RSDSP0001', # cSpell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $principalName
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = $exception
+                    ErrorId       = 'RSDSP0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $principalName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

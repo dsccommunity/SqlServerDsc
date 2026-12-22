@@ -118,13 +118,15 @@ function Disable-SqlDscDatabaseSnapshotIsolation
         {
             'ServerObjectSet'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -156,14 +158,14 @@ function Disable-SqlDscDatabaseSnapshotIsolation
                 {
                     $errorMessage = $script:localizedData.DatabaseSnapshotIsolation_DisableFailed -f $sqlDatabaseObject.Name
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'DSDSI0001', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'DSDSI0001'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $sqlDatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
 
                 Write-Debug -Message ($script:localizedData.DatabaseSnapshotIsolation_Disabled -f $sqlDatabaseObject.Name)
@@ -178,7 +180,14 @@ function Disable-SqlDscDatabaseSnapshotIsolation
             #>
             if ($PassThru.IsPresent -or $PSCmdlet.ParameterSetName -eq 'DatabaseObjectSet')
             {
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             if ($PassThru.IsPresent)

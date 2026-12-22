@@ -153,9 +153,16 @@ function Set-SqlDscAgentOperator
     begin
     {
         # Dynamically get settable properties by filtering out common parameters and control parameters
-        $settableProperties = Get-CommandParameter -Command $MyInvocation.MyCommand -Exclude @('ServerObject', 'OperatorObject', 'Name', 'Force')
+        try
+        {
+            $settableProperties = Get-CommandParameter -Command $MyInvocation.MyCommand -Exclude @('ServerObject', 'OperatorObject', 'Name', 'Force') -ErrorAction 'Stop'
 
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList $settableProperties
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList $settableProperties -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     # cSpell: ignore SSAO
@@ -169,23 +176,34 @@ function Set-SqlDscAgentOperator
         {
             Write-Verbose -Message ($script:localizedData.Set_SqlDscAgentOperator_RefreshingServerObject)
 
-            $ServerObject.JobServer.Operators.Refresh()
+            try
+            {
+                $ServerObject.JobServer.Operators.Refresh()
 
-            $originalErrorActionPreference = $ErrorActionPreference
-            $ErrorActionPreference = 'Stop'
-            $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
-            $ErrorActionPreference = $originalErrorActionPreference
+                $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         # Build description of parameters being set for ShouldProcess
         $excludeParameters = @('ServerObject', 'OperatorObject', 'Name', 'Force')
-        $parametersText = ConvertTo-FormattedParameterDescription -BoundParameters $PSBoundParameters -Exclude $excludeParameters
+        try
+        {
+            $parametersText = ConvertTo-FormattedParameterDescription -BoundParameters $PSBoundParameters -Exclude $excludeParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
-        $verboseDescriptionMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName, $parametersText
-        $verboseWarningMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateShouldProcessVerboseWarning -f $OperatorObject.Name
+        $descriptionMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName, $parametersText
+        $confirmationMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateShouldProcessVerboseWarning -f $OperatorObject.Name
         $captionMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -250,14 +268,14 @@ function Set-SqlDscAgentOperator
             {
                 $errorMessage = $script:localizedData.Set_SqlDscAgentOperator_UpdateFailed -f $OperatorObject.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'SSAO0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $OperatorObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'SSAO0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $OperatorObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

@@ -95,23 +95,37 @@ function Remove-SqlDscAudit
             }
 
             # If this command does not find the audit it will throw an exception.
-            $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            try
+            {
+                $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Pick the only object in the array.
             $AuditObject = $auditObjectArray | Select-Object -First 1
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Audit_Remove_ShouldProcessVerboseDescription -f $AuditObject.Name, $AuditObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Audit_Remove_ShouldProcessVerboseWarning -f $AuditObject.Name
+        $descriptionMessage = $script:localizedData.Audit_Remove_ShouldProcessVerboseDescription -f $AuditObject.Name, $AuditObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Audit_Remove_ShouldProcessVerboseWarning -f $AuditObject.Name
         $captionMessage = $script:localizedData.Audit_Remove_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             <#
                 If the passed audit object has already been dropped, then we silently
                 do nothing, using the method DropIfExist(), since the job is done.
             #>
-            $AuditObject.DropIfExists()
+            try
+            {
+                $AuditObject.DropIfExists()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 }

@@ -57,7 +57,8 @@ MyResourceName () : base ($PSScriptRoot)
 
 hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
 {
-    # Always return current state as hashtable, $properties contains key properties
+    # Use the key properties in $properties to look up the current state.
+    # Return the current state as a hashtable.
 }
 
 hidden [void] Modify([System.Collections.Hashtable] $properties)
@@ -65,6 +66,20 @@ hidden [void] Modify([System.Collections.Hashtable] $properties)
     # Always set desired state, $properties contain those that must change state
 }
 ```
+
+### When the resource can create the managed object
+
+If the lookup confirms that the object is missing, return a hashtable
+from `GetCurrentState()` that lets `Get()` report `Ensure = Absent`.
+Throwing here prevents `Set()` from creating the object.
+
+Verify the behavior through the public methods.
+
+- For `Ensure = Present`, `Test()` returns `$false` and `Set()` calls
+  `Modify()` to create the object.
+- For `Ensure = Absent`, `Test()` returns `$true` and `Set()` skips `Modify()`.
+- If the lookup cannot establish whether the object exists, `Set()` stops
+  before it calls `Modify()`.
 
 ## Optional Method Pattern
 

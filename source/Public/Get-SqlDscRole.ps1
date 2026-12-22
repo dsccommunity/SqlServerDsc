@@ -67,7 +67,14 @@ function Get-SqlDscRole
         if ($Refresh.IsPresent)
         {
             # Refresh the server object's roles collection
-            $ServerObject.Roles.Refresh()
+            try
+            {
+                $ServerObject.Roles.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Role_Get -f $ServerObject.InstanceName)
@@ -76,7 +83,14 @@ function Get-SqlDscRole
 
         if ($PSBoundParameters.ContainsKey('Name'))
         {
-            $roleObject = $ServerObject.Roles[$Name]
+            try
+            {
+                $roleObject = $ServerObject.Roles[$Name]
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $roleObject)
             {

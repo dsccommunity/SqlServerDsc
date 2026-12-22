@@ -197,7 +197,14 @@ function New-SqlDscDataFile
 
     if ($PSCmdlet.ParameterSetName -eq 'AsSpec')
     {
-        $fileSpec = [DatabaseFileSpec]::new($Name, $FileName)
+        try
+        {
+            $fileSpec = [DatabaseFileSpec]::new($Name, $FileName)
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($PSBoundParameters.ContainsKey('Size'))
         {
@@ -234,14 +241,14 @@ function New-SqlDscDataFile
 
         if ($isPrimary -and $FileGroup.Name -ne 'PRIMARY')
         {
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    ($script:localizedData.DataFile_PrimaryFileMustBeInPrimaryFileGroup),
-                    'NSDDF0003',
-                    [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                    $FileGroup
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message ($script:localizedData.DataFile_PrimaryFileMustBeInPrimaryFileGroup)
+                ErrorId       = 'NSDDF0003'
+                ErrorCategory = 'InvalidArgument'
+                TargetObject  = $FileGroup
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
     }
 
@@ -264,14 +271,35 @@ function New-SqlDscDataFile
         if ($PSCmdlet.ParameterSetName -eq 'FromSpec')
         {
             # Convert the spec object to SMO DataFile
-            $dataFileObject = ConvertTo-SqlDscDataFile -FileGroupObject $FileGroup -DataFileSpec $DataFileSpec
+            try
+            {
+                $dataFileObject = ConvertTo-SqlDscDataFile -FileGroupObject $FileGroup -DataFileSpec $DataFileSpec -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
         else
         {
-            $dataFileObject = [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroup, $Name, $FileName)
+            try
+            {
+                $dataFileObject = [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroup, $Name, $FileName)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
-        $FileGroup.Files.Add($dataFileObject)
+        try
+        {
+            $FileGroup.Files.Add($dataFileObject)
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($PassThru.IsPresent)
         {

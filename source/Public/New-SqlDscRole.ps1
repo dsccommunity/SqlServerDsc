@@ -90,7 +90,14 @@ function New-SqlDscRole
         if ($Refresh.IsPresent)
         {
             # Refresh the server object's roles collection
-            $ServerObject.Roles.Refresh()
+            try
+            {
+                $ServerObject.Roles.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         # Check if the role already exists
@@ -98,14 +105,14 @@ function New-SqlDscRole
         {
             $errorMessage = $script:localizedData.Role_AlreadyExists -f $Name, $ServerObject.InstanceName
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'NSDR0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'NSDR0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         $descriptionMessage = $script:localizedData.Role_Create_ShouldProcessDescription -f $Name, $ServerObject.InstanceName
@@ -116,7 +123,7 @@ function New-SqlDscRole
         {
             try
             {
-                $serverRole = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerRole -ArgumentList $ServerObject, $Name
+                $serverRole = New-Object -TypeName Microsoft.SqlServer.Management.Smo.ServerRole -ArgumentList $ServerObject, $Name -ErrorAction 'Stop'
 
                 if ($PSBoundParameters.ContainsKey('Owner'))
                 {
@@ -131,14 +138,14 @@ function New-SqlDscRole
             {
                 $errorMessage = $script:localizedData.Role_CreateFailed -f $Name, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'NSDR0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'NSDR0002'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

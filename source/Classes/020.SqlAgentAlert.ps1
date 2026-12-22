@@ -166,39 +166,46 @@ class SqlAgentAlert : SqlResourceBase
 
     hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
     {
-        # Validate that at least one of Severity or MessageId is specified
-        $assertAtLeastOneParams = @{
-            BoundParameterList   = $properties
-            AtLeastOneList       = @('Severity', 'MessageId')
-            IfEqualParameterList = @{
-                Ensure = 'Present'
+        try
+        {
+            # Validate that at least one of Severity or MessageId is specified
+            $assertAtLeastOneParams = @{
+                BoundParameterList   = $properties
+                AtLeastOneList       = @('Severity', 'MessageId')
+                IfEqualParameterList = @{
+                    Ensure = 'Present'
+                }
             }
-        }
 
-        Assert-BoundParameter @assertAtLeastOneParams
+            Assert-BoundParameter @assertAtLeastOneParams -ErrorAction 'Stop'
 
-        # Validate that both Severity and MessageId are not specified
-        $assertMutuallyExclusiveParams = @{
-            BoundParameterList       = $properties
-            MutuallyExclusiveList1   = @('Severity')
-            MutuallyExclusiveList2   = @('MessageId')
-            IfEqualParameterList     = @{
-                Ensure = 'Present'
+            # Validate that both Severity and MessageId are not specified
+            $assertMutuallyExclusiveParams = @{
+                BoundParameterList       = $properties
+                MutuallyExclusiveList1   = @('Severity')
+                MutuallyExclusiveList2   = @('MessageId')
+                IfEqualParameterList     = @{
+                    Ensure = 'Present'
+                }
             }
-        }
 
-        Assert-BoundParameter @assertMutuallyExclusiveParams
+            Assert-BoundParameter @assertMutuallyExclusiveParams -ErrorAction 'Stop'
 
-        # When Ensure is 'Absent', Severity and MessageId must not be set
-        $assertAbsentParams = @{
-            BoundParameterList   = $properties
-            NotAllowedList       = @('Severity', 'MessageId')
-            IfEqualParameterList = @{
-                Ensure = 'Absent'
+            # When Ensure is 'Absent', Severity and MessageId must not be set
+            $assertAbsentParams = @{
+                BoundParameterList   = $properties
+                NotAllowedList       = @('Severity', 'MessageId')
+                IfEqualParameterList = @{
+                    Ensure = 'Absent'
+                }
             }
-        }
 
-        Assert-BoundParameter @assertAbsentParams
+            Assert-BoundParameter @assertAbsentParams -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
+        }
     }
 
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
@@ -214,7 +221,17 @@ class SqlAgentAlert : SqlResourceBase
             Ensure       = 'Absent'
         }
 
-        $alertObject = $serverObject | Get-SqlDscAgentAlert -Name $this.Name -ErrorAction 'SilentlyContinue'
+        $alertObject = $null
+
+        try
+        {
+            $alertObject = $serverObject | Get-SqlDscAgentAlert -Name $this.Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.SqlAgentAlert_GettingCurrentState -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($alertObject)
         {
@@ -247,7 +264,17 @@ class SqlAgentAlert : SqlResourceBase
 
         if ($this.Ensure -eq 'Present')
         {
-            $alertObject = $serverObject | Get-SqlDscAgentAlert -Name $this.Name -ErrorAction 'SilentlyContinue'
+            $alertObject = $null
+
+            try
+            {
+                $alertObject = $serverObject | Get-SqlDscAgentAlert -Name $this.Name -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.SqlAgentAlert_GettingCurrentState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             if ($null -eq $alertObject)
             {
@@ -269,7 +296,15 @@ class SqlAgentAlert : SqlResourceBase
                     $newAlertParameters.MessageId = $properties.MessageId
                 }
 
-                $null = New-SqlDscAgentAlert @newAlertParameters
+                try
+                {
+                    $null = New-SqlDscAgentAlert @newAlertParameters
+                }
+                catch
+                {
+                    $message = $this.localizedData.SqlAgentAlert_CreatingAlert -f $this.Name
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
             }
             else
             {
@@ -296,7 +331,15 @@ class SqlAgentAlert : SqlResourceBase
 
                 if ($needsUpdate)
                 {
-                    $null = Set-SqlDscAgentAlert @setAlertParameters
+                    try
+                    {
+                        $null = Set-SqlDscAgentAlert @setAlertParameters
+                    }
+                    catch
+                    {
+                        $message = $this.localizedData.SqlAgentAlert_UpdatingAlert -f $this.Name
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
                 }
                 else
                 {
@@ -308,7 +351,15 @@ class SqlAgentAlert : SqlResourceBase
         {
             Write-Verbose -Message ($this.localizedData.SqlAgentAlert_RemovingAlert -f $this.Name)
 
-            $null = $serverObject | Remove-SqlDscAgentAlert -Name $this.Name -Force -ErrorAction 'Stop'
+            try
+            {
+                $null = $serverObject | Remove-SqlDscAgentAlert -Name $this.Name -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.SqlAgentAlert_RemovingAlert -f $this.Name
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
         }
     }
 }

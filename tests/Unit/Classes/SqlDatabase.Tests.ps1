@@ -7,6 +7,69 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $stateCases = @(
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Present'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Present'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+    )
+}
+
+BeforeAll {
+    $initializeMockResource = {
+        $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+        if ($CurrentState -eq 'Present')
+        {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'TestDatabase')
+            $mockDatabase.RecoveryModel = 'Simple'
+            $mockServer.Databases.Add($mockDatabase)
+        }
+
+        $mockProperties = @{
+            Name         = 'TestDatabase'
+            InstanceName = 'NamedInstance'
+            Ensure       = $DesiredState
+        }
+
+        $script:mockResource = [SqlDatabase] ($mockProperties + $Options)
+        $script:mockResource.SqlServerObject = $mockServer
+    }
+}
+
 Describe 'SqlDatabase' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -175,6 +238,22 @@ Describe 'SqlDatabase\Get()' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should report <CurrentState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Get()
+
+                $result.Name | Should-Be 'TestDatabase'
+                $result.Ensure | Should-Be $CurrentState
+            }
+        }
+    }
 }
 
 Describe 'SqlDatabase\Set()' -Tag 'Set' {
@@ -254,6 +333,69 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
             }
         }
     }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+
+            InModuleScope -ScriptBlock {
+                $script:mockChanges = @()
+                $script:mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockChanges += $args[0]
+                }
+            }
+        }
+
+        It 'Should call Modify only for a change in Ensure' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockResource.Set()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $script:mockChanges.Count | Should-Be 0
+                }
+                else
+                {
+                    $script:mockChanges.Count | Should-Be 1
+                    $script:mockChanges[0].Ensure | Should-Be $DesiredState
+
+                    if ($DesiredState -eq 'Absent')
+                    {
+                        $script:mockChanges[0].Count | Should-Be 1
+                    }
+                }
+            }
+        }
+    }
+
+    Context 'When the database collection is unavailable' -Tag 'Lifecycle' {
+        It 'Should stop Set before Modify' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer.Databases = $null
+                $mockResource = [SqlDatabase] @{
+                    Name          = 'TestDatabase'
+                    InstanceName  = 'NamedInstance'
+                    Ensure        = 'Present'
+                    RecoveryModel = 'Simple'
+                }
+
+                $mockResource.SqlServerObject = $mockServer
+                $script:mockModifyCalls = 0
+                $mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockModifyCalls += 1
+                }
+
+                $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'TestDatabase', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $script:mockModifyCalls | Should-Be 0
+            }
+        }
+    }
 }
 
 Describe 'SqlDatabase\Test()' -Tag 'Test' {
@@ -322,6 +464,28 @@ Describe 'SqlDatabase\Test()' -Tag 'Test' {
         It 'Should return $false' {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabaseInstance.Test() | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should compare the current state with <DesiredState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Test()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $result | Should-BeTrue
+                }
+                else
+                {
+                    $result | Should-BeFalse
+                }
             }
         }
     }

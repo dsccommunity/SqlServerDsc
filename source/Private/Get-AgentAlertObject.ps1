@@ -42,7 +42,13 @@ function Get-AgentAlertObject
 
     Write-Verbose -Message ($script:localizedData.Get_AgentAlertObject_GettingAlert -f $Name)
 
-    $alertObject = $ServerObject.JobServer.Alerts | Where-Object -FilterScript { $_.Name -eq $Name }
-
-    return $alertObject
+    try
+    {
+        # A missing alert returns null. An unavailable collection fails the lookup.
+        return $ServerObject.JobServer.Alerts[$Name]
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

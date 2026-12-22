@@ -72,7 +72,16 @@ function Test-SqlDscIsAgentOperator
     {
         Write-Verbose -Message ($script:localizedData.Test_SqlDscIsAgentOperator_TestingOperator -f $Name)
 
-        $operatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'SilentlyContinue'
+        # A missing object is expected. The lookup terminates on other failures.
+        try
+        {
+            $operatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Ignore'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
 
         if (-not $operatorObject)
         {

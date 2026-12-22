@@ -30,7 +30,6 @@
         > reboot is required (0x8007015E)*". The log is default located in the
         > SSRS folder in `%TEMP%`, e.g. `C:\Users\<user>\AppData\Local\Temp\SSRS`.
 
-
         ## Requirements
 
         * Target machine must be running Windows Server 2012 or later.
@@ -245,35 +244,14 @@ class SqlRSSetup : ResourceBase
         # Call the base method to test all of the properties that should be enforced.
         $baseTestResult = ([ResourceBase] $this).Test()
 
-        # If $baseTestResult -eq $true, then the InstanceName exists.
-        # If $baseTestResult -eq $false, then the InstanceName does not exist.
-
-        $actionStateResult = $baseTestResult
-
-        if ($this.Action -eq 'Repair' -and -not $baseTestResult)
-        {
-            # Instance is not installed, so it is not possible to perform a repair.
-            $actionStateResult = $true
-        }
+        # The base comparison checks whether the instance exists.
+        $inDesiredState = $baseTestResult
 
         if ($this.Action -in @('Uninstall', 'Repair'))
         {
-            if ($baseTestResult)
-            {
-                # Instance is installed, it should be uninstalled or repaired.
-                $actionStateResult = $false
-            }
-            else
-            {
-                <#
-                    Instance is not installed, or it is not possible to perform a
-                    repair since the instance is uninstalled.
-                #>
-                $actionStateResult = $true
-            }
+            # Only installed instances can be removed or repaired.
+            $inDesiredState = -not $baseTestResult
         }
-
-        $inDesiredState = $true
 
         <#
             The product version is evaluated if action is Install, instance is
@@ -283,7 +261,17 @@ class SqlRSSetup : ResourceBase
         {
             if ($this.EditionUpgrade)
             {
-                $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName
+                $currentState = $null
+
+                try
+                {
+                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
 
                 if ([System.String]::IsNullOrEmpty($currentState.EditionId))
                 {
@@ -292,7 +280,17 @@ class SqlRSSetup : ResourceBase
                     )
                 }
 
-                $currentEdition = ConvertTo-SqlDscEditionName -Id $currentState.EditionId
+                $currentEdition = $null
+
+                try
+                {
+                    $currentEdition = ConvertTo-SqlDscEditionName -Id $currentState.EditionId -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.CannotDetermineEdition -f $this.InstanceName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
 
                 if ($currentEdition.Edition -ne $this.Edition)
                 {
@@ -310,11 +308,31 @@ class SqlRSSetup : ResourceBase
 
             if ($this.VersionUpgrade)
             {
-                $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
+                $fileVersion = $null
+
+                try
+                {
+                    $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
 
                 if ($fileVersion)
                 {
-                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName
+                    $currentState = $null
+
+                    try
+                    {
+                        $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
 
                     if ([System.String]::IsNullOrEmpty($currentState.ProductVersion))
                     {
@@ -341,7 +359,19 @@ class SqlRSSetup : ResourceBase
             }
         }
 
-        return ($actionStateResult -and $inDesiredState)
+        # ResourceBase.Set() needs a change to pass to Modify() even when
+        # the instance already exists and only the setup action is pending.
+        if ($baseTestResult -and -not $inDesiredState)
+        {
+            $this.PropertiesNotInDesiredState = @(
+                @{
+                    Property      = 'Action'
+                    ExpectedValue = $this.Action
+                }
+            )
+        }
+
+        return $inDesiredState
     }
 
     [void] Set()
@@ -369,7 +399,17 @@ class SqlRSSetup : ResourceBase
         }
 
         # Get the configuration if installed
-        $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName
+        $rsConfiguration = $null
+
+        try
+        {
+            $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($rsConfiguration)
         {
@@ -428,75 +468,98 @@ class SqlRSSetup : ResourceBase
             )
         }
 
-        $commandParameters = $this |
-            Get-DscProperty @getDscPropertyParameters
+        $commandParameters = $null
+
+        try
+        {
+            $commandParameters = $this |
+                Get-DscProperty @getDscPropertyParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         $exitCode = $null
+        $actionMessage = $null
 
-        # Switch based on the action to perform
-        if ($this.InstanceName -eq 'SSRS')
+        try
         {
-            switch ($this.Action)
+            if ($this.InstanceName -eq 'SSRS')
             {
-                'Install'
+                switch ($this.Action)
                 {
-                    Write-Verbose -Message $this.localizedData.Installing_ReportingServices
+                    'Install'
+                    {
+                        $actionMessage = $this.localizedData.Installing_ReportingServices
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Install-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
 
-                    $exitCode = Install-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
+                        break
+                    }
 
-                    break
+                    'Repair'
+                    {
+                        $actionMessage = $this.localizedData.Repairing_ReportingServices
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Repair-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
+
+                        break
+                    }
+
+                    'Uninstall'
+                    {
+                        $actionMessage = $this.localizedData.Uninstalling_ReportingServices
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Uninstall-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
+
+                        break
+                    }
                 }
-
-                'Repair'
+            }
+            elseif ($this.InstanceName -eq 'PBIRS')
+            {
+                switch ($this.Action)
                 {
-                    Write-Verbose -Message $this.localizedData.Repairing_ReportingServices
+                    'Install'
+                    {
+                        $actionMessage = $this.localizedData.Installing_PowerBIReportServer
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Install-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
 
-                    $exitCode = Repair-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
+                        break
+                    }
 
-                    break
-                }
+                    'Repair'
+                    {
+                        $actionMessage = $this.localizedData.Repairing_PowerBIReportServer
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Repair-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
 
-                'Uninstall'
-                {
-                    Write-Verbose -Message $this.localizedData.Uninstalling_ReportingServices
+                        break
+                    }
 
-                    $exitCode = Uninstall-SqlDscReportingService @commandParameters -PassThru -Force -ErrorAction 'Stop'
+                    'Uninstall'
+                    {
+                        $actionMessage = $this.localizedData.Uninstalling_PowerBIReportServer
+                        Write-Verbose -Message $actionMessage
+                        $exitCode = Uninstall-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
 
-                    break
+                        break
+                    }
                 }
             }
         }
-        elseif ($this.InstanceName -eq 'PBIRS')
+        catch
         {
-            switch ($this.Action)
-            {
-                'Install'
-                {
-                    Write-Verbose -Message $this.localizedData.Installing_PowerBIReportServer
+            New-InvalidOperationException -Message $actionMessage -ErrorRecord $_
+        }
 
-                    $exitCode = Install-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
-
-                    break
-                }
-
-                'Repair'
-                {
-                    Write-Verbose -Message $this.localizedData.Repairing_PowerBIReportServer
-
-                    $exitCode = Repair-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
-
-                    break
-                }
-
-                'Uninstall'
-                {
-                    Write-Verbose -Message $this.localizedData.Uninstalling_PowerBIReportServer
-
-                    $exitCode = Uninstall-SqlDscPowerBIReportServer @commandParameters -PassThru -Force -ErrorAction 'Stop'
-
-                    break
-                }
-            }
+        if ($exitCode -notin @(0, 3010))
+        {
+            $message = $script:localizedData.SetupAction_SetupExitMessage -f $exitCode
+            New-InvalidResultException -Message $message
         }
 
         <#
@@ -505,7 +568,15 @@ class SqlRSSetup : ResourceBase
         #>
         if ($this.ForceRestart -or ($exitCode -eq 3010 -and -not $this.SuppressRestart))
         {
-            Set-DscMachineRebootRequired
+            try
+            {
+                Set-DscMachineRebootRequired -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
         }
     }
 
@@ -536,21 +607,42 @@ class SqlRSSetup : ResourceBase
             MutuallyExclusiveList2 = @('Edition')
         }
 
-        Assert-BoundParameter @assertBoundParameterParameters
-
-        # Verify that MediaPath is valid.
-        if (-not (Test-Path -Path $properties.MediaPath))
+        try
         {
-            New-ArgumentException -ArgumentName 'MediaPath' -Message (
-                $this.localizedData.MediaPath_Invalid -f $properties.MediaPath
-            )
+            Assert-BoundParameter @assertBoundParameterParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
         }
 
-        if ((Test-Path -Path $properties.MediaPath) -and (Get-Item -Path $properties.MediaPath).Extension -ne '.exe')
+        $mediaExists = $false
+        $mediaFile = $null
+
+        try
         {
-            New-ArgumentException -ArgumentName 'MediaPath' -Message (
-                $this.localizedData.MediaPath_DoesNotHaveRequiredExtension -f $properties.MediaPath
-            )
+            $mediaExists = Test-Path -Path $properties.MediaPath -ErrorAction 'Stop'
+            if ($mediaExists)
+            {
+                $mediaFile = Get-Item -Path $properties.MediaPath -ErrorAction 'Stop'
+            }
+        }
+        catch
+        {
+            $message = $this.localizedData.MediaPath_Invalid -f $properties.MediaPath
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
+
+        if (-not $mediaExists)
+        {
+            $message = $this.localizedData.MediaPath_Invalid -f $properties.MediaPath
+            New-ArgumentException -ArgumentName 'MediaPath' -Message $message
+        }
+
+        if ($mediaFile.Extension -ne '.exe')
+        {
+            $message = $this.localizedData.MediaPath_DoesNotHaveRequiredExtension -f $properties.MediaPath
+            New-ArgumentException -ArgumentName 'MediaPath' -Message $message
         }
 
         # Must have specified either ProductKey or Edition.
@@ -569,13 +661,24 @@ class SqlRSSetup : ResourceBase
         if ($properties.Keys -contains 'LogPath')
         {
             # Verify that the log path parent directory exists.
-            $logDirectory = Split-Path -Path $properties.LogPath -Parent
+            $logDirectory = $null
+            $parentExists = $false
 
-            if (-not (Test-Path -Path $logDirectory))
+            try
             {
-                New-ArgumentException -ArgumentName 'LogPath' -Message (
-                    $this.localizedData.LogPath_ParentMissing -f $logDirectory
-                )
+                $logDirectory = Split-Path -Path $properties.LogPath -Parent -ErrorAction 'Stop'
+                $parentExists = Test-Path -Path $logDirectory -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.LogPath_ParentMissing -f $properties.LogPath
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if (-not $parentExists)
+            {
+                $message = $this.localizedData.LogPath_ParentMissing -f $logDirectory
+                New-ArgumentException -ArgumentName 'LogPath' -Message $message
             }
         }
 
@@ -583,13 +686,24 @@ class SqlRSSetup : ResourceBase
         if ($properties.Action -eq 'Install' -and $properties.Keys -contains 'InstallFolder')
         {
             # Verify that the install folder parent directory exists.
-            $installDirectory = Split-Path -Path $properties.InstallFolder -Parent
+            $installDirectory = $null
+            $parentExists = $false
 
-            if (-not (Test-Path -Path $installDirectory))
+            try
             {
-                New-ArgumentException -ArgumentName 'InstallFolder' -Message (
-                    $this.localizedData.InstallFolder_ParentMissing -f $installDirectory
-                )
+                $installDirectory = Split-Path -Path $properties.InstallFolder -Parent -ErrorAction 'Stop'
+                $parentExists = Test-Path -Path $installDirectory -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.InstallFolder_ParentMissing -f $properties.InstallFolder
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if (-not $parentExists)
+            {
+                $message = $this.localizedData.InstallFolder_ParentMissing -f $installDirectory
+                New-ArgumentException -ArgumentName 'InstallFolder' -Message $message
             }
         }
     }
@@ -622,7 +736,14 @@ class SqlRSSetup : ResourceBase
             }
 
             # Normalize the property to lower case.
-            $this.$property = Format-Path @formatPathParameters
+            try
+            {
+                $this.$property = Format-Path @formatPathParameters
+            }
+            catch
+            {
+                throw
+            }
         }
     }
 }

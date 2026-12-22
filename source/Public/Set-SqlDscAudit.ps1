@@ -217,7 +217,7 @@ function Set-SqlDscAudit
         [Parameter(ParameterSetName = 'AuditObjectWithSizeAndMaxFiles')]
         [Parameter(ParameterSetName = 'AuditObjectWithSizeAndMaxRolloverFiles')]
         [ValidateScript({
-                if (-not (Test-Path -Path $_))
+                if (-not (Test-Path -Path $_ -ErrorAction 'Stop'))
                 {
                     throw ($script:localizedData.Audit_PathParameterValueInvalid -f $_)
                 }
@@ -294,7 +294,14 @@ function Set-SqlDscAudit
             }
 
             # If this command does not find the audit it will throw an exception.
-            $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            try
+            {
+                $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Pick the only object in the array.
             $AuditObject = $auditObjectArray | Select-Object -First 1
@@ -302,7 +309,14 @@ function Set-SqlDscAudit
 
         if ($Refresh.IsPresent)
         {
-            $AuditObject.Refresh()
+            try
+            {
+                $AuditObject.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         $descriptionMessage = $script:localizedData.Audit_Update_ShouldProcessVerboseDescription -f $AuditObject.Name, $AuditObject.Parent.InstanceName
@@ -319,49 +333,56 @@ function Set-SqlDscAudit
                 {
                     $errorMessage = $script:localizedData.Audit_AuditGuidChangeRequiresAllowParameter -f $AuditObject.Name
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            $errorMessage,
-                            'SSDA0001', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $AuditObject.Name
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-Exception -Message $errorMessage
+                        ErrorId       = 'SSDA0001'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $AuditObject.Name
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
 
                 Write-Debug -Message ($script:localizedData.Audit_RecreatingAuditForGuidChange -f $AuditObject.Name, $AuditObject.Parent.InstanceName, $AuditGuid)
 
-                # Convert audit properties to parameters for New-SqlDscAudit
-                $newAuditParameters = ConvertTo-AuditNewParameterSet -AuditObject $AuditObject -AuditGuid $AuditGuid
-
-                # Drop the existing audit using Remove-SqlDscAudit
-                # Use -Confirm:$false since we're already in a confirmed ShouldProcess context
-                $AuditObject | Remove-SqlDscAudit -Confirm:$false
-
-                # Create new audit with the same properties using New-SqlDscAudit
-                # Use -Confirm:$false and -PassThru since we're already in a confirmed context and need the object
-                $AuditObject = New-SqlDscAudit @newAuditParameters -Confirm:$false -PassThru
-
-                # Remove parameters that should not be passed to recursive call
-                $null = $PSBoundParameters.Remove('AuditGuid')
-                $null = $PSBoundParameters.Remove('AllowAuditGuidChange')
-                $null = $PSBoundParameters.Remove('ServerObject')
-                $null = $PSBoundParameters.Remove('Name')
-                $null = $PSBoundParameters.Remove('Force')
-                $null = $PSBoundParameters.Remove('Refresh')
-                $null = $PSBoundParameters.Remove('PassThru')
-
-                # Remove common parameters and get the resulting hashtable
-                $remainingParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
-
-                # If there are other property-changing parameters to apply, recursively call Set-SqlDscAudit
-                if ($remainingParameters.Count -gt 0)
+                try
                 {
-                    # Add the new AuditObject parameter
-                    $remainingParameters['AuditObject'] = $AuditObject
+                    # Convert audit properties to parameters for New-SqlDscAudit
+                    $newAuditParameters = ConvertTo-AuditNewParameterSet -AuditObject $AuditObject -AuditGuid $AuditGuid -ErrorAction 'Stop'
 
-                    # Recursively call to apply remaining changes
-                    $AuditObject = Set-SqlDscAudit @remainingParameters -Confirm:$false -PassThru
+                    # Drop the existing audit using Remove-SqlDscAudit
+                    # Use -Confirm:$false since we're already in a confirmed ShouldProcess context
+                    $AuditObject | Remove-SqlDscAudit -Confirm:$false -ErrorAction 'Stop'
+
+                    # Create new audit with the same properties using New-SqlDscAudit
+                    # Use -Confirm:$false and -PassThru since we're already in a confirmed context and need the object
+                    $AuditObject = New-SqlDscAudit @newAuditParameters -Confirm:$false -PassThru -ErrorAction 'Stop'
+
+                    # Remove parameters that should not be passed to recursive call
+                    $null = $PSBoundParameters.Remove('AuditGuid')
+                    $null = $PSBoundParameters.Remove('AllowAuditGuidChange')
+                    $null = $PSBoundParameters.Remove('ServerObject')
+                    $null = $PSBoundParameters.Remove('Name')
+                    $null = $PSBoundParameters.Remove('Force')
+                    $null = $PSBoundParameters.Remove('Refresh')
+                    $null = $PSBoundParameters.Remove('PassThru')
+
+                    # Remove common parameters and get the resulting hashtable
+                    $remainingParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+
+                    # If there are other property-changing parameters to apply, recursively call Set-SqlDscAudit
+                    if ($remainingParameters.Count -gt 0)
+                    {
+                        # Add the new AuditObject parameter
+                        $remainingParameters['AuditObject'] = $AuditObject
+
+                        # Recursively call to apply remaining changes
+                        $AuditObject = Set-SqlDscAudit @remainingParameters -Confirm:$false -PassThru -ErrorAction 'Stop'
+                    }
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
             }
             else
@@ -396,7 +417,14 @@ function Set-SqlDscAudit
                         $AuditObject.MaximumRolloverFiles = 0
 
                         # Must run method Alter() before setting MaximumFiles.
-                        $AuditObject.Alter()
+                        try
+                        {
+                            $AuditObject.Alter()
+                        }
+                        catch
+                        {
+                            $PSCmdlet.ThrowTerminatingError($_)
+                        }
                     }
 
                     $AuditObject.MaximumFiles = $MaximumFiles
@@ -415,7 +443,14 @@ function Set-SqlDscAudit
                         $AuditObject.MaximumFiles = 0
 
                         # Must run method Alter() before setting MaximumRolloverFiles.
-                        $AuditObject.Alter()
+                        try
+                        {
+                            $AuditObject.Alter()
+                        }
+                        catch
+                        {
+                            $PSCmdlet.ThrowTerminatingError($_)
+                        }
                     }
 
                     $AuditObject.MaximumRolloverFiles = $MaximumRolloverFiles
@@ -436,7 +471,14 @@ function Set-SqlDscAudit
                     $AuditObject.Filter = $AuditFilter
                 }
 
-                $AuditObject.Alter()
+                try
+                {
+                    $AuditObject.Alter()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             if ($PassThru.IsPresent)

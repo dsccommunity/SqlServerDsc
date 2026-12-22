@@ -167,9 +167,16 @@ function New-SqlDscAgentOperator
     begin
     {
         # Dynamically get settable properties by filtering out common parameters and control parameters
-        $settableProperties = Get-CommandParameter -Command $MyInvocation.MyCommand -Exclude @('ServerObject', 'Name', 'PassThru', 'Force', 'Refresh')
+        try
+        {
+            $settableProperties = Get-CommandParameter -Command $MyInvocation.MyCommand -Exclude @('ServerObject', 'Name', 'PassThru', 'Force', 'Refresh') -ErrorAction 'Stop'
 
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList $settableProperties
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList $settableProperties -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     # cSpell: ignore NSAO
@@ -180,26 +187,34 @@ function New-SqlDscAgentOperator
             $ConfirmPreference = 'None'
         }
 
-        # Check if operator already exists
-        if (Test-SqlDscIsAgentOperator -ServerObject $ServerObject -Name $Name -Refresh:$Refresh)
+        try
+        {
+            $operatorExists = Test-SqlDscIsAgentOperator -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        if ($operatorExists)
         {
             $errorMessage = $script:localizedData.New_SqlDscAgentOperator_OperatorAlreadyExists -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'NSAO0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'NSAO0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
-        $verboseDescriptionMessage = $script:localizedData.New_SqlDscAgentOperator_CreateShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.New_SqlDscAgentOperator_CreateShouldProcessVerboseWarning -f $Name
+        $descriptionMessage = $script:localizedData.New_SqlDscAgentOperator_CreateShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
+        $confirmationMessage = $script:localizedData.New_SqlDscAgentOperator_CreateShouldProcessVerboseWarning -f $Name
         $captionMessage = $script:localizedData.New_SqlDscAgentOperator_CreateShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -272,14 +287,14 @@ function New-SqlDscAgentOperator
             {
                 $errorMessage = $script:localizedData.New_SqlDscAgentOperator_CreateFailed -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'NSAO0004', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'NSAO0004'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

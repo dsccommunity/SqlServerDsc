@@ -119,11 +119,18 @@ function Set-SqlDscRSUnattendedExecutionAccount
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Credential.Password)
+            try
+            {
+                $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Credential.Password)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             try
             {
-                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($passwordBstr)
+                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
 
                 $invokeRsCimMethodParameters = @{
                     CimInstance = $Configuration

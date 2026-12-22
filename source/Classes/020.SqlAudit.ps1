@@ -308,18 +308,24 @@ class SqlAudit : SqlResourceBase
         ([ResourceBase] $this).Set()
     }
 
+    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
+    {
+        if ($properties.Ensure -eq [Ensure]::Absent)
+        {
+            # ResourceBase caches the keys separately. Only absence needs enforcing.
+            $properties.Clear()
+            $properties.Ensure = [Ensure]::Absent
+        }
+    }
+
     <#
         Base method Get() call this method to get the current state as a hashtable.
         The parameter properties will contain the key properties.
     #>
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
     {
-        Write-Verbose -Message (
-            $this.localizedData.EvaluateServerAudit -f @(
-                $properties.Name,
-                $properties.InstanceName
-            )
-        )
+        $evaluationMessage = $this.localizedData.EvaluateServerAudit -f $properties.Name, $properties.InstanceName
+        Write-Verbose -Message $evaluationMessage
 
         $currentStateCredential = $null
 
@@ -349,11 +355,18 @@ class SqlAudit : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $auditObjectArray = $serverObject |
-            Get-SqlDscAudit -Name $properties.Name -ErrorAction 'SilentlyContinue'
+        $auditObject = $null
 
-        # Pick the only object in the array.
-        $auditObject = $auditObjectArray | Select-Object -First 1
+        try
+        {
+            # A missing audit leaves Name unset so the base class reports Absent.
+            $auditObject = $serverObject |
+                Get-SqlDscAudit -Name $properties.Name -ErrorAction 'Ignore'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $evaluationMessage -ErrorRecord $_
+        }
 
         if ($auditObject)
         {
@@ -424,7 +437,15 @@ class SqlAudit : SqlResourceBase
                 'Absent'
                 {
                     # Remove the audit since it was present
-                    $serverObject | Remove-SqlDscAudit -Name $this.Name -Force
+                    try
+                    {
+                        $serverObject | Remove-SqlDscAudit -Name $this.Name -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $message = $script:localizedData.Audit_Remove_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
                 }
             }
         }
@@ -441,11 +462,16 @@ class SqlAudit : SqlResourceBase
             #>
             if ($this.Ensure -eq [Ensure]::Present)
             {
-                $auditObjectArray = $serverObject |
-                    Get-SqlDscAudit -Name $this.Name -ErrorAction 'Stop'
-
-                # Pick the only object in the array.
-                $auditObject = $auditObjectArray | Select-Object -First 1
+                try
+                {
+                    $auditObject = $serverObject |
+                        Get-SqlDscAudit -Name $this.Name -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.EvaluateServerAudit -f $this.Name, $this.InstanceName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
 
                 if ($auditObject)
                 {
@@ -465,7 +491,15 @@ class SqlAudit : SqlResourceBase
                     {
                         if ($this.Force -eq $true)
                         {
-                            $auditObject | Remove-SqlDscAudit -Force
+                            try
+                            {
+                                $auditObject | Remove-SqlDscAudit -Force -ErrorAction 'Stop'
+                            }
+                            catch
+                            {
+                                $message = $script:localizedData.Audit_Remove_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+                                New-InvalidOperationException -Message $message -ErrorRecord $_
+                            }
 
                             $auditObject = $this.CreateAudit()
                         }
@@ -501,32 +535,26 @@ class SqlAudit : SqlResourceBase
                             }
                         }
 
-                        # Get all optional properties that has an assigned value.
-                        $assignedOptionalDscProperties = $this | Get-DscProperty -HasValue -Attribute 'Optional' -ExcludeName @(
-                            # Remove optional properties that is not an audit property.
-                            'ServerName'
-                            'Ensure'
-                            'Force'
-                            'Credential'
-
-                            # Remove this audit property since it must be handled later.
-                            'Enabled'
-                        )
-
-                        <#
-                            Only call Set when there is a property to Set. The property
-                            Enabled was ignored, so it could be the only one that was
-                            not in desired state (Enabled is handled later).
-                        #>
-                        if ($assignedOptionalDscProperties.Count -gt 0)
+                        try
                         {
-                            <#
-                                This calls Set-SqlDscAudit to set all the desired value
-                                even if they were in desired state. Then the no logic is
-                                needed to make sure we call using the correct parameter
-                                set that Set-SqlDscAudit requires.
-                            #>
-                            $auditObject | Set-SqlDscAudit @assignedOptionalDscProperties -Force
+                            # Enabled is applied separately after the audit is updated.
+                            $assignedOptionalDscProperties = $this | Get-DscProperty -HasValue -Attribute 'Optional' -ExcludeName @(
+                                'ServerName'
+                                'Ensure'
+                                'Force'
+                                'Credential'
+                                'Enabled'
+                            ) -ErrorAction 'Stop'
+
+                            if ($assignedOptionalDscProperties.Count -gt 0)
+                            {
+                                $auditObject | Set-SqlDscAudit @assignedOptionalDscProperties -Force -ErrorAction 'Stop'
+                            }
+                        }
+                        catch
+                        {
+                            $message = $script:localizedData.Audit_Update_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+                            New-InvalidOperationException -Message $message -ErrorRecord $_
                         }
                     }
                 }
@@ -544,12 +572,28 @@ class SqlAudit : SqlResourceBase
             {
                 $true
                 {
-                    $serverObject | Enable-SqlDscAudit -Name $this.Name -Force
+                    try
+                    {
+                        $serverObject | Enable-SqlDscAudit -Name $this.Name -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $message = $script:localizedData.Audit_Enable_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
                 }
 
                 $false
                 {
-                    $serverObject | Disable-SqlDscAudit -Name $this.Name -Force
+                    try
+                    {
+                        $serverObject | Disable-SqlDscAudit -Name $this.Name -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $message = $script:localizedData.Audit_Disable_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
                 }
             }
         }
@@ -572,7 +616,14 @@ class SqlAudit : SqlResourceBase
             )
         }
 
-        Assert-BoundParameter @assertBoundParameterParameters
+        try
+        {
+            Assert-BoundParameter @assertBoundParameterParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
+        }
 
         # LogType is mutually exclusive from any of the File audit properties.
         $assertBoundParameterParameters = @{
@@ -590,7 +641,14 @@ class SqlAudit : SqlResourceBase
             )
         }
 
-        Assert-BoundParameter @assertBoundParameterParameters
+        try
+        {
+            Assert-BoundParameter @assertBoundParameterParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
+        }
 
         # Get all assigned *FileSize properties.
         $assignedSizeProperty = $properties.Keys.Where({
@@ -642,11 +700,25 @@ class SqlAudit : SqlResourceBase
         }
 
         # Test so that the path exists.
-        if ($properties.Keys -contains 'Path' -and -not (Test-Path -Path $properties.Path))
+        if ($properties.ContainsKey('Path'))
         {
-            $errorMessage = $this.localizedData.PathInvalid -f $properties.Path
+            $pathExists = $false
 
-            New-ArgumentException -ArgumentName 'Path' -Message $errorMessage
+            try
+            {
+                $pathExists = Test-Path -Path $properties.Path -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.PathInvalid -f $properties.Path
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if (-not $pathExists)
+            {
+                $message = $this.localizedData.PathInvalid -f $properties.Path
+                New-ArgumentException -ArgumentName 'Path' -Message $message
+            }
         }
     }
 
@@ -660,22 +732,32 @@ class SqlAudit : SqlResourceBase
     hidden [System.Object] CreateAudit()
     {
         # Get all properties that has an assigned value.
-        $assignedDscProperties = $this | Get-DscProperty -HasValue -Attribute @(
-            'Key'
-            'Optional'
-        ) -ExcludeName @(
-            # Remove properties that is not an audit property.
-            'InstanceName'
-            'ServerName'
-            'Port'
-            'Protocol'
-            'Ensure'
-            'Force'
-            'Credential'
+        $assignedDscProperties = $null
 
-            # Remove this audit property since it must be handled later.
-            'Enabled'
-        )
+        try
+        {
+            $assignedDscProperties = $this | Get-DscProperty -HasValue -Attribute @(
+                'Key'
+                'Optional'
+            ) -ExcludeName @(
+                # Remove properties that is not an audit property.
+                'InstanceName'
+                'ServerName'
+                'Port'
+                'Protocol'
+                'Ensure'
+                'Force'
+                'Credential'
+
+                # Remove this audit property since it must be handled later.
+                'Enabled'
+            ) -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateServerAudit -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($assignedDscProperties.Keys -notcontains 'LogType' -and $assignedDscProperties.Keys -notcontains 'Path')
         {
@@ -684,7 +766,17 @@ class SqlAudit : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $auditObject = $serverObject | New-SqlDscAudit @assignedDscProperties -Force -PassThru
+        $auditObject = $null
+
+        try
+        {
+            $auditObject = $serverObject | New-SqlDscAudit @assignedDscProperties -Force -PassThru -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $script:localizedData.Audit_Add_ShouldProcessVerboseDescription -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         return $auditObject
     }

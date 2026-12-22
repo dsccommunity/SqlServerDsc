@@ -343,8 +343,11 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $result | Should-BeTrue
         }
 
-        It 'Should throw an error when database does not exist' {
-            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' } | Should-Throw -ExceptionMessage "Database 'NonExistentDatabase' was not found."
+        It 'Should throw for a missing database with ErrorAction Stop' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+
+            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'NonExistentDatabase')
         }
 
         It 'Should return true when single property matches' {
@@ -462,6 +465,26 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $result | Should-BeTrue
         }
+
+        Context 'When Remove-CommonParameter fails' {
+            BeforeAll {
+                Mock -CommandName Remove-CommonParameter -MockWith {
+                    throw [System.InvalidOperationException]::new('Parameter filtering failed')
+                }
+            }
+
+            It 'Should stop the pipeline on the first database even with ErrorAction Continue' {
+                $filterError = {
+                    $mockExistingDatabase, $mockExistingDatabase |
+                        Test-SqlDscDatabaseProperty -RecoveryModel 'Full' -ErrorAction 'Continue'
+                } | Should-Throw -ExceptionMessage 'Parameter filtering failed'
+
+                $filterError.Exception | Should-HaveType ([System.InvalidOperationException])
+                Should-Invoke -CommandName Remove-CommonParameter -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ErrorAction -eq 'Stop'
+                }
+            }
+        }
     }
 
     Context 'When testing string properties that may come from enums' {
@@ -511,18 +534,18 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             }
         }
 
-        It 'Should throw an exception when property does not exist on the database object' {
-            # AcceleratedRecoveryEnabled is not added to the minimal database object
+        It 'Should throw for a missing property with ErrorAction Stop' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.DatabaseProperty_PropertyNotFound }
+
             $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage "The property 'AcceleratedRecoveryEnabled' does not exist on database 'MinimalDatabase'. This might be due to the property not being supported on this SQL Server version.*"
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'AcceleratedRecoveryEnabled', 'MinimalDatabase')
         }
 
-        It 'Should continue testing other properties after encountering a missing property' {
-            # Test with both a missing property and an existing property
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'SQL_Latin1_General_CP1_CI_AS' -ErrorAction 'SilentlyContinue'
+        It 'Should return false for a missing property even if the other property matches' {
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'SQL_Latin1_General_CP1_CI_AS' -ErrorAction 'SilentlyContinue' -ErrorVariable propertyErrors
 
-            # Should return true because the existing property (Collation) matches
-            $result | Should-BeTrue
+            $result | Should-BeFalse
+            $propertyErrors[-1].TargetObject | Should-Be 'AcceleratedRecoveryEnabled'
         }
 
         It 'Should return false when a missing property is tested along with a non-matching property' {

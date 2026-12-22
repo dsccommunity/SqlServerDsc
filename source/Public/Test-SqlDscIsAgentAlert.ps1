@@ -56,7 +56,15 @@ function Test-SqlDscIsAgentAlert
     {
         Write-Verbose -Message ($script:localizedData.Test_SqlDscIsAgentAlert_TestingAlert -f $Name)
 
-        $alertObject = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'SilentlyContinue'
+        try
+        {
+            $alertObject = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
 
         if ($null -eq $alertObject)
         {

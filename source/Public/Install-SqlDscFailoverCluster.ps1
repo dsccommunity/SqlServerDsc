@@ -568,5 +568,15 @@ function Install-SqlDscFailoverCluster
         $Force
     )
 
-    Invoke-SetupAction -InstallFailoverCluster @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -InstallFailoverCluster @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

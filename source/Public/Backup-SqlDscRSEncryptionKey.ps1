@@ -141,71 +141,82 @@ function Backup-SqlDscRSEncryptionKey
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # Convert SecureString to plain text for the WMI method
-            $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
+            $passwordBstr = [System.IntPtr]::Zero
+            $errorMessage = $script:localizedData.Backup_SqlDscRSEncryptionKey_FailedToBackup -f $instanceName
+            $errorParameters = @{
+                ErrorId       = 'BSRSEK0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $Configuration
+            }
 
             try
             {
-                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($passwordBstr)
-
+                $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
                 $invokeRsCimMethodParameters = @{
                     CimInstance = $Configuration
                     MethodName  = 'BackupEncryptionKey'
                     Arguments   = @{
-                        Password = $passwordPlainText
+                        Password = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
                     }
                 }
 
                 $result = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
-
-                # The WMI method returns the key as a byte array in the KeyFile property
                 $keyData = $result.KeyFile
+            }
+            catch
+            {
+                $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters -Exception $exception))
+            }
+            finally
+            {
+                $invokeRsCimMethodParameters = $null
 
-                # Handle UNC path with credentials
-                $psDriveCreated = $false
-                $targetPath = $Path
+                if ($passwordBstr -ne [System.IntPtr]::Zero)
+                {
+                    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr)
+                }
+            }
 
+            $psDriveCreated = $false
+
+            try
+            {
                 if ($PSBoundParameters.ContainsKey('Credential'))
                 {
-                    $parentPath = Split-Path -Path $Path -Parent
+                    $parentPath = Split-Path -Path $Path -Parent -ErrorAction 'Stop'
 
                     if ($parentPath -match '^\\\\')
                     {
-                        New-PSDrive -Name $DriveName -PSProvider 'FileSystem' -Root $parentPath -Credential $Credential -ErrorAction 'Stop' | Out-Null
+                        # The temporary drive authenticates the connection to the UNC path.
+                        $driveParameters = @{
+                            Name       = $DriveName
+                            PSProvider = 'FileSystem'
+                            Root       = $parentPath
+                            Credential = $Credential
+                        }
 
+                        $null = New-PSDrive @driveParameters -ErrorAction 'Stop'
                         $psDriveCreated = $true
-                        $fileName = Split-Path -Path $Path -Leaf
-                        $targetPath = (Resolve-Path -LiteralPath "${DriveName}:\$fileName").ProviderPath
                     }
                 }
 
                 try
                 {
-                    # Write the key data to file
-                    [System.IO.File]::WriteAllBytes($targetPath, $keyData)
+                    [System.IO.File]::WriteAllBytes($Path, $keyData)
                 }
                 finally
                 {
                     if ($psDriveCreated)
                     {
-                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'SilentlyContinue'
+                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
                     }
                 }
             }
             catch
             {
-                $errorMessage = $script:localizedData.Backup_SqlDscRSEncryptionKey_FailedToBackup -f $instanceName
-
                 $exception = New-Exception -Message $errorMessage -ErrorRecord $_
-
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'BSRSEK0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
-
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
-            }
-            finally
-            {
-                # Clear the plain text password from memory
-                [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr)
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters -Exception $exception))
             }
         }
 

@@ -183,13 +183,100 @@ Describe 'Test-SqlDscRSAccessible' {
 
         Context 'When no URL reservations exist' {
             BeforeAll {
+                Mock -CommandName Get-SqlDscRSUrlReservation
+                Mock -CommandName Invoke-WebRequest
+            }
+
+            It 'Should report the missing reservations and return false' {
+                $result = $mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+
+                $result | Should-BeFalse
+                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0001,Test-SqlDscRSAccessible'
+                Should-NotInvoke -CommandName Invoke-WebRequest
+            }
+
+            It 'Should throw the reservation error with ErrorAction Stop' {
+                $null = { $mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'Stop' } |
+                    Should-Throw -FullyQualifiedErrorId 'TSRSA0001,Test-SqlDscRSAccessible'
+            }
+        }
+
+        Context 'When URL reservation discovery fails' {
+            BeforeAll {
                 Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
-                    return $null
+                    throw 'Access denied'
+                }
+
+                Mock -CommandName Invoke-WebRequest
+            }
+
+            It 'Should return false for an explicitly bound configuration and site' {
+                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+
+                $result | Should-BeFalse
+                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                Should-NotInvoke -CommandName Invoke-WebRequest
+            }
+
+            It 'Should omit Boolean output in detailed mode' {
+                $result = $mockCimInstance | Test-SqlDscRSAccessible -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+
+                $result | Should-BeNull
+                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                Should-NotInvoke -CommandName Invoke-WebRequest
+            }
+        }
+
+        Context 'When only the first configuration lookup fails' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+                    if ($Configuration.InstanceName -eq 'Unavailable')
+                    {
+                        throw 'Access denied'
+                    }
+
+                    return @{
+                        Application = @('ReportServerWebService')
+                        UrlString   = @('http://+:80')
+                    }
+                }
+
+                Mock -CommandName Invoke-WebRequest -MockWith {
+                    return @{ StatusCode = 200 }
                 }
             }
 
-            It 'Should throw an error' {
-                $null = { $mockCimInstance | Test-SqlDscRSAccessible } | Should-Throw
+            It 'Should return false then true and only request the second site' {
+                $mockUnavailableInstance = [PSCustomObject] @{ InstanceName = 'Unavailable' }
+
+                $result = $mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+
+                $result.Count | Should-Be 2
+                $result[0] | Should-BeFalse
+                $result[1] | Should-BeTrue
+                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When a URL reservation cannot be parsed' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+                    return @{
+                        Application = @('ReportServerWebService')
+                        UrlString   = @('invalid')
+                    }
+                }
+
+                Mock -CommandName Invoke-WebRequest
+            }
+
+            It 'Should report the invalid site and return false' {
+                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+
+                $result | Should-BeFalse
+                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0002,Test-SqlDscRSAccessible'
+                Should-NotInvoke -CommandName Invoke-WebRequest
             }
         }
 

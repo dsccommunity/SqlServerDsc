@@ -32,6 +32,37 @@ Describe 'SqlDatabasePermission' {
 }
 
 Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
+    Context 'When the database is missing' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            }
+        }
+
+        It 'Should report a missing prerequisite instead of returning empty permissions' {
+            InModuleScope -ScriptBlock {
+                $mockInstance = [SqlDatabasePermission] @{
+                    Name                = 'MockUserName'
+                    DatabaseName        = 'MockDatabaseName'
+                    InstanceName        = 'NamedInstance'
+                    PermissionToInclude = @(
+                        [DatabasePermission] @{
+                            State      = 'Grant'
+                            Permission = @('Connect')
+                        }
+                    )
+                }
+
+                $expectedMessage = $mockInstance.localizedData.NameIsMissing -f 'MockUserName', 'MockDatabaseName', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockInstance.Get() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            }
+        }
+    }
+
     Context 'When the system is in the desired state' {
         Context 'When the desired permission exist' {
             BeforeAll {
@@ -1079,22 +1110,16 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
 
         It 'Should throw the correct error' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
-                $mockErrorRecord = Get-InvalidOperationRecord -Message (
-                    $mockSqlDatabasePermissionInstance.localizedData.NameIsMissing -f @(
-                        'MockUserName'
-                        'MockDatabaseName'
-                        'NamedInstance'
-                    )
-                )
+                $expectedMessage = $mockSqlDatabasePermissionInstance.localizedData.NameIsMissing -f 'MockUserName', 'MockDatabaseName', 'NamedInstance'
 
                 $mockParameters = @{
                     Permission = [DatabasePermission[]] @()
                 }
 
-                # This test does not pass any properties to set as it is not necessary for this test.
-                $null = { $null = $mockSqlDatabasePermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
+                Set-StrictMode -Version 1.0
+                $failure = { $mockSqlDatabasePermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
             }
         }
     }

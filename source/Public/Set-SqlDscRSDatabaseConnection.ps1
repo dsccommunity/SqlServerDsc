@@ -201,7 +201,14 @@ function Set-SqlDscRSDatabaseConnection
         if ($PSBoundParameters.ContainsKey('Credential'))
         {
             $userName = $Credential.UserName
-            $password = $Credential.GetNetworkCredential().Password
+            try
+            {
+                $password = $Credential.GetNetworkCredential().Password
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Set_SqlDscRSDatabaseConnection_Setting -f $DatabaseName, $databaseServerName, $rsInstanceName)

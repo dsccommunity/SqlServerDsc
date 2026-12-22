@@ -7,6 +7,96 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $setupCases = @(
+        @{
+            Installed = $false
+            Action    = 'Install'
+            Compliant = $false
+        }
+        @{
+            Installed = $true
+            Action    = 'Install'
+            Compliant = $true
+        }
+        @{
+            Installed = $false
+            Action    = 'Uninstall'
+            Compliant = $true
+        }
+        @{
+            Installed = $true
+            Action    = 'Uninstall'
+            Compliant = $false
+        }
+        @{
+            Installed = $false
+            Action    = 'Repair'
+            Compliant = $true
+        }
+        @{
+            Installed = $true
+            Action    = 'Repair'
+            Compliant = $false
+        }
+    )
+}
+
+BeforeAll {
+    $initializeMockSetup = {
+        $mockMediaPath = Join-Path -Path $TestDrive -ChildPath 'setup.exe'
+        Set-Content -Path $mockMediaPath -Value 'Mock installation media'
+
+        # Preserve the case of the test drive path on case-sensitive file systems.
+        Mock -CommandName Format-Path -MockWith {
+            return $Path
+        }
+
+        InModuleScope -Parameters @{ MockMediaPath = $mockMediaPath } -ScriptBlock {
+            $script:mockSetup = [SqlRSSetup] @{
+                InstanceName         = 'SSRS'
+                MediaPath            = $MockMediaPath
+                Action               = 'Install'
+                Edition              = 'Developer'
+                AcceptLicensingTerms = $true
+            }
+
+            $script:mockSetupChanges = @()
+            $script:mockSetup | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                $script:mockSetupChanges += $args[0]
+            }
+        }
+    }
+
+    $initializeSetupCase = {
+        param
+        (
+            [System.Collections.Hashtable]
+            $SetupCase
+        )
+
+        & $initializeMockSetup
+
+        if ($SetupCase.Installed)
+        {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return [PSCustomObject] @{
+                    InstanceName  = 'SSRS'
+                    InstallFolder = 'C:\Program Files\SSRS'
+                }
+            }
+        }
+        else
+        {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
+        }
+
+        InModuleScope -Parameters $SetupCase -ScriptBlock {
+            $script:mockSetup.Action = $Action
+        }
+    }
+}
+
 Describe 'SqlRSSetup' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -150,6 +240,28 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.SuppressRestart | Should-BeNull
                     $currentState.ForceRestart | Should-BeNull
                     $currentState.VersionUpgrade | Should-BeFalsy
+                }
+            }
+        }
+    }
+
+    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+        BeforeAll {
+            & $initializeSetupCase -SetupCase $_
+        }
+
+        It 'Should report the installation state' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockSetup.Get()
+
+                if ($Installed)
+                {
+                    $result.InstanceName | Should-Be 'SSRS'
+                }
+                else
+                {
+                    $result.InstanceName | Should-BeNull
                 }
             }
         }
@@ -442,6 +554,28 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
             }
         }
     }
+
+    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+        BeforeAll {
+            & $initializeSetupCase -SetupCase $_
+        }
+
+        It 'Should return <Compliant>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockSetup.Test()
+
+                if ($Compliant)
+                {
+                    $result | Should-BeTrue
+                }
+                else
+                {
+                    $result | Should-BeFalse
+                }
+            }
+        }
+    }
 }
 
 Describe 'SqlRSSetup\Set()' -Tag 'Set' {
@@ -520,6 +654,87 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 
                 $script:mockMethodModifyCallCount | Should-Be 1
                 $script:mockMethodTestCallCount | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+        BeforeAll {
+            & $initializeSetupCase -SetupCase $_
+        }
+
+        It 'Should call Modify only for the required setup action' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockSetup.Set()
+
+                if ($Compliant)
+                {
+                    $script:mockSetupChanges.Count | Should-Be 0
+                }
+                else
+                {
+                    $script:mockSetupChanges.Count | Should-Be 1
+
+                    if ($Installed)
+                    {
+                        $script:mockSetupChanges[0].Action | Should-Be $Action
+                    }
+                    else
+                    {
+                        $script:mockSetupChanges[0].InstanceName | Should-Be 'SSRS'
+                    }
+                }
+            }
+        }
+    }
+
+    Context 'When the installed version is older than the requested upgrade' -Tag 'Lifecycle' {
+        BeforeAll {
+            & $initializeMockSetup
+
+            Mock -CommandName Get-FileProductVersion -MockWith {
+                return [System.Version] '9.9.99'
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return [PSCustomObject] @{
+                    InstanceName   = 'SSRS'
+                    ProductVersion = '5.5.0'
+                }
+            }
+        }
+
+        It 'Should pass the install action to Modify' {
+            InModuleScope -ScriptBlock {
+                $script:mockSetup.VersionUpgrade = $true
+
+                Set-StrictMode -Version 1.0
+                $null = $script:mockSetup.Set()
+
+                $script:mockSetupChanges.Count | Should-Be 1
+                $script:mockSetupChanges[0].Action | Should-Be 'Install'
+            }
+        }
+    }
+
+    Context 'When setup discovery fails' -Tag 'Lifecycle' {
+        BeforeAll {
+            & $initializeMockSetup
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Access denied'
+            }
+        }
+
+        It 'Should stop Set before Modify' {
+            InModuleScope -ScriptBlock {
+                $expectedMessage = $script:mockSetup.localizedData.Getting_Information_Instance -f 'SSRS'
+
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockSetup.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $script:mockSetupChanges.Count | Should-Be 0
             }
         }
     }

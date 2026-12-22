@@ -58,7 +58,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
 
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
                 $MethodName -eq 'BackupEncryptionKey'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Test-Path -Path $testPath | Should-BeTrue
         }
@@ -117,7 +117,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
 
             $null = $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Force
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
 
@@ -135,9 +135,102 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
         }
 
         It 'Should throw a terminating error' {
-            $testPath = Join-Path -Path $TestDrive -ChildPath 'RSKey.snk'
+            $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedExport.snk'
 
-            $null = { $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+            $null = { $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false } |
+                Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+
+            Test-Path -LiteralPath $testPath | Should-BeFalse
+        }
+    }
+
+    Context 'When a network share requires credentials' {
+        BeforeAll {
+            $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force
+            $mockParameters = @{
+                Configuration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+                Password      = $mockPassword
+                Credential    = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+                DriveName     = 'TestKeyBackup'
+                Confirm       = $false
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return @{ KeyFile = [System.Byte[]] @(1, 2, 3) }
+            }
+
+            # Simulate the share while keeping all file writes inside TestDrive.
+            Mock -CommandName Split-Path -ParameterFilter { $Parent } -MockWith {
+                return '\\Server\Share'
+            }
+
+            Mock -CommandName New-PSDrive
+            Mock -CommandName Remove-PSDrive
+        }
+
+        It 'Should write the key to a new file and remove the temporary drive' {
+            $testPath = Join-Path -Path $TestDrive -ChildPath 'NewKey.snk'
+
+            $null = Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath
+
+            [System.IO.File]::ReadAllBytes($testPath) | Should-BeCollection -Count 3
+
+            Should-Invoke -CommandName New-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq $mockParameters.DriveName -and $Root -eq '\\Server\Share' -and
+                $Credential -eq $mockParameters.Credential
+            }
+            Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq $mockParameters.DriveName
+            }
+        }
+
+        Context 'When the file write fails' {
+            It 'Should report the failure and remove the temporary drive' {
+                $testPath = Join-Path -Path $TestDrive -ChildPath 'MissingFolder/Key.snk'
+
+                $null = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath -PassThru } |
+                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+
+                Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Name -eq $mockParameters.DriveName
+                }
+            }
+        }
+
+        Context 'When the temporary drive cannot be removed' {
+            BeforeAll {
+                Mock -CommandName Remove-PSDrive -MockWith {
+                    throw 'Drive removal failed'
+                }
+            }
+
+            It 'Should report the cleanup failure after writing the key' {
+                $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedCleanup.snk'
+
+                $backupError = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath -PassThru } |
+                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+
+                $backupError.Exception.InnerException.Message | Should-Be 'Drive removal failed'
+                Test-Path -LiteralPath $testPath | Should-BeTrue
+            }
+        }
+
+        Context 'When the drive cannot be created' {
+            BeforeAll {
+                Mock -CommandName New-PSDrive -MockWith {
+                    throw 'Drive already exists'
+                }
+            }
+
+            It 'Should leave the file and existing drive untouched' {
+                $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedDrive.snk'
+
+                $null = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath } |
+                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+
+                Test-Path -LiteralPath $testPath | Should-BeFalse
+                Should-NotInvoke -CommandName Remove-PSDrive
+            }
         }
     }
 
@@ -157,7 +250,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
 
             $null = $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -WhatIf
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 0
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
 
             Test-Path -Path $testPath | Should-BeFalse
         }
@@ -183,7 +276,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
 
             $null = Backup-SqlDscRSEncryptionKey -Configuration $mockCimInstance -Password $mockPassword -Path $testPath -Confirm:$false
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
 }

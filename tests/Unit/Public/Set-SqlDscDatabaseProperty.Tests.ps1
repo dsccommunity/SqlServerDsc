@@ -84,11 +84,12 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
             $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
 
-        It 'Should throw error when database does not exist' {
+        It 'Should stop before altering a missing database' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
             $script:mockAlterCalled = $false
 
             $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage '*not found*' -FullyQualifiedErrorId 'GSDD0001,Get-SqlDscDatabase'
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'NonExistentDatabase') -FullyQualifiedErrorId 'GSDD0001,Set-SqlDscDatabaseProperty'
 
             $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not have been called when database does not exist'
         }

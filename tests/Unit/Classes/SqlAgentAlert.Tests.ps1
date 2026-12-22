@@ -1,6 +1,63 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $stateCases = @(
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Present'
+            Options      = @{ Severity = 16 }
+            Scenario     = 'Severity'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Present'
+            Options      = @{ MessageId = 50001 }
+            Scenario     = 'MessageId'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Present'
+            Options      = @{ Severity = 16 }
+            Scenario     = 'Severity'
+        }
+    )
+}
+
+BeforeAll {
+    $initializeMockResource = {
+        $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+        if ($CurrentState -eq 'Present')
+        {
+            $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockServer.JobServer, 'TestAlert')
+            $mockAlert.Severity = 16
+            $mockServer.JobServer.Alerts.Add($mockAlert)
+        }
+
+        $mockProperties = @{
+            Name         = 'TestAlert'
+            InstanceName = 'NamedInstance'
+            Ensure       = $DesiredState
+        }
+
+        $script:mockResource = [SqlAgentAlert] ($mockProperties + $Options)
+        $script:mockResource.SqlServerObject = $mockServer
+    }
+}
+
 Describe 'SqlAgentAlert' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -219,6 +276,22 @@ Describe 'SqlAgentAlert\Get()' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should report <CurrentState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Get()
+
+                $result.Name | Should-Be 'TestAlert'
+                $result.Ensure | Should-Be $CurrentState
+            }
+        }
+    }
 }
 
 Describe 'SqlAgentAlert\Test()' -Tag 'Test' {
@@ -295,6 +368,28 @@ Describe 'SqlAgentAlert\Test()' -Tag 'Test' {
                 $script:mockInstance.Test() | Should-BeFalse
 
                 $script:mockMethodGetCallCount | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should compare the current state with <DesiredState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Test()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $result | Should-BeTrue
+                }
+                else
+                {
+                    $result | Should-BeFalse
+                }
             }
         }
     }
@@ -402,6 +497,69 @@ Describe 'SqlAgentAlert\Set()' -Tag 'Set' {
 
                 $script:methodModifyCallCount | Should-Be 1
                 $script:methodTestCallCount | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+
+            InModuleScope -ScriptBlock {
+                $script:mockChanges = @()
+                $script:mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockChanges += $args[0]
+                }
+            }
+        }
+
+        It 'Should call Modify only for a change in Ensure' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockResource.Set()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $script:mockChanges.Count | Should-Be 0
+                }
+                else
+                {
+                    $script:mockChanges.Count | Should-Be 1
+                    $script:mockChanges[0].Ensure | Should-Be $DesiredState
+
+                    foreach ($propertyName in $Options.Keys)
+                    {
+                        $script:mockChanges[0].$propertyName | Should-Be $Options.$propertyName
+                    }
+                }
+            }
+        }
+    }
+
+    Context 'When the alert collection is unavailable' -Tag 'Lifecycle' {
+        It 'Should stop Set before Modify' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer.JobServer.Alerts = $null
+                $mockResource = [SqlAgentAlert] @{
+                    Name          = 'TestAlert'
+                    InstanceName  = 'NamedInstance'
+                    Ensure        = 'Present'
+                    Severity      = 16
+                }
+
+                $mockResource.SqlServerObject = $mockServer
+                $script:mockModifyCalls = 0
+                $mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockModifyCalls += 1
+                }
+
+                $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'TestAlert', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $script:mockModifyCalls | Should-Be 0
             }
         }
     }

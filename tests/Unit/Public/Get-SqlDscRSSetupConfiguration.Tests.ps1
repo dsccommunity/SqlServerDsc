@@ -34,6 +34,23 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
     }
 
+    It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        @{
+            ExpectedParameterSetName = '__AllParameterSets'
+            ExpectedParameters       = '[[-InstanceName] <string>] [<CommonParameters>]'
+        }
+    ) {
+        $result = (Get-Command -Name 'Get-SqlDscRSSetupConfiguration').ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+        $result.ParameterListAsString | Should-Be $ExpectedParameters
+    }
+
     Context 'When getting all Reporting Services instances' {
         # cSpell: ignore PBIRS rsreportserver
         BeforeAll {
@@ -217,9 +234,9 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -ParameterFilter {
                 $ServiceType -eq 'ReportingServices' -and
                 -not $PSBoundParameters.ContainsKey('InstanceName')
-            } -Times 1
+            } -Times 1 -Scope It
 
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 18
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 18 -Scope It
         }
     }
 
@@ -267,9 +284,9 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -ParameterFilter {
                 $ServiceType -eq 'ReportingServices' -and
                 $InstanceName -eq 'SSRS'
-            } -Times 1
+            } -Times 1 -Scope It
 
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 10
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 10 -Scope It
         }
     }
 
@@ -304,7 +321,7 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
     }
 
-    Context 'When registry values cannot be retrieved' {
+    Context 'When optional registry values are absent' {
         BeforeAll {
             # Mock instance objects
             $mockSSRSInstance = @{
@@ -317,27 +334,53 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
                 return @($mockSSRSInstance)
             }
 
-            # Mock a scenario where registry values cannot be retrieved
-            Mock -CommandName Get-RegistryPropertyValue -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-RegistryPropertyValue
         }
 
         It 'Should return null for registry values' {
-            $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS'
+            $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
 
             $result | Should-BeTruthy
             $result.InstanceName | Should-Be 'SSRS'
-            $result.InstallFolder | Should-BeFalsy
-            $result.ServiceName | Should-BeFalsy
-            $result.VirtualRootServer | Should-BeFalsy
-            $result.ConfigFilePath | Should-BeFalsy
-            $result.ErrorDumpDirectory | Should-BeFalsy
-            $result.CustomerFeedback | Should-BeFalsy
-            $result.EnableErrorReporting | Should-BeFalsy
-            $result.CurrentVersion | Should-BeFalsy
-            $result.ProductVersion | Should-BeFalsy
+            $result.InstallFolder | Should-BeNull
+            $result.ServiceName | Should-BeNull
+            $result.VirtualRootServer | Should-BeNull
+            $result.ConfigFilePath | Should-BeNull
+            $result.ErrorDumpDirectory | Should-BeNull
+            $result.CustomerFeedback | Should-BeNull
+            $result.EnableErrorReporting | Should-BeNull
+            $result.CurrentVersion | Should-BeNull
+            $result.ProductVersion | Should-BeNull
             $result.InstanceId | Should-Be 'SSRS'
+
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 10 -Scope It -ParameterFilter {
+                $AllowMissing -and $ErrorAction -eq 'Stop'
+            }
+        }
+    }
+
+    Context 'When registry access fails during discovery' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{
+                    InstanceName = 'SSRS'
+                    InstanceId   = 'SSRS'
+                }
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            }
+
+            Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should report the failure and skip the fallback and CIM lookup' {
+            $null = { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'Access denied'
+
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-CimInstance
         }
     }
 
@@ -468,58 +511,58 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and
                 $Name -eq 'InstallRootDirectory'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and
                 $Name -eq 'SQLPath'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and
                 $Name -eq 'ServiceName'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and
                 $Name -eq 'RSVirtualRootServer'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and
                 $Name -eq 'RsConfigFilePath'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\CPE' -and
                 $Name -eq 'ErrorDumpDir'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\CPE' -and
                 $Name -eq 'CustomerFeedback'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\CPE' -and
                 $Name -eq 'EnableErrorReporting'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\MSSQLServer\CurrentVersion' -and
                 $Name -eq 'CurrentVersion'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\MSSQLServer\CurrentVersion' -and
                 $Name -eq 'ProductVersion'
-            } -Times 1
+            } -Times 1 -Scope It
 
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -ParameterFilter {
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue -ParameterFilter {
                 $Path -like 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSSQLSERVER*'
-            } -Times 0
+            }
 
-            Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1
+            Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1 -Scope It
         }
     }
 
@@ -546,9 +589,7 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
                 return @($mockSSRS2016Instance)
             }
 
-            Mock -CommandName Get-RegistryPropertyValue  -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-RegistryPropertyValue
 
             Mock -CommandName Get-RegistryPropertyValue -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.MSSQLSERVER\Setup' -and

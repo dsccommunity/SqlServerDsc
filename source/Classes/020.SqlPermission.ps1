@@ -223,13 +223,38 @@ class SqlPermission : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $serverPermissionInfo = $serverObject |
-            Get-SqlDscServerPermission -Name $this.Name -ErrorAction 'SilentlyContinue'
+        # The resource can grant permissions only to an existing principal.
+        $serverPermissionInfo = $null
+
+        try
+        {
+            $serverPermissionInfo = $serverObject |
+                Get-SqlDscServerPermission -Name $this.Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            if ($_.FullyQualifiedErrorId -eq 'GSDSP0001,Get-SqlDscServerPermission')
+            {
+                $message = $this.localizedData.NameIsMissing -f $this.Name, $this.InstanceName
+                New-ObjectNotFoundException -Message $message -ErrorRecord $_
+            }
+
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         # If permissions was returned, build the current permission array of [ServerPermission].
         if ($serverPermissionInfo)
         {
-            [ServerPermission[]] $currentState.Permission = $serverPermissionInfo | ConvertTo-SqlDscServerPermission
+            try
+            {
+                [ServerPermission[]] $currentState.Permission = $serverPermissionInfo | ConvertTo-SqlDscServerPermission -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
         }
 
         # Always return all State; 'Grant', 'GrantWithGrant', and 'Deny'.
@@ -244,7 +269,17 @@ class SqlPermission : SqlResourceBase
             }
         }
 
-        $isPropertyPermissionToIncludeAssigned = $this | Test-DscProperty -Name 'PermissionToInclude' -HasValue
+        $isPropertyPermissionToIncludeAssigned = $null
+
+        try
+        {
+            $isPropertyPermissionToIncludeAssigned = $this | Test-DscProperty -Name 'PermissionToInclude' -HasValue -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($isPropertyPermissionToIncludeAssigned)
         {
@@ -294,7 +329,17 @@ class SqlPermission : SqlResourceBase
             }
         }
 
-        $isPropertyPermissionToExcludeAssigned = $this | Test-DscProperty -Name 'PermissionToExclude' -HasValue
+        $isPropertyPermissionToExcludeAssigned = $null
+
+        try
+        {
+            $isPropertyPermissionToExcludeAssigned = $this | Test-DscProperty -Name 'PermissionToExclude' -HasValue -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($isPropertyPermissionToExcludeAssigned)
         {
@@ -363,13 +408,32 @@ class SqlPermission : SqlResourceBase
         }
 
         # This will test whether the principal exist.
-        $isLogin = Test-SqlDscIsLogin @testSqlDscIsPrincipalParameters
+        $isLogin = $null
+
+        try
+        {
+            $isLogin = Test-SqlDscIsLogin @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
+
         $isRole = $false
 
         # Only test for role if not already found as a login.
         if (-not $isLogin)
         {
-            $isRole = Test-SqlDscIsRole @testSqlDscIsPrincipalParameters
+            try
+            {
+                $isRole = Test-SqlDscIsRole @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
         }
 
         if (-not $isLogin -and -not $isRole)
@@ -379,19 +443,27 @@ class SqlPermission : SqlResourceBase
                 $this.InstanceName
             )
 
-            New-InvalidOperationException -Message $missingPrincipalMessage
+            New-ObjectNotFoundException -Message $missingPrincipalMessage
         }
 
         # Get the principal object (Login or ServerRole)
         $principalObject = $null
 
-        if ($isLogin)
+        try
         {
-            $principalObject = $serverObject | Get-SqlDscLogin -Name $this.Name -ErrorAction 'Stop'
+            if ($isLogin)
+            {
+                $principalObject = $serverObject | Get-SqlDscLogin -Name $this.Name -ErrorAction 'Stop'
+            }
+            else
+            {
+                $principalObject = $serverObject | Get-SqlDscRole -Name $this.Name -ErrorAction 'Stop'
+            }
         }
-        else
+        catch
         {
-            $principalObject = $serverObject | Get-SqlDscRole -Name $this.Name -ErrorAction 'Stop'
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
         }
 
         # Create splatting parameter for principal to avoid repeated if/else blocks
@@ -414,7 +486,17 @@ class SqlPermission : SqlResourceBase
 
         if ($properties.ContainsKey('Permission'))
         {
-            $keyProperty = $this | Get-DscProperty -Attribute 'Key'
+            $keyProperty = $null
+
+            try
+            {
+                $keyProperty = $this | Get-DscProperty -Attribute 'Key' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.FailedToSetPermission -f $this.Name
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             $currentState = $this.GetCurrentState($keyProperty)
 
@@ -510,7 +592,7 @@ class SqlPermission : SqlResourceBase
 
                     try
                     {
-                        Revoke-SqlDscServerPermission @principalParameter @revokeSqlDscServerPermissionParameters
+                        Revoke-SqlDscServerPermission @principalParameter @revokeSqlDscServerPermissionParameters -ErrorAction 'Stop'
                     }
                     catch
                     {
@@ -549,7 +631,7 @@ class SqlPermission : SqlResourceBase
                                     Force      = $true
                                 }
 
-                                Grant-SqlDscServerPermission @principalParameter @grantParameters
+                                Grant-SqlDscServerPermission @principalParameter @grantParameters -ErrorAction 'Stop'
                             }
 
                             'GrantWithGrant'
@@ -560,7 +642,7 @@ class SqlPermission : SqlResourceBase
                                     Force      = $true
                                 }
 
-                                Grant-SqlDscServerPermission @principalParameter @grantParameters
+                                Grant-SqlDscServerPermission @principalParameter @grantParameters -ErrorAction 'Stop'
                             }
 
                             'Deny'
@@ -570,7 +652,7 @@ class SqlPermission : SqlResourceBase
                                     Force      = $true
                                 }
 
-                                Deny-SqlDscServerPermission @principalParameter @denyParameters
+                                Deny-SqlDscServerPermission @principalParameter @denyParameters -ErrorAction 'Stop'
                             }
                         }
                     }
@@ -605,7 +687,14 @@ class SqlPermission : SqlResourceBase
             )
         }
 
-        Assert-BoundParameter @assertBoundParameterParameters
+        try
+        {
+            Assert-BoundParameter @assertBoundParameterParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
+        }
 
         # Get all assigned permission properties.
         $assignedPermissionProperty = $properties.Keys.Where({

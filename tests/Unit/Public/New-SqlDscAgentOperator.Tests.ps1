@@ -57,7 +57,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             }
         }
 
-        It 'Should call Create method on operator when creating new operator' {
+        It 'Should call Create once for a new operator' {
             # Reset counter
             $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 
@@ -66,7 +66,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             $script:mockJobServer.MockOperatorMethodCreateCalled | Should-Be 1
         }
 
-        It 'Should create operator with email address when specified' {
+        It 'Should create an operator with the specified email address' {
             # Reset counter
             $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 
@@ -75,7 +75,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             $script:mockJobServer.MockOperatorMethodCreateCalled | Should-Be 1
         }
 
-        It 'Should return operator object when PassThru is specified' {
+        It 'Should return the operator with PassThru' {
             # Reset counter
             $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 
@@ -87,7 +87,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         Context 'When using parameter WhatIf' {
-            It 'Should not perform any action when using WhatIf' {
+            It 'Should skip creation with WhatIf' {
                 # Reset counter
                 $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 
@@ -255,9 +255,40 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             $script:mockServerObject.JobServer = $script:mockJobServer
         }
 
-        It 'Should throw when operator already exists' {
-            $null = { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'ExistingOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage '*SQL Agent Operator ''ExistingOperator'' already exists*'
+        It 'Should report the existing operator and skip creation' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.New_SqlDscAgentOperator_OperatorAlreadyExists }
+
+            $operatorError = {
+                New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'ExistingOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage ($expectedMessage -f 'ExistingOperator')
+
+            $operatorError.FullyQualifiedErrorId | Should-Be 'NSAO0001,New-SqlDscAgentOperator'
+            $operatorError.CategoryInfo.Category | Should-Be 'ResourceExists'
+            $operatorError.TargetObject | Should-Be 'ExistingOperator'
+            $script:mockJobServer.MockOperatorMethodCreateCalled | Should-Be 0
+        }
+    }
+
+    Context 'When the operator lookup fails' {
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServerObject.JobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            }
+        }
+
+        It 'Should propagate the lookup error and skip creation' {
+            $lookupError = {
+                New-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -EmailAddress 'test@contoso.com' -Refresh -Force
+            } | Should-Throw -ExceptionMessage 'Access denied'
+
+            $lookupError.Exception | Should-HaveType ([System.UnauthorizedAccessException])
+            $mockServerObject.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'TestOperator' -and $Refresh
+            }
         }
     }
 
@@ -281,12 +312,14 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             }
         }
 
-        It 'Should throw when create operation fails' {
+        It 'Should report the operator creation failure' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.New_SqlDscAgentOperator_CreateFailed }
+
             $null = { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'MockFailMethodCreateOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage "*Failed to create SQL Agent Operator 'MockFailMethodCreateOperator'*"
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'MockFailMethodCreateOperator')
         }
 
-        It 'Should increment Create method counter even when create operation fails' {
+        It 'Should count the failed call to Create' {
             # Reset counter
             $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 

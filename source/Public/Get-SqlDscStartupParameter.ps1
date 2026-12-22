@@ -65,7 +65,7 @@ function Get-SqlDscStartupParameter
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -75,20 +75,28 @@ function Get-SqlDscStartupParameter
 
     begin
     {
-        $originalErrorActionPreference = $ErrorActionPreference
-
-        $ErrorActionPreference = 'Stop'
-
-        Assert-ElevatedUser -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
+        try
+        {
+            Assert-ElevatedUser -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     process
     {
         if ($PSCmdlet.ParameterSetName -eq 'ByServiceObject')
         {
-            $ServiceObject | Assert-ManagedServiceType -ServiceType 'DatabaseEngine'
+            try
+            {
+                $ServiceObject | Assert-ManagedServiceType -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
@@ -99,7 +107,14 @@ function Get-SqlDscStartupParameter
                 ServiceType  = 'DatabaseEngine'
             }
 
-            $ServiceObject = Get-SqlDscManagedComputerService @getSqlDscManagedComputerServiceParameters
+            try
+            {
+                $ServiceObject = Get-SqlDscManagedComputerService @getSqlDscManagedComputerServiceParameters -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $ServiceObject)
             {
@@ -107,10 +122,11 @@ function Get-SqlDscStartupParameter
                     Message      = $script:localizedData.StartupParameter_Get_FailedToFindServiceObject
                     Category     = 'InvalidOperation'
                     ErrorId      = 'GSDSP0001' # CSpell: disable-line
-                    TargetObject = $ServiceObject
+                    TargetObject = $InstanceName
                 }
 
                 Write-Error @writeErrorParameters
+                return
             }
         }
 
@@ -122,7 +138,14 @@ function Get-SqlDscStartupParameter
 
         if ($ServiceObject.StartupParameters)
         {
-            $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+            try
+            {
+                $startupParameters = [StartupParameters]::Parse($ServiceObject.StartupParameters)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
         else
         {

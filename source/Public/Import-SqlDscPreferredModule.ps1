@@ -79,86 +79,85 @@ function Import-SqlDscPreferredModule
 
     $availableModule = $null
 
-    $originalErrorActionPreference = $ErrorActionPreference
-
-    $ErrorActionPreference = 'Stop'
-
     try
     {
         $availableModule = Get-SqlDscPreferredModule @getSqlDscPreferredModuleParameters -ErrorAction 'Stop'
     }
     catch
     {
-        $PSCmdlet.ThrowTerminatingError(
-            [System.Management.Automation.ErrorRecord]::new(
-                ($script:localizedData.PreferredModule_FailedFinding),
-                'ISDPM0001', # cspell: disable-line
-                [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                'PreferredModule'
-            )
-        )
-    }
-    finally
-    {
-        $ErrorActionPreference = $originalErrorActionPreference
-    }
-
-    if ($Force.IsPresent -and -not $Confirm)
-    {
-        Write-Verbose -Message $script:localizedData.PreferredModule_ForceRemoval
-
-        $removeModule = @()
-
-        if ($PSBoundParameters.ContainsKey('Name'))
-        {
-            $removeModule += Get-Module -Name $Name
+        $errorParameters = @{
+            Exception     = New-Exception -Message ($script:localizedData.PreferredModule_FailedFinding) -ErrorRecord $_
+            ErrorId       = 'ISDPM0001'
+            ErrorCategory = 'ObjectNotFound'
+            TargetObject  = 'PreferredModule'
         }
 
-        # Available module could be
-        if ($availableModule)
-        {
-            $removeModule += $availableModule
-        }
-
-        if ($removeModule -contains 'SQLPS')
-        {
-            $removeModule += Get-Module -Name 'SQLASCmdlets' # cSpell: disable-line
-        }
-
-        Remove-Module -ModuleInfo $removeModule -Force -ErrorAction 'SilentlyContinue'
-    }
-    else
-    {
-        <#
-            Check if the preferred module is already loaded into the session.
-        #>
-        $loadedModule = Get-Module -Name $availableModule.Name | Select-Object -First 1
-
-        if ($loadedModule)
-        {
-            Write-Verbose -Message ($script:localizedData.PreferredModule_AlreadyImported -f $loadedModule.Name)
-
-            return
-        }
+        $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
     }
 
     try
     {
-        Write-Debug -Message ($script:localizedData.PreferredModule_PushingLocation)
+        if ($Force.IsPresent -and -not $Confirm)
+        {
+            Write-Verbose -Message $script:localizedData.PreferredModule_ForceRemoval
 
-        Push-Location
+            $removeModule = @($availableModule)
+            $moduleNames = @()
 
-        $originalErrorActionPreference = $ErrorActionPreference
+            if ($PSBoundParameters.ContainsKey('Name') -and $Name -ne $availableModule.Name)
+            {
+                $moduleNames += $Name
+            }
 
-        $ErrorActionPreference = 'Stop'
+            if ($availableModule.Name -eq 'SQLPS')
+            {
+                $moduleNames += 'SQLASCmdlets'
+            }
 
+            if ($moduleNames)
+            {
+                $removeModule += @(Get-Module -Name $moduleNames -ErrorAction 'Stop')
+            }
+
+            Remove-Module -ModuleInfo $removeModule -Force -ErrorAction 'Stop'
+        }
+        else
+        {
+            <#
+                Check if the preferred module is already loaded into the session.
+            #>
+            $loadedModule = Get-Module -Name $availableModule.Name -ErrorAction 'Stop' | Select-Object -First 1
+
+            if ($loadedModule)
+            {
+                Write-Verbose -Message ($script:localizedData.PreferredModule_AlreadyImported -f $loadedModule.Name)
+
+                return
+            }
+        }
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+
+    Write-Debug -Message ($script:localizedData.PreferredModule_PushingLocation)
+    try
+    {
+        Push-Location -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+
+    try
+    {
         <#
             SQLPS has unapproved verbs, disable checking to ignore Warnings.
             Suppressing verbose so all cmdlet is not listed.
         #>
         $importedModule = Import-Module -ModuleInfo $availableModule -DisableNameChecking -Verbose:$false -Force:$Force -Global -PassThru -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
 
         <#
             SQLPS returns two entries, one with module type 'Script' and another with module type 'Manifest'.
@@ -172,10 +171,21 @@ function Import-SqlDscPreferredModule
 
         Write-Verbose -Message ($script:localizedData.PreferredModule_ImportedModule -f $importedModule.Name, $importedModule.Version, $importedModule.Path)
     }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
     finally
     {
         Write-Debug -Message ($script:localizedData.PreferredModule_PoppingLocation)
 
-        Pop-Location
+        try
+        {
+            Pop-Location -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 }

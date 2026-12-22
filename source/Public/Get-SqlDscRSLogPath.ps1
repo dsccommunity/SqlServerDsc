@@ -96,7 +96,14 @@ function Get-SqlDscRSLogPath
 
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_GettingPath -f $InstanceName)
 
-        $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName
+        try
+        {
+            $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if (-not $setupConfiguration)
         {

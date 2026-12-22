@@ -99,14 +99,18 @@ function Test-SqlDscIsLoginEnabled
                 ErrorAction  = 'Stop'
             }
 
-            # If this command does not find the login it will throw an exception.
-            $loginObjectArray = Get-SqlDscLogin @getSqlDscLoginParameters
-
-            # Pick the only object in the array.
-            $LoginObject = $loginObjectArray
+            try
+            {
+                $LoginObject = Get-SqlDscLogin @getSqlDscLoginParameters
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return $false
+            }
         }
 
-        $loginEnabled = -not $LoginObject.IsDisabled
+        $loginEnabled = $null -ne $LoginObject -and -not $LoginObject.IsDisabled
 
         return $loginEnabled
     }

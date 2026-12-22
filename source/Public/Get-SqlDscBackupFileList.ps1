@@ -78,10 +78,10 @@ function Get-SqlDscBackupFileList
         try
         {
             # Create the restore object to read file list
-            $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore'
+            $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore' -ErrorAction 'Stop'
 
             # Create and add the backup device
-            $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File'
+            $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File' -ErrorAction 'Stop'
             $restore.Devices.Add($backupDevice)
 
             if ($PSBoundParameters.ContainsKey('FileNumber'))
@@ -111,14 +111,14 @@ function Get-SqlDscBackupFileList
         {
             $errorMessage = $script:localizedData.Get_SqlDscBackupFileList_Failed -f $BackupFile
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                    'GSBFL0002', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $BackupFile
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                ErrorId       = 'GSBFL0002'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $BackupFile
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
     }
 }

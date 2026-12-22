@@ -96,10 +96,24 @@ function Remove-SqlDscAgentAlert
             if ($Refresh.IsPresent)
             {
                 Write-Verbose -Message ($script:localizedData.Remove_SqlDscAgentAlert_RefreshingServerObject)
-                $ServerObject.JobServer.Alerts.Refresh()
+                try
+                {
+                    $ServerObject.JobServer.Alerts.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
-            $alertObjectToRemove = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name
+            try
+            {
+                $alertObjectToRemove = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $alertObjectToRemove)
             {
@@ -112,20 +126,16 @@ function Remove-SqlDscAgentAlert
             $alertObjectToRemove = $AlertObject
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveShouldProcessVerboseDescription -f $alertObjectToRemove.Name, $alertObjectToRemove.Parent.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveShouldProcessVerboseWarning -f $alertObjectToRemove.Name
+        $descriptionMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveShouldProcessVerboseDescription -f $alertObjectToRemove.Name, $alertObjectToRemove.Parent.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveShouldProcessVerboseWarning -f $alertObjectToRemove.Name
         $captionMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             Write-Verbose -Message ($script:localizedData.Remove_SqlDscAgentAlert_RemovingAlert -f $alertObjectToRemove.Name)
 
             try
             {
-                $originalErrorActionPreference = $ErrorActionPreference
-
-                $ErrorActionPreference = 'Stop'
-
                 $alertObjectToRemove.Drop()
 
                 Write-Verbose -Message ($script:localizedData.Remove_SqlDscAgentAlert_AlertRemoved -f $alertObjectToRemove.Name)
@@ -134,18 +144,14 @@ function Remove-SqlDscAgentAlert
             {
                 $errorMessage = $script:localizedData.Remove_SqlDscAgentAlert_RemoveFailed -f $alertObjectToRemove.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSAA0005', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $alertObjectToRemove
-                    )
-                )
-            }
-            finally
-            {
-                $ErrorActionPreference = $originalErrorActionPreference
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSAA0005'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $alertObjectToRemove
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

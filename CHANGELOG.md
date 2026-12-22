@@ -29,10 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
+    to another command.
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
-  - Added shared error handling instructions for public commands, private
-    functions, and class-based DSC resources.
+  - Clarified which work must stop after an error, what `Test-*` commands
+    return, and how they report failed checks. Added guidance for DSC resources
+    that must distinguish a missing object from a failed lookup.
+    Clarified how to verify the exception type with the caller's typed
+    `catch` when PowerShell wraps a .NET method exception.
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
@@ -73,6 +78,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Test-SqlDscDatabaseProperty`
+  - Report a terminating error if `Remove-CommonParameter` fails while
+    preparing the list of database properties to compare.
+- `New-SqlDscLogin`
+  - Stop before creation if the login lookup fails. Report `NSDL0001`
+    only if the login already exists.
+- `New-SqlDscDatabase` and `Set-SqlDscDatabaseProperty`
+  - Report a failed collation lookup separately from an unsupported collation.
+- `New-SqlDscAgentOperator`
+  - Stop before creation if the operator lookup fails. Report `NSAO0001`
+    only if the operator already exists.
+- `Backup-SqlDscRSEncryptionKey`
+  - Release the password buffer after the key export. Allow new backup files
+    on network shares and remove the temporary drive if the write fails.
+- `Assert-SqlDscLogin`
+  - Report the original lookup error if the login check fails. Report
+    `ASDL0001` only if the check confirms that the login is missing.
+- `Get-SqlDscRSSetupConfiguration`
+  - Allow missing registry keys and values across Reporting Services versions.
+    Report read failures and skip the affected instance.
+- SqlRSSetup
+  - Pass the pending setup action to `Modify()` for an installed instance.
+    This prevents an empty comparison result from causing an error during
+    uninstall, repair, or upgrade.
 - `Get-SqlDscDatabase`
   - **Refresh** now updates filegroup and full-text catalog properties for
     each accessible database in the result. This includes changes to the
@@ -254,6 +283,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Clarified how to group unit tests by method for all PowerShell classes,
+    including class-based DSC resources.
+  - Setup, connection, and trace flag commands now preserve the caller's
+    bound parameters when they pass **ErrorAction** `Stop` to another command.
+  - Re-enabled the `AvoidWriteErrorStop` rule in _PSScriptAnalyzer_ to flag
+    `Write-Error -ErrorAction Stop`. Added `Measure-BareRethrow` to flag
+    bare `throw` statements in public commands and private functions.
+  - Added tests for creation, removal, and failed lookups through the
+    `Get()`, `Test()`, and `Set()` methods of _SqlAgentAlert_, _SqlAudit_,
+    _SqlDatabase_, and _SqlRSSetup_.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Updated `CONTRIBUTING.md` to show how public commands, private functions,
     and DSC classes handle errors. The examples show when to skip a pipeline
     item, stop a command, or handle a failed prerequisite in the caller.

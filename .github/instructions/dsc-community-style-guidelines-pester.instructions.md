@@ -90,7 +90,6 @@ resources the test has already released.
   `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
-- Each class method = separate `Context` block
 - Each scenario = separate `Context` block
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)

@@ -39,8 +39,11 @@
         When specified, disables retry behavior entirely. The method will only
         be attempted once.
 
+    .INPUTS
+        None.
+
     .OUTPUTS
-        Microsoft.Management.Infrastructure.CimMethodResult
+        `Microsoft.Management.Infrastructure.CimMethodResult`
 
         Returns the result of the CIM method call.
 
@@ -142,7 +145,14 @@ function Invoke-RsCimMethod
     # cSpell: ignore HRESULT
     for ($attemptNumber = 1; $attemptNumber -le $maxAttempts; $attemptNumber++)
     {
-        $invokeCimMethodResult = $CimInstance | Invoke-CimMethod @invokeCimMethodParameters
+        try
+        {
+            $invokeCimMethodResult = $CimInstance | Invoke-CimMethod @invokeCimMethodParameters
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         <#
             Successfully calling the method returns $invokeCimMethodResult.HRESULT -eq 0.
@@ -172,15 +182,22 @@ function Invoke-RsCimMethod
                 so that needs to be concatenated. Check if it has actual
                 content before using it.
             #>
-            if (($invokeCimMethodResult | Get-Member -Name 'ExtendedErrors') -and $invokeCimMethodResult.ExtendedErrors)
+            try
             {
-                $methodErrorDetails = $invokeCimMethodResult.ExtendedErrors -join ';'
-            }
+                if (($invokeCimMethodResult | Get-Member -Name 'ExtendedErrors' -ErrorAction 'Stop') -and $invokeCimMethodResult.ExtendedErrors)
+                {
+                    $methodErrorDetails = $invokeCimMethodResult.ExtendedErrors -join ';'
+                }
 
-            # Fall back to Error property if ExtendedErrors was empty or not present.
-            if (-not $methodErrorDetails -and ($invokeCimMethodResult | Get-Member -Name 'Error') -and $invokeCimMethodResult.Error)
+                # Fall back to Error property if ExtendedErrors was empty or not present.
+                if (-not $methodErrorDetails -and ($invokeCimMethodResult | Get-Member -Name 'Error' -ErrorAction 'Stop') -and $invokeCimMethodResult.Error)
+                {
+                    $methodErrorDetails = $invokeCimMethodResult.Error
+                }
+            }
+            catch
             {
-                $methodErrorDetails = $invokeCimMethodResult.Error
+                $PSCmdlet.ThrowTerminatingError($_)
             }
 
             # Use a fallback message if neither property had content.
@@ -209,7 +226,14 @@ function Invoke-RsCimMethod
         {
             Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_WaitingBeforeRetry -f $RetryDelaySeconds, ($attemptNumber + 1))
 
-            Start-Sleep -Seconds $RetryDelaySeconds
+            try
+            {
+                Start-Sleep -Seconds $RetryDelaySeconds -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 
@@ -218,5 +242,7 @@ function Invoke-RsCimMethod
 
     $errorMessage = $script:localizedData.Invoke_RsCimMethod_FailedToInvokeMethod -f $MethodName, $allErrors
 
-    Write-Error -Message $errorMessage -Category 'InvalidResult' -ErrorId 'IRCM0001' -TargetObject $MethodName -ErrorAction 'Stop'
+    $exception = New-Exception -Message $errorMessage
+    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'IRCM0001' -ErrorCategory 'InvalidResult' -TargetObject $MethodName
+    $PSCmdlet.ThrowTerminatingError($errorRecord)
 }

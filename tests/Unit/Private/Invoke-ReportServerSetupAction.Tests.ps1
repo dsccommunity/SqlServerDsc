@@ -300,7 +300,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     }
 
                     $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
-                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
+                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Invoke-ReportServerSetupAction'
                 }
             }
 
@@ -769,7 +769,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     }
 
                     $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
-                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
+                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Invoke-ReportServerSetupAction'
                 }
             }
 

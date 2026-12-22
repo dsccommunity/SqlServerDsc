@@ -129,12 +129,14 @@ function Set-SqlDscDatabaseDefault
         if ($PSCmdlet.ParameterSetName -eq 'ServerObject')
         {
             # Get the database object
-            $previousErrorActionPreference = $ErrorActionPreference
-            $ErrorActionPreference = 'Stop'
-
-            $DatabaseObject = $ServerObject | Get-SqlDscDatabase -Name $Name -Refresh:$Refresh.IsPresent -ErrorAction 'Stop'
-
-            $ErrorActionPreference = $previousErrorActionPreference
+            try
+            {
+                $DatabaseObject = $ServerObject | Get-SqlDscDatabase -Name $Name -Refresh:$Refresh.IsPresent -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
         else
         {
@@ -206,16 +208,16 @@ function Set-SqlDscDatabaseDefault
         {
             $errorMessage = $script:localizedData.DatabaseDefault_SetFailed -f $Name, $ServerObject.InstanceName
 
-            $exception = [System.InvalidOperationException]::new($errorMessage, $_.Exception)
+            $exception = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $exception,
-                    'SSDDD0003', # cSpell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = $exception
+                ErrorId       = 'SSDDD0003'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
     }
 }

@@ -114,7 +114,14 @@ function Get-SqlDscRSConfiguration
     {
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfiguration_DetectingVersion -f $InstanceName)
 
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName
+        try
+        {
+            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if (-not $rsSetupConfiguration)
         {
@@ -195,7 +202,14 @@ function Get-SqlDscRSConfiguration
         {
             Write-Debug -Message ($script:localizedData.Get_SqlDscRSConfiguration_RetryingAfterDelay -f $InstanceName, $attempt, $maxAttempts, $RetryDelaySeconds)
 
-            Start-Sleep -Seconds $RetryDelaySeconds
+            try
+            {
+                Start-Sleep -Seconds $RetryDelaySeconds -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 

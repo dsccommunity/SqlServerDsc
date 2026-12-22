@@ -51,14 +51,12 @@
 
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
-        where the permissions will be denied. If specifying `-ErrorAction 'SilentlyContinue'`
-        then the command will silently continue if any errors occur. If specifying
-        `-ErrorAction 'Stop'` the command will throw an error on any failure.
+        where the permissions will be denied.
+        The command stops if the permission change fails.
 #>
 function Deny-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType()]
     param
@@ -99,37 +97,38 @@ function Deny-SqlDscServerPermission
             $serverObject = $ServerRole.Parent
         }
 
-        $verboseDescriptionMessage = $script:localizedData.ServerPermission_Deny_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
-        $verboseWarningMessage = $script:localizedData.ServerPermission_Deny_ShouldProcessVerboseWarning -f $principalName
+        $descriptionMessage = $script:localizedData.ServerPermission_Deny_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
+        $confirmationMessage = $script:localizedData.ServerPermission_Deny_ShouldProcessVerboseWarning -f $principalName
         $captionMessage = $script:localizedData.ServerPermission_Deny_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Convert enum array to ServerPermissionSet object
-            $permissionSet = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
-            foreach ($permissionName in $Permission)
-            {
-                $permissionSet.$permissionName = $true
-            }
-
             try
             {
+                $permissionSet = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+
+                foreach ($permissionName in $Permission)
+                {
+                    $permissionSet.$permissionName = $true
+                }
+
                 $serverObject.Deny($permissionSet, $principalName)
             }
             catch
             {
                 $errorMessage = $script:localizedData.ServerPermission_Deny_FailedToDenyPermission -f $principalName, $serverObject.InstanceName, ($Permission -join ',')
 
-                $exception = [System.InvalidOperationException]::new($errorMessage, $_.Exception)
+                $exception = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        $exception,
-                        'DSDSP0001', # cSpell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $principalName
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = $exception
+                    ErrorId       = 'DSDSP0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $principalName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

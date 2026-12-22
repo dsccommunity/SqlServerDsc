@@ -5,6 +5,10 @@
     .DESCRIPTION
         This command gets a server audit from a SQL Server Database Engine instance.
 
+        If the named audit is missing, the command reports a non-terminating
+        error and returns no object. Use -ErrorAction Ignore when absence is
+        expected. A failed lookup still terminates the command.
+
     .PARAMETER ServerObject
         Specifies current server connection object.
 
@@ -12,15 +16,12 @@
         Specifies the name of the server audit to get.
 
     .PARAMETER Refresh
-        Specifies that the **ServerObject**'s audits should be refreshed before
-        trying get the audit object. This is helpful when audits could have been
-        modified outside of the **ServerObject**, for example through T-SQL. But
-        on instances with a large amount of audits it might be better to make
-        sure the **ServerObject** is recent enough, or pass in **AuditObject**.
+        Refreshes the audit collection before the lookup. Use this after a
+        change through another connection.
 
     .EXAMPLE
         $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'MyInstance'
-        $sqlServerObject | Get-SqlDscAudit -Name 'MyFileAudit'
+        $serverObject | Get-SqlDscAudit -Name 'MyFileAudit'
 
         Get the audit named **MyFileAudit**.
 
@@ -59,14 +60,28 @@ function Get-SqlDscAudit
         if ($Refresh.IsPresent)
         {
             # Make sure the audits are up-to-date to get any newly created audits.
-            $ServerObject.Audits.Refresh()
+            try
+            {
+                $ServerObject.Audits.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         $auditObject = @()
 
         if ($PSBoundParameters.ContainsKey('Name'))
         {
-            $auditObject = $ServerObject.Audits[$Name]
+            try
+            {
+                $auditObject = $ServerObject.Audits[$Name]
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $auditObject)
             {
@@ -74,12 +89,13 @@ function Get-SqlDscAudit
 
                 $writeErrorParameters = @{
                     Message      = $missingAuditMessage
-                    Category     = 'InvalidOperation'
+                    Category     = 'ObjectNotFound'
                     ErrorId      = 'GSDA0001' # cspell: disable-line
                     TargetObject = $Name
                 }
 
                 Write-Error @writeErrorParameters
+                return
             }
         }
         else

@@ -138,13 +138,15 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
         {
             'ServerObjectSet'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:($Refresh.IsPresent) -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:($Refresh.IsPresent) -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -161,7 +163,7 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
         # Validate previews too. With Refresh, Get-SqlDscDatabase already refreshed the collection.
         try
         {
-            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent)
+            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent) -ErrorAction 'Stop'
         }
         catch
         {
@@ -177,7 +179,7 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
             # Another connection can change the default during confirmation.
             try
             {
-                $catalog = Get-DatabaseDefaultTarget @targetParameters -Refresh
+                $catalog = Get-DatabaseDefaultTarget @targetParameters -Refresh -ErrorAction 'Stop'
             }
             catch
             {

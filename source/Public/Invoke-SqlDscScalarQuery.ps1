@@ -86,7 +86,14 @@ function Invoke-SqlDscScalarQuery
 
         if ($PSBoundParameters.ContainsKey('RedactText'))
         {
-            $redactedQuery = ConvertTo-RedactedText -Text $Query -RedactPhrase $RedactText
+            try
+            {
+                $redactedQuery = ConvertTo-RedactedText -Text $Query -RedactPhrase $RedactText -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message (
@@ -111,15 +118,9 @@ function Invoke-SqlDscScalarQuery
         }
         catch
         {
-            $writeErrorParameters = @{
-                Message      = $script:localizedData.Invoke_SqlDscScalarQuery_FailedToExecute -f $_.Exception.Message
-                Category     = 'InvalidOperation'
-                ErrorId      = 'ISDSQ0002' # cSpell: disable-line
-                TargetObject = $redactedQuery
-                Exception    = $_.Exception
-            }
-
-            Write-Error @writeErrorParameters
+            $exception = New-Exception -Message ($script:localizedData.Invoke_SqlDscScalarQuery_FailedToExecute -f $_.Exception.Message) -ErrorRecord $_
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'ISDSQ0002' -ErrorCategory 'InvalidOperation' -TargetObject $redactedQuery
+            $PSCmdlet.WriteError($errorRecord)
 
             return
         }

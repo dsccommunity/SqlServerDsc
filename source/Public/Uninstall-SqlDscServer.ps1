@@ -117,5 +117,15 @@ function Uninstall-SqlDscServer
         $SuppressPrivacyStatementNotice
     )
 
-    Invoke-SetupAction -Uninstall @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -Uninstall @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

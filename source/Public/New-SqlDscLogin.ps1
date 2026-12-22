@@ -266,106 +266,121 @@ function New-SqlDscLogin
         # Determine login type from parameter set
         $loginType = $PSCmdlet.ParameterSetName
 
-        # Check if login already exists
-        if (Test-SqlDscIsLogin -ServerObject $ServerObject -Name $Name)
+        try
+        {
+            $loginExists = Test-SqlDscIsLogin -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        if ($loginExists)
         {
             $errorMessage = $script:localizedData.Login_Add_LoginAlreadyExists -f $Name, $ServerObject.InstanceName
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $errorMessage,
-                    'NSDL0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message $errorMessage
+                ErrorId       = 'NSDL0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Login_Add_ShouldProcessVerboseDescription -f $Name, $loginType, $ServerObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.Login_Add_ShouldProcessVerboseWarning -f $Name
+        $descriptionMessage = $script:localizedData.Login_Add_ShouldProcessVerboseDescription -f $Name, $loginType, $ServerObject.InstanceName
+        $confirmationMessage = $script:localizedData.Login_Add_ShouldProcessVerboseWarning -f $Name
         $captionMessage = $script:localizedData.Login_Add_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # Create the login object
-            $loginObject = [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
-
-            # Set login type
-            switch ($loginType)
+            try
             {
-                { $_ -in 'SqlLogin', 'SqlLoginHashed' }
+                # Create the login object
+                $loginObject = [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
+
+                # Set login type
+                switch ($loginType)
                 {
-                    $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::SqlLogin
-                }
-
-                'WindowsUser'
-                {
-                    $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::WindowsUser
-                }
-
-                'WindowsGroup'
-                {
-                    $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::WindowsGroup
-                }
-
-                'Certificate'
-                {
-                    $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::Certificate
-                    $loginObject.Certificate = $CertificateName
-                }
-
-                'AsymmetricKey'
-                {
-                    $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::AsymmetricKey
-                    $loginObject.AsymmetricKey = $AsymmetricKeyName
-                }
-            }
-
-            # Set default database
-            $loginObject.DefaultDatabase = $DefaultDatabase
-
-            # Set default language if specified
-            if ($PSBoundParameters.ContainsKey('DefaultLanguage'))
-            {
-                $loginObject.Language = $DefaultLanguage
-            }
-
-            # Set SQL Server login specific properties
-            if ($loginType -in 'SqlLogin', 'SqlLoginHashed')
-            {
-                # Prepare login creation options
-                $loginCreateOptions = [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::None
-
-                if ($loginType -eq 'SqlLogin')
-                {
-                    # Regular SQL login - can use password policy options
-                    $loginObject.PasswordExpirationEnabled = $PasswordExpirationEnabled.IsPresent
-                    $loginObject.PasswordPolicyEnforced = $PasswordPolicyEnforced.IsPresent
-
-                    if ($MustChangePassword.IsPresent)
+                    { $_ -in 'SqlLogin', 'SqlLoginHashed' }
                     {
-                        $loginCreateOptions = $loginCreateOptions -bor [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::MustChange
+                        $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::SqlLogin
+                    }
+
+                    'WindowsUser'
+                    {
+                        $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::WindowsUser
+                    }
+
+                    'WindowsGroup'
+                    {
+                        $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::WindowsGroup
+                    }
+
+                    'Certificate'
+                    {
+                        $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::Certificate
+                        $loginObject.Certificate = $CertificateName
+                    }
+
+                    'AsymmetricKey'
+                    {
+                        $loginObject.LoginType = [Microsoft.SqlServer.Management.Smo.LoginType]::AsymmetricKey
+                        $loginObject.AsymmetricKey = $AsymmetricKeyName
                     }
                 }
-                elseif ($loginType -eq 'SqlLoginHashed')
+
+                # Set default database
+                $loginObject.DefaultDatabase = $DefaultDatabase
+
+                # Set default language if specified
+                if ($PSBoundParameters.ContainsKey('DefaultLanguage'))
                 {
-                    # Hashed SQL login - cannot use password policy options
-                    $loginCreateOptions = $loginCreateOptions -bor [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::IsHashed
+                    $loginObject.Language = $DefaultLanguage
                 }
 
-                # Create the login with password
-                $loginObject.Create($SecurePassword, $loginCreateOptions)
-            }
-            else
-            {
-                # Create login without password for Windows logins, Certificate, and AsymmetricKey
-                $loginObject.Create()
-            }
+                # Set SQL Server login specific properties
+                if ($loginType -in 'SqlLogin', 'SqlLoginHashed')
+                {
+                    # Prepare login creation options
+                    $loginCreateOptions = [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::None
 
-            # Disable login if requested
-            if ($Disabled.IsPresent)
+                    if ($loginType -eq 'SqlLogin')
+                    {
+                        # Regular SQL login - can use password policy options
+                        $loginObject.PasswordExpirationEnabled = $PasswordExpirationEnabled.IsPresent
+                        $loginObject.PasswordPolicyEnforced = $PasswordPolicyEnforced.IsPresent
+
+                        if ($MustChangePassword.IsPresent)
+                        {
+                            $loginCreateOptions = $loginCreateOptions -bor [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::MustChange
+                        }
+                    }
+                    elseif ($loginType -eq 'SqlLoginHashed')
+                    {
+                        # Hashed SQL login - cannot use password policy options
+                        $loginCreateOptions = $loginCreateOptions -bor [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::IsHashed
+                    }
+
+                    # Create the login with password
+                    $loginObject.Create($SecurePassword, $loginCreateOptions)
+                }
+                else
+                {
+                    # Create login without password for Windows logins, Certificate, and AsymmetricKey
+                    $loginObject.Create()
+                }
+
+                # Disable login if requested
+                if ($Disabled.IsPresent)
+                {
+                    $loginObject.Disable()
+                }
+            }
+            catch
             {
-                $loginObject.Disable()
+                $PSCmdlet.ThrowTerminatingError($_)
             }
 
             Write-Verbose -Message ($script:localizedData.Login_Add_LoginCreated -f $Name, $ServerObject.InstanceName)

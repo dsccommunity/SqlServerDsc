@@ -138,7 +138,7 @@ function Invoke-ReportServerSetupAction
 
         [Parameter(Mandatory = $true)]
         [ValidateScript({
-                if (-not (Test-Path -Path $_ -PathType 'Leaf'))
+                if (-not (Test-Path -Path $_ -PathType 'Leaf' -ErrorAction 'Stop'))
                 {
                     throw $script:localizedData.ReportServerSetupAction_ReportServerExecutableNotFound
                 }
@@ -171,9 +171,9 @@ function Invoke-ReportServerSetupAction
         [Parameter(ParameterSetName = 'Install')]
         [Parameter(ParameterSetName = 'Repair')]
         [ValidateScript({
-                $parentInstallFolder = Split-Path -Path $_ -Parent
+                $parentInstallFolder = Split-Path -Path $_ -Parent -ErrorAction 'Stop'
 
-                if (-not (Test-Path -Path $parentInstallFolder))
+                if (-not (Test-Path -Path $parentInstallFolder -ErrorAction 'Stop'))
                 {
                     throw $script:localizedData.ReportServerSetupAction_InstallFolderNotFound
                 }
@@ -200,22 +200,19 @@ function Invoke-ReportServerSetupAction
         $PassThru
     )
 
-    $previousErrorActionPreference = $ErrorActionPreference
-
-    $ErrorActionPreference = 'Stop'
-
     if ($Force.IsPresent -and -not $Confirm)
     {
         $ConfirmPreference = 'None'
     }
 
-    $originalErrorActionPreference = $ErrorActionPreference
-
-    $ErrorActionPreference = 'Stop'
-
-    Assert-ElevatedUser -ErrorAction 'Stop'
-
-    $ErrorActionPreference = $originalErrorActionPreference
+    try
+    {
+        Assert-ElevatedUser -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $assertBoundParameters = @{
         BoundParameterList     = $PSBoundParameters
@@ -227,20 +224,25 @@ function Invoke-ReportServerSetupAction
         )
     }
 
-    # Either ProductKey or Edition must be specified, never both.
-    Assert-BoundParameter @assertBoundParameters
+    try
+    {
+        # Either ProductKey or Edition must be specified, never both.
+        Assert-BoundParameter @assertBoundParameters -ErrorAction 'Stop'
 
-    # If EditionUpgrade is specified then the parameter ProductKey or Edition must be specified.
-    $assertBoundParameters = @{
-        BoundParameterList = $PSBoundParameters
-        IfParameterPresent = @('EditionUpgrade')
-        RequiredParameter  = ('ProductKey', 'Edition')
-        RequiredBehavior   = 'Any'
+        # EditionUpgrade requires either ProductKey or Edition.
+        $assertBoundParameters = @{
+            BoundParameterList = $PSBoundParameters
+            IfParameterPresent = @('EditionUpgrade')
+            RequiredParameter  = @('ProductKey', 'Edition')
+            RequiredBehavior   = 'Any'
+        }
+
+        Assert-BoundParameter @assertBoundParameters -ErrorAction 'Stop'
     }
-
-    Assert-BoundParameter @assertBoundParameters
-
-    $ErrorActionPreference = $previousErrorActionPreference
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     # Normalize paths: expand environment variables, ensure drive letter root, and remove trailing separators.
     $formatPathParameters = @{
@@ -250,16 +252,37 @@ function Invoke-ReportServerSetupAction
         ErrorAction                  = 'Stop'
     }
 
-    $MediaPath = Format-Path @formatPathParameters -Path $MediaPath
+    try
+    {
+        $MediaPath = Format-Path @formatPathParameters -Path $MediaPath
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($PSBoundParameters.ContainsKey('LogPath'))
     {
-        $LogPath = Format-Path @formatPathParameters -Path $LogPath
+        try
+        {
+            $LogPath = Format-Path @formatPathParameters -Path $LogPath
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     if ($PSBoundParameters.ContainsKey('InstallFolder'))
     {
-        $InstallFolder = Format-Path @formatPathParameters -Path $InstallFolder
+        try
+        {
+            $InstallFolder = Format-Path @formatPathParameters -Path $InstallFolder
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     # Sensitive values.
@@ -332,11 +355,11 @@ function Invoke-ReportServerSetupAction
 
     Write-Verbose -Message ($script:localizedData.ReportServerSetupAction_SetupArguments -f $verboseSetupArgument)
 
-    $verboseDescriptionMessage = $script:localizedData.ReportServerSetupAction_ShouldProcessVerboseDescription -f $PSCmdlet.ParameterSetName
-    $verboseWarningMessage = $script:localizedData.ReportServerSetupAction_ShouldProcessVerboseWarning -f $PSCmdlet.ParameterSetName
+    $descriptionMessage = $script:localizedData.ReportServerSetupAction_ShouldProcessVerboseDescription -f $PSCmdlet.ParameterSetName
+    $confirmationMessage = $script:localizedData.ReportServerSetupAction_ShouldProcessVerboseWarning -f $PSCmdlet.ParameterSetName
     $captionMessage = $script:localizedData.ReportServerSetupAction_ShouldProcessCaption
 
-    if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+    if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
     {
         $startProcessParameters = @{
             FilePath     = $MediaPath
@@ -348,7 +371,14 @@ function Invoke-ReportServerSetupAction
         $setupArgument = $null
 
         # Run setup executable.
-        $processExitCode = Start-SqlSetupProcess @startProcessParameters
+        try
+        {
+            $processExitCode = Start-SqlSetupProcess @startProcessParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         $setupExitMessage = ($script:localizedData.SetupAction_SetupExitMessage -f $processExitCode)
 
@@ -360,14 +390,14 @@ function Invoke-ReportServerSetupAction
         }
         elseif ($processExitCode -ne 0)
         {
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $setupExitMessage,
-                    'IRS0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $PSCmdlet.ParameterSetName
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message $setupExitMessage
+                ErrorId       = 'IRS0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $PSCmdlet.ParameterSetName
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
         else
         {

@@ -10,7 +10,7 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
             Mock -CommandName 'Test-SqlDscIsLogin' -MockWith { return $true }
         }
 
-        It 'Should not throw an error when the login exists' {
+        It 'Should accept an existing login' {
             Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'TestLogin'
         }
 
@@ -20,7 +20,7 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
             Should-Invoke -CommandName 'Test-SqlDscIsLogin' -Exactly -ParameterFilter {
                 $ServerObject.InstanceName -eq 'TestInstance' -and
                 $Name -eq 'TestLogin'
-            } -Times 1
+            } -Times 1 -Scope It
         }
 
         It 'Should accept ServerObject from pipeline' {
@@ -36,28 +36,32 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
             Mock -CommandName 'Test-SqlDscIsLogin' -MockWith { return $false }
         }
 
-        It 'Should throw a terminating error when the login does not exist' {
-            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*does not exist as a login*"
+        It 'Should report a missing login with the localized message' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Assert_Login_LoginMissing }
+            $expectedMessage = $expectedMessage -f 'NonExistentLogin', $mockServerObject.InstanceName
+
+            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } |
+                Should-Throw -ExceptionMessage $expectedMessage
         }
 
         It 'Should throw an error with the correct error category' {
-            try
-            {
-                Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin'
-            }
-            catch
-            {
-                $_.CategoryInfo.Category | Should-Be 'ObjectNotFound'
-                $_.FullyQualifiedErrorId | Should-Be 'ASDL0001,Assert-SqlDscLogin'
-            }
+            $loginError = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw
+
+            $loginError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $loginError.FullyQualifiedErrorId | Should-Be 'ASDL0001,Assert-SqlDscLogin'
+            $loginError.TargetObject | Should-Be 'NonExistentLogin'
         }
 
         It 'Should include the principal name in the error message' {
-            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*NonExistentLogin*"
+            $loginError = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw
+
+            $loginError.Exception.Message | Should-MatchString 'NonExistentLogin'
         }
 
         It 'Should include the instance name in the error message' {
-            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*TestInstance*"
+            $loginError = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw
+
+            $loginError.Exception.Message | Should-MatchString $mockServerObject.InstanceName
         }
 
         It 'Should call Test-SqlDscIsLogin with correct parameters' {
@@ -66,7 +70,27 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
             Should-Invoke -CommandName 'Test-SqlDscIsLogin' -Exactly -ParameterFilter {
                 $ServerObject.InstanceName -eq 'TestInstance' -and
                 $Name -eq 'NonExistentLogin'
-            } -Times 1
+            } -Times 1 -Scope It
+        }
+    }
+
+    Context 'When the login lookup fails' {
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            Mock -CommandName Test-SqlDscIsLogin -MockWith {
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            }
+        }
+
+        It 'Should propagate the lookup error' {
+            $lookupError = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'TestLogin' } |
+                Should-Throw -ExceptionMessage 'Access denied'
+
+            $lookupError.Exception | Should-HaveType ([System.UnauthorizedAccessException])
+            Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ErrorAction -eq 'Stop'
+            }
         }
     }
 

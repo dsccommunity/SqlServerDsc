@@ -54,18 +54,25 @@ function Get-SqlDscSetupLog
     Write-Verbose -Message ($script:localizedData.Get_SqlDscSetupLog_SearchingForFile -f $setupLogFileName, $Path)
 
     # Check if the path exists before attempting to search for files
-    if (-not (Test-Path -Path $Path -PathType 'Container'))
+    try
     {
-        $writeErrorParameters = @{
-            Message      = $script:localizedData.Get_SqlDscSetupLog_PathNotFound -f $Path
-            Category     = 'ObjectNotFound'
-            ErrorId      = 'GSDSL0006'
-            TargetObject = $Path
+        if (-not (Test-Path -Path $Path -PathType 'Container' -ErrorAction 'Stop'))
+        {
+            $writeErrorParameters = @{
+                Message      = $script:localizedData.Get_SqlDscSetupLog_PathNotFound -f $Path
+                Category     = 'ObjectNotFound'
+                ErrorId      = 'GSDSL0006'
+                TargetObject = $Path
+            }
+
+            Write-Error @writeErrorParameters
+
+            return
         }
-
-        Write-Error @writeErrorParameters
-
-        return $null
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
     }
 
     <#
@@ -76,10 +83,17 @@ function Get-SqlDscSetupLog
         structures and should not be user-configurable. The -Path parameter allows users to
         specify the root search path for cases where SQL Server is installed in non-standard locations.
     #>
-    $summaryFile = Get-ChildItem -Path $Path -Filter $setupLogFileName -Recurse -ErrorAction 'SilentlyContinue' |
-        Where-Object -FilterScript { $_.FullName -match '\\Setup Bootstrap\\Log\\' } |
-        Sort-Object -Property 'LastWriteTime' -Descending |
-        Select-Object -First 1
+    try
+    {
+        $summaryFile = Get-ChildItem -Path $Path -Filter $setupLogFileName -Recurse -ErrorAction 'Stop' |
+            Where-Object -FilterScript { $_.FullName -match '\\Setup Bootstrap\\Log\\' } |
+            Sort-Object -Property 'LastWriteTime' -Descending |
+            Select-Object -First 1
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $output = @()
 
@@ -88,7 +102,15 @@ function Get-SqlDscSetupLog
         Write-Verbose -Message ($script:localizedData.Get_SqlDscSetupLog_FileFound -f $summaryFile.FullName)
 
         $output += $script:localizedData.Get_SqlDscSetupLog_Header -f $setupLogFileName, $summaryFile.FullName
-        $output += Get-Content -Path $summaryFile.FullName
+        try
+        {
+            $output += Get-Content -Path $summaryFile.FullName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
         $output += $script:localizedData.Get_SqlDscSetupLog_Footer -f $setupLogFileName
 
         return $output
@@ -97,6 +119,6 @@ function Get-SqlDscSetupLog
     {
         Write-Verbose -Message ($script:localizedData.Get_SqlDscSetupLog_FileNotFound -f $setupLogFileName)
 
-        return $null
+        return
     }
 }
