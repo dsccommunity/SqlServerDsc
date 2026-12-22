@@ -133,6 +133,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
     when distribution is absent.
 - SqlServerDsc
+  - Commands now stop dependent work when a prerequisite fails. A failed
+    lookup stops the affected DSC resource from changing an object whose
+    state is unknown. A confirmed missing object can still be created.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
+    `$false` by default. **Detailed** continues to return site records.
   - Unit and integration tests now discard unused `Should-Throw` results.
     This keeps the error records out of the test results so that export
     does not try to access resources after cleanup.
