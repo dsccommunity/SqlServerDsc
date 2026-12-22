@@ -83,8 +83,6 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
   - `$PSCmdlet.ShouldProcess` must use required pattern
   - Inside `$PSCmdlet.ShouldProcess`-block, avoid using `Write-Verbose`
 - Never use backtick as line continuation in production code.
-- Set `$ErrorActionPreference = 'Stop'` before commands using `-ErrorAction 'Stop'`;
-  restore previous value directly after invocation (do not use try-catch-finally).
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
 ## Output streams
@@ -96,15 +94,6 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Use `Write-Warning` for: Non-fatal issues requiring attention; Deprecated functionality usage; Configuration problems that don't block execution
 - Localize messages only in production code. Use inline messages for
   diagnostics in tests, examples, build scripts, and agent skills.
-- Use `$PSCmdlet.ThrowTerminatingError()` for terminating errors outside
-  classes. Select the applicable error category. In a `catch` block, include
-  the original exception.
-- Use `Write-Error` for non-terminating errors.
-  - Supply **-Message**, **-Category**, a unique **-ErrorId**, and
-    **-TargetObject** for the object that caused the error.
-  - In production code, use the localized message ID for **-ErrorId**.
-  - In catch blocks, pass original exception using `-Exception`
-  - Always use `return` after `Write-Error` to avoid further processing
 
 ## ShouldProcess Required Pattern
 
@@ -211,18 +200,13 @@ function Get-Something
 - Limit piping to one pipe per line
 - Assign function results to variables rather than inline calls
 - Return a single, consistent object type per function
-  - return `$null` for no objects/non-terminating errors
 - For most .NET types, use the `::new()` static method instead of `New-Object`, e.g., `[System.DateTime]::new()`.
-- For error handling, use dedicated helper commands instead:
-  - Use `New-Exception` instead of `[System.Exception]::new(...)`
-  - Use `New-ErrorRecord` instead of `[System.Management.Automation.ErrorRecord]::new(...)`
 
 ### Security & Safety
 
 - Use `PSCredential` for credentials
 - Avoid hardcoded computer names, use cross-platform [`Get-ComputerName`](https://github.com/dsccommunity/DscResource.Common/wiki/Get%E2%80%91ComputerName) instead of `$env:COMPUTERNAME`
 - Place `$null` on left side of comparisons
-- Avoid empty catch blocks (instead use `-ErrorAction SilentlyContinue`)
 - Don't use `Invoke-Expression` (use `&` operator)
 - Use CIM commands instead of WMI commands
 

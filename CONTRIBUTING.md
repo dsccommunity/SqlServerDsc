@@ -288,177 +288,244 @@ prerequisites for each SQL Server version that the test supports.
 When sending in a Pull Request (PR) all example files will be tested so they can
 be compiled to a .mof file. If the tests find any errors the build will fail.
 
-### Class-based DSC resource
+### Error handling
 
-#### Terminating Error
+Each command decides whether it can continue after an error. Its caller
+makes the same decision for its own work. This applies when a public
+command in `source/Public` calls another public command or a private
+function in `source/Private`. It also applies when a user calls the module.
 
-A terminating error is an error that prevents the resource to continue further.
-If a DSC resource shall throw an terminating error the commands of the module
-**DscResource.Common** shall be used primarily; [`New-ArgumentException`](https://github.com/dsccommunity/DscResource.Common#new-invalidargumentexception),
-[`New-InvalidDataException`](https://github.com/dsccommunity/DscResource.Common#new-invaliddataexception),
-[`New-InvalidOperationException`](https://github.com/dsccommunity/DscResource.Common#new-invalidoperationexception),
-[`New-InvalidResultException`](https://github.com/dsccommunity/DscResource.Common#new-invalidresultexception),
-or [`New-NotImplementedException`](https://github.com/dsccommunity/DscResource.Common#new-notimplementedexception).
-If neither of those commands works in the scenario then `throw` shall be used.
+#### Public commands and private functions
 
-### Commands
+These rules apply to advanced functions with `[CmdletBinding()]`. The
+_current function_ is the public command or private function you are
+writing. It can call other commands, including other advanced functions.
 
-Commands are publicly exported commands from the module, and the source for
-commands are located in the folder `./source/Public`.
+<!-- markdownlint-disable MD013 - Line length -->
 
-#### Error Handling Guidelines
+Situation | Action
+--- | ---
+The current function can still process other input items. | Report the failed item with `Write-Error` or `$PSCmdlet.WriteError()` and skip that item.
+The current function cannot produce a valid result or safely continue. | Stop the current function with `$PSCmdlet.ThrowTerminatingError($errorRecord)`.
+The current function depends on the success of another command. | Call that command inside `try` with `-ErrorAction 'Stop'`.
+The current function catches an error from a command it calls and cannot continue. | Use `$PSCmdlet.ThrowTerminatingError($_)` in `catch` to stop the current function and report the original error.
 
-Public commands should primarily use `Write-Error` for error handling, as it
-provides the most flexible and predictable behavior for callers. The statement
-`throw` shall never be used in public commands except within parameter
-validation attributes like `[ValidateScript()]` where it is the only valid
-mechanism for validation failures.
+<!-- markdownlint-enable MD013 - Line length -->
 
-##### When to Use Write-Error
+Do not use `Write-Error -ErrorAction 'Stop'` to stop the current function.
+It can also stop the calling script. Use **ErrorAction** on the command
+that the current function calls.
 
-Use `Write-Error` in most scenarios where a public command encounters an error:
+The lookup and total size examples use sample data and the `New-Exception`
+and `New-ErrorRecord` commands from _DscResource.Common_. Run them in order
+in the same session. They do not require a SQL Server instance. In the
+module, use a localized message and its ID for each new error.
 
-- **Validation failures**: When input parameters fail validation
-- **Resource not found**: When a requested resource doesn't exist
-- **Operation failures**: When an operation cannot be completed
-- **Permission issues**: When access is denied
+##### Skip one item and continue the pipeline
 
-`Write-Error` generates a non-terminating error by default, allowing the caller
-to control behavior via the `-ErrorAction` parameter. This is the expected
-PowerShell pattern.
+A lookup can return the databases it finds. A missing database does not
+invalidate the other results. The private function can report that name
+with either `Write-Error` or `$PSCmdlet.WriteError()`. Both report a
+non-terminating error by default and respect the caller's **ErrorAction**.
 
-**Example**: A command that retrieves a database returns an error if not found:
-
-```powershell
-if (-not $databaseExist)
-{
-    $errorMessage = $script:localizedData.MissingDatabase -f $DatabaseName
-
-    Write-Error -Message $errorMessage -Category 'ObjectNotFound' -ErrorId 'GSD0001' -TargetObject $DatabaseName
-
-    return
-}
-```
-
-The caller controls the behavior:
+The difference matters when the caller checks `$?` immediately after
+the pipeline. The example uses `$PSCmdlet.WriteError($errorRecord)`, so
+the caller sees `$false` if a lookup fails. If you replace that line with
+`Write-Error -ErrorRecord $errorRecord`, the caller can see `$true` even
+though the function reported an error.
 
 ```powershell
-# Returns $null, continues execution (non-terminating)
-$db = Get-Database -Name 'NonExistent'
+Import-Module -Name DscResource.Common
 
-# Throws terminating error, stops execution
-$db = Get-Database -Name 'NonExistent' -ErrorAction 'Stop'
-```
-
-> [!IMPORTANT]
-> Use `return` after `Write-Error` only for non-terminating errors (no `-ErrorAction 'Stop'`)
-> to stop further processing in the current function. Omit `return` when using
-> `-ErrorAction 'Stop'`, as execution stops automatically.
-
-##### Error Handling in Public Commands
-
-**Always use `Write-Error` in public commands.** For errors that should terminate execution:
-
-```powershell
-function Get-Database
+function Get-ExampleDatabase
 {
     [CmdletBinding()]
-    param ([Parameter(Mandatory = $true)] [System.String] $Name)
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param
+    (
+        [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
+        [System.String]
+        $Name
+    )
 
-    if (-not (Test-DatabaseExists $Name))
+    begin
     {
-        Write-Error -Message "Database '$Name' not found" `
-            -Category ObjectNotFound `
-            -ErrorId 'GD0001' `
-            -TargetObject $Name `
-            -ErrorAction 'Stop'
+        $sizes = @{
+            Sales     = 10
+            Inventory = 20
+        }
     }
 
-    # Continue processing...
+    process
+    {
+        if (-not $sizes.ContainsKey($Name))
+        {
+            $message = "Database '$Name' does not exist. (GED0001)"
+            $errorParameters = @{
+                Exception     = New-Exception -Message $message
+                ErrorCategory = 'ObjectNotFound'
+                ErrorId       = 'GED0001'
+                TargetObject  = $Name
+            }
+
+            $errorRecord = New-ErrorRecord @errorParameters
+            $PSCmdlet.WriteError($errorRecord)
+            return
+        }
+
+        return [PSCustomObject] @{
+            Name   = $Name
+            SizeMB = $sizes[$Name]
+        }
+    }
 }
+
+$names = @('Sales', 'Missing', 'Inventory')
+$databases = $names | Get-ExampleDatabase -ErrorVariable lookupErrors
 ```
 
-With this pattern:
-- The error terminates execution (stops the function and the caller)
-- Callers don't need special error handling
-- Standard PowerShell behavior - simple and predictable
+With the default error preference, `$databases` contains `Sales` and
+`Inventory`. **ErrorVariable** collects the error for `Missing` in
+`$lookupErrors`. With `-ErrorAction 'SilentlyContinue'`, the caller gets
+the same results and error record without an error message on the screen.
+With `-ErrorAction 'Stop'`, the pipeline stops at `Missing` before it
+processes `Inventory`.
 
-##### Why Not $PSCmdlet.ThrowTerminatingError?
+Use `return` in `process` to finish the current pipeline item. If the
+block loops over an array, use `continue` inside the loop to skip only
+the current array element. In a function without named blocks, use
+`return` after reporting the error if there is no more work to do.
 
-The `$PSCmdlet.ThrowTerminatingError()` method creates **command-terminating** errors,
-not script-terminating errors. The calling function continues executing after the error
-unless the caller uses `$ErrorActionPreference = 'Stop'` or try-catch:
+##### Stop a command that needs all results
+
+A total for all requested databases would be wrong if a lookup failed.
+The public command must stop before it calculates a partial total.
 
 ```powershell
-function Get-Something
+function Get-SqlDscExampleTotalSize
 {
-    $PSCmdlet.ThrowTerminatingError(...)  # Stops Get-Something
+    [CmdletBinding()]
+    [OutputType([System.Int32])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String[]]
+        $Name
+    )
+
+    try
+    {
+        $databases = $Name | Get-ExampleDatabase -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+
+    $total = 0
+
+    foreach ($database in $databases)
+    {
+        $total += $database.SizeMB
+    }
+
+    return $total
 }
 
-function Start-Operation
-{
-    Get-Something  # Error occurs
-    Write-Output 'Continues'  # BUG: This executes!
-}
+Get-SqlDscExampleTotalSize -Name 'Sales', 'Inventory'
+Get-SqlDscExampleTotalSize -Name $names
+'The script continues.'
 ```
 
-**Do not use `$PSCmdlet.ThrowTerminatingError()` in public commands.** It may be used
-in private functions where the behavior is well understood by internal callers only.
+The first call returns `30`. The second call reports the error for
+`Missing` and returns no total. By default, the script continues at
+the next statement. This is a _statement-terminating error_. It stops
+the current pipeline, including any remaining input and the `end` block.
 
-##### Exception Handling in Commands
+##### Let the caller decide what to do next
 
-When catching exceptions in try-catch blocks, use `Write-Error` with the original exception.
+The location of `-ErrorAction 'Stop'` matters. On the lookup, it makes
+the non-terminating error for `Missing` catchable. On the command that
+calculates the total, it does not change the statement-terminating error
+from `$PSCmdlet.ThrowTerminatingError()` into a script-terminating error.
+With the default `$ErrorActionPreference` of `'Continue'`, the next line
+still runs.
 
-**For terminating errors** (execution should stop):
+```powershell
+Get-SqlDscExampleTotalSize -Name $names -ErrorAction 'Stop'
+'The script continues.'
+```
+
+If the script needs the total, put the dependent work inside `try`.
+If the call fails, PowerShell skips that work and runs `catch`. The
+script can still do unrelated work after `catch`.
 
 ```powershell
 try
 {
-    $database.Create()
+    $size = Get-SqlDscExampleTotalSize -Name $names -ErrorAction 'Stop'
+    "Total size in MB is $size."
 }
 catch
 {
-    $errorMessage = $script:localizedData.CreateDatabaseFailed -f $DatabaseName
-
-    Write-Error -Message $errorMessage `
-        -Category 'InvalidOperation' `
-        -ErrorId 'CD0001' `
-        -TargetObject $DatabaseName `
-        -Exception $_.Exception `
-        -ErrorAction 'Stop'
+    "Cannot calculate the total. $($_.Exception.Message)"
 }
+
+'The script continues.'
 ```
 
-**For non-terminating errors** (allow caller to control):
+##### Handle a failed prerequisite
+
+A command that needs an elevated session must check it before it changes
+state. For example, put this check in the `begin` block of an advanced
+function that makes changes in `process`.
 
 ```powershell
-try
+begin
 {
-    $database.Create()
-}
-catch
-{
-    $errorMessage = $script:localizedData.CreateDatabaseFailed -f $DatabaseName
-
-    Write-Error -Message $errorMessage `
-        -Category 'InvalidOperation' `
-        -ErrorId 'CD0001' `
-        -TargetObject $DatabaseName `
-        -Exception $_.Exception
-
-    return
+    try
+    {
+        Assert-ElevatedUser -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }
 ```
 
-##### Parameter Validation with ValidateScript
+The two parts of the check serve different purposes.
 
-When using `[ValidateScript()]` attribute, use `throw` for validation failures
-(this is the only mechanism that works within validation attributes):
+- `-ErrorAction 'Stop'` makes a non-terminating error catchable.
+- `try` and `catch` also handle a statement-terminating error. For example,
+  `Assert-ElevatedUser` uses `$PSCmdlet.ThrowTerminatingError()`. Passing
+  `-ErrorAction 'Stop'` to the assertion alone can let the calling command
+  continue after the failed check.
+
+Do not use `return` in `begin` to stop the command. It exits only that
+block. The `process` and `end` blocks can still run. Terminate the command
+in `catch` so that neither block runs after the failed check.
+
+##### Handle a .NET method exception
+
+Use `try` and `catch` around a method call such as `$database.Create()`.
+If the command cannot continue, pass `$_` to
+`$PSCmdlet.ThrowTerminatingError()`. If only one independent item failed,
+use `Write-Error -ErrorRecord $_` or `$PSCmdlet.WriteError($_)` and skip
+that item. If you add a localized message, preserve the original exception with
+`New-Exception -Message $message -ErrorRecord $_`.
+
+##### Validate a parameter
+
+Do not use `throw` in the body of a public command or private function.
+In `[ValidateScript()]`, return `$false` to reject a value with the default
+validation message. Use `throw` in the validation script when you need a
+specific localized message.
 
 ```powershell
 [Parameter()]
 [ValidateScript({
-        if (-not (Test-Path -Path $_))
+        if (-not (Test-Path -LiteralPath $_))
         {
             throw ($script:localizedData.PathParameterInvalid -f $_)
         }
@@ -469,46 +536,33 @@ When using `[ValidateScript()]` attribute, use `throw` for validation failures
 $Path
 ```
 
-##### Pipeline Processing Considerations
+#### Class-based DSC resources
 
-For commands that accept pipeline input and process multiple items, use
-`Write-Error` to allow processing to continue for remaining items:
+A class method does not have its own `$PSCmdlet`. If the resource cannot
+determine or enforce the desired state, use an exception helper from
+_DscResource.Common_. Choose the helper that describes the failure.
+
+- Use `New-ArgumentException` or `New-InvalidDataException` for invalid input.
+- Use `New-ObjectNotFoundException` for a missing prerequisite.
+- Use `New-InvalidOperationException` if an operation cannot complete.
+- Use `New-InvalidResultException` if the result is invalid.
+- Use `New-NotImplementedException` for an operation that is not implemented.
+
+For example, if a database creation fails in a resource method, keep the
+original error record and add the localized message for the operation.
 
 ```powershell
-process
+try
 {
-    foreach ($item in $Items)
-    {
-        if (-not (Test-ItemValid $item))
-        {
-            Write-Error -Message "Invalid item: $item" -Category 'InvalidData' -ErrorId 'PI0001' -TargetObject $item
-            continue
-        }
-
-        # Process valid items
-        Process-Item $item
-    }
+    $database.Create()
+}
+catch
+{
+    $message = $this.localizedData.CreateDatabaseFailed -f $database.Name
+    New-InvalidOperationException -Message $message -ErrorRecord $_
 }
 ```
 
-The caller can control whether to stop on first error or continue:
-
-```powershell
-# Continue processing all items, collect errors
-$results = $items | Process-Items
-
-# Stop on first error
-$results = $items | Process-Items -ErrorAction 'Stop'
-```
-
-##### Summary
-
-| Scenario | Use | Notes |
-| --- | --- | --- |
-| Terminating errors in public commands | `Write-Error` with `-ErrorAction 'Stop'` | Simple and standard PowerShell behavior |
-| Non-terminating errors in public commands | `Write-Error` without `-ErrorAction` | Allows caller to control termination via `-ErrorAction` |
-| Pipeline processing with multiple items | `Write-Error` without `-ErrorAction` | Allows processing to continue for remaining items |
-| Catching .NET method exceptions | try-catch with `Write-Error` | .NET exceptions are always caught automatically |
-| Parameter validation in `[ValidateScript()]` | `throw` | Only valid option within validation attributes |
-| Private functions (internal use only) | `Write-Error` or `$PSCmdlet.ThrowTerminatingError()` | Behavior is understood by internal callers |
-| Public commands | Never use `throw` or `$PSCmdlet.ThrowTerminatingError()` | Use `Write-Error` instead |
+If a command can report a non-terminating error, call it with
+`-ErrorAction 'Stop'` inside `try` when the method requires it to succeed.
+A non-terminating error alone does not stop the method or run `catch`.
