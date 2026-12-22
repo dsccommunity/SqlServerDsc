@@ -111,11 +111,18 @@ Reserve `throw` for a custom localized message in the validation script.
 ## Class-based DSC resources
 
 If the resource cannot determine or enforce the desired state, stop the
-operation. In `catch`, report the failure with a localized message.
+method and report a localized error to the caller.
 
-With _DscResource.Common_, call the appropriate helper directly without
-**PassThru**. Its terminating error stops the class method. In `catch`,
-pass `$_` to **ErrorRecord** if the helper accepts it.
+With _DscResource.Common_, call the appropriate helper without
+**PassThru**. Its terminating error stops the method unless the method
+catches it. If `catch` finishes normally, execution continues after
+`try` and `catch`.
+
+- To propagate the original error, use a bare `throw` in `catch`.
+- To add localized context, call the helper in `catch`. Pass `$_` to
+  **ErrorRecord** if the helper accepts it.
+
+Choose the helper that describes the failure.
 
 - `New-ArgumentException` for an invalid argument.
 - `New-InvalidDataException` for invalid data.
