@@ -255,6 +255,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Added a temporary Azure Pipelines job that checks the error handling
+    examples in Windows PowerShell 5.1 and PowerShell 7.
+    ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
   - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
     Unit tests now share SMO stub types during discovery and import
     _CommonTestHelper_ before each file runs. Test folders that use one

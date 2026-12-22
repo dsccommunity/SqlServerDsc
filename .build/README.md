@@ -128,3 +128,18 @@ and(
 .build/Test-ShouldRunDscResourceIntegrationTests.ps1 -BaseBranch 'origin/dev' \
     -CurrentBranch 'feature-branch'
 ```
+
+## `Test-ErrorHandlingExamples.ps1`
+
+This temporary script checks the PowerShell error handling examples for
+PR #2364. It uses _DscResource.Common_ 0.24.5 from
+`output/RequiredModules`. Azure Pipelines saves the module before it runs
+the script.
+
+Set **ExpectedMajor** to `5` for Windows PowerShell 5.1 or `7` for
+PowerShell 7. The script reports the engine version and checks each
+example. It fails if an example gives an unexpected result.
+
+```powershell
+./.build/Test-ErrorHandlingExamples.ps1 -ExpectedMajor 7
+```
