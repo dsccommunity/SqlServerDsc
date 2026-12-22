@@ -31,9 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
-  - Documented in `.github/instructions/README.md` why the PowerShell
-    instructions set the error action preference before a command that
-    must stop its calling function on failure.
+  - Added shared error handling instructions for public commands, private
+    functions, and class-based DSC resources.
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
@@ -255,6 +254,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Updated `CONTRIBUTING.md` to show how public commands, private functions,
+    and DSC classes handle errors. The examples show when to skip a pipeline
+    item, stop a command, or handle a failed prerequisite in the caller.
+    ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
   - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
     Unit tests now share SMO stub types during discovery and import
     _CommonTestHelper_ before each file runs. Test folders that use one
