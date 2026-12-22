@@ -1,6 +1,6 @@
 ---
-description: Error handling in PowerShell commands, functions, and DSC resources.
-applyTo: "source/**/*.ps1,source/**/*.psm1"
+description: Error handling in PowerShell commands, functions, and DSC classes.
+applyTo: "source/**/*.ps1,source/*.psm1,source/Modules/**/*.psm1"
 ---
 
 # Error handling
@@ -108,14 +108,14 @@ exception. Verify that the caller receives the required exception type.
 In `[ValidateScript()]`, return `$false` for the default validation message.
 Reserve `throw` for a custom localized message in the validation script.
 
-## Class-based and MOF-based DSC resources
+## Class-based DSC resources
 
 If the resource cannot determine or enforce the desired state, stop the
 operation. In `catch`, report the failure with a localized message.
 
-With _DscResource.Common_, call the appropriate helper without
-**PassThru** so it reports a terminating error. In `catch`, pass `$_` to
-**ErrorRecord** when the helper accepts it.
+With _DscResource.Common_, call the appropriate helper directly without
+**PassThru**. Its terminating error stops the class method. In `catch`,
+pass `$_` to **ErrorRecord** if the helper accepts it.
 
 - `New-ArgumentException` for an invalid argument.
 - `New-InvalidDataException` for invalid data.
@@ -124,6 +124,4 @@ With _DscResource.Common_, call the appropriate helper without
 - `New-NotImplementedException` for an operation that is not implemented.
 - `New-ObjectNotFoundException` for a missing object.
 
-In projects without _DscResource.Common_, throw an appropriate .NET
-exception in a DSC class method. In an advanced `*-TargetResource`
-function, use `$PSCmdlet.ThrowTerminatingError($errorRecord)`.
+Without _DscResource.Common_, throw an appropriate .NET exception.

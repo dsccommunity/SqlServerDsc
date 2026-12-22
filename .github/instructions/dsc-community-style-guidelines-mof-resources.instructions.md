@@ -26,6 +26,16 @@ applyTo: "source/DSCResources/**/*.psm1"
   - `Set-TargetResource`: Use verbose message starting with "Setting the desired state of..."
   - `Test-TargetResource`: Use verbose message starting with "Determining the current state of..."
 
+## Error Handling for MOF-based resources
+- Use `try/catch` blocks to handle exceptions
+- Do not use `throw` for terminating errors, use `New-*Exception` commands (never for functions):
+  - [`New‑InvalidDataException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidDataException)
+  - [`New-ArgumentException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91ArgumentException)
+  - [`New-InvalidOperationException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidOperationException)
+  - [`New-ObjectNotFoundException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91ObjectNotFoundException)
+  - [`New-InvalidResultException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidResultException)
+  - [`New-NotImplementedException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91NotImplementedException)
+
 ## MOF Resource Localization
 
 - Load localized strings with `Get-LocalizedData` at the start of the module.

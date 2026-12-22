@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
   - Added shared error handling instructions for public commands, private
-    functions, and class-based and MOF-based DSC resources.
+    functions, and class-based DSC resources.
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
