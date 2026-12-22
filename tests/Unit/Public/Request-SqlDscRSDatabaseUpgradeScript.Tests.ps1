@@ -114,7 +114,7 @@ GO
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseUpgradeScript } | Should-Throw -FullyQualifiedErrorId 'RSRSDBUS0001,Request-SqlDscRSDatabaseUpgradeScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseUpgradeScript } | Should-Throw -FullyQualifiedErrorId 'RSRSDBUS0001,Request-SqlDscRSDatabaseUpgradeScript'
         }
     }
 

@@ -288,7 +288,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
 
             Context 'When executing a query that should return results' {
                 It 'Should throw the correct error' {
-                    {
+                    $null = {
                         Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
                     } | Should-Throw -ExceptionMessage '*Mocked error*'
 
@@ -298,7 +298,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
 
             Context 'When executing a query that cannot return any results' {
                 It 'Should throw the correct error' {
-                    {
+                    $null = {
                         Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
                     } | Should-Throw -ExceptionMessage '*Mocked error*'
 

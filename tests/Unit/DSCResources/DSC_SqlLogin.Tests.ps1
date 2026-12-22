@@ -608,7 +608,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                        $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -1120,7 +1120,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
 
                         $mockErrorMessage = $script:localizedData.IncorrectLoginMode -f 'localhost', 'MSSQLSERVER', 'Integrated'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -1150,7 +1150,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
 
                         $mockErrorMessage = $script:localizedData.LoginCredentialNotFound -f 'SqlLogin1'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -1196,7 +1196,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                         $mockSetTargetResourceParameters.Name = $MockLoginName
                         $mockSetTargetResourceParameters.LoginType = $MockLoginType
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.LoginTypeNotImplemented -f $MockLoginType))
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.LoginTypeNotImplemented -f $MockLoginType))
                     }
 
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -1553,7 +1553,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
 
                         $mockErrorMessage = $script:localizedData.MustChangePasswordCannotBeChanged
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
 
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -1641,7 +1641,7 @@ Describe 'SqlLogin\Update-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.AlterLoginFailed -f $mockLogin.Name
 
-                { Update-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Update-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                 $script:mockMethodAlterWasRun | Should-Be 1
             }
@@ -1715,7 +1715,7 @@ Describe 'SqlLogin\New-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.CreateLoginFailed -f $mockLogin.Name
 
-                { New-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { New-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                 $script:mockMethodCreateWasRun | Should-Be 1
             }
@@ -1742,7 +1742,7 @@ Describe 'SqlLogin\New-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.CreateLoginFailedOnPassword -f $mockLogin.Name
 
-                { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
 
@@ -1768,7 +1768,7 @@ Describe 'SqlLogin\New-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.CreateLoginFailed -f $mockLogin.Name
 
-                { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                 $script:mockMethodCreateWasRun | Should-Be 1
             }
@@ -1796,7 +1796,7 @@ Describe 'SqlLogin\New-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.CreateLoginFailed -f $mockLogin.Name
 
-                { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { New-SQLServerLogin @createLoginParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
     }
@@ -1844,7 +1844,7 @@ Describe 'SqlLogin\Remove-SQLServerLogin' {
 
                 $mockErrorMessage = $script:localizedData.DropLoginFailed -f $mockLogin.Name
 
-                { Remove-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Remove-SQLServerLogin -Login $mockLogin } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                 $script:mockMethodDropWasRun | Should-Be 1
             }
@@ -1897,7 +1897,7 @@ Describe 'SqlLogin\Set-SQLServerLoginPassword' {
 
                 $mockErrorMessage = $script:localizedData.SetPasswordValidationFailed -f $setPasswordParameters.Login.Name
 
-                { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
 
@@ -1917,7 +1917,7 @@ Describe 'SqlLogin\Set-SQLServerLoginPassword' {
 
                 $mockErrorMessage = $script:localizedData.SetPasswordFailed -f $setPasswordParameters.Login.Name
 
-                { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
 
@@ -1937,7 +1937,7 @@ Describe 'SqlLogin\Set-SQLServerLoginPassword' {
 
                 $mockErrorMessage = $script:localizedData.SetPasswordFailed -f $setPasswordParameters.Login.Name
 
-                { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-SQLServerLoginPassword @setPasswordParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
     }

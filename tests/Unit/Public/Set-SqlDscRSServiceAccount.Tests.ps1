@@ -135,7 +135,7 @@ Describe 'Set-SqlDscRSServiceAccount' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSA0001,Set-SqlDscRSServiceAccount'
+            $null = { $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSA0001,Set-SqlDscRSServiceAccount'
         }
     }
 

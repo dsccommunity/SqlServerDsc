@@ -751,7 +751,7 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
 
                         $mockErrorMessage = Get-InvalidOperationRecord -Message $mockSqlAuditInstance.localizedData.CannotCreateNewAudit
 
-                        {
+                        $null = {
                             $script:mockSqlAuditInstance.Modify(
                                 # This is the properties not in desired state.
                                 @{
@@ -1094,7 +1094,7 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
                         $mockSqlAuditInstance.localizedData.AuditOfWrongTypeForUseWithProperty -f 'SecurityLog'
                     )
 
-                    {
+                    $null = {
                         $script:mockSqlAuditInstance.Modify(
                             # This is the properties not in desired state.
                             @{
@@ -1270,7 +1270,7 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
                         $script:mockSqlAuditInstance.localizedData.AuditIsWrongType
                     )
 
-                    {
+                    $null = {
                         $script:mockSqlAuditInstance.Modify(
                             # This is the properties not in desired state.
                             @{
@@ -1314,7 +1314,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage += ' (Parameter ''Path'')'
 
-                { $script:mockSqlAuditInstance.Get() } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { $script:mockSqlAuditInstance.Get() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
 
@@ -1326,7 +1326,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage += ' (Parameter ''Path'')'
 
-                { $script:mockSqlAuditInstance.Set() } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { $script:mockSqlAuditInstance.Set() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
 
@@ -1338,7 +1338,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage += ' (Parameter ''Path'')'
 
-                { $script:mockSqlAuditInstance.Test() } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { $script:mockSqlAuditInstance.Test() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
     }
@@ -1366,7 +1366,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    {
+                    $null = {
                         $mockSqlAuditInstance.AssertProperties(
                             @{
                                 MaximumFiles         = 2
@@ -1417,7 +1417,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
                 InModuleScope -Parameters $_ -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    {
+                    $null = {
                         $mockSqlAuditInstance.AssertProperties(
                             @{
                                 LogType           = 'SecurityLog'
@@ -1457,7 +1457,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage += ' (Parameter ''MaximumFileSize, MaximumFileSizeUnit'')'
 
-                    {
+                    $null = {
                         $mockSqlAuditInstance.AssertProperties(
                             @{
                                 $MockPropertyName = 'AnyValue'
@@ -1489,7 +1489,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage += ' (Parameter ''MaximumFileSize'')'
 
-                    {
+                    $null = {
                         $mockSqlAuditInstance.AssertProperties(
                             @{
                                 MaximumFileSize     = 1
@@ -1539,7 +1539,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage += ' (Parameter ''QueueDelay'')'
 
-                    {
+                    $null = {
                         $mockSqlAuditInstance.AssertProperties(
                             @{
                                 QueueDelay = $MockQueueDelayValue
@@ -1577,7 +1577,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
                         ReserveDiskSpace    = $true
                     }
 
-                    { $script:mockSqlAuditInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorMessage
+                    $null = { $script:mockSqlAuditInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
             }
         }

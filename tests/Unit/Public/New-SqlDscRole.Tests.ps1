@@ -143,7 +143,7 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
             Mock -CommandName 'Write-Verbose'
 
             # Don't need to mock New-Object here since the command should fail before reaching that point
-            { New-SqlDscRole -ServerObject $mockServerObject -Name 'ExistingRole' -Force } |
+            $null = { New-SqlDscRole -ServerObject $mockServerObject -Name 'ExistingRole' -Force } |
                 Should-Throw '*already exists*'
         }
     }
@@ -185,7 +185,7 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
                 return $mockNewRole
             }
 
-            { New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Force } |
+            $null = { New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to create*'
         }
     }

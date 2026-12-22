@@ -113,7 +113,7 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = 'Failed to run SQL Script'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
     }
@@ -129,7 +129,7 @@ Describe 'SqlScript\Get-TargetResource' -Tag 'Get' {
 
                 $expectedError = $script:localizedData.GetScript_FileNotFound -f $script:mockGetTargetResourceParameters.GetFilePath
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
             }
         }
     }
@@ -208,7 +208,7 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
                 $mockErrorMessage = 'Failed to run SQL Script'
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
     }
@@ -224,7 +224,7 @@ Describe 'SqlScript\Set-TargetResource' -Tag 'Set' {
 
                 $expectedError = $script:localizedData.SetScript_FileNotFound -f $script:mockSetTargetResourceParameters.SetFilePath
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $expectedError
             }
         }
     }
@@ -345,7 +345,7 @@ Describe 'SqlScript\Test-TargetResource' {
 
                     $mockErrorMessage = 'Failed to run SQL Script'
 
-                    { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                    $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
             }
         }

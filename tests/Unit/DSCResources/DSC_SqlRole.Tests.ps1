@@ -273,7 +273,7 @@ Describe "DSC_SqlRole\Get-TargetResource" -Tag 'Get' {
                     'AdminSqlForBI'
                 )
 
-                { Get-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Get-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
         }
 
@@ -432,7 +432,7 @@ Describe "DSC_SqlRole\Test-TargetResource" -Tag 'Test' {
 
                 $mockErrorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                { Test-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Test-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
 
@@ -537,7 +537,7 @@ Describe "DSC_SqlRole\Test-TargetResource" -Tag 'Test' {
 
                 $mockErrorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                { Test-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Test-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
 
@@ -687,7 +687,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                 $mockErrorMessage = $script:localizedData.DropServerRoleSetError `
                     -f 'localhost', 'MSSQLSERVER', 'AdminSqlForBI'
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -736,7 +736,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                 $mockErrorMessage = $script:localizedData.CreateServerRoleSetError `
                     -f 'localhost', 'MSSQLSERVER', $mockSqlServerRoleAdd
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -759,7 +759,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                 $mockTestParameters.Members          = @('CONTOSO\John', 'CONTOSO\Kelly')
                 $mockTestParameters.MembersToInclude = 'CONTOSO\Lucy'
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
         }
 
@@ -780,7 +780,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
 
                 $errorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 0
@@ -824,7 +824,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                 $mockErrorMessage = $script:localizedData.AddMemberServerRoleSetError `
                     -f 'localhost', 'MSSQLSERVER', 'AdminSqlForBI', 'CONTOSO\Lucy'
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -851,7 +851,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                     'KingJulian'
                 )
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -897,7 +897,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                 $mockErrorMessage = $script:localizedData.DropMemberServerRoleSetError `
                     -f 'localhost', 'MSSQLSERVER', 'AdminSqlForBI', 'CONTOSO\Kelly'
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -925,7 +925,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                     'KingJulian'
                 )
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -952,7 +952,7 @@ Describe "DSC_SqlRole\Set-TargetResource" -Tag 'Set' {
                     'KingJulian'
                 )
 
-                { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                $null = { Set-TargetResource @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -1145,7 +1145,7 @@ Describe 'DSC_SqlRole\Test-SqlSecurityPrincipal' -Tag 'Helper' {
                     'localhost\MSSQLSERVER'
                 )
 
-                { Test-SqlSecurityPrincipal @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Test-SqlSecurityPrincipal @mockTestParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
     }

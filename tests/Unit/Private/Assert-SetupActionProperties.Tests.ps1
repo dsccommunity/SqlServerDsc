@@ -80,7 +80,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath          = $TestDrive
                         $MockParameterName = 'Value'
@@ -126,7 +126,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     $MockParameters.MediaPath = $TestDrive
                     $MockParameters.Role = 'SPI_AS_NewFarm'
 
@@ -139,7 +139,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     Context 'When specifying security mode ''SQL'' and required parameter ''SAPwd'' is missing' {
         It 'Should throw the correct error' {
             InModuleScope -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath    = $TestDrive
                         SecurityMode = 'SQL'
@@ -167,7 +167,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters @{
                 MockFileStreamLevel = $_
             } -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath       = $TestDrive
                         FileStreamLevel = $MockFileStreamLevel
@@ -205,7 +205,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath          = $TestDrive
                         $MockParameterName = 'AccountName'
@@ -369,7 +369,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     $MockParameters.MediaPath = $TestDrive
                     $MockParameters.Features = @(
                         'SQLENGINE'
@@ -503,7 +503,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath = $TestDrive
                         Features = $MockFeature
@@ -523,7 +523,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     ) {
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath    = $TestDrive
                         ASServerMode = 'PowerPivot'
@@ -540,7 +540,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     ) {
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath     = $TestDrive
                         RsInstallMode = 'DefaultNativeMode'
@@ -561,7 +561,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw an exception' {
             InModuleScope -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath = $TestDrive
                         AllowDqRemoval = $true

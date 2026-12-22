@@ -18,7 +18,7 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
             }
         }
@@ -50,7 +50,7 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
             }
         }
@@ -86,7 +86,7 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UnknownUser' -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UnknownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'UnknownUser', 'AdventureWorks')
             }
         }

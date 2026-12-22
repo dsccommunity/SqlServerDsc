@@ -181,7 +181,7 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0001,Request-SqlDscRSDatabaseScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0001,Request-SqlDscRSDatabaseScript'
         }
     }
 
@@ -201,7 +201,7 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         }
 
         It 'Should throw a terminating error with the correct error ID' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0002,Request-SqlDscRSDatabaseScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0002,Request-SqlDscRSDatabaseScript'
         }
     }
 
@@ -218,7 +218,7 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         }
 
         It 'Should throw a terminating error with the correct error ID' {
-            { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0002,Request-SqlDscRSDatabaseScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0002,Request-SqlDscRSDatabaseScript'
         }
     }
 }

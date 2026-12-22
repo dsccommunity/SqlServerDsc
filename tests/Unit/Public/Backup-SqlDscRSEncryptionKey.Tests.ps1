@@ -137,7 +137,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
         It 'Should throw a terminating error' {
             $testPath = Join-Path -Path $TestDrive -ChildPath 'RSKey.snk'
 
-            { $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+            $null = { $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
         }
     }
 

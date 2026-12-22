@@ -453,7 +453,7 @@ Describe 'SqlAlwaysOnService\Set-TargetResource' {
                             $script:mockSetTargetResourceParameters.InstanceName
                         )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                     }
                 }
             }

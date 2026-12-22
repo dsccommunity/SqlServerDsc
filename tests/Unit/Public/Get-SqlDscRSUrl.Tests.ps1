@@ -190,7 +190,7 @@ Describe 'Get-SqlDscRSUrl' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0001,Get-SqlDscRSUrl'
+            $null = { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0001,Get-SqlDscRSUrl'
         }
     }
 
@@ -208,7 +208,7 @@ Describe 'Get-SqlDscRSUrl' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0002,Get-SqlDscRSUrl'
+            $null = { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0002,Get-SqlDscRSUrl'
         }
     }
 
@@ -226,7 +226,7 @@ Describe 'Get-SqlDscRSUrl' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0003,Get-SqlDscRSUrl'
+            $null = { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0003,Get-SqlDscRSUrl'
         }
     }
 
@@ -250,7 +250,7 @@ Describe 'Get-SqlDscRSUrl' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0004,Get-SqlDscRSUrl'
+            $null = { $mockSetupConfiguration | Get-SqlDscRSUrl } | Should-Throw -FullyQualifiedErrorId 'GSRSU0004,Get-SqlDscRSUrl'
         }
     }
 

@@ -369,7 +369,7 @@ Describe 'SqlDatabaseDefaultLocation\Set-TargetResource' {
 
                     $mockErrorMessage = $script:localizedData.ChangingPathFailed
 
-                    { Set-TargetResource @mockGetTargetResourceParameters -Type 'Data' -Path 'C:\AnyPath' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    $null = { Set-TargetResource @mockGetTargetResourceParameters -Type 'Data' -Path 'C:\AnyPath' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                     $script:methodAlterWasCalled | Should-Be 0
                 }
@@ -415,7 +415,7 @@ Describe 'SqlDatabaseDefaultLocation\Set-TargetResource' {
 
                     $mockErrorMessage = $script:localizedData.InvalidPath -f 'C:\AnyPath'
 
-                    { Set-TargetResource @mockGetTargetResourceParameters -Type 'Data' -Path 'C:\AnyPath' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                    $null = { Set-TargetResource @mockGetTargetResourceParameters -Type 'Data' -Path 'C:\AnyPath' } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
 
                     $script:methodAlterWasCalled | Should-Be 0
                 }

@@ -95,7 +95,7 @@ Describe 'Initialize-SqlDscRS' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Initialize-SqlDscRS -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ISRS0001,Initialize-SqlDscRS'
+            $null = { $mockCimInstance | Initialize-SqlDscRS -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ISRS0001,Initialize-SqlDscRS'
         }
     }
 

@@ -231,7 +231,7 @@ Describe 'New-SqlDscDataFile' -Tag 'Public' {
 
             $fileSpec = New-SqlDscDataFile -Name 'MyDB_Primary' -FileName 'D:\SQLData\MyDB.mdf' -IsPrimaryFile -AsSpec
 
-            { New-SqlDscDataFile -FileGroup $mockFileGroupObject -DataFileSpec $fileSpec -Force -ErrorAction Stop } |
+            $null = { New-SqlDscDataFile -FileGroup $mockFileGroupObject -DataFileSpec $fileSpec -Force -ErrorAction Stop } |
                 Should-Throw -ExceptionMessage '*The primary file must reside in the PRIMARY filegroup*'
         }
 

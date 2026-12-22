@@ -101,7 +101,7 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
         }
 
         It 'Should throw a localized error' {
-            { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' } | Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
+            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' } | Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
         }
     }
 

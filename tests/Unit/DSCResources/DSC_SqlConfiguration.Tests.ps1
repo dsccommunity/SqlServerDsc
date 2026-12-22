@@ -85,7 +85,7 @@ Describe 'SqlConfiguration\Get-TargetResource' {
 
                 $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f $mockGetTargetResourceParameters.OptionName) + " (Parameter 'OptionName')"
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
             }
         }
     }
@@ -296,7 +296,7 @@ Describe 'SqlConfiguration\Set-TargetResource' {
 
                     $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f 'InvalidOptionName') + " (Parameter 'OptionName')"
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
                 }
             }
         }

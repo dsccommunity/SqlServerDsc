@@ -80,7 +80,7 @@ Describe 'Get-SqlDscRSUrlReservation' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
         }
     }
 
@@ -92,7 +92,7 @@ Describe 'Get-SqlDscRSUrlReservation' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
         }
     }
 }

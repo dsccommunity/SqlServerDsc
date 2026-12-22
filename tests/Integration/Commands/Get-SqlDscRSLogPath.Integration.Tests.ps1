@@ -59,7 +59,7 @@ Describe 'Get-SqlDscRSLogPath' {
 
     Context 'When trying to get the log path for a non-existent instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSLogPath -InstanceName 'NonExistentInstance' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Get-SqlDscRSLogPath -InstanceName 'NonExistentInstance' -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

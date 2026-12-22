@@ -70,7 +70,7 @@ Describe 'Disable-SqlDscDatabaseSnapshotIsolation' -Tag @('Integration_SQL2017',
         }
 
         It 'Should throw error when trying to disable snapshot isolation on non-existent database' {
-            { Disable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name 'NonExistentDatabase' -Force -ErrorAction 'Stop' } |
+            $null = { Disable-SqlDscDatabaseSnapshotIsolation -ServerObject $script:serverObject -Name 'NonExistentDatabase' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

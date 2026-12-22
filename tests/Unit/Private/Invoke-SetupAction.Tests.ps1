@@ -122,7 +122,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the MediaPath does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-SetupAction @mockDefaultParameters } |
+                $null = { Invoke-SetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'MediaPath'. The specified media path does not exist or does not contain 'setup.exe'."
             }
         }
@@ -145,7 +145,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
         It 'Should throw when ConfigurationFile does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-SetupAction @mockDefaultParameters } |
+                $null = { Invoke-SetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'ConfigurationFile'. The specified configuration file was not found."
             }
         }

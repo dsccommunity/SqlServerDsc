@@ -90,7 +90,7 @@ Describe 'Remove-SqlDscRSUnattendedExecutionAccount' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Remove-SqlDscRSUnattendedExecutionAccount -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSUEA0001,Remove-SqlDscRSUnattendedExecutionAccount'
+            $null = { $mockCimInstance | Remove-SqlDscRSUnattendedExecutionAccount -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSUEA0001,Remove-SqlDscRSUnattendedExecutionAccount'
         }
     }
 

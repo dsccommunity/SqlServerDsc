@@ -945,7 +945,7 @@ REVERT'
                     It 'Should throw the correct error when "MatchDatabaseOwner" is $true and the current login does not have impersonate permissions' {
                         Mock -CommandName Test-ImpersonatePermissions -MockWith { $false } -Verifiable
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -984,7 +984,7 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key)
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $true
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
 
                             foreach ( $databaseProperty in $prerequisiteChecks.GetEnumerator() )
                             {
@@ -1026,7 +1026,7 @@ REVERT'
                     It 'Should throw the correct error when the database property "ID" is less than "4"' {
                         $mockSetTargetResourceParameters.DatabaseName = @('master')
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1062,7 +1062,7 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($filestreamProperty.Key)
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = 'On'
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
 
                             Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                             Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1093,7 +1093,7 @@ REVERT'
                         $originalValue = $mockServerObject.Databases['DB1'].ContainmentType
                         $mockServerObject.Databases['DB1'].ContainmentType = 'Partial'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1124,7 +1124,7 @@ REVERT'
                         $originalValue = $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName
                         $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', 'DB1.mdf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1155,7 +1155,7 @@ REVERT'
                         $originalValue = $mockServer2Object.Databases['DB1'].LogFiles.FileName
                         $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', 'DB1.ldf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1186,7 +1186,7 @@ REVERT'
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $mockDatabaseEncryptionKeyObject
                         $mockServer2Object.Databases['master'].Certificates = @($mockCertificateObject2)
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1244,7 +1244,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to perform a full backup' {
                         Mock -CommandName Backup-SqlDatabase -MockWith { throw } -Verifiable -ParameterFilter { $BackupAction -eq 'Database' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1271,7 +1271,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to perform a log backup' {
                         Mock -CommandName Backup-SqlDatabase -MockWith { throw } -Verifiable -ParameterFilter { $BackupAction -eq 'Log' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1298,7 +1298,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -1325,7 +1325,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
@@ -1491,7 +1491,7 @@ REVERT'
                     It 'Should throw the correct error' {
                         $errorMessage = 'The operation on the database ''DB2'' failed with the following errors: Failed to remove the database from the availability group.'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $errorMessage
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $errorMessage
 
                         Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
                         Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
@@ -2005,7 +2005,7 @@ REVERT'
                     It 'Should throw the correct error when "MatchDatabaseOwner" is $true and the current login does not have impersonate permissions' {
                         Mock -CommandName Test-ImpersonatePermissions -MockWith { $false } -Verifiable
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The login '$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)' is missing impersonate any login, control server, impersonate login, or control login permissions in the instances 'Server2'."
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2044,7 +2044,7 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key)
                             $mockServerObject.Databases['DB1'].($prerequisiteCheck.Key) = $true
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: $($prerequisiteCheck.Key) is not $($prerequisiteCheck.Value)."
 
                             foreach ( $databaseProperty in $prerequisiteChecks.GetEnumerator() )
                             {
@@ -2086,7 +2086,7 @@ REVERT'
                     It 'Should throw the correct error when the database property "ID" is less than "4"' {
                         $mockSetTargetResourceParameters.DatabaseName = @('master')
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'master' failed with the following errors: The following prerequisite checks failed: The database cannot be a system database."
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2122,7 +2122,7 @@ REVERT'
                             $originalValue = $mockServerObject.Databases['DB1'].($filestreamProperty.Key)
                             $mockServerObject.Databases['DB1'].($filestreamProperty.Key) = 'On'
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Filestream is disabled on the following instances: Server2"
 
                             Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                             Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2153,7 +2153,7 @@ REVERT'
                         $originalValue = $mockServerObject.Databases['DB1'].ContainmentType
                         $mockServerObject.Databases['DB1'].ContainmentType = 'Partial'
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: Contained Database Authentication is not enabled on the following instances: "
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2184,7 +2184,7 @@ REVERT'
                         $originalValue = $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName
                         $mockServer2Object.Databases['DB1'].FileGroups.Files.FileName = ( [IO.Path]::Combine( 'X:\', 'DB1.mdf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "The operation on the database 'DB1' failed with the following errors: The following prerequisite checks failed: The instance 'Server2' is missing the following directories: X:\, F:\SqlLog"
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2215,7 +2215,7 @@ REVERT'
                         $originalValue = $mockServer2Object.Databases['DB1'].LogFiles.FileName
                         $mockServer2Object.Databases['DB1'].LogFiles.FileName = ( [IO.Path]::Combine( 'Y:\', 'DB1.ldf' ) )
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following directories: E:\SqlData, Y:\'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2246,7 +2246,7 @@ REVERT'
                         $mockServerObject.Databases['DB1'].DatabaseEncryptionKey = $mockDatabaseEncryptionKeyObject
                         $mockServer2Object.Databases['master'].Certificates = @($mockCertificateObject2)
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: The following prerequisite checks failed: The instance ''Server2'' is missing the following certificates: TDE Cert'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 0
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2309,7 +2309,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 0
@@ -2336,7 +2336,7 @@ REVERT'
                     It 'Should throw the correct error when it fails to add the database to the primary replica' {
                         Mock -CommandName Add-SqlAvailabilityDatabase -MockWith { throw } -Verifiable -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' }
 
-                        { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
+                        $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw 'The operation on the database ''DB1'' failed with the following errors: System.Management.Automation.RuntimeException: ScriptHalted'
 
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Primary' } -Scope It -Times 1
                         Should-Invoke -CommandName Add-SqlAvailabilityDatabase -Exactly -ParameterFilter { $InputObject.PrimaryReplicaServerName -eq 'Server1' -and $InputObject.LocalReplicaRole -eq 'Secondary' } -Scope It -Times 1
@@ -3047,7 +3047,7 @@ REVERT'
                 It 'Should throw the correct error when and invalid object type is passed to the method' {
                     $getMatchingDatabaseNamesParameters.ServerObject = $mockBadServerObject
 
-                    { Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters } | Should-Throw 'ServerObject'
+                    $null = { Get-MatchingDatabaseNames @getMatchingDatabaseNamesParameters } | Should-Throw 'ServerObject'
                 }
 
                 It 'Should return an empty object when no matching databases are found' {

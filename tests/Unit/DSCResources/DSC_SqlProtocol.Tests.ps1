@@ -330,7 +330,7 @@ Describe 'SqlProtocol\Compare-TargetResourceState' -Tag 'Compare' {
                     PipeName               = 'any pipe name'
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
 
@@ -346,7 +346,7 @@ Describe 'SqlProtocol\Compare-TargetResourceState' -Tag 'Compare' {
                     PipeName     = 'any pipe name'
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
     }
@@ -363,7 +363,7 @@ Describe 'SqlProtocol\Compare-TargetResourceState' -Tag 'Compare' {
                     PipeName     = 'any pipe name'
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
 
@@ -378,7 +378,7 @@ Describe 'SqlProtocol\Compare-TargetResourceState' -Tag 'Compare' {
                     KeepAlive    = 30000
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
 
@@ -393,7 +393,7 @@ Describe 'SqlProtocol\Compare-TargetResourceState' -Tag 'Compare' {
                     ListenOnAllIpAddresses = $true
                 }
 
-                { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
+                $null = { Compare-ResourcePropertyState @testTargetResourceParameters } | Should-Throw
             }
         }
     }
@@ -706,7 +706,7 @@ Describe 'SqlProtocol\Set-TargetResource' -Tag 'Set' {
                     ProtocolName = 'SharedMemory'
                 }
 
-                { Set-TargetResource @setTargetResourceParameters } |
+                $null = { Set-TargetResource @setTargetResourceParameters } |
                     Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }

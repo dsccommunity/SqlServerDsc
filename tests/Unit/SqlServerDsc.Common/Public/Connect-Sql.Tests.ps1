@@ -566,7 +566,7 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
 
                 $mockErrorMessage = $mockLocalizedString -f 'localhost'
 
-                { Connect-SQL -ServerName 'localhost' -ErrorAction 'Stop' } |
+                $null = { Connect-SQL -ServerName 'localhost' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
 
                 Should-Invoke -CommandName New-Object -Exactly -ParameterFilter {

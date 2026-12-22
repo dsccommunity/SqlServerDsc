@@ -210,7 +210,7 @@ Describe 'Backup-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2
             $nonExistentDbName = 'NonExistentDatabase_' + (Get-Random)
             $backupFile = Join-Path -Path $script:backupDirectory -ChildPath ($nonExistentDbName + '.bak')
 
-            { Backup-SqlDscDatabase -ServerObject $script:serverObject -Name $nonExistentDbName -BackupFile $backupFile -Force } | Should-Throw -FullyQualifiedErrorId 'BSDD0001,Backup-SqlDscDatabase'
+            $null = { Backup-SqlDscDatabase -ServerObject $script:serverObject -Name $nonExistentDbName -BackupFile $backupFile -Force } | Should-Throw -FullyQualifiedErrorId 'BSDD0001,Backup-SqlDscDatabase'
         }
     }
 
@@ -232,7 +232,7 @@ Describe 'Backup-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2
         It 'Should throw an error when trying to perform a log backup on Simple recovery model database' {
             $logBackupFile = Join-Path -Path $script:backupDirectory -ChildPath ($script:simpleDbName + '.trn')
 
-            { Backup-SqlDscDatabase -ServerObject $script:serverObject -Name $script:simpleDbName -BackupFile $logBackupFile -BackupType 'Log' -Force } | Should-Throw -FullyQualifiedErrorId 'BSDD0002,Backup-SqlDscDatabase'
+            $null = { Backup-SqlDscDatabase -ServerObject $script:serverObject -Name $script:simpleDbName -BackupFile $logBackupFile -BackupType 'Log' -Force } | Should-Throw -FullyQualifiedErrorId 'BSDD0002,Backup-SqlDscDatabase'
         }
     }
 

@@ -555,7 +555,7 @@ Describe 'SqlSecureConnection\Set-TargetResource' -Tag 'Set' {
 
                 $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint.ToLower(), ($env:ProgramData + '\Microsoft\Crypto\Keys\')
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
 
             Should-Invoke -CommandName Set-EncryptedConnectionSetting -Exactly -Scope It -Times 0
@@ -871,7 +871,7 @@ Describe 'SqlSecureConnection\Set-EncryptedConnectionSetting' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Set-EncryptedConnectionSetting -InstanceName 'NamedInstance' -Thumbprint '12345678' -ForceEncryption $true } | Should-Throw
+                $null = { Set-EncryptedConnectionSetting -InstanceName 'NamedInstance' -Thumbprint '12345678' -ForceEncryption $true } | Should-Throw
 
                 Should-Invoke -CommandName 'Set-ItemProperty' -Times 0
             }
@@ -1056,7 +1056,7 @@ Describe 'SqlSecureConnection\Set-CertificatePermission' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Set-CertificatePermission -Thumbprint '12345678' -ServiceAccount 'Everyone' } | Should-Throw
+                $null = { Set-CertificatePermission -Thumbprint '12345678' -ServiceAccount 'Everyone' } | Should-Throw
             }
         }
     }
@@ -1330,7 +1330,7 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
                     $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\')
 
-                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
@@ -1343,7 +1343,7 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
                     Set-StrictMode -Version 1.0
 
                     $ErrorActionPreference = 'Continue'
-                    { Get-CertificateAcl -Thumbprint $MockThumbprint -ErrorAction 'SilentlyContinue' } | Should-Throw
+                    $null = { Get-CertificateAcl -Thumbprint $MockThumbprint -ErrorAction 'SilentlyContinue' } | Should-Throw
                 }
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
@@ -1369,7 +1369,7 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
                     $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\')
 
-                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
@@ -1395,7 +1395,7 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
                     $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\Keys\')
 
-                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
@@ -1421,7 +1421,7 @@ Describe 'SqlSecureConnection\Get-CertificateAcl' -Tag 'Helper' {
 
                     $mockErrorMessage = $script:localizedData.PrivateKeyFileNotFound -f $MockThumbprint, ($env:ProgramData + '\Microsoft\Crypto\RSA\MachineKeys\MissingKeyContainerName')
 
-                    { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Get-CertificateAcl -Thumbprint $MockThumbprint } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
                 Should-Invoke -CommandName 'Get-Item' -Exactly -Scope It -Times 0
@@ -1639,7 +1639,7 @@ Describe 'SqlSecureConnection\Get-SqlEncryptionValue' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                { Get-SqlEncryptionValue -InstanceName 'INSTANCE' } | Should-Throw -ExceptionMessage 'SQL instance ''INSTANCE'' not found on SQL Server.'
+                $null = { Get-SqlEncryptionValue -InstanceName 'INSTANCE' } | Should-Throw -ExceptionMessage 'SQL instance ''INSTANCE'' not found on SQL Server.'
             }
         }
     }

@@ -427,7 +427,7 @@ Describe 'SqlWaitForAG\Set-TargetResource' -Tag 'Set' {
 
                     $mockErrorMessage = $script:localizedData.FailedMessage -f 'AGTest'
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
 
                 # Looping twice so these mocks are called twice.

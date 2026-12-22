@@ -262,7 +262,7 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         It 'Should throw error when alert does not exist' {
-            { Set-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'NonExistentAlert' -Severity 16 -Force } |
+            $null = { Set-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'NonExistentAlert' -Severity 16 -Force } |
                 Should-Throw -ExceptionMessage '*was not found*'
         }
     }
@@ -342,7 +342,7 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         It 'Should throw error when update fails' {
-            { Set-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -Force } |
+            $null = { Set-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -Force } |
                 Should-Throw -ExceptionMessage '*Failed to update*'
         }
     }

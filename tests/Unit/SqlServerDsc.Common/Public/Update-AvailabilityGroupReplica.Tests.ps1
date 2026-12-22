@@ -31,7 +31,7 @@ Describe 'SqlServerDsc.Common\Update-AvailabilityGroupReplica' -Tag 'UpdateAvail
 
             $mockErrorRecord.Exception.Message | Should-BeTruthy
 
-            { Update-AvailabilityGroupReplica -AvailabilityGroupReplica $availabilityReplica } |
+            $null = { Update-AvailabilityGroupReplica -AvailabilityGroupReplica $availabilityReplica } |
                 Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
         }
     }

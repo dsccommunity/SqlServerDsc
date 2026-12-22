@@ -96,7 +96,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when operator does not exist and ErrorAction is Stop' {
-            { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
         }
 
@@ -199,7 +199,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when drop operation fails' {
-            { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Failed to remove SQL Agent Operator ''TestOperator''*'
         }
     }

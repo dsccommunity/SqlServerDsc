@@ -123,7 +123,7 @@ Describe 'Remove-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Remove-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSSCB0001,Remove-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Remove-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSSCB0001,Remove-SqlDscRSSslCertificateBinding'
         }
     }
 

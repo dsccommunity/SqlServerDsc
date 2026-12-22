@@ -2034,7 +2034,7 @@ Describe 'SqlDatabaseObjectPermission\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.DatabaseName
                 )
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $mockErrorMessage
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $mockErrorMessage
             }
         }
 
@@ -2176,7 +2176,7 @@ Describe 'SqlDatabaseObjectPermission\Set-TargetResource' -Tag 'Set' {
                                 $mockSetTargetResourceParameters.DatabaseName
                             )
 
-                            { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw
                         }
                     }
 
@@ -2681,7 +2681,7 @@ Describe 'SqlDatabaseObjectPermission\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.DatabaseName
                 )
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $mockErrorMessage
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw $mockErrorMessage
             }
         }
     }
@@ -2791,7 +2791,7 @@ Describe 'SqlDatabaseObjectPermission\Assert-PermissionEnsureProperty' -Tag 'Hel
 
                 $mockErrorMessage = $script:localizedData.InvalidPermissionValue
 
-                { Assert-PermissionEnsureProperty -Permission $mockPermission } |
+                $null = { Assert-PermissionEnsureProperty -Permission $mockPermission } |
                     Should-Throw -ExceptionMessage '*Delete,Insert,Select*'
             }
         }
@@ -2810,7 +2810,7 @@ Describe 'SqlDatabaseObjectPermission\Assert-PermissionEnsureProperty' -Tag 'Hel
                     } `
                     -ClientOnly
 
-                { Assert-PermissionEnsureProperty -Permission $mockPermission } |
+                $null = { Assert-PermissionEnsureProperty -Permission $mockPermission } |
                     Should-Throw -ExceptionMessage '*Delete Insert*'
             }
         }

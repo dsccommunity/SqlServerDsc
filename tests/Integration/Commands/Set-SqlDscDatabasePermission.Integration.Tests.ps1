@@ -226,7 +226,7 @@ END
                 Connect = $true
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Name $script:testLoginName -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*database*'
+            $null = { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Name $script:testLoginName -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*database*'
         }
 
         It 'Should throw an error when database principal does not exist' {
@@ -234,7 +234,7 @@ END
                 Connect = $true
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name 'NonExistentPrincipal' -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*principal*'
+            $null = { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name 'NonExistentPrincipal' -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*principal*'
         }
     }
 }

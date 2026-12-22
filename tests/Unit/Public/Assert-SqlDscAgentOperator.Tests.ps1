@@ -46,7 +46,7 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when operator not found' {
-            { Assert-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'NonExistentOperator' } | Should-Throw -ExceptionMessage "*NonExistentOperator*does not exist*"
+            $null = { Assert-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'NonExistentOperator' } | Should-Throw -ExceptionMessage "*NonExistentOperator*does not exist*"
         }
 
         It 'Should call Get-AgentOperatorObject once before throwing error' {

@@ -90,7 +90,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
                 throw 'Operator not found'
             }
 
-            { Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -Force } |
+            $null = { Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -Force } |
                 Should-Throw -ExceptionMessage 'Operator not found'
         }
 
@@ -165,7 +165,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw terminating error when enabling fails' {
-            { Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
+            $null = { Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
                 Should-Throw -ExceptionMessage "*Failed to enable SQL Agent Operator 'TestOperator'*"
         }
     }

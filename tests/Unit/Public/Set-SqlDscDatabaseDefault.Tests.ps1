@@ -173,7 +173,7 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
                         }
                     }
 
-                    { Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'TestGroup' -Force } | Should-Throw -ExceptionMessage "*Database 'NonExistentDatabase' on instance 'TestInstance'*"
+                    $null = { Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'TestGroup' -Force } | Should-Throw -ExceptionMessage "*Database 'NonExistentDatabase' on instance 'TestInstance'*"
 
                     Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
                 }

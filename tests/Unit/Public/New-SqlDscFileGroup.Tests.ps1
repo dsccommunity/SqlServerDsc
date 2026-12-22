@@ -41,7 +41,7 @@ Describe 'New-SqlDscFileGroup' -Tag 'Public' {
             $mockDatabaseWithoutParent = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'
             $mockDatabaseWithoutParent.Name = 'TestDatabaseNoParent'
 
-            { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -Name 'InvalidFileGroup' -Confirm:$false } |
+            $null = { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -Name 'InvalidFileGroup' -Confirm:$false } |
                 Should-Throw -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
         }
 
@@ -219,7 +219,7 @@ Describe 'New-SqlDscFileGroup' -Tag 'Public' {
                 return $spec
             }
 
-            { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -FileGroupSpec $mockFileGroupSpec -Confirm:$false } |
+            $null = { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -FileGroupSpec $mockFileGroupSpec -Confirm:$false } |
                 Should-Throw -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
         }
 

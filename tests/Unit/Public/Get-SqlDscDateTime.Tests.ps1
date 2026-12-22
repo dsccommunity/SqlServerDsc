@@ -144,7 +144,7 @@ Describe 'Get-SqlDscDateTime' -Tag 'Public' {
 
         Context 'When ErrorAction is set to Stop' {
             It 'Should throw the correct error' {
-                {
+                $null = {
                     Get-SqlDscDateTime -ServerObject $mockServerObject -ErrorAction 'Stop'
                 } | Should-Throw
 

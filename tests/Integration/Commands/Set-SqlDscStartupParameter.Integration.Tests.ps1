@@ -168,13 +168,13 @@ Describe 'Set-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
     Context 'When handling error conditions' {
         It 'Should throw an error when instance does not exist' {
-            {
+            $null = {
                 Set-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName 'NonExistentInstance' -TraceFlag @(4199) -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
 
         It 'Should throw an error when server does not exist' {
-            {
+            $null = {
                 Set-SqlDscStartupParameter -ServerName 'NonExistentServer' -InstanceName $script:mockInstanceName -TraceFlag @(4199) -Force -ErrorAction 'Stop'
             } | Should-Throw
         }

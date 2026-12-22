@@ -686,7 +686,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
         }
 
         It 'Should compile and apply the MOF without throwing' {
-            {
+            $null = {
                 $configurationParameters = @{
                     OutputPath                 = $TestDrive
                     # The variable $ConfigurationData was dot-sourced above.

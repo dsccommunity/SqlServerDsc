@@ -4,7 +4,7 @@ param ()
 Describe 'Get-SqlDscRSPackage' {
     Context 'When getting package information for a non-existing file' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should throw an error when the file does not exist' {
-            { Get-SqlDscRSPackage -FilePath 'C:\NonExistent\SQLServerReportingServices.exe' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Get-SqlDscRSPackage -FilePath 'C:\NonExistent\SQLServerReportingServices.exe' -ErrorAction 'Stop' } | Should-Throw
         }
     }
 
@@ -43,7 +43,7 @@ Describe 'Get-SqlDscRSPackage' {
     Context 'When file has an invalid product name' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should throw an error without Force parameter' {
             # Use an executable that exists but has a different product name
-            { Get-SqlDscRSPackage -FilePath 'C:\Windows\System32\notepad.exe' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Get-SqlDscRSPackage -FilePath 'C:\Windows\System32\notepad.exe' -ErrorAction 'Stop' } | Should-Throw
         }
 
         It 'Should return version information with Force parameter' {

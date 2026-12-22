@@ -527,7 +527,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                     $mockErrorMessage = Get-InvalidOperationRecord -Message (
                         ($script:localizedData.FailedRemoveAvailabilityGroupReplica -f $setTargetResourceParameters.Name, $setTargetResourceParameters.AvailabilityGroupName, $setTargetResourceParameters.InstanceName) + "*"
                     )
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -592,7 +592,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                     $script:localizedData.HadrNotEnabled # cSpell: disable-line
                 )
 
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -631,7 +631,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                     $script:localizedData.DatabaseMirroringEndpointNotFound -f 'ServerWithoutEndpoint\MSSQLSERVER'
                 )
 
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -853,7 +853,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                         ($script:localizedData.FailedCreateAvailabilityGroupReplica -f 'Server1', 'AG_PrimaryOnServer2', 'MSSQLSERVER') + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -922,7 +922,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                         ($script:localizedData.FailedJoinAvailabilityGroup -f 'Server1', 'AG_PrimaryOnServer2', 'MSSQLSERVER') + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -985,7 +985,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                         ($script:localizedData.AvailabilityGroupNotFound -f 'DoesNotExist', 'MSSQLSERVER') + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {
@@ -1050,7 +1050,7 @@ Describe 'SqlAGReplica\Set-TargetResource' {
                         ($script:localizedData.ReplicaNotFound -f 'ReplicaNotFound', 'AG_AllServers', 'MSSQLSERVER') + '*'
                     )
 
-                    { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
+                    $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage $mockErrorRecord
                 }
 
                 Should-Invoke -CommandName Connect-SQL -Exactly -ParameterFilter {

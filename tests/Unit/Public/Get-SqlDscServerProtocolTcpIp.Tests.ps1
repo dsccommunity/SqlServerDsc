@@ -202,11 +202,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw an error when protocol is not TcpIp' {
-            { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw '*is not the TCP/IP protocol*'
+            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw '*is not the TCP/IP protocol*'
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
+            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
         }
     }
 
@@ -231,11 +231,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw an error when IP address group is not found' {
-            { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw '*Could not find TCP/IP address group*'
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw '*Could not find TCP/IP address group*'
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
         }
 
         It 'Should return null when no IP address groups exist and IpAddressGroup is not specified' {

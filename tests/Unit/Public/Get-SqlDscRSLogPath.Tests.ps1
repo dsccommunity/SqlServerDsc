@@ -74,7 +74,7 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSLogPath -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0001*'
+            $null = { Get-SqlDscRSLogPath -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0001*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
@@ -93,7 +93,7 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSLogPath -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0002*'
+            $null = { Get-SqlDscRSLogPath -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0002*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }

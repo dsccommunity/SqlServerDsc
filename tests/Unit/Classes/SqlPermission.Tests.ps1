@@ -1143,7 +1143,7 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                 }
 
                 # This test does not pass any properties to set as it is not necessary for this test.
-                { $mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
+                $null = { $mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage $mockErrorRecord.Exception.Message
             }
         }
     }
@@ -1899,7 +1899,7 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                         )
                     }
 
-                    { $script:mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                    $null = { $script:mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
             }
         }
@@ -2006,7 +2006,7 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                         )
                     }
 
-                    { $script:mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                    $null = { $script:mockSqlPermissionInstance.Modify($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
             }
         }
@@ -2038,7 +2038,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                         PermissionToInclude = [ServerPermission[]] @([ServerPermission] @{})
                     }
 
-                    { $mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
+                    $null = { $mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
                 }
             }
         }
@@ -2053,7 +2053,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                         PermissionToExclude = [ServerPermission[]] @([ServerPermission] @{})
                     }
 
-                    { $mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
+                    $null = { $mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage '*DRC0010*'
 
                 }
             }
@@ -2067,7 +2067,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage = $mockSqlPermissionInstance.localizedData.MustAssignOnePermissionProperty
 
-                { $mockSqlPermissionInstance.AssertProperties(@{}) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
+                $null = { $mockSqlPermissionInstance.AssertProperties(@{}) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
@@ -2104,7 +2104,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                     )
                 }
 
-                { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
+                $null = { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
@@ -2128,7 +2128,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                     )
                 }
 
-                { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
+                $null = { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
@@ -2167,7 +2167,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                     )
                 }
 
-                { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
+                $null = { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }
@@ -2210,7 +2210,7 @@ Describe 'SqlPermission\AssertProperties()' -Tag 'AssertProperties' {
                     )
                 }
 
-                { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
+                $null = { $script:mockSqlPermissionInstance.AssertProperties($mockParameters) } | Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
     }

@@ -104,7 +104,7 @@ Describe 'SqlDatabaseRole\Get-TargetResource' {
 
                 $errorMessage = $script:localizedData.DatabaseNotFound -f $mockGetTargetResourceParameters.DatabaseName
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
             }
         }
 
@@ -260,7 +260,7 @@ Describe 'SqlDatabaseRole\Get-TargetResource' {
 
                 $errorMessage = $script:localizedData.EnumDatabaseRoleMemberNamesError -f 'MyRole', 'AdventureWorks'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage + '*')
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage + '*')
             }
         }
 
@@ -397,7 +397,7 @@ Describe 'SqlDatabaseRole\Get-TargetResource' {
 
                 $errorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
             }
         }
 
@@ -535,7 +535,7 @@ Describe 'SqlDatabaseRole\Get-TargetResource' {
 
                 $errorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
             }
         }
 
@@ -974,7 +974,7 @@ Describe 'SqlDatabaseRole\Set-TargetResource' -Tag 'Set' {
 
                     $errorMessage = $script:localizedData.DropDatabaseRoleError -f 'MyRole', 'AdventureWorks'
 
-                    {
+                    $null = {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage ('*' + $errorMessage +'*Mock Drop method was called with invalid operation.*')
                 }
@@ -1020,7 +1020,7 @@ Describe 'SqlDatabaseRole\Set-TargetResource' -Tag 'Set' {
 
                     $errorMessage = $script:localizedData.CreateDatabaseRoleError -f 'DatabaseRoleToAdd', 'AdventureWorks'
 
-                    {
+                    $null = {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage ('*' + $errorMessage +'*Mock Create method was called with invalid operation.*')
                 }
@@ -1044,7 +1044,7 @@ Describe 'SqlDatabaseRole\Set-TargetResource' -Tag 'Set' {
 
                     $errorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                    {
+                    $null = {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
                 }
@@ -1066,7 +1066,7 @@ Describe 'SqlDatabaseRole\Set-TargetResource' -Tag 'Set' {
 
                     $errorMessage = $script:localizedData.MembersToIncludeAndExcludeParamMustBeNull
 
-                    {
+                    $null = {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage ('*' + $errorMessage)
                 }
@@ -1223,7 +1223,7 @@ Describe 'Add-SqlDscDatabaseRoleMember' -Tag 'Helper' {
                 Set-StrictMode -Version 1.0
 
                 $mockErrorMessage = $script:localizedData.DatabaseRoleOrUserNotFound -f 'MissingRole', 'MissingUser', 'AdventureWorks'
-                {
+                $null = {
                     Add-SqlDscDatabaseRoleMember -SqlDatabaseObject $mockSqlDatabaseObject -Name 'MissingRole' -MemberName 'MissingUser'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
@@ -1267,7 +1267,7 @@ Describe 'Add-SqlDscDatabaseRoleMember' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.AddDatabaseRoleMemberError -f 'John', 'MyRole', 'AdventureWorks'
 
-                {
+                $null = {
                     Add-SqlDscDatabaseRoleMember -SqlDatabaseObject $mockSqlDatabaseObject -Name 'MyRole' -MemberName 'John'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*Mock AddMember Method was called with invalid operation.*')
             }
@@ -1356,7 +1356,7 @@ Describe 'Remove-SqlDscDatabaseRoleMember' -Tag 'Helper' {
 
                 $mockErrorMessage = $script:localizedData.DropDatabaseRoleMemberError -f 'MyRole', 'MyRole', 'AdventureWorks'
 
-                {
+                $null = {
                     Remove-SqlDscDatabaseRoleMember -SqlDatabaseObject $mockSqlDatabaseObject -Name 'MyRole' -MemberName 'MyRole'
                 } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*Mock DropMember Method was called with invalid operation.*')
             }

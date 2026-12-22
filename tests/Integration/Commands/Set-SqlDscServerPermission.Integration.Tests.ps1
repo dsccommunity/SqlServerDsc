@@ -440,7 +440,7 @@ Describe 'Set-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
         }
 
         It 'Should throw when specifying an invalid permission name' {
-            {
+            $null = {
                 Set-SqlDscServerPermission -Login $script:loginObject -Grant 'InvalidPermissionName' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
@@ -460,7 +460,7 @@ Describe 'Set-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
             Remove-SqlDscLogin -LoginObject $tempLoginObject -Force -ErrorAction 'Stop'
 
             # Attempt to set permissions on the removed login should throw
-            {
+            $null = {
                 Set-SqlDscServerPermission -Login $tempLoginObject -Grant 'ViewServerState' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
@@ -477,7 +477,7 @@ Describe 'Set-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
             Remove-SqlDscRole -RoleObject $tempRoleObject -Force -ErrorAction 'Stop'
 
             # Attempt to set permissions on the removed role should throw
-            {
+            $null = {
                 Set-SqlDscServerPermission -ServerRole $tempRoleObject -Grant 'ViewServerState' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }

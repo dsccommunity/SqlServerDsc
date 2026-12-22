@@ -99,7 +99,7 @@ Describe 'SqlServerDsc.Common\Connect-SqlAnalysis' -Tag 'ConnectSqlAnalysis' {
                         $mockLocalizedString -f $mockComputerName
                     )
 
-                    { Connect-SQLAnalysis -FeatureFlag 'AnalysisServicesConnection' } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                    $null = { Connect-SQLAnalysis -FeatureFlag 'AnalysisServicesConnection' } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
                 }
             }
         }
@@ -193,7 +193,7 @@ Describe 'SqlServerDsc.Common\Connect-SqlAnalysis' -Tag 'ConnectSqlAnalysis' {
                     $mockLocalizedString -f $mockComputerName
                 )
 
-                { Connect-SQLAnalysis } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                $null = { Connect-SQLAnalysis } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
 
                 Should-Invoke -CommandName New-Object -Exactly -ParameterFilter $mockNewObject_MicrosoftAnalysisServicesServer_ParameterFilter -Scope It -Times 1
             }
@@ -214,7 +214,7 @@ Describe 'SqlServerDsc.Common\Connect-SqlAnalysis' -Tag 'ConnectSqlAnalysis' {
                     $mockLocalizedString -f $mockComputerName
                 )
 
-                { Connect-SQLAnalysis } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                $null = { Connect-SQLAnalysis } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
 
                 Should-Invoke -CommandName New-Object -Exactly -ParameterFilter $mockNewObject_MicrosoftAnalysisServicesServer_ParameterFilter -Scope It -Times 1
 
@@ -241,7 +241,7 @@ Describe 'SqlServerDsc.Common\Connect-SqlAnalysis' -Tag 'ConnectSqlAnalysis' {
                     $mockLocalizedString -f "$($testParameters.ServerName)\$($testParameters.InstanceName)"
                 )
 
-                { Connect-SQLAnalysis @testParameters } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
+                $null = { Connect-SQLAnalysis @testParameters } | Should-Throw -ExceptionMessage ($mockErrorRecord.Exception.Message + '*')
 
                 Should-Invoke -CommandName New-Object -Exactly -ParameterFilter $mockNewObject_MicrosoftAnalysisServicesServer_ParameterFilter -Scope It -Times 1
             }

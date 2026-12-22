@@ -39,7 +39,7 @@ Describe 'Remove-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2
         }
 
         It 'Should throw error when trying to remove non-existent database' {
-            { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'NonExistentDatabase' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }
@@ -78,22 +78,22 @@ Describe 'Remove-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL2
 
     Context 'When attempting to remove system databases' {
         It 'Should throw error when trying to remove master database' {
-            { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'master' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'master' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw error when trying to remove model database' {
-            { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'model' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'model' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw error when trying to remove msdb database' {
-            { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'msdb' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'msdb' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw error when trying to remove tempdb database' {
-            { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'tempdb' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscDatabase -ServerObject $script:serverObject -Name 'tempdb' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

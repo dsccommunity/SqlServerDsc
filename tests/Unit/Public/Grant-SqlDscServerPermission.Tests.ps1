@@ -109,7 +109,7 @@ Describe 'Grant-SqlDscServerPermission' -Tag 'Public' {
             InModuleScope -Parameters @{
                 mockLogin = $mockLogin
             } -ScriptBlock {
-                { Grant-SqlDscServerPermission -Login $mockLogin -Permission ConnectSql -Force } |
+                $null = { Grant-SqlDscServerPermission -Login $mockLogin -Permission ConnectSql -Force } |
                     Should-Throw -ExceptionMessage '*Failed to grant server permissions*'
             }
         }

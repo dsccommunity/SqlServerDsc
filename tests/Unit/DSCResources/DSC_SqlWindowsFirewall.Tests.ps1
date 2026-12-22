@@ -2589,7 +2589,7 @@ Describe 'SqlWindowsFirewall\Set-TargetResource' -Tag 'Set' {
 
                     $mockErrorMessage = $script:localizedData.TestFailedAfterSet
 
-                    { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                    $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
             }
         }

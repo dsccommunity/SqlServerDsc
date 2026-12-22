@@ -176,7 +176,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         }
 
         It 'Should throw error when SetOwner() fails' {
-            { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabaseObject -OwnerName 'sa' -Force } |
+            $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabaseObject -OwnerName 'sa' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to set owner of database*'
         }
     }
@@ -193,7 +193,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         }
 
         It 'Should throw error when database does not exist' {
-            { Set-SqlDscDatabaseOwner -ServerObject $mockServerObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force } |
+            $null = { Set-SqlDscDatabaseOwner -ServerObject $mockServerObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force } |
                 Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }

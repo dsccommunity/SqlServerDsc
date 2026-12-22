@@ -23,7 +23,7 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Restore_SqlDscDatabase_DatabaseExists -f 'TestDatabase'
             }
 
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Restore-SqlDscDatabase'
         }
 
@@ -62,7 +62,7 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
             }
 
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -NoRecovery -Standby 'C:\Standby\undo.ldf' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -NoRecovery -Standby 'C:\Standby\undo.ldf' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0006,Restore-SqlDscDatabase'
         }
     }
@@ -79,37 +79,37 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw error when ToPointInTime is used with Full restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -ToPointInTime '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -ToPointInTime '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'ToPointInTime' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkName is used with Differential restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopAtMarkName 'MyMark' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopAtMarkName 'MyMark' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopAtMarkName' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopBeforeMarkName is used with Files restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Files' -StopBeforeMarkName 'MyMark' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Files' -StopBeforeMarkName 'MyMark' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopBeforeMarkName' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkAfterDate is used with Full restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopAtMarkAfterDate' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopBeforeMarkAfterDate is used with Differential restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopBeforeMarkAfterDate' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkAfterDate is used without StopAtMarkName' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*'StopAtMarkName'*must*all be specified*" -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter'
         }
 
         It 'Should throw error when StopBeforeMarkAfterDate is used without StopBeforeMarkName' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*'StopBeforeMarkName'*must*all be specified*" -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter'
         }
     }

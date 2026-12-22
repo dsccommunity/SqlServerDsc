@@ -54,7 +54,7 @@ Describe 'Get-SqlDscConfigurationOption' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                { Get-SqlDscConfigurationOption @mockDefaultParameters -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscConfigurationOption @mockDefaultParameters -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'Unknown Option Name')
             }
         }

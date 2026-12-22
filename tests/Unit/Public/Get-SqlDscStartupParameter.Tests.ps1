@@ -35,7 +35,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
         It 'Should throw the correct error' {
             $mockErrorMessage = 'Cannot bind argument to parameter ''ServiceObject'' because it is null.'
 
-            { Get-SqlDscStartupParameter -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Get-SqlDscStartupParameter -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -55,7 +55,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
 
                 $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
 
-                { Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'Stop' } |
+                $null = { Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -68,7 +68,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
 
                 $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
 
-                { Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'SilentlyContinue' } |
+                $null = { Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'SilentlyContinue' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -98,7 +98,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
                     $script:localizedData.TraceFlag_Get_FailedToFindServiceObject
                 }
 
-                { Get-SqlDscStartupParameter -ServerName 'localhost' -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Get-SqlDscStartupParameter -ServerName 'localhost' -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $mockErrorMessage
 
                 Should-Invoke -CommandName Get-SqlDscManagedComputerService -Exactly -Scope It -Times 1
             }

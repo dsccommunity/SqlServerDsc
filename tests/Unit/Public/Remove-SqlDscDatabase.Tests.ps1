@@ -36,7 +36,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Remove_SqlDscDatabase_NotFound -f 'NonExistentDatabase'
             }
 
-            { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
+            $null = { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0002,Remove-SqlDscDatabase'
         }
 
@@ -45,7 +45,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Database_CannotRemoveSystem -f 'master'
             }
 
-            { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'master' -Force } |
+            $null = { Remove-SqlDscDatabase -ServerObject $mockServerObject -Name 'master' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Remove-SqlDscDatabase'
         }
     }
@@ -85,7 +85,7 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Database_CannotRemoveSystem -f 'master'
             }
 
-            { Remove-SqlDscDatabase -DatabaseObject $mockSystemDatabaseObject -Force } |
+            $null = { Remove-SqlDscDatabase -DatabaseObject $mockSystemDatabaseObject -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Remove-SqlDscDatabase'
         }
     }

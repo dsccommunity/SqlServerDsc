@@ -256,7 +256,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when operator already exists' {
-            { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'ExistingOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
+            $null = { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'ExistingOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*SQL Agent Operator ''ExistingOperator'' already exists*'
         }
     }
@@ -282,7 +282,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when create operation fails' {
-            { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'MockFailMethodCreateOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
+            $null = { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'MockFailMethodCreateOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage "*Failed to create SQL Agent Operator 'MockFailMethodCreateOperator'*"
         }
 
@@ -290,7 +290,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             # Reset counter
             $script:mockJobServer.MockOperatorMethodCreateCalled = 0
 
-            { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'MockFailMethodCreateOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
+            $null = { New-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'MockFailMethodCreateOperator' -EmailAddress 'test@contoso.com' -ErrorAction 'Stop' } |
                 Should-Throw
 
             # Counter should be incremented since Create() method was called, even though it failed

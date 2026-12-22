@@ -605,7 +605,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*may be used at the same time*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*may be used at the same time*'
                 }
             }
         }
@@ -626,7 +626,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Ensure = 'Present'
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0052)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0052)*'
                 }
             }
 
@@ -685,7 +685,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Severity = 16
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
 
@@ -697,7 +697,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
 
@@ -710,7 +710,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
         }
@@ -804,7 +804,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Severity = 16
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw
                 }
 
                 Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ParameterFilter {

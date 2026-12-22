@@ -37,7 +37,7 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when the login does not exist' {
-            { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*does not exist as a login*"
+            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*does not exist as a login*"
         }
 
         It 'Should throw an error with the correct error category' {
@@ -53,15 +53,15 @@ Describe 'Assert-SqlDscLogin' -Tag 'Public' {
         }
 
         It 'Should include the principal name in the error message' {
-            { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*NonExistentLogin*"
+            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*NonExistentLogin*"
         }
 
         It 'Should include the instance name in the error message' {
-            { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*TestInstance*"
+            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw -ExceptionMessage "*TestInstance*"
         }
 
         It 'Should call Test-SqlDscIsLogin with correct parameters' {
-            { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw
+            $null = { Assert-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistentLogin' } | Should-Throw
 
             Should-Invoke -CommandName 'Test-SqlDscIsLogin' -Exactly -ParameterFilter {
                 $ServerObject.InstanceName -eq 'TestInstance' -and

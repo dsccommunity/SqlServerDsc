@@ -1021,7 +1021,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockExpectedErrorMessage = ($script:mockSqlRSSetupInstance.localizedData.InstanceName_Invalid -f 'INSTANCE') + ' (Parameter ''InstanceName'')'
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName = 'INSTANCE'
@@ -1057,7 +1057,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName = 'SSRS'
@@ -1093,7 +1093,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1132,7 +1132,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1173,7 +1173,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1213,7 +1213,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName = 'SSRS'
@@ -1249,7 +1249,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1289,7 +1289,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1323,7 +1323,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName         = 'SSRS'
@@ -1364,7 +1364,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1406,7 +1406,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1449,7 +1449,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName         = 'SSRS'

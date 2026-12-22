@@ -83,7 +83,7 @@ Describe 'Get-SqlDscRSPackage' -Tag 'Public' {
                     $script:localizedData.Get_SqlDscRSPackage_InvalidProductName -f 'Some Other Product', ($validProductNames -join "', '")
                 }
 
-                { Get-SqlDscRSPackage -FilePath $script:mockFilePath } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Get-SqlDscRSPackage -FilePath $script:mockFilePath } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
 

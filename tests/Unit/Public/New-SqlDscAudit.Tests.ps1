@@ -336,7 +336,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
 
             $mockErrorMessage = "Cannot validate argument on parameter 'Path'. " + ($mockErrorMessage -f (Get-TemporaryFolder))
 
-            { New-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { New-SqlDscAudit @mockNewSqlDscAuditParameters } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -555,7 +555,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
                 # Escape bracket so that Should -Throw works.
                 $mockErrorMessage = $mockErrorMessage -replace '\[', '`['
 
-                { New-SqlDscAudit -AuditGuid 'not a guid' @mockDefaultParameters } |
+                $null = { New-SqlDscAudit -AuditGuid 'not a guid' @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage + '*')
             }
         }
@@ -794,7 +794,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
                 $script:localizedData.Audit_AlreadyPresent
             }
 
-            { New-SqlDscAudit @mockDefaultParameters } |
+            $null = { New-SqlDscAudit @mockDefaultParameters } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'Log1')
         }
     }

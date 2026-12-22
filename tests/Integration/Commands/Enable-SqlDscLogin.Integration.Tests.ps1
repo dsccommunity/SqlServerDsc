@@ -85,7 +85,7 @@ Describe 'Enable-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
     Context 'When enabling a non-existent login' {
         It 'Should throw an error for non-existent login' {
-            { Enable-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin' -Force -ErrorAction 'Stop' } |
+            $null = { Enable-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

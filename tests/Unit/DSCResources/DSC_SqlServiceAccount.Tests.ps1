@@ -83,7 +83,7 @@ Describe 'SqlServerServiceAccount\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = $script:localizedData.ServiceNotFound -f 'SQLServerAgent', 'TestServer', 'MSSQLSERVER'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
 
             # Ensure mocks were properly used
@@ -148,7 +148,7 @@ Describe 'SqlServerServiceAccount\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = $script:localizedData.ServiceNotFound -f 'SQLServerAgent', 'TestServer', 'TestInstance'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
 
             # Ensure mocks were properly used
@@ -514,7 +514,7 @@ Describe 'SqlServerServiceAccount\Set-TargetResource' -Tag 'Set' {
                 $mockCorrectErrorMessage = $script:localizedData.ServiceNotFound -f $setTargetResourceParameters.ServiceType, $setTargetResourceParameters.ServerName, $setTargetResourceParameters.InstanceName
 
                 # Attempt to update the service account
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage)
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage)
             }
 
             # Ensure mocks are used properly
@@ -630,7 +630,7 @@ Describe 'SqlServerServiceAccount\Set-TargetResource' -Tag 'Set' {
                 $mockCorrectErrorMessage = $script:localizedData.ServiceNotFound -f $setTargetResourceParameters.ServiceType, $setTargetResourceParameters.ServerName, $setTargetResourceParameters.InstanceName
 
                 # Attempt to update the service account
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage)
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage)
             }
 
             # Ensure mocks are used properly
@@ -679,7 +679,7 @@ Describe 'SqlServerServiceAccount\Set-TargetResource' -Tag 'Set' {
                 $mockCorrectErrorMessage = $script:localizedData.SetServiceAccountFailed -f $setTargetResourceParameters.ServerName, $setTargetResourceParameters.InstanceName, ''
 
                 # Attempt to update the service account
-                { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage + '*Mock SetServiceAccount*')
+                $null = { Set-TargetResource @setTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockCorrectErrorMessage + '*Mock SetServiceAccount*')
             }
 
             # Ensure mocks are used properly
@@ -1067,7 +1067,7 @@ Describe 'SqlServerServiceAccount\Get-SqlServiceName' -Tag 'Helper' {
                 $mockErrorMessage = $script:localizedData.NotInstanceAware -f $MockServiceType
 
                 # An exception should be raised
-                { Get-SqlServiceName -InstanceName 'TestInstance' -ServiceType $MockServiceType } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
+                $null = { Get-SqlServiceName -InstanceName 'TestInstance' -ServiceType $MockServiceType } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
     }
@@ -1088,7 +1088,7 @@ Describe 'SqlServerServiceAccount\Get-SqlServiceName' -Tag 'Helper' {
 
                 $mockErrorMessage = '{0} (Parameter ''ServiceType'')' -f ($script:localizedData.UnknownServiceType -f 'DatabaseEngine')
 
-                { Get-SqlServiceName -InstanceName 'TestInstance' -ServiceType DatabaseEngine } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Get-SqlServiceName -InstanceName 'TestInstance' -ServiceType DatabaseEngine } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
 
             # Ensure the mock was called
@@ -1242,7 +1242,7 @@ Describe 'SqlServerServiceAccount\Get-ServiceObject' -Tag 'Helper' {
 
                 $testErrorMessage = '{0} (Parameter ''VersionNumber'')' -f ($script:localizedData.MissingParameter -f 'IntegrationServices')
 
-                { Get-ServiceObject @mockGetServiceObjectParameters } | Should-Throw $testErrorMessage
+                $null = { Get-ServiceObject @mockGetServiceObjectParameters } | Should-Throw $testErrorMessage
             }
         }
 

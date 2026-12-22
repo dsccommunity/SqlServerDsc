@@ -238,7 +238,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 $script:localizedData.PreferredModule_FailedFinding
             }
 
-            { Import-SqlDscPreferredModule } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Import-SqlDscPreferredModule } | Should-Throw -ExceptionMessage $mockErrorMessage
 
             Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 0
             Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1

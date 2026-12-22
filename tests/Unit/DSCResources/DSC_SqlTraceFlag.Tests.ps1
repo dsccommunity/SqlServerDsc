@@ -181,7 +181,7 @@ Describe 'DSC_SqlTraceFlag\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = $script:localizedData.NotConnectedToWMI -f 'INST01', 'TestServer'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } |
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } |
                     Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
@@ -205,7 +205,7 @@ Describe 'DSC_SqlTraceFlag\Get-TargetResource' -Tag 'Get' {
 
                 $mockErrorMessage = $script:localizedData.NotConnectedToComputerManagement -f 'FakeServer'
 
-                { Get-TargetResource @mockGetTargetResourceParameters } |
+                $null = { Get-TargetResource @mockGetTargetResourceParameters } |
                     Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)            }
         }
     }
@@ -666,7 +666,7 @@ Describe 'DSC_SqlTraceFlag\Test-TargetResource' -Tag 'Test' {
                 $mockTestTargetResourceParameters.TraceFlags = '3226'
                 $mockTestTargetResourceParameters.TraceFlagsToInclude = '3226'
 
-                { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
         }
     }
@@ -679,7 +679,7 @@ Describe 'DSC_SqlTraceFlag\Test-TargetResource' -Tag 'Test' {
                 $mockTestTargetResourceParameters.TraceFlags = '3226'
                 $mockTestTargetResourceParameters.TraceFlagsToExclude = '3226'
 
-                { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
         }
     }
@@ -979,7 +979,7 @@ Server\MSSQL15.INST00\MSSQL\DATA\mastlog.ldf;-T4199
                 $mockSetTargetResourceParameters.TraceFlags = '4199'
                 $mockSetTargetResourceParameters.TraceFlagsToInclude = '4037'
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
         }
 
@@ -996,7 +996,7 @@ Server\MSSQL15.INST00\MSSQL\DATA\mastlog.ldf;-T4199
                 $mockSetTargetResourceParameters.TraceFlags = '4199'
                 $mockSetTargetResourceParameters.TraceFlagsToExclude = '4037'
 
-                { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
+                $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*(DRC0010)*'
             }
         }
 
@@ -1014,7 +1014,7 @@ Server\MSSQL15.INST00\MSSQL\DATA\mastlog.ldf;-T4199
 
                 $mockErrorMessage = $script:localizedData.NotConnectedToWMI -f 'INST01', 'TestServer'
 
-                { Test-TargetResource @mockSetTargetResourceParameters } |
+                $null = { Test-TargetResource @mockSetTargetResourceParameters } |
                     Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }
         }
@@ -1038,7 +1038,7 @@ Server\MSSQL15.INST00\MSSQL\DATA\mastlog.ldf;-T4199
 
                 $mockErrorMessage = $script:localizedData.NotConnectedToComputerManagement -f 'FakeServer'
 
-                { Test-TargetResource @mockSetTargetResourceParameters } |
+                $null = { Test-TargetResource @mockSetTargetResourceParameters } |
                     Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)            }
         }
     }

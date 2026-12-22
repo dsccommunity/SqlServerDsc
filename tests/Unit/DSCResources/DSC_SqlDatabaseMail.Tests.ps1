@@ -915,7 +915,7 @@ Describe 'DSC_SqlDatabaseMail\Set-TargetResource' -Tag 'Set' {
 
                 It 'Should throw the correct error message' {
                     InModuleScope -ScriptBlock {
-                        {
+                        $null = {
                             $mockErrorRecord = Get-InvalidOperationRecord -Message $script:localizedData.DatabaseMailDisabled
 
                             $setTargetResourceParameters = $mockDefaultParameters.Clone()

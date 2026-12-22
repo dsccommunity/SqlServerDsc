@@ -123,7 +123,7 @@ Describe 'Add-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            { $mockCimInstance | Add-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRSSCB0001,Add-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Add-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRSSCB0001,Add-SqlDscRSSslCertificateBinding'
         }
     }
 
