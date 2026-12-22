@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
 Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -67,8 +19,8 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
@@ -76,29 +28,29 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['ServerObject']
             $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should -BeTrue
+            $byNameParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have ServerObject accept pipeline input' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should -BeTrue
+            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have OperatorObject as a mandatory parameter in ByObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['OperatorObject']
             $byObjectParameterSet = $parameterInfo.ParameterSets['ByObject']
-            $byObjectParameterSet.IsMandatory | Should -BeTrue
+            $byObjectParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have OperatorObject accept pipeline input in ByObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['OperatorObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should -BeTrue
+            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter in ByName parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['Name']
             $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should -BeTrue
+            $byNameParameterSet.IsMandatory | Should-BeTrue
         }
     }
 
@@ -140,12 +92,12 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
 
             $null = Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator'
 
-            $script:mockMethodDropCallCount | Should -Be 1
+            $script:mockMethodDropCallCount | Should-Be 1
         }
 
         It 'Should throw when operator does not exist and ErrorAction is Stop' {
-            { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
-                Should -Throw -ExpectedMessage "*NonExistentOperator*not found*"
+            $null = { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
         }
 
         It 'Should not throw when using SilentlyContinue and operator does not exist' {
@@ -158,7 +110,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
 
                 $null = Remove-SqlDscAgentOperator -WhatIf -ServerObject $script:mockServerObject -Name 'TestOperator'
 
-                $script:mockMethodDropCallCount | Should -Be 0
+                $script:mockMethodDropCallCount | Should-Be 0
             }
         }
 
@@ -168,7 +120,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
 
                 $script:mockServerObject | Remove-SqlDscAgentOperator -Force -Name 'TestOperator'
 
-                $script:mockMethodDropCallCount | Should -Be 1
+                $script:mockMethodDropCallCount | Should-Be 1
             }
         }
     }
@@ -202,7 +154,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
 
             $null = Remove-SqlDscAgentOperator -Force -OperatorObject $script:mockOperator
 
-            $script:mockMethodDropCallCount | Should -Be 1
+            $script:mockMethodDropCallCount | Should-Be 1
         }
 
         Context 'When passing parameter OperatorObject over the pipeline' {
@@ -211,7 +163,7 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
 
                 $script:mockOperator | Remove-SqlDscAgentOperator -Force
 
-                $script:mockMethodDropCallCount | Should -Be 1
+                $script:mockMethodDropCallCount | Should-Be 1
             }
         }
     }
@@ -247,8 +199,8 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw when drop operation fails' {
-            { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -ErrorAction 'Stop' } |
-                Should -Throw -ExpectedMessage '*Failed to remove SQL Agent Operator ''TestOperator''*'
+            $null = { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*Failed to remove SQL Agent Operator ''TestOperator''*'
         }
     }
 }

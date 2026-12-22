@@ -2,51 +2,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
@@ -70,8 +25,8 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     BeforeAll {
@@ -158,7 +113,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
             $null = Import-SqlDscPreferredModule
 
-            Should -Invoke -CommandName Import-Module -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
         }
     }
 
@@ -183,7 +138,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
         It 'Should use the already loaded module and not call Import-Module' {
             $null = Import-SqlDscPreferredModule
 
-            Should -Invoke -CommandName Import-Module -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
         }
     }
 
@@ -207,10 +162,10 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
         It 'Should import the SqlServer module without throwing' {
             $null = Import-SqlDscPreferredModule
 
-            Should -Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Push-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Import-Module -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
         }
     }
 
@@ -233,10 +188,10 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
         It 'Should import the SqlServer module without throwing' {
             $null = Import-SqlDscPreferredModule -Name 'OtherModule'
 
-            Should -Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Push-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Import-Module -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
         }
     }
 
@@ -260,14 +215,14 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
         It 'Should import the SQLPS module without throwing' {
             $null = Import-SqlDscPreferredModule -Force
 
-            Should -Invoke -CommandName Get-SqlDscPreferredModule -ParameterFilter {
+            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -ParameterFilter {
                 $PesterBoundParameters.ContainsKey('Refresh') -and $Refresh -eq $true
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
 
-            Should -Invoke -CommandName Push-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Remove-Module -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Import-Module -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Remove-Module -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
         }
     }
 
@@ -283,13 +238,13 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 $script:localizedData.PreferredModule_FailedFinding
             }
 
-            { Import-SqlDscPreferredModule } | Should -Throw -ExpectedMessage $mockErrorMessage
+            $null = { Import-SqlDscPreferredModule } | Should-Throw -ExceptionMessage $mockErrorMessage
 
-            Should -Invoke -CommandName Get-Module -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Push-Location -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Pop-Location -Exactly -Times 0 -Scope It
-            Should -Invoke -CommandName Import-Module -Exactly -Times 0 -Scope It
+            Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 0
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
         }
     }
 
@@ -313,12 +268,12 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
         It 'Should import the SQLPD module without throwing' {
             $null = Import-SqlDscPreferredModule -Name 'OtherModule' -Force
 
-            Should -Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Get-Module -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Remove-Module -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Push-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
-            Should -Invoke -CommandName Import-Module -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Remove-Module -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
         }
     }
 }

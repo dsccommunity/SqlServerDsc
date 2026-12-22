@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
@@ -68,8 +23,8 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When no SQL Server instances are installed' {
@@ -81,7 +36,7 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
 
         It 'Should return an empty array' {
             $result = Get-SqlDscInstalledInstance
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 
@@ -165,10 +120,10 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
 
             It 'Should return all instances' {
                 $result = Get-SqlDscInstalledInstance
-                $result | Should -HaveCount 5
-                $result.Where({ $_.ServiceType -eq 'DatabaseEngine' }) | Should -HaveCount 2
-                $result.Where({ $_.ServiceType -eq 'AnalysisServices' }) | Should -HaveCount 2
-                $result.Where({ $_.ServiceType -eq 'ReportingServices' }) | Should -HaveCount 1
+                $result | Should-BeCollection -Count 5
+                $result.Where({ $_.ServiceType -eq 'DatabaseEngine' }) | Should-BeCollection -Count 2
+                $result.Where({ $_.ServiceType -eq 'AnalysisServices' }) | Should-BeCollection -Count 2
+                $result.Where({ $_.ServiceType -eq 'ReportingServices' }) | Should-BeCollection -Count 1
             }
         }
 
@@ -183,17 +138,17 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
 
             It 'Should return only instances matching the specified name' {
                 $result = Get-SqlDscInstalledInstance -InstanceName 'MSSQLSERVER'
-                $result | Should -HaveCount 2
+                $result | Should-BeCollection -Count 2
                 $result | ForEach-Object -Process {
-                    $_.InstanceName | Should -Be 'MSSQLSERVER'
+                    $_.InstanceName | Should-Be 'MSSQLSERVER'
                 }
             }
 
             It 'Should return only the specified named instance' {
                 $result = Get-SqlDscInstalledInstance -InstanceName 'NAMED1'
-                $result | Should -HaveCount 1
-                $result.InstanceName | Should -Be 'NAMED1'
-                $result.ServiceType | Should -Be 'DatabaseEngine'
+                $result | Should-BeCollection -Count 1
+                $result.InstanceName | Should-Be 'NAMED1'
+                $result.ServiceType | Should-Be 'DatabaseEngine'
             }
         }
 
@@ -208,31 +163,31 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
 
             It 'Should return only DatabaseEngine instances' {
                 $result = Get-SqlDscInstalledInstance -ServiceType 'DatabaseEngine'
-                $result | Should -HaveCount 2
+                $result | Should-BeCollection -Count 2
                 $result | ForEach-Object -Process {
-                    $_.ServiceType | Should -Be 'DatabaseEngine'
+                    $_.ServiceType | Should-Be 'DatabaseEngine'
                 }
             }
 
             It 'Should return only AnalysisServices instances' {
                 $result = Get-SqlDscInstalledInstance -ServiceType 'AnalysisServices'
-                $result | Should -HaveCount 2
+                $result | Should-BeCollection -Count 2
                 $result | ForEach-Object -Process {
-                    $_.ServiceType | Should -Be 'AnalysisServices'
+                    $_.ServiceType | Should-Be 'AnalysisServices'
                 }
             }
 
             It 'Should return only ReportingServices instances' {
                 $result = Get-SqlDscInstalledInstance -ServiceType 'ReportingServices'
-                $result | Should -HaveCount 1
-                $result.ServiceType | Should -Be 'ReportingServices'
+                $result | Should-BeCollection -Count 1
+                $result.ServiceType | Should-Be 'ReportingServices'
             }
 
             It 'Should return multiple service types when specified' {
                 $result = Get-SqlDscInstalledInstance -ServiceType 'DatabaseEngine', 'ReportingServices'
-                $result | Should -HaveCount 3
-                $result.ServiceType | Should -Contain 'DatabaseEngine'
-                $result.ServiceType | Should -Contain 'ReportingServices'
+                $result | Should-BeCollection -Count 3
+                $result.ServiceType | Should-ContainCollection 'DatabaseEngine'
+                $result.ServiceType | Should-ContainCollection 'ReportingServices'
             }
         }
 
@@ -247,9 +202,9 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
 
             It 'Should return only instances matching both filters' {
                 $result = Get-SqlDscInstalledInstance -InstanceName 'MSSQLSERVER' -ServiceType 'DatabaseEngine'
-                $result | Should -HaveCount 1
-                $result.InstanceName | Should -Be 'MSSQLSERVER'
-                $result.ServiceType | Should -Be 'DatabaseEngine'
+                $result | Should-BeCollection -Count 1
+                $result.InstanceName | Should-Be 'MSSQLSERVER'
+                $result.ServiceType | Should-Be 'DatabaseEngine'
             }
         }
     }

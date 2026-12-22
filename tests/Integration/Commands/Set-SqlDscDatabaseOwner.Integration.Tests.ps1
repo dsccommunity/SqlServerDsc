@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -75,11 +47,11 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
     Context 'When setting database owner using ServerObject parameter set' {
         It 'Should set owner to sa successfully' {
             $resultDb = Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name $script:testDatabaseName -OwnerName 'sa' -Force -PassThru -ErrorAction 'Stop'
-            $resultDb.Owner | Should -Be 'sa'
+            $resultDb.Owner | Should-Be 'sa'
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be 'sa'
+            $updatedDb.Owner | Should-Be 'sa'
         }
 
         It 'Should set owner to domain account successfully' {
@@ -88,7 +60,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be $ownerName
+            $updatedDb.Owner | Should-Be $ownerName
         }
 
         It 'Should be idempotent when owner is already set' {
@@ -102,12 +74,12 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
 
             # Verify the value is still correct
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be $ownerName
+            $updatedDb.Owner | Should-Be $ownerName
         }
 
         It 'Should throw error when trying to set owner of non-existent database' {
-            { Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+            $null = { Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force -ErrorAction 'Stop' } |
+                Should-Throw
         }
     }
 
@@ -119,7 +91,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be 'sa'
+            $updatedDb.Owner | Should-Be 'sa'
         }
 
         It 'Should support pipeline input with database object' {
@@ -130,7 +102,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseNameForObject -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be $ownerName
+            $updatedDb.Owner | Should-Be $ownerName
         }
     }
 
@@ -141,7 +113,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
 
             # Verify the change
             $updatedDb = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testDatabaseName -Refresh -ErrorAction 'Stop'
-            $updatedDb.Owner | Should -Be $ownerName
+            $updatedDb.Owner | Should-Be $ownerName
         }
     }
 
@@ -150,10 +122,10 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
             $ownerName = 'sa'
             $result = Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name $script:testDatabaseName -OwnerName $ownerName -PassThru -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should -Be $script:testDatabaseName
-            $result.Owner | Should -Be $ownerName
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.Name | Should-Be $script:testDatabaseName
+            $result.Owner | Should-Be $ownerName
         }
     }
 }

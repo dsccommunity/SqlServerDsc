@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $env:SqlServerDscCI = $true
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-}
-
 Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
     Context 'When instantiating the class' {
         It 'Should not throw when instantiated with default constructor' {
@@ -66,8 +21,8 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
             InModuleScope -ScriptBlock {
                 $instance = [DatabaseFileSpec]::new('MyFile', 'D:\SQLData\MyFile.mdf')
 
-                $instance.Name | Should -Be 'MyFile'
-                $instance.FileName | Should -Be 'D:\SQLData\MyFile.mdf'
+                $instance.Name | Should-Be 'MyFile'
+                $instance.FileName | Should-Be 'D:\SQLData\MyFile.mdf'
             }
         }
     }
@@ -84,13 +39,13 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                 $instance.GrowthType = 'MB'
                 $instance.IsPrimaryFile = $true
 
-                $instance.Name | Should -Be 'DataFile1'
-                $instance.FileName | Should -Be 'C:\Data\DataFile1.ndf'
-                $instance.Size | Should -Be 100.0
-                $instance.MaxSize | Should -Be 1000.0
-                $instance.Growth | Should -Be 10.0
-                $instance.GrowthType | Should -Be 'MB'
-                $instance.IsPrimaryFile | Should -BeTrue
+                $instance.Name | Should-Be 'DataFile1'
+                $instance.FileName | Should-Be 'C:\Data\DataFile1.ndf'
+                $instance.Size | Should-Be 100.0
+                $instance.MaxSize | Should-Be 1000.0
+                $instance.Growth | Should-Be 10.0
+                $instance.GrowthType | Should-Be 'MB'
+                $instance.IsPrimaryFile | Should-BeTrue
             }
         }
     }
@@ -100,13 +55,13 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
             InModuleScope -ScriptBlock {
                 $instance = [DatabaseFileSpec]::new()
 
-                $instance.Name | Should -BeNullOrEmpty
-                $instance.FileName | Should -BeNullOrEmpty
-                $instance.Size | Should -BeNullOrEmpty
-                $instance.MaxSize | Should -BeNullOrEmpty
-                $instance.Growth | Should -BeNullOrEmpty
-                $instance.GrowthType | Should -BeNullOrEmpty
-                $instance.IsPrimaryFile | Should -BeFalse
+                $instance.Name | Should-BeFalsy
+                $instance.FileName | Should-BeFalsy
+                $instance.Size | Should-BeFalsy
+                $instance.MaxSize | Should-BeFalsy
+                $instance.Growth | Should-BeFalsy
+                $instance.GrowthType | Should-BeFalsy
+                $instance.IsPrimaryFile | Should-BeFalse
             }
         }
     }
@@ -123,13 +78,13 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                     GrowthType = 'Percent'
                 }
 
-                $instance.Name | Should -Be 'SecondaryFile'
-                $instance.FileName | Should -Be 'E:\Data\SecondaryFile.ndf'
-                $instance.Size | Should -Be 50.0
-                $instance.MaxSize | Should -Be 500.0
-                $instance.Growth | Should -Be 5.0
-                $instance.GrowthType | Should -Be 'Percent'
-                $instance.IsPrimaryFile | Should -BeFalse
+                $instance.Name | Should-Be 'SecondaryFile'
+                $instance.FileName | Should-Be 'E:\Data\SecondaryFile.ndf'
+                $instance.Size | Should-Be 50.0
+                $instance.MaxSize | Should-Be 500.0
+                $instance.Growth | Should-Be 5.0
+                $instance.GrowthType | Should-Be 'Percent'
+                $instance.IsPrimaryFile | Should-BeFalse
             }
         }
     }
@@ -143,9 +98,9 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                     IsPrimaryFile = $true
                 }
 
-                $instance.Name | Should -Be 'PrimaryFile'
-                $instance.FileName | Should -Be 'C:\Data\MyDB.mdf'
-                $instance.IsPrimaryFile | Should -BeTrue
+                $instance.Name | Should-Be 'PrimaryFile'
+                $instance.FileName | Should-Be 'C:\Data\MyDB.mdf'
+                $instance.IsPrimaryFile | Should-BeTrue
             }
         }
     }
@@ -156,7 +111,7 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                 $instance = [DatabaseFileSpec]::new()
                 $instance.GrowthType = 'MB'
 
-                $instance.GrowthType | Should -Be 'MB'
+                $instance.GrowthType | Should-Be 'MB'
             }
         }
 
@@ -165,7 +120,7 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                 $instance = [DatabaseFileSpec]::new()
                 $instance.GrowthType = 'Percent'
 
-                $instance.GrowthType | Should -Be 'Percent'
+                $instance.GrowthType | Should-Be 'Percent'
             }
         }
 
@@ -174,7 +129,7 @@ Describe 'DatabaseFileSpec' -Tag 'DatabaseFileSpec' {
                 $instance = [DatabaseFileSpec]::new()
                 $instance.GrowthType = 'KB'
 
-                $instance.GrowthType | Should -Be 'KB'
+                $instance.GrowthType | Should-Be 'KB'
             }
         }
     }

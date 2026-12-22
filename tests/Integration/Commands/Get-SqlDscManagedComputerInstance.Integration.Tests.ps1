@@ -1,36 +1,8 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
 # cSpell: ignore DSCSQLTEST
-Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         Write-Verbose -Message ('Running integration test as user ''{0}''.' -f $env:UserName) -Verbose
 
@@ -43,15 +15,15 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             It 'Should return the correct server instance' {
                 $result = Get-SqlDscManagedComputerInstance -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be $script:mockInstanceName
-                $result.Parent.Name | Should -Be $script:mockServerName
+                $result | Should-BeTruthy
+                $result.Name | Should-Be $script:mockInstanceName
+                $result.Parent.Name | Should-Be $script:mockServerName
             }
 
             It 'Should throw when the instance does not exist' {
-                {
+                $null = {
                     Get-SqlDscManagedComputerInstance -ServerName $script:mockServerName -InstanceName 'NonExistentInstance' -ErrorAction 'Stop'
-                } | Should -Throw -ErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
+                } | Should-Throw -FullyQualifiedErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
             }
         }
 
@@ -59,13 +31,14 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             It 'Should return all available instances' {
                 $result = Get-SqlDscManagedComputerInstance -ServerName $script:mockServerName -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
+                $result | Should-BeTruthy
+                $result | Should-HaveType ([System.Object[]])
+                $result[0] | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
 
                 # Should contain the test instance
                 $testInstance = $result | Where-Object -FilterScript { $_.Name -eq $script:mockInstanceName }
-                $testInstance | Should -Not -BeNullOrEmpty
-                $testInstance.Name | Should -Be $script:mockInstanceName
+                $testInstance | Should-BeTruthy
+                $testInstance.Name | Should-Be $script:mockInstanceName
             }
         }
 
@@ -73,9 +46,9 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             It 'Should use the local computer name when ServerName is not specified' {
                 $result = Get-SqlDscManagedComputerInstance -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be $script:mockInstanceName
-                $result.Parent.Name | Should -Be $script:mockServerName
+                $result | Should-BeTruthy
+                $result.Name | Should-Be $script:mockInstanceName
+                $result.Parent.Name | Should-Be $script:mockServerName
             }
         }
     }
@@ -89,15 +62,15 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             It 'Should return the correct server instance' {
                 $result = $script:managedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result.Name | Should -Be $script:mockInstanceName
-                $result.Parent.Name | Should -Be $script:mockServerName
+                $result | Should-BeTruthy
+                $result.Name | Should-Be $script:mockInstanceName
+                $result.Parent.Name | Should-Be $script:mockServerName
             }
 
             It 'Should throw when the instance does not exist' {
-                {
+                $null = {
                     $script:managedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistentInstance' -ErrorAction 'Stop'
-                } | Should -Throw -ErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
+                } | Should-Throw -FullyQualifiedErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
             }
         }
 
@@ -105,13 +78,14 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             It 'Should return all available instances' {
                 $result = $script:managedComputerObject | Get-SqlDscManagedComputerInstance -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
+                $result | Should-BeTruthy
+                $result | Should-HaveType ([System.Object[]])
+                $result[0] | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
 
                 # Should contain the test instance
                 $testInstance = $result | Where-Object -FilterScript { $_.Name -eq $script:mockInstanceName }
-                $testInstance | Should -Not -BeNullOrEmpty
-                $testInstance.Name | Should -Be $script:mockInstanceName
+                $testInstance | Should-BeTruthy
+                $testInstance.Name | Should-Be $script:mockInstanceName
             }
         }
     }
@@ -121,16 +95,16 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag @('Integration_SQL2017', 'Inte
             $result = Get-SqlDscManagedComputerInstance -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
 
             # Verify it's a proper SMO ServerInstance object
-            $result | Should -BeOfType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
+            $result | Should-HaveType ([Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance])
 
             # Verify key properties exist
-            $result.Name | Should -Not -BeNullOrEmpty
-            $result.Parent | Should -Not -BeNullOrEmpty
-            $result.Parent.Name | Should -Be $script:mockServerName
+            $result.Name | Should-BeTruthy
+            $result.Parent | Should-BeTruthy
+            $result.Parent.Name | Should-Be $script:mockServerName
 
             # Verify ServerProtocols collection is accessible
-            $result.ServerProtocols | Should -Not -BeNullOrEmpty
-            $result.ServerProtocols.Count | Should -BeGreaterThan 0
+            $result.ServerProtocols | Should-BeTruthy
+            $result.ServerProtocols.Count | Should-BeGreaterThan 0
         }
     }
 }

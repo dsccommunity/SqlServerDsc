@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
     BeforeAll {
         Mock -CommandName Get-SqlDscManagedComputer -MockWith {
@@ -76,12 +28,12 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputerService
 
-            $result | Should -HaveCount 3
-            $result.Name | Should -Contain 'MSSQL$SQL2022'
-            $result.Name | Should -Contain 'SQLBrowser'
-            $result.Name | Should -Contain 'MSSQLSERVER'
+            $result | Should-BeCollection -Count 3
+            $result.Name | Should-ContainCollection 'MSSQL$SQL2022'
+            $result.Name | Should-ContainCollection 'SQLBrowser'
+            $result.Name | Should-ContainCollection 'MSSQLSERVER'
 
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Scope It -Times 1
         }
     }
 
@@ -89,12 +41,12 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputerService -ServerName 'localhost'
 
-            $result | Should -HaveCount 3
-            $result.Name | Should -Contain 'MSSQL$SQL2022'
-            $result.Name | Should -Contain 'SQLBrowser'
-            $result.Name | Should -Contain 'MSSQLSERVER'
+            $result | Should-BeCollection -Count 3
+            $result.Name | Should-ContainCollection 'MSSQL$SQL2022'
+            $result.Name | Should-ContainCollection 'SQLBrowser'
+            $result.Name | Should-ContainCollection 'MSSQLSERVER'
 
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Scope It -Times 1
         }
 
         Context 'When passing parameter ManagedComputerObject over the pipeline' {
@@ -132,12 +84,12 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
                     $managedComputerObject2
                  ) | Get-SqlDscManagedComputerService
 
-                $result | Should -HaveCount 3
-                $result.Name | Should -Contain 'MSSQL$SQL2022'
-                $result.Name | Should -Contain 'SQLBrowser'
-                $result.Name | Should -Contain 'MSSQLSERVER'
+                $result | Should-BeCollection -Count 3
+                $result.Name | Should-ContainCollection 'MSSQL$SQL2022'
+                $result.Name | Should-ContainCollection 'SQLBrowser'
+                $result.Name | Should-ContainCollection 'MSSQLSERVER'
 
-                Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 0 -Scope It
+                Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Scope It -Times 0
             }
         }
     }
@@ -146,11 +98,11 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine'
 
-            $result | Should -HaveCount 2
-            $result.Name | Should -Contain 'MSSQL$SQL2022'
-            $result.Name | Should -Contain 'MSSQLSERVER'
+            $result | Should-BeCollection -Count 2
+            $result.Name | Should-ContainCollection 'MSSQL$SQL2022'
+            $result.Name | Should-ContainCollection 'MSSQLSERVER'
 
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Scope It -Times 1
         }
     }
 
@@ -158,10 +110,10 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
         It 'Should return the correct values' {
             $result = Get-SqlDscManagedComputerService -InstanceName 'SQL2022'
 
-            $result | Should -HaveCount 1
-            $result.Name | Should -Contain 'MSSQL$SQL2022'
+            $result | Should-BeCollection -Count 1
+            $result.Name | Should-ContainCollection 'MSSQL$SQL2022'
 
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Scope It -Times 1
         }
     }
 }

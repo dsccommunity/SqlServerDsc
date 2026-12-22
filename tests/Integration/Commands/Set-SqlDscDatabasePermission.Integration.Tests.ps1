@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Set-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Set-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -104,10 +76,10 @@ END
             # Verify the permission was granted
             $permissions = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permissions | Should -Not -BeNullOrEmpty
+            $permissions | Should-BeTruthy
             $grantedPermission = $permissions | Where-Object { $_.PermissionState -eq 'Grant' -and $_.PermissionType.Connect -eq $true }
-            $grantedPermission | Should -Not -BeNullOrEmpty
-            $grantedPermission.PermissionType.Connect | Should -BeTrue
+            $grantedPermission | Should-BeTruthy
+            $grantedPermission.PermissionType.Connect | Should-BeTrue
         }
 
         It 'Should grant multiple permissions successfully' {
@@ -121,15 +93,15 @@ END
             # Verify the permissions were granted
             $permissions = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permissions | Should -Not -BeNullOrEmpty
+            $permissions | Should-BeTruthy
 
             $connectPermission = $permissions | Where-Object { $_.PermissionState -eq 'Grant' -and $_.PermissionType.Connect -eq $true }
-            $connectPermission | Should -Not -BeNullOrEmpty
-            $connectPermission.PermissionType.Connect | Should -BeTrue
+            $connectPermission | Should-BeTruthy
+            $connectPermission.PermissionType.Connect | Should-BeTrue
 
             $selectPermission = $permissions | Where-Object { $_.PermissionState -eq 'Grant' -and $_.PermissionType.Select -eq $true }
-            $selectPermission | Should -Not -BeNullOrEmpty
-            $selectPermission.PermissionType.Select | Should -BeTrue
+            $selectPermission | Should-BeTruthy
+            $selectPermission.PermissionType.Select | Should-BeTrue
         }
 
         It 'Should grant permissions with WithGrant option' {
@@ -142,10 +114,10 @@ END
             # Verify the permission was granted with grant option
             $permissions = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permissions | Should -Not -BeNullOrEmpty
+            $permissions | Should-BeTruthy
             $grantedPermission = $permissions | Where-Object { $_.PermissionState -eq 'GrantWithGrant' -and $_.PermissionType.Select -eq $true }
-            $grantedPermission | Should -Not -BeNullOrEmpty
-            $grantedPermission.PermissionType.Select | Should -BeTrue
+            $grantedPermission | Should-BeTruthy
+            $grantedPermission.PermissionType.Select | Should-BeTrue
         }
     }
 
@@ -168,10 +140,10 @@ END
             # Verify the permission was denied
             $permissions = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permissions | Should -Not -BeNullOrEmpty
+            $permissions | Should-BeTruthy
             $deniedPermission = $permissions | Where-Object { $_.PermissionState -eq 'Deny' -and $_.PermissionType.Update -eq $true }
-            $deniedPermission | Should -Not -BeNullOrEmpty
-            $deniedPermission.PermissionType.Update | Should -BeTrue
+            $deniedPermission | Should-BeTruthy
+            $deniedPermission.PermissionType.Update | Should-BeTrue
         }
     }
 
@@ -197,7 +169,7 @@ END
             if ($permissions)
             {
                 $insertPermission = $permissions | Where-Object { $_.PermissionType.Insert -eq $true }
-                $insertPermission | Should -BeNullOrEmpty
+                $insertPermission | Should-BeFalsy
             }
         }
 
@@ -217,7 +189,7 @@ END
             if ($permissions)
             {
                 $deletePermission = $permissions | Where-Object { $_.PermissionType.Delete -eq $true }
-                $deletePermission | Should -BeNullOrEmpty
+                $deletePermission | Should-BeFalsy
             }
         }
     }
@@ -241,10 +213,10 @@ END
             # Verify the permission was granted
             $permissions = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permissions | Should -Not -BeNullOrEmpty
+            $permissions | Should-BeTruthy
             $grantedPermission = $permissions | Where-Object { $_.PermissionState -eq 'Grant' -and $_.PermissionType.Execute -eq $true }
-            $grantedPermission | Should -Not -BeNullOrEmpty
-            $grantedPermission.PermissionType.Execute | Should -BeTrue
+            $grantedPermission | Should-BeTruthy
+            $grantedPermission.PermissionType.Execute | Should-BeTrue
         }
     }
 
@@ -254,7 +226,7 @@ END
                 Connect = $true
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Name $script:testLoginName -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage '*database*'
+            $null = { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Name $script:testLoginName -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*database*'
         }
 
         It 'Should throw an error when database principal does not exist' {
@@ -262,7 +234,7 @@ END
                 Connect = $true
             }
 
-            { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name 'NonExistentPrincipal' -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage '*principal*'
+            $null = { Set-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Name 'NonExistentPrincipal' -State 'Grant' -Permission $permissionSet -Force -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage '*principal*'
         }
     }
 }

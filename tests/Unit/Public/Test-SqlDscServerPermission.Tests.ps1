@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
     Context 'When testing parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -75,53 +27,53 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
     Context 'When testing parameter properties' {
         It 'Should have Login as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Login']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have ServerRole as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['ServerRole']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Grant as a mandatory parameter in Grant parameter sets' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Grant']
             $grantParameterSetAttributes = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'ParameterAttribute' -and ($_.ParameterSetName -eq 'LoginGrant' -or $_.ParameterSetName -eq 'ServerRoleGrant') }
-            $grantParameterSetAttributes.Mandatory | Should -BeTrue
+            $grantParameterSetAttributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Deny as a mandatory parameter in Deny parameter sets' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Deny']
             $denyParameterSetAttributes = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'ParameterAttribute' -and ($_.ParameterSetName -eq 'LoginDeny' -or $_.ParameterSetName -eq 'ServerRoleDeny') }
-            $denyParameterSetAttributes.Mandatory | Should -BeTrue
+            $denyParameterSetAttributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Permission as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Permission']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Permission parameter allow empty collections' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Permission']
             $allowEmptyCollectionAttribute = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'AllowEmptyCollectionAttribute' }
-            $allowEmptyCollectionAttribute | Should -Not -BeNullOrEmpty
+            $allowEmptyCollectionAttribute | Should-BeTruthy
         }
 
         It 'Should have WithGrant as an optional parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['WithGrant']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
 
         It 'Should have ExactMatch as an optional parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['ExactMatch']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
     }
 
@@ -173,7 +125,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -183,7 +135,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -Login $mockLogin -Deny -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -193,7 +145,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -ServerRole $mockServerRole -Grant -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -203,7 +155,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -ServerRole $mockServerRole -Deny -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -213,7 +165,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql -WithGrant
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -223,11 +175,11 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $null = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql
 
-                Should -Invoke -CommandName Get-SqlDscServerPermission -Times 1 -ParameterFilter {
+                Should-Invoke -CommandName Get-SqlDscServerPermission -ParameterFilter {
                     $ServerObject -ne $null -and
                     $Name -eq 'TestUser' -and
                     $ErrorAction -eq 'Stop'
-                }
+                } -Times 1
             }
         }
     }
@@ -271,7 +223,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql
 
-                $result | Should -BeFalse
+                $result | Should-BeFalse
             }
         }
     }
@@ -294,7 +246,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql
 
-                $result | Should -BeFalse
+                $result | Should-BeFalse
             }
         }
     }
@@ -320,7 +272,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
                 } -ScriptBlock {
                     $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
@@ -359,7 +311,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
                 } -ScriptBlock {
                     $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -396,7 +348,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
                 } -ScriptBlock {
                     $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
@@ -442,7 +394,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = $mockLogin | Test-SqlDscServerPermission -Grant -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
 
@@ -452,7 +404,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             } -ScriptBlock {
                 $result = $mockServerRole | Test-SqlDscServerPermission -Grant -Permission ConnectSql
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
         }
     }
@@ -545,7 +497,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
 
                 $result = Test-SqlDscServerPermission @testParameters
 
-                $result | Should -Be $Expected -Because $Description
+                $result | Should-Be $Expected -Because $Description
             }
         }
     }

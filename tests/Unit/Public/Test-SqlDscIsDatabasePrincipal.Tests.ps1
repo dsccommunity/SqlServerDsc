@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
     Context 'When database does not exist' {
         BeforeAll {
@@ -67,8 +19,8 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         }
 
         It 'Should throw the correct error' {
-            { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
-                Should -Throw -ExpectedMessage ($mockErrorMessage -f 'MissingDatabase')
+            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
         }
     }
 
@@ -109,7 +61,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         It 'Should return $false' {
             $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UnknownUser'
 
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 
@@ -151,14 +103,14 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             It 'Should return $true' {
                 $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran'
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
 
             Context 'When passing ServerObject over the pipeline' {
                 It 'Should return $true' {
                     $result = $mockServerObject | Test-SqlDscIsDatabasePrincipal -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran'
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
 
@@ -166,7 +118,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                 It 'Should return $false' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran' -ExcludeUsers
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
 
@@ -207,8 +159,8 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                 It 'Should call Refresh on the database collections when Refresh parameter is specified' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObjectWithRefresh -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran' -Refresh
 
-                    $result | Should -BeTrue
-                    $script:refreshCalled | Should -BeTrue
+                    $result | Should-BeTrue
+                    $script:refreshCalled | Should-BeTrue
                 }
 
                 It 'Should only refresh Users collection when other types are excluded' {
@@ -246,10 +198,10 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
 
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObjectOptimized -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran' -Refresh -ExcludeRoles -ExcludeApplicationRoles
 
-                    $result | Should -BeTrue
-                    $script:usersRefreshed | Should -BeTrue
-                    $script:rolesRefreshed | Should -BeFalse
-                    $script:appRolesRefreshed | Should -BeFalse
+                    $result | Should-BeTrue
+                    $script:usersRefreshed | Should-BeTrue
+                    $script:rolesRefreshed | Should-BeFalse
+                    $script:appRolesRefreshed | Should-BeFalse
                 }
 
                 It 'Should only refresh Roles collection when Users and ApplicationRoles are excluded' {
@@ -288,10 +240,10 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
 
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObjectOptimized -DatabaseName 'AdventureWorks' -Name 'TestRole' -Refresh -ExcludeUsers -ExcludeApplicationRoles
 
-                    $result | Should -BeTrue
-                    $script:usersRefreshed | Should -BeFalse
-                    $script:rolesRefreshed | Should -BeTrue
-                    $script:appRolesRefreshed | Should -BeFalse
+                    $result | Should-BeTrue
+                    $script:usersRefreshed | Should-BeFalse
+                    $script:rolesRefreshed | Should-BeTrue
+                    $script:appRolesRefreshed | Should-BeFalse
                 }
             }
         }
@@ -333,14 +285,14 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             It 'Should return $true' {
                 $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'MyAppRole'
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
 
             Context 'When application roles are excluded from evaluation' {
                 It 'Should return $false' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'MyAppRole' -ExcludeApplicationRoles
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }
@@ -382,14 +334,14 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             It 'Should return $true' {
                 $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UserDefinedRole'
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
 
             Context 'When roles are excluded from evaluation' {
                 It 'Should return $false' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UserDefinedRole' -ExcludeRoles
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
 
@@ -432,7 +384,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                 It 'Should return $true' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UserDefinedRole' -ExcludeFixedRoles
 
-                    $result | Should -BeTrue
+                    $result | Should-BeTrue
                 }
             }
         }
@@ -474,14 +426,14 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             It 'Should return $true' {
                 $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'db_datareader'
 
-                $result | Should -BeTrue
+                $result | Should-BeTrue
             }
 
             Context 'When roles are excluded from evaluation' {
                 It 'Should return $false' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'db_datareader' -ExcludeRoles
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
 
@@ -524,7 +476,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                 It 'Should return $false' {
                     $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'db_datareader' -ExcludeFixedRoles
 
-                    $result | Should -BeFalse
+                    $result | Should-BeFalse
                 }
             }
         }

@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -80,15 +52,15 @@ Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
                 Casting to array to ensure we get the count on Windows PowerShell
                 when there is only one audit.
             #>
-            @($result).Count | Should -BeGreaterOrEqual 2
-            @($result)[0] | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Audit'
+            @($result).Count | Should-BeGreaterThanOrEqual 2
+            @($result)[0] | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Audit'
         }
 
         It 'Should return test audits that were created' {
             $result = Get-SqlDscAudit -ServerObject $script:serverObject
 
-            $result.Name | Should -Contain $script:testAuditName1
-            $result.Name | Should -Contain $script:testAuditName2
+            $result.Name | Should-ContainCollection $script:testAuditName1
+            $result.Name | Should-ContainCollection $script:testAuditName2
         }
     }
 
@@ -96,19 +68,19 @@ Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
         It 'Should return the specified audit when it exists' {
             $result = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName1
 
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Audit'
-            $result.Name | Should -Be $script:testAuditName1
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Audit'
+            $result.Name | Should-Be $script:testAuditName1
         }
 
         It 'Should throw an error when the audit does not exist' {
-            { Get-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -ErrorAction 'Stop' } |
-                Should -Throw
+            $null = { Get-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -ErrorAction 'Stop' } |
+                Should-Throw
         }
 
         It 'Should return null when the audit does not exist and error action is SilentlyContinue' {
             $result = Get-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -ErrorAction 'SilentlyContinue'
 
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 
@@ -117,15 +89,15 @@ Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
             $resultWithoutRefresh = Get-SqlDscAudit -ServerObject $script:serverObject
             $resultWithRefresh = Get-SqlDscAudit -ServerObject $script:serverObject -Refresh
 
-            @($resultWithoutRefresh).Count | Should -Be @($resultWithRefresh).Count
+            @($resultWithoutRefresh).Count | Should-Be @($resultWithRefresh).Count
         }
 
         It 'Should return the same result with and without Refresh for specific audit' {
             $resultWithoutRefresh = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName1
             $resultWithRefresh = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName1 -Refresh
 
-            $resultWithoutRefresh.Name | Should -Be $resultWithRefresh.Name
-            $resultWithoutRefresh.Name | Should -Be $script:testAuditName1
+            $resultWithoutRefresh.Name | Should-Be $resultWithRefresh.Name
+            $resultWithoutRefresh.Name | Should-Be $script:testAuditName1
         }
     }
 
@@ -133,16 +105,16 @@ Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
         It 'Should accept ServerObject from pipeline for all audits' {
             $result = $script:serverObject | Get-SqlDscAudit
 
-            @($result).Count | Should -BeGreaterOrEqual 2
-            $result.Name | Should -Contain $script:testAuditName1
-            $result.Name | Should -Contain $script:testAuditName2
+            @($result).Count | Should-BeGreaterThanOrEqual 2
+            $result.Name | Should-ContainCollection $script:testAuditName1
+            $result.Name | Should-ContainCollection $script:testAuditName2
         }
 
         It 'Should accept ServerObject from pipeline for specific audit' {
             $result = $script:serverObject | Get-SqlDscAudit -Name $script:testAuditName1
 
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Audit'
-            $result.Name | Should -Be $script:testAuditName1
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Audit'
+            $result.Name | Should-Be $script:testAuditName1
         }
     }
 
@@ -150,10 +122,10 @@ Describe 'Get-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
         It 'Should return audits with expected properties' {
             $result = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName1
 
-            $result.Name | Should -Be $script:testAuditName1
-            $result.Parent | Should -Be $script:serverObject
-            $result.Enabled | Should -Not -BeNull
-            $result.DestinationType | Should -Not -BeNull
+            $result.Name | Should-Be $script:testAuditName1
+            $result.Parent | Should-Be $script:serverObject
+            $result.Enabled | Should-BeFalsy
+            $result.DestinationType | Should-Be ([Microsoft.SqlServer.Management.Smo.AuditDestinationType]::ApplicationLog)
         }
     }
 }

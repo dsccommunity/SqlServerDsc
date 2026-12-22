@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -56,32 +28,32 @@ Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019
         It 'Should remove an audit successfully' {
             # Verify audit exists before removal
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
+            $existingAudit | Should-BeTruthy
 
             # Remove the audit
             $null = Remove-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Force -ErrorAction 'Stop'
 
             # Verify audit no longer exists
             $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'SilentlyContinue'
-            $removedAudit | Should -BeNullOrEmpty
+            $removedAudit | Should-BeFalsy
         }
 
         It 'Should throw error when trying to remove non-existent audit' {
-            { Remove-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -Force -ErrorAction 'Stop' } |
-                Should -Throw
+            $null = { Remove-SqlDscAudit -ServerObject $script:serverObject -Name 'NonExistentAudit' -Force -ErrorAction 'Stop' } |
+                Should-Throw
         }
 
         It 'Should support the Refresh parameter' {
             # Verify audit exists before removal
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
+            $existingAudit | Should-BeTruthy
 
             # Remove the audit with Refresh parameter
             $null = Remove-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -Refresh -Force -ErrorAction 'Stop'
 
             # Verify audit no longer exists
             $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditName -ErrorAction 'SilentlyContinue'
-            $removedAudit | Should -BeNullOrEmpty
+            $removedAudit | Should-BeFalsy
         }
     }
 
@@ -94,26 +66,26 @@ Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
         It 'Should remove an audit using audit object' {
             $auditObject = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $auditObject | Should -Not -BeNullOrEmpty
+            $auditObject | Should-BeTruthy
 
             # Remove the audit using audit object
             $null = Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
 
             # Verify audit no longer exists
             $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'SilentlyContinue'
-            $removedAudit | Should -BeNullOrEmpty
+            $removedAudit | Should-BeFalsy
         }
 
         It 'Should support pipeline input with audit object' {
             $auditObject = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'Stop'
-            $auditObject | Should -Not -BeNullOrEmpty
+            $auditObject | Should-BeTruthy
 
             # Remove the audit using pipeline
             $auditObject | Remove-SqlDscAudit -Force -ErrorAction 'Stop'
 
             # Verify audit no longer exists
             $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForObject -ErrorAction 'SilentlyContinue'
-            $removedAudit | Should -BeNullOrEmpty
+            $removedAudit | Should-BeFalsy
         }
     }
 
@@ -127,14 +99,14 @@ Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019
         It 'Should support pipeline input with server object' {
             # Verify audit exists before removal
             $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForPipeline -ErrorAction 'Stop'
-            $existingAudit | Should -Not -BeNullOrEmpty
+            $existingAudit | Should-BeTruthy
 
             # Remove the audit using pipeline with server object
             $script:serverObject | Remove-SqlDscAudit -Name $script:testAuditNameForPipeline -Force -ErrorAction 'Stop'
 
             # Verify audit no longer exists
             $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $script:testAuditNameForPipeline -ErrorAction 'SilentlyContinue'
-            $removedAudit | Should -BeNullOrEmpty
+            $removedAudit | Should-BeFalsy
         }
     }
 
@@ -157,7 +129,7 @@ Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             foreach ($auditName in $script:testAuditNames)
             {
                 $existingAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $auditName -ErrorAction 'Stop'
-                $existingAudit | Should -Not -BeNullOrEmpty
+                $existingAudit | Should-BeTruthy
             }
 
             # Remove the audits
@@ -170,7 +142,7 @@ Describe 'Remove-SqlDscAudit' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             foreach ($auditName in $script:testAuditNames)
             {
                 $removedAudit = Get-SqlDscAudit -ServerObject $script:serverObject -Name $auditName -ErrorAction 'SilentlyContinue'
-                $removedAudit | Should -BeNullOrEmpty
+                $removedAudit | Should-BeFalsy
             }
         }
     }

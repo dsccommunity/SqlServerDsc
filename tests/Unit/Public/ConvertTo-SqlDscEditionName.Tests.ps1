@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'ConvertTo-SqlDscEditionName' {
     Context 'When converting a known EditionId' {
         BeforeAll {
@@ -61,11 +16,11 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return the correct information' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
 
-            $result | Should -BeOfType 'System.Management.Automation.PSCustomObject'
+            $result | Should-HaveType 'System.Management.Automation.PSCustomObject'
         }
     }
 
@@ -82,9 +37,9 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return the correct information' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
         }
     }
 
@@ -101,9 +56,9 @@ Describe 'ConvertTo-SqlDscEditionName' {
         It 'Should return Unknown for unknown EditionId' {
             $result = ConvertTo-SqlDscEditionName -Id $testEditionId
 
-            $result.EditionId | Should -Be $mockExpectedResult.EditionId
-            $result.Edition | Should -Be $mockExpectedResult.Edition
-            $result.EditionName | Should -Be $mockExpectedResult.EditionName
+            $result.EditionId | Should-Be $mockExpectedResult.EditionId
+            $result.Edition | Should-Be $mockExpectedResult.Edition
+            $result.EditionName | Should-Be $mockExpectedResult.EditionName
         }
     }
 }

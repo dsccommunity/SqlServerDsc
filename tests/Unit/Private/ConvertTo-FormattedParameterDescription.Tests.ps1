@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $env:SqlServerDscCI = $true
-
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
 Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
     Context 'When converting bound parameters to formatted description' {
         It 'Should format parameters correctly when multiple parameters are provided' {
@@ -63,7 +18,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude $excludeParameters
 
                 # Check that parameters are sorted alphabetically
-                $result | Should -Be "`r`n    CategoryName: 'TestCategory'`r`n    EmailAddress: 'test@contoso.com'"
+                $result | Should-Be "`r`n    CategoryName: 'TestCategory'`r`n    EmailAddress: 'test@contoso.com'"
             }
         }
 
@@ -79,7 +34,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude $excludeParameters
 
-                $result | Should -Be " $($script:localizedData.ConvertTo_FormattedParameterDescription_NoParametersToUpdate)"
+                $result | Should-Be " $($script:localizedData.ConvertTo_FormattedParameterDescription_NoParametersToUpdate)"
             }
         }
 
@@ -94,7 +49,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude $excludeParameters
 
-                $result | Should -Be "`r`n    EmailAddress: 'admin@company.com'"
+                $result | Should-Be "`r`n    EmailAddress: 'admin@company.com'"
             }
         }
 
@@ -108,7 +63,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude @()
 
                 # Check that parameters are sorted alphabetically
-                $result | Should -Be "`r`n    CategoryName: 'TestCategory'`r`n    EmailAddress: 'test@contoso.com'"
+                $result | Should-Be "`r`n    CategoryName: 'TestCategory'`r`n    EmailAddress: 'test@contoso.com'"
             }
         }
 
@@ -126,7 +81,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude $excludeParameters
 
                 # Check that parameters are sorted alphabetically
-                $result | Should -Be "`r`n    EmailAddress: 'test@contoso.com'`r`n    PagerDays: 'Monday'`r`n    SaturdayPagerEndTime: '17:00:00'"
+                $result | Should-Be "`r`n    EmailAddress: 'test@contoso.com'`r`n    PagerDays: 'Monday'`r`n    SaturdayPagerEndTime: '17:00:00'"
             }
         }
 
@@ -140,7 +95,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude @()
 
-                $result | Should -Be "`r`n    EmailAddress: 'test@contoso.com'`r`n    Password: '***'"
+                $result | Should-Be "`r`n    EmailAddress: 'test@contoso.com'`r`n    Password: '***'"
             }
         }
 
@@ -155,7 +110,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude @()
 
-                $result | Should -Be "`r`n    Credential: 'TestUser'`r`n    EmailAddress: 'test@contoso.com'"
+                $result | Should-Be "`r`n    Credential: 'TestUser'`r`n    EmailAddress: 'test@contoso.com'"
             }
         }
 
@@ -169,7 +124,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude @()
 
-                $result | Should -Be "`r`n    Categories: 'Category1, Category2, Category3'`r`n    EmailAddress: 'test@contoso.com'`r`n    Numbers: '1, 2, 3'"
+                $result | Should-Be "`r`n    Categories: 'Category1, Category2, Category3'`r`n    EmailAddress: 'test@contoso.com'`r`n    Numbers: '1, 2, 3'"
             }
         }
 
@@ -189,7 +144,7 @@ Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
 
                 $result = ConvertTo-FormattedParameterDescription -BoundParameters $boundParameters -Exclude $excludeParameters
 
-                $result | Should -Be "`r`n    Categories: 'Cat1, Cat2'`r`n    Credential: 'TestUser'`r`n    EmailAddress: 'test@contoso.com'`r`n    Password: '***'"
+                $result | Should-Be "`r`n    Categories: 'Cat1, Cat2'`r`n    Credential: 'TestUser'`r`n    EmailAddress: 'test@contoso.com'`r`n    Password: '***'"
             }
         }
     }

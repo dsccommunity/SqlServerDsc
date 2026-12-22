@@ -13,4 +13,9 @@ ConvertFrom-StringData @'
     UninstallDistributor = Uninstalling the distributor.
     CreateDistributorPublisher = Creating the distributor publisher '{0}' on the instance '{1}'.
     FailedInFunction = The call to '{0}' failed.
+    AgentNotObserved = No SQL Agent readiness observation completed.
+    AgentStateInvalid = Invalid SQL Agent state returned by instance '{0}'.
+    AgentStateObservation = SQL Agent service status={0}; starting flag={1}.
+    Agent_Inspection_Pending = SQL Agent service status={0}; Agent XPs={1}; startup flag not inspected.
+    AgentReadinessTimeout = Timed out waiting for SQL Agent on instance '{0}' within a {1}-second polling budget. {2}
 '@

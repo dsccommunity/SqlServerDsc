@@ -1,52 +1,69 @@
 ---
-description: Guidelines for implementing integration tests for commands.
+description: Guidelines for implementing integration tests for commands and DSC resources.
 applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
 ---
 
 # Integration Tests Guidelines
 
 ## Requirements
-- Location Commands: `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`
-- Location Resources: `tests/Integration/Resources/{ResourceName}.Integration.Tests.ps1`
+
+- Put command tests in
+  `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`.
+- Every DSC resource requires an integration test that applies a DSC
+  configuration through the Local Configuration Manager (LCM). Place it in
+  `tests/Integration/Resources/DSC_{ResourceFriendlyName}.Integration.Tests.ps1`.
+- DSC v3 integration tests are optional additions to the required LCM test.
+- By default, group all scenarios in a DSC resource integration test file
+  under one `Describe` block.
 - No mocking - real environment only
 - Cover all scenarios and code paths
 - Use `Get-ComputerName` for computer names in CI
-- Avoid `ExpectedMessage` for `Should -Throw` assertions
-- Only run integration tests in CI unless explicitly instructed.
+- Avoid matching exception messages with `-ExceptionMessage` in `Should-Throw`
+  assertions
+- Run integration tests only in CI.
 - Call commands with `-Force` parameter where applicable (avoids prompting).
 - Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
-## Required Setup Block
+## Integration test headers
+
+Start each new file with the header for its test type before the
+first `Describe` block.
+
+### DSC v3 resource header
+
+When creating an integration test for a DSC v3 resource,
+call the Skill tool with "dscv3-integration-tests".
+
+### Class-based and MOF-based resources header
+
+Replace `{ResourceFriendlyName}` with the resource name without the `DSC_`
+prefix. Set the friendly name in both `BeforeDiscovery` and `BeforeAll`.
+During discovery, _Pester_ uses the resource names to build the suite
+title and test cases.
 
 ```powershell
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
 BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
+    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
+    $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 }
 
 BeforeAll {
-    $script:moduleName = '{MyModuleName}'
+    $script:dscResourceFriendlyName = '{ResourceFriendlyName}'
 
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+    . $initializeResourceTest
 }
+
+AfterAll {
+    . $restoreResourceTest
+}
+```
+
+### Public command header
+
+```powershell
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
 ```

@@ -2,51 +2,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
@@ -70,8 +25,8 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When no parameters are specified' {
@@ -82,9 +37,9 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                 }
 
                 It 'Should return $null' {
-                    Get-SqlDscPreferredModule -ErrorAction 'SilentlyContinue' -ErrorVariable mockError | Should -BeNullOrEmpty
+                    Get-SqlDscPreferredModule -ErrorAction 'SilentlyContinue' -ErrorVariable mockError | Should-BeFalsy
 
-                    $mockError | Should -HaveCount 1
+                    $mockError | Should-BeCollection -Count 1
                 }
             }
 
@@ -94,9 +49,9 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                 }
 
                 It 'Should return $null' {
-                    Get-SqlDscPreferredModule -ErrorAction 'Ignore' -ErrorVariable mockError | Should -BeNullOrEmpty
+                    Get-SqlDscPreferredModule -ErrorAction 'Ignore' -ErrorVariable mockError | Should-BeFalsy
 
-                    $mockError | Should -BeNullOrEmpty
+                    $mockError | Should-BeFalsy
                 }
             }
 
@@ -110,7 +65,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                         $script:localizedData.PreferredModule_ModuleNotFound
                     }
 
-                    { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage $errorMessage
+                    $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
                 }
             }
         }
@@ -128,7 +83,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the correct module' {
-                Get-SqlDscPreferredModule | Should -Be $sqlServerModule
+                Get-SqlDscPreferredModule | Should-Be $sqlServerModule
             }
         }
 
@@ -145,7 +100,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the correct module name' {
-                Get-SqlDscPreferredModule | Should -Be $sqlpsModule
+                Get-SqlDscPreferredModule | Should-Be $sqlpsModule
             }
         }
 
@@ -169,7 +124,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the correct module name' {
-                Get-SqlDscPreferredModule | Should -Be $sqlServerModule
+                Get-SqlDscPreferredModule | Should-Be $sqlServerModule
             }
         }
 
@@ -203,7 +158,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest version of the first default preferred module' {
-                Get-SqlDscPreferredModule | Should -Be $sqlServerModule2
+                Get-SqlDscPreferredModule | Should-Be $sqlServerModule2
             }
         }
 
@@ -227,7 +182,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest version of the first default preferred module' {
-                Get-SqlDscPreferredModule | Should -Be $sqlServerModule2
+                Get-SqlDscPreferredModule | Should-Be $sqlServerModule2
             }
         }
 
@@ -251,7 +206,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest version of the second default preferred module' {
-                Get-SqlDscPreferredModule | Should -Be $sqlpsModule2
+                Get-SqlDscPreferredModule | Should-Be $sqlpsModule2
             }
         }
     }
@@ -264,9 +219,9 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                 }
 
                 It 'Should return $null' {
-                    Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'SilentlyContinue' -ErrorVariable mockError | Should -BeNullOrEmpty
+                    Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'SilentlyContinue' -ErrorVariable mockError | Should-BeFalsy
 
-                    $mockError | Should -HaveCount 1
+                    $mockError | Should-BeCollection -Count 1
                 }
             }
 
@@ -276,9 +231,9 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                 }
 
                 It 'Should return $null' {
-                    Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Ignore' -ErrorVariable mockError | Should -BeNullOrEmpty
+                    Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Ignore' -ErrorVariable mockError | Should-BeFalsy
 
-                    $mockError | Should -BeNullOrEmpty
+                    $mockError | Should-BeFalsy
                 }
             }
 
@@ -292,7 +247,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                         $script:localizedData.PreferredModule_ModuleNotFound
                     }
 
-                    { Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage $errorMessage
+                    $null = { Get-SqlDscPreferredModule -Name 'SqlServer' -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $errorMessage
                 }
             }
         }
@@ -309,7 +264,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the correct module name' {
-                Get-SqlDscPreferredModule -Name 'SqlServer' | Should -Be $sqlServerModule
+                Get-SqlDscPreferredModule -Name 'SqlServer' | Should-Be $sqlServerModule
             }
         }
 
@@ -325,7 +280,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the correct module name' {
-                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should -Be $sqlpsModule
+                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should-Be $sqlpsModule
             }
         }
 
@@ -349,7 +304,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the first preferred module' {
-                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should -Be $sqlServerModule
+                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should-Be $sqlServerModule
             }
         }
 
@@ -398,7 +353,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest first preferred module' {
-                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should -Be $sqlServerModule3
+                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should-Be $sqlServerModule3
             }
 
             Context 'When the environment variable SMODefaultModuleVersion is assigned a module version' {
@@ -412,7 +367,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                     }
 
                     It 'Should return the specified module version' {
-                        Get-SqlDscPreferredModule | Should -Be $sqlServerModule1
+                        Get-SqlDscPreferredModule | Should-Be $sqlServerModule1
                     }
                 }
 
@@ -430,7 +385,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }
@@ -456,7 +411,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest version of the first preferred module' {
-                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should -Be $sqlServerModule2
+                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should-Be $sqlServerModule2
             }
 
             Context 'When the environment variable SMODefaultModuleVersion is assigned a module version' {
@@ -470,7 +425,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                     }
 
                     It 'Should return the specified module version' {
-                        Get-SqlDscPreferredModule | Should -Be $sqlServerModule1
+                        Get-SqlDscPreferredModule | Should-Be $sqlServerModule1
                     }
                 }
 
@@ -488,7 +443,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }
@@ -514,7 +469,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should return the latest version of the second preferred module' {
-                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should -Be $sqlpsModule2
+                Get-SqlDscPreferredModule -Name @('SqlServer', 'SQLPS') | Should-Be $sqlpsModule2
             }
 
             Context 'When the environment variable SMODefaultModuleVersion is assigned a module version' {
@@ -528,7 +483,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                     }
 
                     It 'Should return the specified module version' {
-                        Get-SqlDscPreferredModule | Should -Be $sqlpsModule1
+                        Get-SqlDscPreferredModule | Should-Be $sqlpsModule1
                     }
                 }
 
@@ -546,7 +501,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
                             $script:localizedData.PreferredModule_ModuleVersionNotFound
                         }
 
-                        { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should -Throw -ExpectedMessage ($errorMessage -f $env:SMODefaultModuleVersion)
+                        $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage ($errorMessage -f $env:SMODefaultModuleVersion)
                     }
                 }
             }
@@ -576,9 +531,9 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
         }
 
         It 'Should return the correct module name' {
-            Get-SqlDscPreferredModule -Refresh | Should -Be $sqlServerModule
+            Get-SqlDscPreferredModule -Refresh | Should-Be $sqlServerModule
 
-            Should -Invoke -CommandName Set-PSModulePath -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Set-PSModulePath -Exactly -Scope It -Times 1
         }
     }
 
@@ -601,7 +556,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag 'Public' {
         }
 
         It 'Should return the correct module name' {
-            Get-SqlDscPreferredModule | Should -Be $otherModule
+            Get-SqlDscPreferredModule | Should-Be $otherModule
         }
     }
 }

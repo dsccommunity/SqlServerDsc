@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'New-SqlDscRole' -Tag 'Public' {
     BeforeAll {
         InModuleScope -ScriptBlock {
@@ -99,12 +51,12 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
 
             $result = New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Force
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestRole'
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestRole'
 
-            Should -Invoke -CommandName 'New-Object' -ParameterFilter {
+            Should-Invoke -CommandName 'New-Object' -Exactly -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.ServerRole'
-            } -Exactly -Times 1
+            } -Times 1
         }
 
         It 'Should set the owner when Owner parameter is specified' {
@@ -127,7 +79,7 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
 
             $result = New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Owner 'TestOwner' -Force
 
-            $result.Owner | Should -Be 'TestOwner'
+            $result.Owner | Should-Be 'TestOwner'
         }
 
         It 'Should call Refresh when Refresh parameter is specified' {
@@ -164,7 +116,7 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
 
             New-SqlDscRole -ServerObject $mockServerWithRefresh -Name 'TestRole' -Refresh -Force
 
-            $script:refreshCalled | Should -BeTrue
+            $script:refreshCalled | Should-BeTrue
         }
     }
 
@@ -191,8 +143,8 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
             Mock -CommandName 'Write-Verbose'
 
             # Don't need to mock New-Object here since the command should fail before reaching that point
-            { New-SqlDscRole -ServerObject $mockServerObject -Name 'ExistingRole' -Force } |
-                Should -Throw '*already exists*'
+            $null = { New-SqlDscRole -ServerObject $mockServerObject -Name 'ExistingRole' -Force } |
+                Should-Throw '*already exists*'
         }
     }
 
@@ -233,8 +185,8 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
                 return $mockNewRole
             }
 
-            { New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Force } |
-                Should -Throw -ExpectedMessage '*Failed to create*'
+            $null = { New-SqlDscRole -ServerObject $mockServerObject -Name 'TestRole' -Force } |
+                Should-Throw -ExceptionMessage '*Failed to create*'
         }
     }
 
@@ -252,33 +204,33 @@ Describe 'New-SqlDscRole' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscRole').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscRole').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Owner as a non-mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscRole').Parameters['Owner']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
 
         It 'Should have Force as a non-mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscRole').Parameters['Force']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
 
         It 'Should have Refresh as a non-mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscRole').Parameters['Refresh']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
     }
 }

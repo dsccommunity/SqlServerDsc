@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Invoke-SqlDscQuery' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Invoke-SqlDscQuery' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -91,18 +63,18 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
             It 'Should return results when using PassThru parameter' {
                 $result = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'SELECT * FROM TestTable' -PassThru -Force -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType 'System.Data.DataSet'
-                $result.Tables[0].Rows.Count | Should -BeGreaterOrEqual 3
+                $result | Should-BeTruthy
+                $result | Should-HaveType 'System.Data.DataSet'
+                $result.Tables[0].Rows.Count | Should-BeGreaterThanOrEqual 3
             }
 
             It 'Should return specific results when querying with WHERE clause' {
                 $result = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query "SELECT Name FROM TestTable WHERE Name = 'Test1'" -PassThru -Force -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType 'System.Data.DataSet'
-                $result.Tables[0].Rows.Count | Should -Be 1
-                $result.Tables[0].Rows[0]['Name'] | Should -Be 'Test1'
+                $result | Should-BeTruthy
+                $result | Should-HaveType 'System.Data.DataSet'
+                $result.Tables[0].Rows.Count | Should-Be 1
+                $result.Tables[0].Rows[0]['Name'] | Should-Be 'Test1'
             }
         }
 
@@ -120,9 +92,9 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
             It 'Should execute query when ServerObject is passed through pipeline' {
                 $result = $script:serverObject | Invoke-SqlDscQuery -DatabaseName $script:testDatabaseName -Query 'SELECT COUNT(*) as RecordCount FROM TestTable' -PassThru -Force -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType 'System.Data.DataSet'
-                $result.Tables[0].Rows[0]['RecordCount'] | Should -BeGreaterOrEqual 3
+                $result | Should-BeTruthy
+                $result | Should-HaveType 'System.Data.DataSet'
+                $result.Tables[0].Rows[0]['RecordCount'] | Should-BeGreaterThanOrEqual 3
             }
         }
     }
@@ -138,9 +110,9 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
             It 'Should return results when using PassThru parameter' {
                 $result = Invoke-SqlDscQuery -ServerName $script:mockComputerName -InstanceName $script:mockInstanceName -Credential $script:mockSqlAdminCredential -DatabaseName $script:testDatabaseName -Query 'SELECT Name, Value FROM TestTable ORDER BY ID' -PassThru -Force -ErrorAction 'Stop'
 
-                $result | Should -Not -BeNullOrEmpty
-                $result | Should -BeOfType 'System.Data.DataSet'
-                $result.Tables[0].Rows.Count | Should -BeGreaterOrEqual 3
+                $result | Should-BeTruthy
+                $result | Should-HaveType 'System.Data.DataSet'
+                $result.Tables[0].Rows.Count | Should-BeGreaterThanOrEqual 3
             }
         }
 
@@ -165,21 +137,21 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
 
     Context 'When testing error handling' {
         It 'Should throw error when querying non-existent database' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Query 'SELECT 1' -Force -ErrorAction 'Stop'
-            } | Should -Throw
+            } | Should-Throw
         }
 
         It 'Should throw error when executing invalid SQL query' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'INVALID SQL SYNTAX' -Force -ErrorAction 'Stop'
-            } | Should -Throw
+            } | Should-Throw
         }
 
         It 'Should throw error when querying non-existent table' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'SELECT * FROM NonExistentTable' -Force -ErrorAction 'Stop'
-            } | Should -Throw
+            } | Should-Throw
         }
     }
 
@@ -187,18 +159,18 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
         It 'Should execute query against master database' {
             $result = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'master' -Query 'SELECT name FROM sys.databases WHERE name = ''master''' -PassThru -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'System.Data.DataSet'
-            $result.Tables[0].Rows.Count | Should -Be 1
-            $result.Tables[0].Rows[0]['name'] | Should -Be 'master'
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'System.Data.DataSet'
+            $result.Tables[0].Rows.Count | Should-Be 1
+            $result.Tables[0].Rows[0]['name'] | Should-Be 'master'
         }
 
         It 'Should execute query against msdb database' {
             $result = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'msdb' -Query 'SELECT COUNT(*) as TableCount FROM INFORMATION_SCHEMA.TABLES' -PassThru -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'System.Data.DataSet'
-            $result.Tables[0].Rows[0]['TableCount'] | Should -BeGreaterThan 0
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'System.Data.DataSet'
+            $result.Tables[0].Rows[0]['TableCount'] | Should-BeGreaterThan 0
         }
     }
 
@@ -215,7 +187,7 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
             $finalResult = Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'SELECT COUNT(*) as RecordCount FROM TestTable' -PassThru -Force -ErrorAction 'Stop'
             $finalCount = $finalResult.Tables[0].Rows[0]['RecordCount']
 
-            $finalCount | Should -Be $initialCount
+            $finalCount | Should-Be $initialCount
         }
     }
 }

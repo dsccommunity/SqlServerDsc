@@ -1,83 +1,35 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
     Context 'When testing localized strings' {
         It 'Should have localized string for getting instance from server' {
             InModuleScope -ScriptBlock {
-                $script:localizedData.ManagedComputerInstance_GetFromServer | Should -Not -BeNullOrEmpty
+                $script:localizedData.ManagedComputerInstance_GetFromServer | Should-BeTruthy
             }
         }
 
         It 'Should have localized string for getting instance from object' {
             InModuleScope -ScriptBlock {
-                $script:localizedData.ManagedComputerInstance_GetFromObject | Should -Not -BeNullOrEmpty
+                $script:localizedData.ManagedComputerInstance_GetFromObject | Should-BeTruthy
             }
         }
 
         It 'Should have localized string for getting specific instance' {
             InModuleScope -ScriptBlock {
-                $script:localizedData.ManagedComputerInstance_GetSpecificInstance | Should -Not -BeNullOrEmpty
+                $script:localizedData.ManagedComputerInstance_GetSpecificInstance | Should-BeTruthy
             }
         }
 
         It 'Should have localized string for getting all instances' {
             InModuleScope -ScriptBlock {
-                $script:localizedData.ManagedComputerInstance_GetAllInstances | Should -Not -BeNullOrEmpty
+                $script:localizedData.ManagedComputerInstance_GetAllInstances | Should-BeTruthy
             }
         }
 
         It 'Should have localized string for instance not found error' {
             InModuleScope -ScriptBlock {
-                $script:localizedData.ManagedComputerInstance_InstanceNotFound | Should -Not -BeNullOrEmpty
+                $script:localizedData.ManagedComputerInstance_InstanceNotFound | Should-BeTruthy
             }
         }
     }
@@ -110,36 +62,36 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
         It 'Should use local computer name when ServerName is not provided' {
             $result = Get-SqlDscManagedComputerInstance -InstanceName 'MSSQLSERVER'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
-            Should -Invoke -CommandName Get-ComputerName -Exactly -Times 1
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -ParameterFilter {
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
+            Should-Invoke -CommandName Get-ComputerName -Exactly -Times 1
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -ParameterFilter {
                 $ServerName -eq 'LocalServer'
-            } -Exactly -Times 1
+            } -Times 1
         }
 
         It 'Should return specific instance when InstanceName is provided' {
             $result = Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'MSSQLSERVER'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1
         }
 
         It 'Should return all instances when InstanceName is not provided' {
             $result = Get-SqlDscManagedComputerInstance -ServerName 'TestServer'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -HaveCount 2
-            Should -Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1
+            $result | Should-BeTruthy
+            $result | Should-BeCollection -Count 2
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1
         }
 
         It 'Should throw terminating error when instance does not exist' {
-            { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should -Throw -ExpectedMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
+            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should-Throw -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
         }
 
         It 'Should throw terminating error with correct error record properties when instance does not exist' {
-            { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should -Throw -ErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
+            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
         }
     }
 
@@ -163,18 +115,18 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
         It 'Should return specific instance from managed computer object' {
             $result = $mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'MSSQLSERVER'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
+            $result | Should-BeTruthy
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance'
         }
 
         It 'Should return all instances from managed computer object' {
             $result = $mockManagedComputerObject | Get-SqlDscManagedComputerInstance
 
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
         }
 
         It 'Should throw terminating error when instance does not exist using pipeline' {
-            { $mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' } | Should -Throw -ExpectedMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
+            $null = { $mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' } | Should-Throw -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
         }
     }
 
@@ -191,8 +143,8 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have the correct parameters in parameter set ByManagedComputerObject' -ForEach @(
@@ -207,21 +159,21 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
     Context 'When parameter properties are validated' {
         It 'Should have ManagedComputerObject as a pipeline parameter' {
             $parameterInfo = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').Parameters['ManagedComputerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should -BeTrue
+            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have ManagedComputerObject as a mandatory parameter in ByManagedComputerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').Parameters['ManagedComputerObject']
             $parameterSetAttribute = $parameterInfo.Attributes | Where-Object -FilterScript { $_.ParameterSetName -eq 'ByManagedComputerObject' }
-            $parameterSetAttribute.Mandatory | Should -BeTrue
+            $parameterSetAttribute.Mandatory | Should-BeTrue
         }
     }
 }

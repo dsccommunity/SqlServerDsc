@@ -1,48 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-}
-
 Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -61,8 +19,8 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
@@ -70,25 +28,25 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
         It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentAlert').Parameters['ServerObject']
             $serverObjectParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $serverObjectParameterSet.IsMandatory | Should -BeTrue
+            $serverObjectParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have AlertObject as a mandatory parameter in AlertObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentAlert').Parameters['AlertObject']
             $alertObjectParameterSet = $parameterInfo.ParameterSets['AlertObject']
-            $alertObjectParameterSet.IsMandatory | Should -BeTrue
+            $alertObjectParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should support ShouldProcess' {
             $commandInfo = Get-Command -Name 'Remove-SqlDscAgentAlert'
-            $commandInfo.Parameters.ContainsKey('WhatIf') | Should -BeTrue
-            $commandInfo.Parameters.ContainsKey('Confirm') | Should -BeTrue
+            $commandInfo.Parameters.ContainsKey('WhatIf') | Should-BeTrue
+            $commandInfo.Parameters.ContainsKey('Confirm') | Should-BeTrue
         }
 
         It 'Should have ConfirmImpact set to High' {
             $commandInfo = Get-Command -Name 'Remove-SqlDscAgentAlert'
-            $commandInfo.Parameters['WhatIf'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should -Not -BeNullOrEmpty
-            $commandInfo.Parameters['Confirm'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should -Not -BeNullOrEmpty
+            $commandInfo.Parameters['WhatIf'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should-BeTruthy
+            $commandInfo.Parameters['Confirm'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should-BeTruthy
         }
     }
 
@@ -122,7 +80,7 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
         It 'Should remove alert successfully' {
             $null = Remove-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -Force
 
-            Should -Invoke -CommandName 'Get-AgentAlertObject' -Times 1 -Exactly
+            Should-Invoke -CommandName 'Get-AgentAlertObject' -Exactly -Times 1
         }
 
         It 'Should refresh server object when Refresh is specified' {
@@ -177,7 +135,7 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
         It 'Should not throw error when alert does not exist' {
             $null = Remove-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'NonExistentAlert' -Force
 
-            Should -Invoke -CommandName 'Get-AgentAlertObject' -Times 1 -Exactly
+            Should-Invoke -CommandName 'Get-AgentAlertObject' -Exactly -Times 1
         }
     }
 
@@ -213,11 +171,11 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should throw correct error when removal fails' {
             $errorRecord = { Remove-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -Force } |
-                Should -Throw -PassThru
+                Should-Throw
 
-            $errorRecord.Exception.Message | Should -BeLike '*Failed to remove*TestAlert*'
-            $errorRecord.Exception | Should -BeOfType [System.InvalidOperationException]
-            $errorRecord.FullyQualifiedErrorId | Should -Be 'RSAA0005,Remove-SqlDscAgentAlert'
+            $errorRecord.Exception.Message | Should-BeLikeString '*Failed to remove*TestAlert*'
+            $errorRecord.Exception | Should-HaveType ([System.InvalidOperationException])
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'RSAA0005,Remove-SqlDscAgentAlert'
         }
     }
 

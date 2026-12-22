@@ -7,6 +7,506 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Set-SqlDscDatabaseDefaultFileGroup`
+  - Set the default filegroup for row data or FILESTREAM data in a database.
+    ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
+  - Check the filegroup flags after confirmation so that a change from
+    another connection during the prompt does not cause a skipped write.
+- `Set-SqlDscDatabaseDefaultFullTextCatalog`
+  - Set the default full-text catalog for a database.
+    ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
+  - The command refreshes the catalog flags after confirmation and after
+    a change, even without `-Refresh`. If the refresh fails after a successful
+    write, the command reports `SSDDF0006`.
+- DSC_SqlRS
+  - Added the optional parameter `DatabaseName` to configure a custom-named or
+    existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
+    Catalog existence is checked for both explicitly configured and automatically
+    derived database names before any catalog-creation script is executed. The
+    resource fails closed when the SQL login cannot safely determine absence.
+    Existing databases must contain the core Reporting Services catalog schema;
+    incomplete or unverifiable databases are preserved rather than recreated.
+    When an existing catalog requires scale-out activation, the resource now
+    reports the waiting server and the initialized member that must add it.
+- SqlServerDsc
+  - Clarified how to discard unused test output. The style checker now
+    flags uncaptured `Should-Throw` results.
+  - Documented in `.github/instructions/README.md` why the PowerShell
+    instructions set the error action preference before a command that
+    must stop its calling function on failure.
+  - Clarified how agents set up the build environment and when to use
+    `-ResolveDependency` to install missing project dependencies.
+  - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
+    `.github/instructions/` that match each file's path.
+    Added the `pester-unit-tests` skill to review, write, and update unit
+    tests. Its static checker reports style issues without running the tests.
+  - Clarified that `.build/README.md` covers only scripts in `.build/` and
+    specified when agents should update it.
+  - Added guidance for writing documentation in ASD-STE100 Simplified
+    Technical English, including resource descriptions and parameter help
+    for MOF-based and class-based resources. The guidance covers how to
+    document the minimum permissions for each operation.
+    ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
+  - Added adapted resource manifest generation to the build pipeline.
+  - Integration tests now share the _DscResource.Test_ import during
+    discovery. Command tests require `TEST_CONFIGURATION` to select and
+    install the _SqlServer_ version during discovery. They share the
+    _SqlServerDsc_ and preferred SQL module imports at run time. Resource
+    tests that use the LCM share setup and cleanup. Updated the templates
+    and instructions for the latest stable release of _Pester_.
+    ([issue #2492](https://github.com/dsccommunity/SqlServerDsc/issues/2492))
+  - Log ISO mount, volume, and drive details in the SQL Server command
+    integration tests to help diagnose missing drive letters in CI.
+- SqlSetup
+  - `Get-TargetResource` now returns the failover cluster group name, network
+    name and IP address of an Analysis Services-only failover cluster instance,
+    from the cluster resource of its Analysis Services service, so that
+    `Test-TargetResource` can evaluate the `FailoverCluster*` parameters when
+    `Features` contains `AS` and no clustered Database Engine is installed. It
+    connects to such an instance through the virtual network name of the
+    cluster resource, without an instance name, and does not connect when the
+    configured network name does not match it.
+    ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
+- SqlRS
+  - Added parameter `StatementTimeout` to configure the SQL connection and query
+    timeout used when creating the Reporting Services databases.
+    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
+
+### Fixed
+
+- `Get-SqlDscDatabase`
+  - **Refresh** now updates filegroup and full-text catalog properties for
+    each accessible database in the result. This includes changes to the
+    default filegroup or full-text catalog made through another connection.
+    If the catalog refresh fails, the command warns and returns the database.
+- Set-SqlDscStartupParameter
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
+- DSC_SqlRS
+  - Honor `StatementTimeout` during desired-state catalog and metadata checks.
+  - Preserve existing URL reservations during catalog or endpoint changes when
+    URL reservation parameters are omitted.
+  - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
+  - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
+  - Clarify marker-table checks and metadata permissions for existing catalogs.
+  - Verify SQL connectivity and catalog existence on every desired-state test.
+  - Preserve initialized catalog names when `DatabaseName` is omitted, while
+    continuing to check connectivity and catalog existence.
+  - Detect SQL server and instance changes even when the catalog name is unchanged.
+  - Preserve initialized instances by refusing to create a missing target catalog.
+- SqlReplication
+  - Wait for SQL Agent readiness under the resource execution identity before
+    configuring distribution, including both instances for remote distribution.
+    Wait for Agent XPs availability before calling the Agent startup check.
+    Fail before replication changes when readiness cannot be established.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
+  - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
+    when distribution is absent.
+- SqlServerDsc
+  - Unit and integration tests now discard unused `Should-Throw` results.
+    This keeps the error records out of the test results so that export
+    does not try to access resources after cleanup.
+    ([issue #2550](https://github.com/dsccommunity/SqlServerDsc/issues/2550))
+  - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
+    in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
+    reduce intermittent failures with registry error 1018.
+    ([issue #2532](https://github.com/dsccommunity/SqlServerDsc/issues/2532))
+  - Wait for mounted integration media to expose a drive letter and accessible
+    setup.exe before exporting the ISO drive path.
+    ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
+  - Download SQL Server Developer ISOs directly in integration prerequisites
+    so an unresponsive media bootstrapper cannot block the test matrix.
+  - Restore build dependencies from the configured repository so that
+    PSResourceGet does not look for PSGallery modules in Microsoft Artifact
+    Registry.
+  - Use PSResourceGet with PSGallery to install the SqlServer module for
+    documentation generation in Azure Pipelines.
+  - Restore the pinned SqlServer modules from PSGallery in integration tests
+    and preserve the Reporting Services test skips on AppVeyor.
+  - Several integration tests wrongly said that the command `Test-DscConfiguration`
+    return `$true` when it is in fact return the string value `'True'`.
+  - Some integration tests still wasn't converted correctly to Pester 6 syntax
+  - Limited integration jobs to 120 minutes so stalled media downloads do not
+    occupy a Microsoft-hosted agent for approximately six hours.
+    ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
+  - `Test-ShouldRunDscResourceIntegrationTests.ps1` now selects the DSC
+    resource integration tests when a file under `tests/Integration/Resources/`
+    changes or when `Pester.BeforeContainer.ps1` changes in `tests/` or
+    `tests/Integration/`. This applies even if no source files change.
+- SqlSetup
+  - The test for the Replication feature now also treats the registry value
+    `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
+    as installed, so the feature is no longer reported as missing after a
+    successful install.
+    ([issue #1232](https://github.com/dsccommunity/SqlServerDsc/issues/1232))
+  - `Test-TargetResource` now returns `$false` for the setup actions `AddNode`,
+    `InstallFailoverCluster` and `CompleteFailoverCluster` with Analysis Services
+    as the desired feature (without `SQLENGINE`) when the Analysis Services
+    instance is not clustered, including when no `FailoverCluster*` parameters
+    are passed. Before, a standalone Analysis Services instance was reported
+    as in the desired state.
+    ([issue #2510](https://github.com/dsccommunity/SqlServerDsc/issues/2510))
+- DSC_SqlRS and DSC_SqlWindowsFirewall
+  - Fixed a duplicated word in localized `TestFailedAfterSet` messages.
+- SqlWindowsFirewall
+  - The resource now recognizes the standalone SQL Server Reporting Services
+    (SQL Server 2017 and later) on the default instance, which uses the service
+    name `SQLServerReportingServices`, so the feature `RS` firewall rules are
+    created and verified.
+    ([issue #1412](https://github.com/dsccommunity/SqlServerDsc/issues/1412))
+  - Fixed `Ensure = 'Absent'` to remove rules for the requested features, keep
+    the shared SQL Server Browser rule, and report compliance only when all
+    targeted rules are gone
+    ([issue #1276](https://github.com/dsccommunity/SqlServerDsc/issues/1276)).
+- SqlServerDsc
+  - Updated unit test mocks for compatibility with Pester 6 (`6.0.0`):
+    added forwarding default mocks so cmdlet calls that no longer
+    fall through to the real command in Pester 6 behave as before, added a
+    `$null` default mock for `Get-RegistryPropertyValue` and a default
+    `Get-PrimaryReplicaServerObject` mock, and merged a duplicate `AfterAll`
+    block.
+- SqlScript
+  - Fixed logic in `Get-TargetResource` and `Set-TargetResource` to throw an error
+    when the SQL script file is missing, instead of incorrectly reporting success
+    or using a null variable.
+  - Fixed `Test-TargetResource` to return `$false` (instead of throwing) when
+    the SQL script file is missing, enabling `DependsOn` scenarios where the file
+    is created at runtime.
+- SqlDatabase
+  - Fixed logic in `Set-SqlDscDatabaseProperty` so pipeline input is properly
+    handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
+- SqlRole
+  - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
+- SqlSetup
+  - `Get-TargetResource` no longer connects to Analysis Services when `AS` is
+    not one of the desired features, so `Test-TargetResource` and
+    `Set-TargetResource` no longer fail when Analysis Services is installed
+    but its service is stopped or disabled. ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+  - `Get-TargetResource` now also reads the Database Engine properties
+    (connecting to the instance for service accounts, TempDB and sysadmin
+    members) only when `SQLENGINE` is one of the desired features, so
+    installing or testing other features no longer fails when the Database
+    Engine is installed but its service is stopped or disabled. A failover
+    cluster still reads them to compare the cluster parameters.
+    ([issue #1375](https://github.com/dsccommunity/SqlServerDsc/issues/1375))
+- SqlSecureConnection
+  - Re-enabled the integration tests for SQL Server 2025. The test helper
+    `New-SQLSelfSignedCertificate` now adds `localhost` to the certificate
+    subject alternative names so the connection to `localhost` after the
+    service restart passes certificate name validation ([issue #2440](https://github.com/dsccommunity/SqlServerDsc/issues/2440)).
+  - Fixed the private key permission evaluation and setting for certificates
+    whose private key is stored by a CNG key storage provider. The obsolete
+    property `PrivateKey` returns `$null` for such a key, so the key is now
+    read using the method `GetRSAPrivateKey()` and is found in the folder
+    `Microsoft\Crypto\Keys` ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+    Added integration tests that apply the resource with a certificate stored
+    by a legacy CSP and by a CNG key storage provider on SQL Server 2019 and
+    later.
+  - Now throws an error before changing the encryption settings, any
+    permission or the service when the private key file of the certificate
+    cannot be found, instead of resolving the path to the key folder itself
+    ([issue #2087](https://github.com/dsccommunity/SqlServerDsc/issues/2087)).
+- SqlEndpoint
+  - Fixed `Test-TargetResource` so it only evaluates the parameters `Port`
+    and `IpAddress` when they are specified. Their default values are only
+    used when the endpoint is created, so an endpoint that listens on another
+    port or IP address no longer reports that it is not in the desired state
+    when the parameters are left out ([issue #1099](https://github.com/dsccommunity/SqlServerDsc/issues/1099)).
+- SqlAGListener
+  - Fixed `Get-TargetResource` to report the listener as absent instead of
+    throwing when its availability group does not exist. `Test-TargetResource`
+    now returns `$true` for `Ensure = 'Absent'` and `$false` for
+    `Ensure = 'Present'` in this case
+    ([issue #1708](https://github.com/dsccommunity/SqlServerDsc/issues/1708)).
+  - Fixed `Get-TargetResource` to return the port as `0` instead of throwing
+    when SMO returns `-1` as the port number of the listener, so the resource
+    can set the port again ([issue #1360](https://github.com/dsccommunity/SqlServerDsc/issues/1360)).
+
+### Changed
+
+- SqlReplication
+  - Updated unit test names and formatting. Tests now specify the script
+    scope for shared test parameters. Each `Should-Invoke` assertion
+    now checks the exact call count for the current test. Remote setup tests
+    check total and per-server connection counts. SQL Agent tests
+    use localized messages for pending inspection and invalid state errors.
+    New tests verify that `Wait-SqlReplicationAgent` rejects a null result,
+    multiple tables, an empty table, or multiple rows without retrying.
+    Tests verify that all four distribution keys exist and have `$null`
+    values when distribution is absent. They also verify that
+    `Test-TargetResource` returns `$false` for a remote request when the
+    distributor is local.
+    The SQL Server 2022 test verifies the connection type and
+    instance name with the stub in `SMO.cs`.
+    Tests now discard unused error records from `Should-Throw` so they
+    do not appear in the test output.
+  - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
+    `BeforeEach` into each affected `It` block. Unit tests enable strict mode
+    version 1.0 before calling the functions under test in `InModuleScope`.
+    SQL Agent readiness scenarios have separate `Context` blocks with
+    `BeforeAll` mocks for local timeouts and remote access failures. Tests
+    restore the previous value of `SqlServerDscCI` during cleanup.
+- SqlAudit
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
+- SqlRS
+  - Updated the resource README with guidance on choosing a catalog,
+    granting SQL permissions, planning restarts, and resolving setup errors.
+- SqlServerDsc
+  - Updated `CONTRIBUTING.md` to explain when to use `Write-Error` in
+    public commands and why a caller can continue after a command calls
+    `$PSCmdlet.ThrowTerminatingError()`.
+    ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
+  - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
+    Unit tests now share SMO stub types during discovery and import
+    _CommonTestHelper_ before each file runs. Test folders that use one
+    module set the default module for _Pester_ commands.
+    MOF resource unit tests now run from `tests/Unit/DSCResources`.
+    Each resource test file uses `Get-Module` to locate the built resource,
+    imports it, and sets the _Pester_ defaults in `BeforeAll`.
+    Each unit test file restores the previous value of `SqlServerDscCI`.
+  - Bump GitHub actions checkout to v7
+  - Bump action Stale to v11
+  - Bump codeql-action/upload-sarif to v4.39.1
+  - Update tests to Pester 6 syntax where supported.
+  - Moved the repository instructions to `AGENTS.md` and updated the test
+    guidelines and examples to use Pester 6 syntax.
+    The updated _Pester_ rules allow multiple `Describe` blocks per test file.
+    DSC resource integration tests typically use one block per file.
+    The guidelines now specify `Should-NotInvoke` for zero matching calls.
+    They also explain how to check localized errors and errors from mocks,
+    and exclude test files from _PSScriptAnalyzer_ reviews.
+    Clarified that only production code requires message localization.
+    Clarified that the 120-character guideline applies to all PowerShell
+    code and that readability takes priority.
+    The unit test requirement applies to production code in `source/`.
+    Use temporary inputs to verify code outside `source/`.
+  - Removed the `gh` workflow for issues and comments from `AGENTS.md`
+    ([issue #2523](https://github.com/dsccommunity/SqlServerDsc/issues/2523)).
+  - Excluded `.agents/` and `.github/instructions/` from _markdownlint_
+    checks in _VS Code_ and `markdownlint-cli2`.
+  - Added Windows user credential format guidance to the credential overview
+    documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
+- SqlScript
+  - Added integration test configuration that creates script files and executes
+    the resource in a single configuration using `DependsOn`.
+- SqlLogin
+  - Added parameter `Sid` to allow setting the sid of the new login. ([issue #1470](https://github.com/dsccommunity/SqlServerDsc/issues/1470))
+
+## [17.5.1] - 2026-02-05
+
+### Added
+
+- SqlServerDsc
+  - Added private functions `ConvertTo-SqlString` and `ConvertTo-EscapedQueryString`
+    to safely escape T-SQL string literals and query arguments
+    ([issue #2442](https://github.com/dsccommunity/SqlServerDsc/issues/2442)).
+- DSC_SqlReplication
+  - Updated `Install-RemoteDistributor` to escape T-SQL arguments for SQL Server
+    2025 to prevent SQL injection and ensure proper password redaction
+    ([issue #2442](https://github.com/dsccommunity/SqlServerDsc/issues/2442)).
+
+### Changed
+
+- SqlServerDsc
+  - Updated Pester test guidance in AI instructions in community style guidelines.
+  - Added SChannelDsc as a required module for integration tests and enabled the
+    prerequisites tests `Ensure TLS 1.2 is enabled`  ([issue #2441](https://github.com/dsccommunity/SqlServerDsc/issues/2441)).
+- `SqlLogin`
+  - Added parameter `Language` to allow setting the default language used by the
+    login.
+
+## [17.5.0] - 2026-01-30
+
+### Changed
+
+- SqlServerDsc.Common
+  - Moved functions into individual files and use ModuleBuilder to assemble.
+- SqlServerDsc
+  - Refactor integration tests for _SQL Server Reporting Services_ and _Power BI_
+    _Report Server_ ([issue #2431](https://github.com/dsccommunity/SqlServerDsc/issues/2431)).
+  - `Connect-Sql` create connection and server objects as per documentation.
+  - `Invoke-SqlDscQuery` remove disconnect as there is not an explicit connect.
+  - Add SQL Server 2025 to integration tests ([issue #2427](https://github.com/dsccommunity/SqlServerDsc/issues/2427)).
+
+### Fixed
+
+- SqlServerDsc
+  - Fixed PowerShell Gallery badge URL in `README.md` to correctly show
+    prereleases ([issue `#2437`](https://github.com/dsccommunity/SqlServerDsc/issues/2437)).
+
+## [17.4.0] - 2026-01-19
+
+### Added
+
+- SqlRSSetup
+  - Added DSCv3 integration tests to verify compatibility with DSCv3
+    ([issue #2403](https://github.com/dsccommunity/SqlServerDsc/issues/2403)).
+- Added public command `Set-SqlDscRSDatabaseTimeout` to set the database logon
+  timeout and/or query timeout for SQL Server Reporting Services or Power BI
+  Report Server. Supports setting `LogonTimeout`, `QueryTimeout`, or both via
+  parameter sets. Uses the `SetDatabaseLogonTimeout` and `SetDatabaseQueryTimeout`
+  WMI methods.
+- Added public commands `Start-SqlDscRSWindowsService`, `Stop-SqlDscRSWindowsService`,
+  `Start-SqlDscRSWebService`, and `Stop-SqlDscRSWebService` to manage Reporting
+  Services Windows and web services using the `SetServiceState` WMI method.
+- SqlServerDsc
+  - Added class `ReportServerUri` to represent URLs returned by the
+    `GetReportServerUrls` CIM method on `MSReportServer_Instance`.
+- Added public command `Get-SqlDscRSUrl` to get the Report Server URLs for
+  SQL Server Reporting Services or Power BI Report Server. This command
+  invokes the `GetReportServerUrls` CIM method on `MSReportServer_Instance`
+  and returns an array of `ReportServerUri` objects containing the instance
+  name, application name, and URL for each configured URL.
+- Added public command `Get-SqlDscRSConfigFile` to get the RsReportServer.config
+  configuration file for SQL Server Reporting Services (SSRS) or Power BI
+  Report Server (PBIRS) as an XML document object. Supports three parameter
+  sets: `ByInstanceName` (looks up path via registry), `ByConfiguration`
+  (accepts pipeline input from `Get-SqlDscRSSetupConfiguration`), and `ByPath`
+  (reads from a direct file path). The returned XML object supports standard
+  XML navigation and XPath queries for accessing configuration settings.
+- Added public command `Get-SqlDscRSLogPath` to get the log file folder path
+  for SQL Server Reporting Services or Power BI Report Server. Returns the
+  ErrorDumpDirectory from the instance's setup configuration, which can be
+  used with `Get-ChildItem` and `Get-Content` to access service logs, portal
+  logs, and memory dumps.
+- Added public command `Get-SqlDscRSExecutionLog` to query execution log entries
+  from the `ExecutionLog3` view in the report server database. Supports filtering
+  by date range, user name, report path, and maximum rows. Includes connection
+  parameters **Credential**, **LoginType**, **Encrypt**, and **StatementTimeout**.
+- Added public command `Test-SqlDscRSAccessible` to verify that SQL Server
+  Reporting Services or Power BI Report Server web sites are accessible.
+  Supports both CIM configuration input (with dynamic `-Site` parameter) and
+  explicit URIs. Includes retry logic and optional detailed output with HTTP
+  status codes.
+- Added post-initialization integration tests for RS commands
+  (`Post.Initialization.RS.Integration.Tests.ps1`) to verify that SSRS and
+  PBIRS sites are fully accessible after `Initialize-SqlDscRS` runs.
+- Added public command `Request-SqlDscRSDatabaseScript` to generate T-SQL scripts
+  for creating report server databases. Wraps the `GenerateDatabaseCreationScript`
+  CIM method and supports configuring database name, language (LCID), and
+  SharePoint mode ([issue #2017](https://github.com/dsccommunity/SqlServerDsc/issues/2017)).
+- Added public command `Request-SqlDscRSDatabaseRightsScript` to generate T-SQL
+  scripts for granting permissions on report server databases. Wraps the
+  `GenerateDatabaseRightsScript` CIM method and supports configuring database
+  name, user name, remote connections, and Windows/SQL authentication types
+  ([issue #2019](https://github.com/dsccommunity/SqlServerDsc/issues/2019)).
+- Added public command `Set-SqlDscRSDatabaseConnection` to set
+  the report server database connection for SQL Server Reporting Services or
+  Power BI Report Server. Wraps the `SetDatabaseConnection` CIM method and
+  supports Windows, SQL Server, and Service Account authentication types
+  ([issue #2021](https://github.com/dsccommunity/SqlServerDsc/issues/2021)).
+- Added public command `Set-SqlDscRSVirtualDirectory` to set the virtual directory
+  for Reporting Services applications. Wraps the `SetVirtualDirectory` CIM method
+  and supports ReportServerWebService, ReportServerWebApp, and ReportManager
+  applications ([issue #2015](https://github.com/dsccommunity/SqlServerDsc/issues/2015)).
+- Added public commands `Get-SqlDscRSUrlReservation`, `Add-SqlDscRSUrlReservation`,
+  `Remove-SqlDscRSUrlReservation`, and `Set-SqlDscRSUrlReservation` to manage
+  URL reservations for SQL Server Reporting Services or Power BI Report Server.
+  These commands wrap the `ListReservedUrls`, `ReserveUrl`, and `RemoveURL` CIM
+  methods respectively. The `Set-SqlDscRSUrlReservation` command provides a
+  declarative approach to set URL reservations to an exact list, removing any
+  existing reservations not in the specified list
+  ([issue #2016](https://github.com/dsccommunity/SqlServerDsc/issues/2016))
+  ([issue #2024](https://github.com/dsccommunity/SqlServerDsc/issues/2024)).
+- Added public command `Get-SqlDscRSConfiguration` to retrieve the
+  `MSReportServer_ConfigurationSetting` CIM instance for SQL Server Reporting
+  Services or Power BI Report Server. Supports auto-detection of the Reporting
+  Services version or explicit version specification. The returned CIM instance
+  can be piped to `Enable-SqlDscRsSecureConnection` or `Disable-SqlDscRsSecureConnection`
+  ([issue #2022](https://github.com/dsccommunity/SqlServerDsc/issues/2022)).
+- Added public command `Get-SqlDscRSWebPortalApplicationName` to get the
+  Reporting Services web portal application name based on the SQL Server
+  version. Returns 'ReportServerWebApp' for SQL Server 2016 (version 13) and
+  later, or 'ReportManager' for earlier versions. Accepts the setup configuration
+  object from `Get-SqlDscRSSetupConfiguration` via pipeline.
+- Added public command `Enable-SqlDscRsSecureConnection` to enable secure
+  connection for SQL Server Reporting Services or Power BI Report Server by
+  setting the secure connection level to 1. Accepts the configuration CIM
+  instance from pipeline, supports `-WhatIf`/`-Confirm`, and `-PassThru` to
+  return the configuration object
+  ([issue #2022](https://github.com/dsccommunity/SqlServerDsc/issues/2022)).
+- Added public command `Disable-SqlDscRsSecureConnection` to disable secure
+  connection for SQL Server Reporting Services or Power BI Report Server by
+  setting the secure connection level to 0. Accepts the configuration CIM
+  instance from pipeline, supports `-WhatIf`/`-Confirm`, and `-PassThru` to
+  return the configuration object
+  ([issue #2023](https://github.com/dsccommunity/SqlServerDsc/issues/2023)).
+- Added private function `Invoke-RsCimMethod` to invoke CIM methods on Reporting
+  Services configuration instances with consistent error handling. This function
+  is used by `Enable-SqlDscRsSecureConnection`, `Disable-SqlDscRsSecureConnection`,
+  and the `SqlRS` resource.
+  - Added parameters `RetryCount`, `RetryDelaySeconds`, and `SkipRetry` to provide
+    configurable retry behavior for transient CIM method failures. By default,
+    retries up to 3 times with 30-second delays. Handles both HRESULT failures
+    and exceptions from `Invoke-CimMethod`. Collects unique errors across retry
+    attempts with attempt number prefixes for comprehensive error reporting.
+- `Invoke-ReportServerSetupAction`
+  - Now uses `Format-Path` with `-ExpandEnvironmentVariable` to expand environment
+    variables in all path parameters (`MediaPath`, `LogPath`, `InstallFolder`)
+    ([issue #2085](https://github.com/dsccommunity/SqlServerDsc/issues/2085)).
+- Added public command `Get-SqlDscServerProtocolTcpIp` to retrieve TCP/IP address
+  group information for SQL Server instances. Returns `ServerIPAddress` objects
+  containing port configuration including `TcpPort`, `TcpDynamicPorts`, `Enabled`,
+  and `Active` properties. Supports filtering by specific IP address group name
+  and accepts pipeline input from `Get-SqlDscServerProtocol`.
+- `SqlResourceBase`
+  - Added `Protocol` property to specify the network protocol (`tcp`, `np`, `lpc`)
+    when connecting to SQL Server instances
+    ([issue #2041](https://github.com/dsccommunity/SqlServerDsc/issues/2041)).
+  - Added `Port` property to specify the TCP port number when connecting to SQL
+    Server instances
+    ([issue #2041](https://github.com/dsccommunity/SqlServerDsc/issues/2041)).
+- `Connect-SqlDscDatabaseEngine`
+  - Added `Protocol` parameter to specify the network protocol when connecting.
+  - Added `Port` parameter to specify the TCP port number when connecting.
+    Connection strings now support the format `[protocol:]hostname[\instance][,port]`.
+- `SqlDatabase`
+  - Added new class-based resource to create, modify, or remove databases on a
+    SQL Server instance. Supports a comprehensive set of database properties
+    that can be configured with `Set-SqlDscDatabaseProperty`
+    ([issue #2174](https://github.com/dsccommunity/SqlServerDsc/issues/2174)).
+  - Added DSCv3 integration tests to verify compatibility with DSCv3
+    ([issue #2403](https://github.com/dsccommunity/SqlServerDsc/issues/2403)).
+- `Install-SqlDscServer`
+  - Added parameter `AllowDqRemoval` to the `Upgrade` parameter set
+    ([issue #2155](https://github.com/dsccommunity/SqlServerDsc/issues/2155)).
+- `Test-SqlDscIsSupportedFeature`
+  - Added DQ, DQC, and MDS features as discontinued starting with SQL Server 2025
+    (17.x) and later versions ([issue #2380](https://github.com/dsccommunity/SqlServerDsc/issues/2380)).
+- Added public command `Get-SqlDscRSPackage` to retrieve package information for
+  SQL Server Reporting Services or Power BI Report Server. Supports getting version
+  information from an executable file
+  ([issue #2082](https://github.com/dsccommunity/SqlServerDsc/issues/2082)).
+- Added public command `Get-SqlDscBackupFileList` to read the list of database
+  files contained in a SQL Server backup file. Useful for planning file
+  relocations during restore operations ([issue #2026](https://github.com/dsccommunity/SqlServerDsc/issues/2026)).
+- Added public command `Test-SqlDscBackupFile` to verify the integrity of a
+  SQL Server backup file ([issue #2026](https://github.com/dsccommunity/SqlServerDsc/issues/2026)).
+- Added public command `Restore-SqlDscDatabase` to restore SQL Server databases
+  from backup files. Supports full, differential, transaction log, and file
+  restores with options for file relocation (both simple path-based and
+  explicit RelocateFile objects), point-in-time recovery, NoRecovery/Standby
+  modes, and various performance tuning options ([issue #2026](https://github.com/dsccommunity/SqlServerDsc/issues/2026)).
+- Added public command `Backup-SqlDscDatabase`. Supports full, differential,
+  and transaction log backups with options for compression, copy-only, checksum,
+  and retention ([issue #2365](https://github.com/dsccommunity/SqlServerDsc/issues/2365)).
+- Added public command `Invoke-SqlDscScalarQuery` to execute scalar queries using
+  `Server.ConnectionContext.ExecuteScalar()`. Server-level, lightweight execution
+  that does not require any database to be online
+  ([issue #2423](https://github.com/dsccommunity/SqlServerDsc/issues/2423)).
+- Added public command `Get-SqlDscDateTime` to retrieve current date and time from
+  SQL Server instance. Supports multiple T-SQL date/time functions to eliminate
+  clock-skew and timezone issues between client and server
+  ([issue #2423](https://github.com/dsccommunity/SqlServerDsc/issues/2423)).
+- Added public command `Backup-SqlDscDatabase` to perform database backups using
+  SMO's `Microsoft.SqlServer.Management.Smo.Backup` class. Supports full,
+  differential, and transaction log backups with options for compression,
+  copy-only, checksum, and retention. Accepts both Server and Database objects
+  via pipeline
+  ([issue #2365](https://github.com/dsccommunity/SqlServerDsc/issues/2365)).
 - `Set-SqlDscServerPermission`
   - Added integration tests for negative test scenarios including invalid
     permission names and non-existent principals.
@@ -24,13 +524,269 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SMO `Database.SetOffline()`. Supports Server and Database pipeline input;
   includes `Force` to disconnect active users
   ([issue #2192](https://github.com/dsccommunity/SqlServerDsc/issues/2192)).
+- `Remove-SqlDscLogin`
+  - Added parameter `-KillActiveSessions` to automatically terminate any active
+    sessions for a login before dropping it
+    ([issue #2372](https://github.com/dsccommunity/SqlServerDsc/issues/2372)).
+- `Invoke-SetupAction`
+  - Added parameter `AllowDqRemoval` for the `Upgrade` action to allow removal
+    of Data Quality (DQ) Services during upgrade to SQL Server 2025 (17.x) and
+    later versions.
+  - Now outputs setup progress when `-Verbose` is passed by using `/QUIETSIMPLE`
+    instead of `/QUIET`.
+- `SqlResourceBase`
+  - Added the method `ConvertToSmoEnumType()` to convert string values to SMO
+    enum types at runtime. This method can be used by all resources inheriting
+    from `SqlResourceBase` and supports a default namespace parameter to avoid
+    repeating the full type name
+    ([issue #2174](https://github.com/dsccommunity/SqlServerDsc/issues/2174)).
+- Added public command `Initialize-SqlDscImage` to prepare a SQL Server image
+  for later configuration with `Complete-SqlDscImage`. Extracted from
+  `Install-SqlDscServer` PrepareImage parameter set
+  ([issue #2396](https://github.com/dsccommunity/SqlServerDsc/issues/2396)).
+- Added public command `Update-SqlDscServerEdition` to upgrade the edition of an
+  existing SQL Server instance using the EditionUpgrade setup action
+  ([issue #2393](https://github.com/dsccommunity/SqlServerDsc/issues/2393)).
+- Added public command `Update-SqlDscServer` to upgrade an existing SQL Server
+  instance to a newer version using the Upgrade setup action
+  ([issue #2394](https://github.com/dsccommunity/SqlServerDsc/issues/2394)).
+- Added public command `Initialize-SqlDscFailoverCluster` to prepare a failover
+  cluster node for later completion with `Complete-SqlDscFailoverCluster`.
+  Extracted from `Install-SqlDscServer` PrepareFailoverCluster parameter set
+  ([issue #2395](https://github.com/dsccommunity/SqlServerDsc/issues/2395)).
+- Added public command `Install-SqlDscFailoverCluster` to install SQL Server in
+  a failover cluster configuration. Extracted from `Install-SqlDscServer`
+  InstallFailoverCluster parameter set.
+- Added public command `Restart-SqlDscRSService` to restart the Windows service
+  for SQL Server Reporting Services or Power BI Report Server. Supports waiting
+  for dependent services, configurable wait time, and accepts pipeline input
+  from `Get-SqlDscRSConfiguration`.
+- Added public commands `Get-SqlDscRSSslCertificateBinding`,
+  `Add-SqlDscRSSslCertificateBinding`, `Remove-SqlDscRSSslCertificateBinding`,
+  and `Set-SqlDscRSSslCertificateBinding` to manage SSL certificate bindings
+  for SQL Server Reporting Services or Power BI Report Server. These commands
+  wrap the `ListSSLCertificateBindings`, `CreateSSLCertificateBinding`, and
+  `RemoveSSLCertificateBinding` CIM methods. The `Set-SqlDscRSSslCertificateBinding`
+  command provides a declarative approach to set SSL bindings to an exact list.
+- Added public commands `Backup-SqlDscRSEncryptionKey` and
+  `Restore-SqlDscRSEncryptionKey` to backup and restore Reporting Services
+  encryption keys. These commands wrap the `BackupEncryptionKey` and
+  `RestoreEncryptionKey` CIM methods and require a password to secure the key.
+- Added public command `New-SqlDscRSEncryptionKey` to delete and regenerate the
+  Reporting Services encryption key. Wraps the `DeleteEncryptionKey` CIM method.
+  Warning: This operation cannot be undone and renders all encrypted content
+  unreadable.
+- Added public command `Remove-SqlDscRSEncryptionKey` to remove all encrypted
+  content from the report server database. Wraps the `DeleteEncryptionKey` CIM
+  method with `DeleteEncryptedContent` mode.
+- Added public command `Remove-SqlDscRSEncryptedInformation` to remove all encrypted
+  information from the report server database, including stored credentials and
+  connection strings. Wraps the `DeleteEncryptedInformation` CIM method.
+- Added public commands `Get-SqlDscRSServiceAccount` and
+  `Set-SqlDscRSServiceAccount` to get and set the Windows service account for
+  SQL Server Reporting Services or Power BI Report Server. `Set-SqlDscRSServiceAccount`
+  wraps the `SetWindowsServiceIdentity` CIM method and supports updating encryption
+  key backups.
+- Added public command `Test-SqlDscRSInitialized` to test whether a Reporting
+  Services instance is initialized by checking the `IsInitialized` property of
+  the configuration CIM instance
+  ([issue #2014](https://github.com/dsccommunity/SqlServerDsc/issues/2014)).
+- Added public command `Initialize-SqlDscRS` to initialize Reporting Services
+  by calling the `InitializeReportServer` CIM method. Used to complete initial
+  configuration after database and URL setup
+  ([issue #2014](https://github.com/dsccommunity/SqlServerDsc/issues/2014)).
+- Added public command `Set-SqlDscRSSmtpConfiguration` to configure SMTP
+  settings for Reporting Services email delivery. Wraps the `SetEmailConfiguration`
+  CIM method.
+- Added public commands `Set-SqlDscRSUnattendedExecutionAccount` and
+  `Remove-SqlDscRSUnattendedExecutionAccount` to manage the unattended execution
+  account for Reporting Services. These wrap the `SetUnattendedExecutionAccount`
+  CIM method.
+- Added public command `Get-SqlDscRSSslCertificate` to list available SSL
+  certificates that can be used for Reporting Services. Wraps the
+  `ListSSLCertificates` CIM method.
+- Added public command `Get-SqlDscRSIPAddress` to list IP addresses available
+  for URL reservations. Wraps the `ListIPAddresses` CIM method.
+- Added public command `Get-SqlDscRSDatabaseInstallation` to determine whether
+  a specific report server database is a Reporting Services database. Wraps
+  the `ListReportServersInDatabase` CIM method.
+- Added public command `Request-SqlDscRSDatabaseUpgradeScript` to generate a
+  T-SQL script for upgrading the report server database schema. Wraps the
+  `GenerateDatabaseUpgradeScript` CIM method.
+- Added wiki article `Troubleshooting-Report-Server` documenting how to
+  retrieve and analyze log files and Windows event logs for Power BI Report
+  Server and SQL Server Reporting Services.
+- Updated wiki article `Change-Report-Server-Service-Account` with SQL Server
+  2017 specific workflow. SQL Server 2017 RS requires using
+  `Remove-SqlDscRSEncryptedInformation` and `Set-SqlDscRSDatabaseConnection`
+  instead of `Remove-SqlDscRSEncryptionKey` and `New-SqlDscRSEncryptionKey`
+  which fail with "rsCannotValidateEncryptedData" and "Keyset does not exist"
+  errors on SQL Server 2017.
 
 ### Changed
 
+- SqlServerDsc
+  - Consolidated Reporting Services post-service-account-change integration tests
+    into three version-specific test files: `Post.ServiceAccountChange.SQL2017.RS`,
+    `Post.ServiceAccountChange.SQL2019-2022.RS`, and `Post.ServiceAccountChange.PowerBI.RS`.
+    SQL Server 2017 uses a workaround with `Remove-SqlDscRSEncryptedInformation`
+    and `Set-SqlDscRSDatabaseConnection` because the encryption key commands
+    fail with "Keyset does not exist" errors on SQL Server 2017.
+  - Split the `Test_HQRM` pipeline job into two parallel jobs (`Test_QA` and
+    `Test_HQRM`) to reduce overall pipeline execution time by approximately
+    15 minutes.
+- `Install-SqlDscServer`
+  - **BREAKING CHANGE:** Removed `PrepareImage`, `Upgrade`, `EditionUpgrade`,
+    `PrepareFailoverCluster`, and `InstallFailoverCluster` parameter sets. Use
+    the new dedicated commands `Initialize-SqlDscImage`, `Update-SqlDscServer`,
+    `Update-SqlDscServerEdition`, `Initialize-SqlDscFailoverCluster`, and
+    `Install-SqlDscFailoverCluster` instead
+    ([issue #2393](https://github.com/dsccommunity/SqlServerDsc/issues/2393))
+    ([issue #2394](https://github.com/dsccommunity/SqlServerDsc/issues/2394))
+    ([issue #2395](https://github.com/dsccommunity/SqlServerDsc/issues/2395))
+    ([issue #2396](https://github.com/dsccommunity/SqlServerDsc/issues/2396)).
+  - Removed misleading Uninstall parameter documentation from comment-based help
+    ([issue #2448](https://github.com/dsccommunity/SqlServerDsc/issues/2448)).
+- `SqlRS`
+  - Refactored to use the public commands `Enable-SqlDscRsSecureConnection` and
+    `Disable-SqlDscRsSecureConnection` for setting the secure connection level
+    instead of calling the CIM method directly.
+  - Refactored to use the public commands `Get-SqlDscRSUrlReservation`,
+    `Add-SqlDscRSUrlReservation`, `Remove-SqlDscRSUrlReservation`, and
+    `Set-SqlDscRSUrlReservation` for managing URL reservations instead of calling
+    the CIM methods directly.
+  - Refactored to use the public command `Set-SqlDscRSVirtualDirectory` for
+    setting virtual directories instead of calling the CIM method directly
+    ([issue #2015](https://github.com/dsccommunity/SqlServerDsc/issues/2015)).
+  - Refactored to use the public commands `Request-SqlDscRSDatabaseScript`,
+    `Request-SqlDscRSDatabaseRightsScript`, and `Set-SqlDscRSDatabaseConnection`
+    for creating and configuring the report server database instead of calling
+    the CIM methods directly
+    ([issue #2017](https://github.com/dsccommunity/SqlServerDsc/issues/2017))
+    ([issue #2019](https://github.com/dsccommunity/SqlServerDsc/issues/2019))
+    ([issue #2021](https://github.com/dsccommunity/SqlServerDsc/issues/2021)).
+  - Refactored to use the public command `Restart-SqlDscRSService` for restarting
+    the Reporting Services Windows service instead of calling the private
+    function `Restart-ReportingServicesService` directly.
+  - Refactored to use the public commands `Test-SqlDscRSInitialized` and
+    `Initialize-SqlDscRS` for checking and performing Reporting Services
+    initialization instead of accessing the `IsInitialized` property and
+    calling the CIM method directly
+    ([issue #2014](https://github.com/dsccommunity/SqlServerDsc/issues/2014)).
+- `Assert-SetupActionProperties`
+  - Refactored to use the command `Get-FileVersion` from the DscResource.Common
+    module instead of the private function `Get-FileVersionInformation`
+    ([issue #2373](https://github.com/dsccommunity/SqlServerDsc/issues/2373)).
 - Renamed commands `*-SqlDscBIReportServer` to `*-SqlDscPowerBIReportServer` for
   clarity. The old names `*-SqlDscBIReportServer` and `*-SqlDscPBIReportServer`
   are available as aliases for backward compatibility
   ([issue #2071](https://github.com/dsccommunity/SqlServerDsc/issues/2071)).
+- `SqlProtocol`
+  - Refactored to use the public command `Get-SqlDscServerProtocolName` instead
+    of the deprecated private function `Get-ProtocolNameProperties`
+- `Class-Based Dsc Resource Tests`
+  - Updated tests for ResourceBase 2.0.
+- `Set-SqlDscRSUrlReservation`
+  - Added separate parameter set `Recreate` with the parameter `RecreateExisting`
+    to remove and re-add all existing URL reservations for all applications.
+    This is useful after changing the Windows service account, as URL reservations
+    are tied to a specific service account and must be recreated to use the new
+    account. The `Recreate` parameter set does not require `Application` or
+    `UrlString` parameters.
+- Prerequisites Integration Tests
+  - Added `svc-RS` local Windows user for Reporting Services service account
+    integration testing.
+- `Get-SqlDscRSConfiguration`
+  - Added retry logic with parameters `RetryCount`, `RetryDelaySeconds`, and
+    `SkipRetry` to handle intermittent CIM instance retrieval failures when
+    the Report Server service or WMI provider is not immediately ready.
+
+### Fixed
+
+- `Invoke-RsCimMethod`
+  - Enhanced error messages to include human-readable translations of common
+    HRESULT error codes. When Reporting Services CIM methods fail without
+    detailed error information, the error message now includes actionable
+    guidance based on the HRESULT code (e.g., service not running, access
+    denied, logon type not granted).
+  - Fixed error handling to properly surface error details. Previously, when
+    the `ExtendedErrors` property existed but was empty, the error message
+    would show an empty error description. Now it correctly falls back to
+    the `Error` property and provides a descriptive fallback message if
+    neither property contains error details.
+- Prerequisites Integration Tests
+  - Fixed missing RS (Reporting Services) integration test tags on Context blocks
+    that create local Windows users, service accounts, and groups. Added tags
+    `Integration_SQL2017_RS`, `Integration_SQL2019_RS`, and `Integration_SQL2022_RS`
+    to ensure these prerequisites run before Reporting Services integration tests.
+- `New-SqlDscFileGroup`
+  - Fixed comment-based help example formatting by moving inline comment
+    to the description text.
+- QA Tests
+  - Added new test to detect comments within multi-line example code blocks
+    in comment-based help. Comments in the code portion of `.EXAMPLE` blocks
+    cause PlatyPS documentation generation to fail with "Expect Heading" errors.
+  - Added new test to detect blank lines within multi-line example code blocks
+    in comment-based help. Blank lines within the code portion of `.EXAMPLE`
+    blocks cause similar issues with documentation generation.
+- `Deny-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks that would cause documentation generation issues.
+- `Get-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks that would cause documentation generation issues.
+- `Grant-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks that would cause documentation generation issues.
+- `New-SqlDscDatabase`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- `New-SqlDscDatabaseSnapshot`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- `Revoke-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- `Set-SqlDscDatabasePermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- `Set-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- `Test-SqlDscServerPermission`
+  - Fixed comment-based help example formatting by removing blank lines
+    within code blocks.
+- Unit Tests
+  - Fixed PowerShell class type identity issues that caused "Cannot convert
+    'Type' to 'Type'" errors when running multiple test files in the same
+    Pester job. The issue occurred because using `Import-Module -Force` and
+    `Remove-Module` between test files caused PowerShell to create new type
+    identities for module-defined classes. Changed all unit test files to not
+    use `-Force` when importing the module being tested and removed the module
+    unload from `AfterAll` blocks. This prevents class type identity mismatches
+    while maintaining test isolation through mock cleanup.
+- Fixed all `Invoke-WebRequest` calls throughout the codebase to include the
+  `-UseBasicParsing` parameter. This addresses a Windows PowerShell 5.1 security
+  update (CVE-2025-54100) released December 9, 2025, which changed the default
+  behavior of `Invoke-WebRequest` to require an interactive prompt unless
+  `-UseBasicParsing` is specified. This change prevents failures in non-interactive
+  CI environments. Affected files include integration tests, production code, and
+  build scripts
+  ([issue #2376](https://github.com/dsccommunity/SqlServerDsc/issues/2376)).
+- `SqlRS`
+  - Fixed integration tests failing with status code 0 when checking ReportServer
+    and Reports site accessibility by implementing retry logic (up to 2 minutes)
+    to handle timing issues where Reporting Services web services are not immediately
+    ready after DSC configuration completes. On final retry attempt with status
+    code 0, the exception is now re-thrown to provide detailed error diagnostics
+    ([issue #2376](https://github.com/dsccommunity/SqlServerDsc/issues/2376)).
+  - Refactored to use the public command `Get-SqlDscServerProtocol` instead
+    of the deprecated private function `Get-ServerProtocolObject`
+    ([issue #2104](https://github.com/dsccommunity/SqlServerDsc/issues/2104)).
+- `SqlProtocolTcpIp`
+  - Refactored to use the public command `Get-SqlDscServerProtocol` instead
+    of the deprecated private function `Get-ServerProtocolObject`
+    ([issue #2104](https://github.com/dsccommunity/SqlServerDsc/issues/2104)).
 - `SqlPermission`
   - Refactored to use the new object-based server permission commands
     (`Grant-SqlDscServerPermission`, `Deny-SqlDscServerPermission`,
@@ -59,14 +815,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set-SqlDscDatabaseProperty`
   - Updated comment-based help to reference correct enum values.
   - Added SQL Server version requirements to version-specific parameter help.
-- Updated CONTRIBUTING.md error handling guidelines: recommend `Write-Error` for
-  public commands; clarified that `-ErrorAction 'Stop'` alone is insufficient
-  when calling commands using `$PSCmdlet.ThrowTerminatingError()` - callers must
-  set `$ErrorActionPreference = 'Stop'` or use try-catch
-  ([issue #2193](https://github.com/dsccommunity/SqlServerDsc/issues/2193)).
-
-### Fixed
-
+- `DatabasePermission`
+  - Fixed `Equals()` method to compare both `State` and `Permission` properties.
+    Previously, the method incorrectly referenced a non-existent `Grant` property,
+    causing incorrect equality comparisons when instances had different `State`
+    values ([issue #2386](https://github.com/dsccommunity/SqlServerDsc/issues/2386)).
+  - Added `GetHashCode()` override to align with `Equals()` semantics, ensuring
+    consistent behavior when instances are used in hash-based collections
+    ([issue #2386](https://github.com/dsccommunity/SqlServerDsc/issues/2386)).
+- `ServerPermission`
+  - Fixed `Equals()` method to compare both `State` and `Permission` properties.
+    Previously, the method incorrectly referenced a non-existent `Grant` property,
+    causing incorrect equality comparisons when instances had different `State`
+    values ([issue #2386](https://github.com/dsccommunity/SqlServerDsc/issues/2386)).
+  - Added `GetHashCode()` override to align with `Equals()` semantics, ensuring
+    consistent behavior when instances are used in hash-based collections
+    ([issue #2386](https://github.com/dsccommunity/SqlServerDsc/issues/2386)).
+- Unit Tests
+  - Fixed misleading variable naming in ServerPermission.Tests.ps1 where
+    `$databasePermissionInstance` was used for `[ServerPermission]` objects.
+    All instances have been renamed to `$serverPermissionInstance`.
 - `Set-SqlDscServerPermission`
   - Fixed an issue where unspecified permission parameters would incorrectly
     revoke existing permissions. The command now only processes permission
@@ -79,9 +847,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `System.Boolean` to `Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff`
     to match SMO property types and support all valid values (Off, On, Primary)
     ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
-  - Fixed parameter types for boolean database properties from `System.Boolean` to
-    `System.Management.Automation.SwitchParameter` to follow PowerShell best practices.
-    ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
+  - Fixed parameter types for boolean database properties from `System.Boolean`
+    to `System.Management.Automation.SwitchParameter` to follow PowerShell best
+    practices ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
 - `New-SqlDscRole`
   - Fixed duplicate verbose output by removing manual `Write-Verbose` call, as
     `$PSCmdlet.ShouldProcess()` already generates appropriate verbose output
@@ -91,9 +859,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `System.Boolean` to `Microsoft.SqlServer.Management.Smo.DatabaseScopedConfigurationOnOff`
     to match SMO property types and support all valid values (Off, On, Primary)
     ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
-  - Fixed parameter types for boolean database properties from `System.Boolean` to
-    `System.Management.Automation.SwitchParameter` to follow PowerShell best practices.
-    ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
+  - Fixed parameter types for boolean database properties from `System.Boolean`
+    to `System.Management.Automation.SwitchParameter` to follow PowerShell best
+    practices ([issue #2190](https://github.com/dsccommunity/SqlServerDsc/issues/2190)).
+
+### Removed
+
+- `DSC_SqlDatabase`
+  - Removed the legacy MOF-based resource. Use the new class-based `SqlDatabase`
+    resource instead
+    ([issue #2174](https://github.com/dsccommunity/SqlServerDsc/issues/2174)).
+- Removed helper function `Get-FilePathMajorVersion` from the SqlServerDsc.Common
+  module. Refactored usages to use the command `Get-FileVersion` from the
+  DscResource.Common module instead
+- Removed private function `Get-FileVersionInformation`. Use the command
+  `Get-FileVersion` from the DscResource.Common module instead
+  ([issue #2373](https://github.com/dsccommunity/SqlServerDsc/issues/2373)).
+- Removed deprecated private function `Get-ProtocolNameProperties` from the
+  SqlServerDsc.Common module. Use the public command `Get-SqlDscServerProtocolName`
+  instead ([issue #2104](https://github.com/dsccommunity/SqlServerDsc/issues/2104)).
+- Removed deprecated private function `Get-ServerProtocolObject` from the
+  SqlServerDsc.Common module. Use the public command `Get-SqlDscServerProtocol`
+  instead ([issue #2104](https://github.com/dsccommunity/SqlServerDsc/issues/2104)).
 
 ## [17.3.0] - 2025-12-01
 
@@ -107,8 +894,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Use the new command `Set-SqlDscDatabaseOwner` to change database ownership instead.
 - BREAKING CHANGE: `Set-SqlDscDatabaseProperty`
   - Removed parameters `AzureEdition` and `AzureServiceObjective`. Azure SQL Database
-    service tier and SLO changes should be managed using `Set-AzSqlDatabase` from the
-    Azure PowerShell module instead. See [issue #2177](https://github.com/dsccommunity/SqlServerDsc/issues/2177).
+    service tier and SLO changes should be managed using `Set-AzSqlDatabase`
+    from the Azure PowerShell module instead. See [issue #2177](https://github.com/dsccommunity/SqlServerDsc/issues/2177).
   - Removed parameter `DatabaseSnapshotBaseName`. Database snapshots should be
     created using the `New-SqlDscDatabaseSnapshot`, or the `New-SqlDscDatabase`
     command with the `-DatabaseSnapshotBaseName` parameter.
@@ -135,10 +922,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `DataFile` parameters to allow control over snapshot file placement and
   structure ([issue #2341](https://github.com/dsccommunity/SqlServerDsc/issues/2341)).
 - Added public command `New-SqlDscFileGroup` to create FileGroup objects for SQL
-  Server databases. This command simplifies creating FileGroup objects that can be
-  used with `New-SqlDscDatabase` and other database-related commands. The `Database`
-  parameter is optional, allowing FileGroup objects to be created standalone and
-  added to a Database later using `Add-SqlDscFileGroup`.
+  Server databases. This command simplifies creating FileGroup objects that
+  can be used with `New-SqlDscDatabase` and other database-related commands.
+  The `Database` parameter is optional, allowing FileGroup objects to be
+  created standalone and added to a Database later using `Add-SqlDscFileGroup`.
 - Added public command `New-SqlDscDataFile` to create DataFile objects for SQL
   Server FileGroups. This command simplifies creating DataFile objects with
   specified physical file paths, supporting both regular database files (.mdf, .ndf)
@@ -161,9 +948,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     database snapshots, enabling control over file placement for snapshots (sparse
     files) and custom filegroup/datafile configuration for regular databases
     ([issue #2341](https://github.com/dsccommunity/SqlServerDsc/issues/2341)).
-  - Added `IsLedger` parameter to support creating ledger databases at creation time.
-    Ledger status is read-only after database creation and can only be set when
-    creating a new database ([issue #2351](https://github.com/dsccommunity/SqlServerDsc/issues/2351)).
+  - Added `IsLedger` parameter to support creating ledger databases at creation
+    time. Ledger status is read-only after database creation and can only be set
+    when creating a new database ([issue #2351](https://github.com/dsccommunity/SqlServerDsc/issues/2351)).
 - Added public command `Set-SqlDscDatabaseOwner` to change the owner of a SQL Server
   database [issue #2177](https://github.com/dsccommunity/SqlServerDsc/issues/2177).
   This command uses the SMO `SetOwner()` method and supports both `ServerObject`
@@ -182,8 +969,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to resolve Sysprep compatibility errors [issue #2212](https://github.com/dsccommunity/SqlServerDsc/issues/2212).
 - Added integration tests for `Complete-SqlDscImage` command to ensure command
   reliability in prepared image installation workflows. The test runs in a separate
-  pipeline job `Integration_Test_Commands_SqlServer_PreparedImage` with its own CI
-  worker, and verifies the completion of SQL Server instances prepared using
+  pipeline job `Integration_Test_Commands_SqlServer_PreparedImage` with its own
+  CI worker, and verifies the completion of SQL Server instances prepared using
   `Install-SqlDscServer` with the `-PrepareImage` parameter. The test includes
   scenarios with minimal parameters and various service account/directory
   configurations [issue #2212](https://github.com/dsccommunity/SqlServerDsc/issues/2212).
@@ -1293,7 +2080,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Removed `Test-IsNumericType` from private functions ([issue #1795](https://github.com/dsccommunity/SqlServerDsc/issues/1795)).
     - `Test-IsNumericType` added to _DscResource.Common_ public functions
     ([issue #87](https://github.com/dsccommunity/DscResource.Common/issues/87)).
-  - Removed `Test-ServiceAccountRequirePassword` from private functions ([issue #1794](https://github.com/dsccommunity/SqlServerDsc/issues/1794)
+  - Removed `Test-ServiceAccountRequirePassword` from private functions
+    ([issue #1794](https://github.com/dsccommunity/SqlServerDsc/issues/1794)
     - Replaced by `Test-AccountRequirePassword` that was added to _DscResource.Common_
       public functions ([issue #93](https://github.com/dsccommunity/DscResource.Common/issues/93)).
   - Removed `Assert-RequiredCommandParameter` from private functions ([issue #1796](https://github.com/dsccommunity/SqlServerDsc/issues/1796)).
@@ -1533,8 +2321,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The deprecated DSC resource SqlServerEndpointState have been removed _(and_
   _replaced by a property in [**SqlEndpoint**](https://github.com/dsccommunity/SqlServerDsc/wiki/sqlendpoint))_
   ([issue #1725](https://github.com/dsccommunity/SqlServerDsc/issues/1725)).
-- The deprecated DSC resource SqlServerNetwork have been removed _(and replaced by_
-  _[**SqlProtocol**](https://github.com/dsccommunity/SqlServerDsc/wiki/sqlprotocol)_
+- The deprecated DSC resource SqlServerNetwork have been removed _(and replaced_
+  _by [**SqlProtocol**](https://github.com/dsccommunity/SqlServerDsc/wiki/sqlprotocol)_
   _and [**SqlProtocolTcpIp**](https://github.com/dsccommunity/SqlServerDsc/wiki/sqlprotocoltcpip))_
   ([issue #1725](https://github.com/dsccommunity/SqlServerDsc/issues/1725)).
 - CommonTestHelper
@@ -2509,8 +3297,8 @@ in a future release.
     or `features`.
   - Now code coverage is reported to Codecov, and a codecov.yml was added.
   - Updated to support DscResource.Common v0.7.1.
-  - Changed to point to CONTRIBUTING.md on master branch to avoid "404 Page not found"
-    ([issue #1508](https://github.com/dsccommunity/SqlServerDsc/issues/1508)).
+  - Changed to point to CONTRIBUTING.md on master branch to avoid
+    "404 Page not found" ([issue #1508](https://github.com/dsccommunity/SqlServerDsc/issues/1508)).
 - SqlAGDatabase
   - Fixed unit tests that failed intermittently when running unit tests
     in PowerShell 7 ([issue #1532](https://github.com/dsccommunity/SqlServerDsc/issues/1532)).
@@ -3656,8 +4444,8 @@ in a future release.
     - Changed the tests so that the local SqlInstall account is added as a member
       of the local administrators group.
     - Changed the tests so that the local SqlInstall account is added as a member
-      of the system administrators in SQL Server (Database Engine) - needed for the
-      xSQLServerAlwaysOnService integration tests.
+      of the system administrators in SQL Server (Database Engine) - needed for
+      the xSQLServerAlwaysOnService integration tests.
     - Changed so that only one of the Modules-folder for the SQLPS PowerShell module
       for SQL Server 2016 is renamed back so it can be used with the integration
       tests. There was an issue when more than one SQLPS module was present (see
@@ -4120,7 +4908,8 @@ in a future release.
 - Changes to xSQLServerSetup
   - Added a note to the README.md saying that it is not possible to add or remove
     features from a SQL Server failover cluster (issue #433).
-  - Changed so that it reports false if the desired state is not correct (issue #432).
+  - Changed so that it reports false if the desired state is not correct
+    (issue #432).
     - Added a test to make sure we always return false if a SQL Server failover
       cluster is missing features.
   - Helper function Connect-SQLAnalysis

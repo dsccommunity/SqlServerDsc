@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -92,15 +64,15 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration
         It 'Should create a database snapshot successfully with minimal parameters' {
             $result = New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:testSnapshotName -DatabaseName $script:persistentSourceDatabase -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be $script:testSnapshotName
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $result | Should-BeTruthy
+            $result.Name | Should-Be $script:testSnapshotName
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
 
             # Verify the snapshot exists
             $createdSnapshot = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testSnapshotName -Refresh -ErrorAction 'Stop'
-            $createdSnapshot | Should -Not -BeNullOrEmpty
-            $createdSnapshot.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $createdSnapshot | Should-BeTruthy
+            $createdSnapshot.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
         }
 
         It 'Should throw error when trying to create a snapshot that already exists' {
@@ -108,8 +80,8 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration
             $null = New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:testSnapshotName -DatabaseName $script:persistentSourceDatabase -Force -ErrorAction 'Stop'
 
             # Then try to create it again - should throw
-            { New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:testSnapshotName -DatabaseName $script:persistentSourceDatabase -Force -ErrorAction 'Stop' } |
-                Should -Throw
+            $null = { New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:testSnapshotName -DatabaseName $script:persistentSourceDatabase -Force -ErrorAction 'Stop' } |
+                Should-Throw
         }
     }
 
@@ -132,15 +104,15 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration
         It 'Should create a database snapshot from DatabaseObject successfully' {
             $result = New-SqlDscDatabaseSnapshot -DatabaseObject $script:sourceDatabaseObject -Name $script:testSnapshotNameFromDbObject -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be $script:testSnapshotNameFromDbObject
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $result | Should-BeTruthy
+            $result.Name | Should-Be $script:testSnapshotNameFromDbObject
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
 
             # Verify the snapshot exists
             $createdSnapshot = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testSnapshotNameFromDbObject -Refresh -ErrorAction 'Stop'
-            $createdSnapshot | Should -Not -BeNullOrEmpty
-            $createdSnapshot.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $createdSnapshot | Should-BeTruthy
+            $createdSnapshot.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
         }
     }
 
@@ -188,20 +160,20 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration
             # Create snapshot with custom file group
             $result = New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:testSnapshotNameWithFileGroup -DatabaseName $script:persistentSourceDatabase -FileGroup @($primaryFileGroupSpec) -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be $script:testSnapshotNameWithFileGroup
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $result | Should-BeTruthy
+            $result.Name | Should-Be $script:testSnapshotNameWithFileGroup
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
 
             # Verify the snapshot exists with correct file configuration
             $createdSnapshot = Get-SqlDscDatabase -ServerObject $script:serverObject -Name $script:testSnapshotNameWithFileGroup -Refresh -ErrorAction 'Stop'
-            $createdSnapshot | Should -Not -BeNullOrEmpty
-            $createdSnapshot.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $createdSnapshot | Should-BeTruthy
+            $createdSnapshot.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
 
             # Verify the sparse file was created with the correct path
-            $createdSnapshot.FileGroups['PRIMARY'] | Should -Not -BeNullOrEmpty
-            $createdSnapshot.FileGroups['PRIMARY'].Files.Count | Should -BeGreaterThan 0
-            $createdSnapshot.FileGroups['PRIMARY'].Files[0].FileName | Should -Be $sparseFilePath
+            $createdSnapshot.FileGroups['PRIMARY'] | Should-BeTruthy
+            $createdSnapshot.FileGroups['PRIMARY'].Files.Count | Should-BeGreaterThan 0
+            $createdSnapshot.FileGroups['PRIMARY'].Files[0].FileName | Should-Be $sparseFilePath
         }
     }
 
@@ -222,9 +194,9 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag @('Integration_SQL2017', 'Integration
         It 'Should refresh the database collection before creating snapshot' {
             $result = New-SqlDscDatabaseSnapshot -ServerObject $script:serverObject -Name $script:refreshTestSnapshotName -DatabaseName $script:persistentSourceDatabase -Refresh -Force -ErrorAction 'Stop'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be $script:refreshTestSnapshotName
-            $result.DatabaseSnapshotBaseName | Should -Be $script:persistentSourceDatabase
+            $result | Should-BeTruthy
+            $result.Name | Should-Be $script:refreshTestSnapshotName
+            $result.DatabaseSnapshotBaseName | Should-Be $script:persistentSourceDatabase
         }
     }
 }

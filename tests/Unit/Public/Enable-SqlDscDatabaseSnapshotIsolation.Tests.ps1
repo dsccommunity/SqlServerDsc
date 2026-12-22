@@ -9,54 +9,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
     Context 'When the command has proper parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -76,8 +28,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
@@ -89,19 +41,19 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = $command.Parameters['ServerObject']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter' {
             $parameterInfo = $command.Parameters['Name']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have DatabaseObject as a mandatory parameter' {
             $parameterInfo = $command.Parameters['DatabaseObject']
 
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
     }
 
@@ -159,9 +111,9 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $null = Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'TestDatabase' -Force
 
-            $mockDatabaseObject.SnapshotIsolationState | Should -Be 'Enabled'
-            $script:setSnapshotIsolationCalled | Should -BeTrue -Because 'SetSnapshotIsolation should be called to enable snapshot isolation'
-            $script:setSnapshotIsolationValue | Should -BeTrue -Because 'SetSnapshotIsolation should be called with $true'
+            $mockDatabaseObject.SnapshotIsolationState | Should-Be 'Enabled'
+            $script:setSnapshotIsolationCalled | Should-BeTrue -Because 'SetSnapshotIsolation should be called to enable snapshot isolation'
+            $script:setSnapshotIsolationValue | Should-BeTrue -Because 'SetSnapshotIsolation should be called with $true'
         }
 
         It 'Should return a database object when PassThru is specified' {
@@ -171,8 +123,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $result = Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'TestDatabase' -Force -PassThru
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestDatabase'
         }
 
         It 'Should enable snapshot isolation when Refresh is specified' {
@@ -183,8 +135,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $null = Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'TestDatabase' -Force -Refresh
 
-            $mockDatabaseObject.SnapshotIsolationState | Should -Be 'Enabled'
-            $script:refreshCalled | Should -BeTrue -Because 'Refresh should be called when -Refresh is specified'
+            $mockDatabaseObject.SnapshotIsolationState | Should-Be 'Enabled'
+            $script:refreshCalled | Should-BeTrue -Because 'Refresh should be called when -Refresh is specified'
         }
     }
 
@@ -230,9 +182,9 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $null = Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force
 
-            $mockDatabaseObject.SnapshotIsolationState | Should -Be 'Enabled'
-            $script:setSnapshotIsolationCalled | Should -BeTrue -Because 'SetSnapshotIsolation should be called'
-            $script:setSnapshotIsolationValue | Should -BeTrue -Because 'SetSnapshotIsolation should be called with $true'
+            $mockDatabaseObject.SnapshotIsolationState | Should-Be 'Enabled'
+            $script:setSnapshotIsolationCalled | Should-BeTrue -Because 'SetSnapshotIsolation should be called'
+            $script:setSnapshotIsolationValue | Should-BeTrue -Because 'SetSnapshotIsolation should be called with $true'
         }
 
         It 'Should return a database object when PassThru is specified' {
@@ -242,8 +194,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $result = Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force -PassThru
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestDatabase'
         }
     }
 
@@ -288,8 +240,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
 
             $null = Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force
 
-            $script:setSnapshotIsolationCalled | Should -BeFalse -Because 'SetSnapshotIsolation should not be called when snapshot isolation is already enabled'
-            $mockDatabaseObject.SnapshotIsolationState | Should -Be 'Enabled'
+            $script:setSnapshotIsolationCalled | Should-BeFalse -Because 'SetSnapshotIsolation should not be called when snapshot isolation is already enabled'
+            $mockDatabaseObject.SnapshotIsolationState | Should-Be 'Enabled'
         }
     }
 
@@ -317,8 +269,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         }
 
         It 'Should throw error when SetSnapshotIsolation() fails' {
-            { Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force } |
-                Should -Throw -ExpectedMessage '*Failed to enable snapshot isolation for database*'
+            $null = { Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force } |
+                Should-Throw -ExceptionMessage '*Failed to enable snapshot isolation for database*'
         }
     }
 
@@ -334,8 +286,8 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         }
 
         It 'Should throw error when database does not exist' {
-            { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
-                Should -Throw -ExpectedMessage '*Database * was not found*'
+            $null = { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
+                Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }
 }

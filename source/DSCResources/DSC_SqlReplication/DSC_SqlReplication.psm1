@@ -102,6 +102,10 @@ function Get-TargetResource
     $localReplicationServer = New-ReplicationServer -SqlMajorVersion $sqlMajorVersion -ServerConnection $localServerConnection
 
     $currentEnsure = 'Present'
+    $currentDistributorMode = $null
+    $currentDistributionDBName = $null
+    $currentRemoteDistributor = $null
+    $currentWorkingDirectory = $null
 
     if ($localReplicationServer.IsDistributor -eq $true)
     {
@@ -249,6 +253,8 @@ function Set-TargetResource
                 $script:localizedData.ConfigureLocalDistributor
             )
 
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
             $distributionDB = New-DistributionDatabase `
                 -SqlMajorVersion $sqlMajorVersion `
                 -DistributionDBName $DistributionDBName `
@@ -276,6 +282,10 @@ function Set-TargetResource
 
             $remoteConnection = New-ServerConnection -SqlMajorVersion $sqlMajorVersion -SqlServerName $RemoteDistributor
 
+            # Both instances must be ready before publisher registration mutates either side.
+            Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+            Wait-SqlReplicationAgent -ServerConnection $remoteConnection
+
             Register-DistributorPublisher `
                 -SqlMajorVersion $sqlMajorVersion `
                 -PublisherName $localSqlName `
@@ -287,7 +297,8 @@ function Set-TargetResource
             Install-RemoteDistributor `
                 -ReplicationServer $localReplicationServer `
                 -RemoteDistributor $RemoteDistributor `
-                -AdminLinkCredentials $AdminLinkCredentials
+                -AdminLinkCredentials $AdminLinkCredentials `
+                -InstanceName $InstanceName
         }
     }
     else #'Absent'
@@ -437,7 +448,7 @@ function New-ServerConnection
         $SqlServerName
     )
 
-    if ($SqlMajorVersion -eq 16)
+    if ($SqlMajorVersion -in @(16, 17))
     {
         <#
             For SQL Server 2022 the object must be created with New-Object and
@@ -598,6 +609,9 @@ function New-DistributionPublisher
     .PARAMETER AdminLinkCredentials
         AdminLink password to be used when setting up publisher distributor
         relationship.
+
+    .PARAMETER InstanceName
+        SQL Server instance name where replication distribution will be configured.
 #>
 function Install-RemoteDistributor
 {
@@ -614,22 +628,74 @@ function Install-RemoteDistributor
 
         [Parameter(Mandatory = $true)]
         [System.Management.Automation.PSCredential]
-        $AdminLinkCredentials
+        $AdminLinkCredentials,
+
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $InstanceName
     )
 
     Write-Verbose -Message (
         $script:localizedData.InstallRemoteDistributor -f $RemoteDistributor
     )
 
-    try
-    {
-        $ReplicationServer.InstallDistributor($RemoteDistributor, $AdminLinkCredentials.Password)
-    }
-    catch
-    {
-        $errorMessage = $script:localizedData.FailedInFunction -f 'Install-RemoteDistributor'
+    $serverObject = Connect-SqlDscDatabaseEngine -InstanceName $InstanceName -ErrorAction 'Stop'
 
-        New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+    $sqlMajorVersion = $serverObject.VersionMajor
+
+    # cSpell:ignore sp_adddistributor
+    if ($sqlMajorVersion -eq 17)
+    {
+        $clearTextPassword = $AdminLinkCredentials.GetNetworkCredential().Password
+
+        <#
+            Escape single quotes by doubling them for T-SQL string literals.
+            This prevents SQL injection and ensures the escaped value matches
+            what appears in the final query for proper redaction.
+
+            TODO: When this resource is converted to a class-based resource
+                  we need to convert to escaped string for the redaction as well,
+                  replace this inline logic with the private function:
+                  $escapedPassword = ConvertTo-SqlString -Text $clearTextPassword
+        #>
+        $escapedPassword = $clearTextPassword -replace "'", "''"
+
+        <#
+            Need to execute stored procedure sp_adddistributor for SQL Server 2025.
+            Workaround for issue: https://github.com/dsccommunity/SqlServerDsc/pull/2435#issuecomment-3796616952
+
+            TODO: Should support encrypted connection in the future, then we could
+                  probably go back to using InstallDistributor() instead of calling
+                  the stored procedure, another option is to move to stored procedures
+                  for all of the Replication logic, for all SQL Server versions.
+        #>
+
+        <#
+            Escape arguments for the T-SQL query to prevent SQL injection.
+
+            TODO: When this resource is converted to a class-based resource,
+                  replace this inline logic with the private function:
+                  $unescapedQuery = "EXECUTE sys.sp_adddistributor @distributor = N'${0}', @password = N'${1}', @encrypt_distributor_connection = 'optional', @trust_distributor_certificate = 'yes';"
+                  $query = ConvertTo-EscapedQueryString -Query $unescapedQuery -Argument $RemoteDistributor, $clearTextPassword
+        #>
+        $escapedRemoteDistributor = $RemoteDistributor -replace "'", "''"
+        $query = "EXECUTE sys.sp_adddistributor @distributor = N'$escapedRemoteDistributor', @password = N'$escapedPassword', @encrypt_distributor_connection = 'optional', @trust_distributor_certificate = 'yes';"
+
+        # TODO: This need to pass a credential in the future, now connects using the one resource is run as.
+        Invoke-SqlDscQuery -ServerObject $serverObject -DatabaseName 'master' -Query $query -RedactText $escapedPassword -Force -ErrorAction 'Stop'
+    }
+    else
+    {
+        try
+        {
+            $ReplicationServer.InstallDistributor($RemoteDistributor, $AdminLinkCredentials.Password)
+        }
+        catch
+        {
+            $errorMessage = $script:localizedData.FailedInFunction -f 'Install-RemoteDistributor'
+
+            New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+        }
     }
 }
 
@@ -914,5 +980,153 @@ function Get-SqlLocalServerName
     else
     {
         return "$(Get-ComputerName)\$InstanceName"
+    }
+}
+
+<#
+    .SYNOPSIS
+        Waits for SQL Agent application readiness on an existing replication connection.
+
+    .DESCRIPTION
+        Checks current SQL Agent service status and startup state through the
+        supplied replication connection. Polls startup observations only; SQL
+        inspection errors propagate without retrying replication operations.
+
+    .PARAMETER ServerConnection
+        Existing RMO connection using the resource execution identity.
+
+    .PARAMETER TimeoutSeconds
+        Polling budget. An in-flight SQL operation can exceed the polling deadline.
+
+    .PARAMETER PollIntervalSeconds
+        Delay between observations, capped to the remaining polling budget.
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+
+    .EXAMPLE
+        Wait-SqlReplicationAgent -ServerConnection $localServerConnection
+
+        Waits for Agent readiness using the existing resource connection.
+#>
+function Wait-SqlReplicationAgent
+{
+    [CmdletBinding()]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Object]
+        $ServerConnection,
+
+        [Parameter()]
+        [ValidateRange(0.001, 3600)]
+        [System.Double]
+        $TimeoutSeconds = 120,
+
+        [Parameter()]
+        [ValidateRange(0.001, 60)]
+        [System.Double]
+        $PollIntervalSeconds = 2
+    )
+
+    $query = @'
+DECLARE @Agent TABLE (ServiceStatus int);
+INSERT INTO @Agent (ServiceStatus)
+SELECT [status]
+FROM master.sys.dm_server_services
+WHERE LOWER([filename]) LIKE N'%\sqlagent.exe%';
+
+DECLARE @AgentXpsEnabled int = (
+    SELECT CONVERT(int, [value_in_use])
+    FROM master.sys.configurations
+    WHERE [name] = N'Agent XPs'
+);
+DECLARE @IsStarting int = NULL;
+IF (SELECT COUNT(*) FROM @Agent) = 1
+    AND EXISTS (SELECT 1 FROM @Agent WHERE ServiceStatus = 4)
+    AND @AgentXpsEnabled = 1
+BEGIN
+    EXECUTE master.dbo.xp_sqlagent_is_starting @IsStarting OUTPUT;
+END;
+SELECT ServiceStatus, @AgentXpsEnabled AS AgentXpsEnabled, @IsStarting AS IsStarting
+FROM @Agent;
+'@
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+    $originalTimeout = $ServerConnection.StatementTimeout
+    $lastObservation = $script:localizedData.AgentNotObserved
+
+    try
+    {
+        while ($true)
+        {
+            $remaining = $TimeoutSeconds - $timer.Elapsed.TotalSeconds
+            if ($remaining -le 0)
+            {
+                $errorMessage = $script:localizedData.AgentReadinessTimeout -f $ServerConnection.ServerInstance, $TimeoutSeconds, $lastObservation
+                throw [System.TimeoutException]::new($errorMessage)
+            }
+
+            # SQL timeouts use whole seconds; this is a polling deadline, not cancellation.
+            $ServerConnection.StatementTimeout = [System.Int32] [System.Math]::Ceiling([System.Math]::Min(5, $remaining))
+            try
+            {
+                $result = $ServerConnection.ExecuteWithResults($query, $false)
+            }
+            catch
+            {
+                $errorMessage = $script:localizedData.FailedInFunction -f 'Wait-SqlReplicationAgent'
+                New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+            }
+
+            if ($null -eq $result -or $result.Tables.Count -ne 1 -or $result.Tables[0].Rows.Count -ne 1)
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            $state = $result.Tables[0].Rows[0]
+            if ($state.ServiceStatus -isnot [System.Int32] -or $state.ServiceStatus -notin @(1, 2, 3, 4, 5, 6, 7) -or
+                $state.AgentXpsEnabled -isnot [System.Int32] -or $state.AgentXpsEnabled -notin @(0, 1))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            $canInspectStartup = $state.ServiceStatus -eq 4 -and $state.AgentXpsEnabled -eq 1
+            $validStartupFlag = $state.IsStarting -is [System.Int32] -and $state.IsStarting -in @(0, 1)
+            if (-not $validStartupFlag -and ($canInspectStartup -or $state.IsStarting -isnot [System.DBNull]))
+            {
+                New-InvalidOperationException -Message ($script:localizedData.AgentStateInvalid -f $ServerConnection.ServerInstance)
+            }
+
+            # Only a running Agent with available XPs can supply its startup flag.
+            if ($canInspectStartup -and $state.IsStarting -eq 0)
+            {
+                return
+            }
+
+            if ($canInspectStartup)
+            {
+                $lastObservation = $script:localizedData.AgentStateObservation -f $state.ServiceStatus, $state.IsStarting
+            }
+            else
+            {
+                $lastObservation = $script:localizedData.Agent_Inspection_Pending -f $state.ServiceStatus, $state.AgentXpsEnabled
+            }
+            Write-Verbose -Message $lastObservation
+            $remaining = [System.Math]::Max(0, $TimeoutSeconds - $timer.Elapsed.TotalSeconds)
+            $delay = [System.Int32] [System.Math]::Floor([System.Math]::Min($PollIntervalSeconds, $remaining) * 1000)
+            if ($delay -gt 0)
+            {
+                Start-Sleep -Milliseconds $delay
+            }
+        }
+    }
+    finally
+    {
+        $ServerConnection.StatementTimeout = $originalTimeout
     }
 }

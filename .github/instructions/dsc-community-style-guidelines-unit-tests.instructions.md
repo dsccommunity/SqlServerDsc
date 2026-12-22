@@ -5,64 +5,70 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 
 # Unit Tests Guidelines
 
-- Test with localized strings: Use `InModuleScope -ScriptBlock { $script:localizedData.Key }`
+- For localized strings, get the expected text with
+  `InModuleScope -ScriptBlock { $script:localizedData.Key }`. Format it with
+  the test inputs as needed. This applies to wildcard matches in
+  `Should-Throw` too. If a mock supplies the error text, compare against
+  the mock's value.
 - Mock files: Use `$TestDrive` variable (path to the test drive)
 - All public commands require parameter set validation tests
-- After modifying classes, always run tests in new session (for changes to take effect)
 
 ## Test Setup Requirements
 
-Use this exact setup block before `Describe`:
+Start each new unit test file with this header before the first `Describe`
+block. Include `BeforeAll` only if the file needs additional setup and
+`AfterAll` only if it needs additional cleanup. Omit empty blocks.
 
 ```powershell
-[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
+BeforeAll {}
 
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
+AfterAll {}
+```
 
+
+### MOF resource unit tests
+
+Put each test in `tests/Unit/DSCResources/DSC_{Name}.Tests.ps1`.
+The folder's `Pester.BeforeContainer.ps1` imports _SqlServerDsc_ and the
+SQL command stubs. Use `Get-Module` to get the `ModuleBase` of the loaded
+_SqlServerDsc_ module.
+
+In the test file's `BeforeAll` block, import the resource and set the
+_Pester_ defaults before any file-specific mocks. Use the module name
+with its `DSC_` prefix. For example, use this block in `DSC_SqlAG.Tests.ps1`.
+
+<!-- markdownlint-disable MD013 -->
+```powershell
 BeforeAll {
-    $script:moduleName = '{MyModuleName}'
+    $dscResourceName = 'DSC_SqlAG'
+    $moduleBase = (Get-Module -Name 'SqlServerDsc').ModuleBase
+    $resourcePath = "$moduleBase/DSCResources/$dscResourceName/$dscResourceName.psm1"
 
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Stop'
+    $script:resourceModule = Import-Module -Name $resourcePath -PassThru -ErrorAction 'Stop'
+    $ErrorActionPreference = $previousErrorActionPreference
 
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Mock:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $dscResourceName
+    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 ```
+<!-- markdownlint-enable MD013 -->
+
+Save the imported module in `$script:resourceModule` so the folder's
+`AfterAll` block can remove it. Shared cleanup also removes the SQL
+command stub module. SMO types remain in the PowerShell session.
 
 ## Required Test Templates
 
 ### Parameter Set Validation
+Adapt it to the command and module under test.
+
 Single parameter set:
 ```powershell
 It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -77,8 +83,8 @@ It 'Should have the correct parameters in parameter set <ExpectedParameterSetNam
             @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
             @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
         )
-    $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-    $result.ParameterListAsString | Should -Be $ExpectedParameters
+    $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+    $result.ParameterListAsString | Should-Be $ExpectedParameters
 }
 ```
 
@@ -88,6 +94,6 @@ Multiple parameter sets: Use same pattern with multiple hashtables in `-ForEach`
 ```powershell
 It 'Should have ParameterName as a mandatory parameter' {
     $parameterInfo = (Get-Command -Name 'CommandName').Parameters['ParameterName']
-    $parameterInfo.Attributes.Mandatory | Should -BeTrue
+    $parameterInfo.Attributes.Mandatory | Should-BeTrue
 }
 ```

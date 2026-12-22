@@ -2,51 +2,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Invoke-SetupAction' -Tag 'Private' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
@@ -87,7 +42,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
         @{
             MockParameterSetName = 'Upgrade'
             # cSpell: disable-next
-            MockExpectedParameters = '-Upgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstanceDir <string>] [-InstanceId <string>] [-ProductKey <string>] [-BrowserSvcStartupType <string>] [-FTUpgradeOption <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-AllowUpgradeForSSRSSharePointMode] [-FailoverClusterRollOwnership <ushort>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            MockExpectedParameters = '-Upgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstanceDir <string>] [-InstanceId <string>] [-ProductKey <string>] [-BrowserSvcStartupType <string>] [-FTUpgradeOption <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-AllowUpgradeForSSRSSharePointMode] [-AllowDqRemoval] [-FailoverClusterRollOwnership <ushort>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
             MockParameterSetName = 'EditionUpgrade'
@@ -146,8 +101,8 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     }
                 )
 
-            $result.ParameterSetName | Should -Be $MockParameterSetName
-            $result.ParameterListAsString | Should -Be $MockExpectedParameters
+            $result.ParameterSetName | Should-Be $MockParameterSetName
+            $result.ParameterListAsString | Should-Be $MockExpectedParameters
         }
     }
 
@@ -167,8 +122,8 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the MediaPath does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-SetupAction @mockDefaultParameters } |
-                    Should -Throw -ExpectedMessage "Cannot validate argument on parameter 'MediaPath'. The specified media path does not exist or does not contain 'setup.exe'."
+                $null = { Invoke-SetupAction @mockDefaultParameters } |
+                    Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'MediaPath'. The specified media path does not exist or does not contain 'setup.exe'."
             }
         }
     }
@@ -190,8 +145,8 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
         It 'Should throw when ConfigurationFile does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-SetupAction @mockDefaultParameters } |
-                    Should -Throw -ExpectedMessage "Cannot validate argument on parameter 'ConfigurationFile'. The specified configuration file was not found."
+                $null = { Invoke-SetupAction @mockDefaultParameters } |
+                    Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'ConfigurationFile'. The specified configuration file was not found."
             }
         }
     }
@@ -231,16 +186,16 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE,AZUREEXTENSION'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE,AZUREEXTENSION'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -250,16 +205,16 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE,AZUREEXTENSION'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE,AZUREEXTENSION'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -269,7 +224,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -301,12 +256,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -740,12 +695,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -832,19 +787,19 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $mockVerboseMessage = $script:localizedData.Invoke_SetupAction_SetupArguments
 
-                    Should -Invoke -CommandName Write-Verbose -ParameterFilter {
+                    Should-Invoke -CommandName Write-Verbose -Exactly -ParameterFilter {
                         # Only test the command that output the string that should be tested.
                         $correctMessage = $Message -match $mockVerboseMessage
 
                         # Only test string if it is the correct verbose command
                         if ($correctMessage)
                         {
-                            $Message | Should -MatchExactly $MockExpectedRegEx
+                            $Message | Should-MatchString -CaseSensitive $MockExpectedRegEx
                         }
 
                         # Return wether the correct command was called or not.
                         $correctMessage
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -882,14 +837,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Upgrade'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Upgrade'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -899,14 +854,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Upgrade'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Upgrade'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -916,7 +871,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -984,6 +939,11 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 MockExpectedRegEx = '\/ALLOWUPGRADEFORSSRSSHAREPOINTMODE=True' # cspell: disable-line
             }
             @{
+                MockParameterName = 'AllowDqRemoval'
+                MockParameterValue = $true
+                MockExpectedRegEx = '\/IACCEPTDQUNINSTALL\s*' # cspell: disable-line
+            }
+            @{
                 MockParameterName = 'FailoverClusterRollOwnership'
                 MockParameterValue = 2
                 MockExpectedRegEx = '\/FAILOVERCLUSTERROLLOWNERSHIP=2' # cspell: disable-line
@@ -1018,12 +978,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1072,19 +1032,19 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=InstallFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=InstallFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1094,19 +1054,19 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=InstallFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=InstallFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1116,7 +1076,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -1151,12 +1111,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1483,12 +1443,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1528,14 +1488,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=PrepareFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=PrepareFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1545,14 +1505,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=PrepareFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=PrepareFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1562,7 +1522,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -1593,12 +1553,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1770,12 +1730,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -1821,17 +1781,17 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=CompleteFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=CompleteFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1841,17 +1801,17 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=CompleteFailoverCluster'
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=CompleteFailoverCluster'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTALLSQLDATADIR="C:\\Program Files\\Microsoft SQL Server\\MSSQL13.INST2016\\MSSQL\\Data"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FAILOVERCLUSTERNETWORKNAME="TESTCLU01A"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive ([System.Text.RegularExpressions.Regex]::Escape('/FAILOVERCLUSTERIPADDRESSES="IPv4;172.16.0.0;ClusterNetwork1;172.31.255.255" "IPv6;2001:db8:23:1002:20f:1fff:feff:b3a3;ClusterNetwork2" "IPv6;DHCP;ClusterNetwork3" "IPv4;DHCP;ClusterNetwork4"')) # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -1861,7 +1821,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2066,12 +2026,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2115,14 +2075,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=AddNode'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=AddNode'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2132,14 +2092,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=AddNode'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=AddNode'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2149,7 +2109,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2184,12 +2144,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2320,12 +2280,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2362,13 +2322,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=RemoveNode'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=RemoveNode'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2378,13 +2338,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=RemoveNode'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=RemoveNode'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2394,7 +2354,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2434,12 +2394,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2482,13 +2442,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
                             # cspell: disable-next
-                            $ArgumentList | Should -MatchExactly '\/CONFIGURATIONFILE="C:\\MyConfig\.ini"'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/CONFIGURATIONFILE="C:\\MyConfig\.ini"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2498,13 +2458,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
                             # cspell: disable-next
-                            $ArgumentList | Should -MatchExactly '\/CONFIGURATIONFILE="C:\\MyConfig\.ini"'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/CONFIGURATIONFILE="C:\\MyConfig\.ini"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2514,7 +2474,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2573,12 +2533,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2616,14 +2576,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=RebuildDatabase'
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=RebuildDatabase'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2633,14 +2593,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=RebuildDatabase'
-                            $ArgumentList | Should -MatchExactly '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=RebuildDatabase'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/SQLSYSADMINACCOUNTS="DOMAIN\\User" "COMPANY\\SQL Administrators"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2650,7 +2610,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2731,12 +2691,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2775,15 +2735,15 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=EditionUpgrade'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/PID="22222-00000-00000-00000-00000"'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=EditionUpgrade'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/PID="22222-00000-00000-00000-00000"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2793,15 +2753,15 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=EditionUpgrade'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/PID="22222-00000-00000-00000-00000"'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=EditionUpgrade'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/PID="22222-00000-00000-00000-00000"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2811,7 +2771,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2853,12 +2813,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -2895,13 +2855,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Repair'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Repair'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2911,13 +2871,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Repair'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Repair'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -2927,7 +2887,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -2955,12 +2915,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3019,12 +2979,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3064,15 +3024,15 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=PrepareImage'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCEID="Instance"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=PrepareImage'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCEID="Instance"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3082,15 +3042,15 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=PrepareImage'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCEID="Instance"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=PrepareImage'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCEID="Instance"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3100,7 +3060,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -3193,12 +3153,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3238,13 +3198,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=CompleteImage'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCEID="MSSQLSERVER"'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=CompleteImage'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCEID="MSSQLSERVER"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3254,13 +3214,13 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=CompleteImage'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCEID="MSSQLSERVER"'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=CompleteImage'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCEID="MSSQLSERVER"'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3270,7 +3230,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -3301,12 +3261,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 InModuleScope -ScriptBlock {
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly 'PBPORTRANGE=16450-16460' # cspell: disable-line
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive 'PBPORTRANGE=16450-16460' # cspell: disable-line
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3533,12 +3493,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3577,14 +3537,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Uninstall'
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Uninstall'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3594,14 +3554,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Uninstall'
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=SQLENGINE'
-                            $ArgumentList | Should -MatchExactly '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Uninstall'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=SQLENGINE'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/INSTANCENAME="INSTANCE"' # cspell: disable-line
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3611,7 +3571,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -3655,20 +3615,20 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESUBSCRIPTIONID="5d19794a-89a4-4f0b-8d4e-58f213ea3546"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURERESOURCEGROUP="MyResourceGroup"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZUREREGION="West-US"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURETENANTID="7e52fb9e-6aad-426c-98c4-7d2f11f7e94b"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESERVICEPRINCIPAL="MyServicePrincipal"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESERVICEPRINCIPALSECRET="jT7ELPbD2GGuvLmjABDL"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=AZUREEXTENSION'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESUBSCRIPTIONID="5d19794a-89a4-4f0b-8d4e-58f213ea3546"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURERESOURCEGROUP="MyResourceGroup"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZUREREGION="West-US"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURETENANTID="7e52fb9e-6aad-426c-98c4-7d2f11f7e94b"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESERVICEPRINCIPAL="MyServicePrincipal"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESERVICEPRINCIPALSECRET="jT7ELPbD2GGuvLmjABDL"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=AZUREEXTENSION'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3678,20 +3638,20 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                            $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESUBSCRIPTIONID="5d19794a-89a4-4f0b-8d4e-58f213ea3546"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURERESOURCEGROUP="MyResourceGroup"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZUREREGION="West-US"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURETENANTID="7e52fb9e-6aad-426c-98c4-7d2f11f7e94b"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESERVICEPRINCIPAL="MyServicePrincipal"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/AZURESERVICEPRINCIPALSECRET="jT7ELPbD2GGuvLmjABDL"' # cspell: disable-line
-                            $ArgumentList | Should -MatchExactly '\/FEATURES=AZUREEXTENSION'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESUBSCRIPTIONID="5d19794a-89a4-4f0b-8d4e-58f213ea3546"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURERESOURCEGROUP="MyResourceGroup"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZUREREGION="West-US"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURETENANTID="7e52fb9e-6aad-426c-98c4-7d2f11f7e94b"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESERVICEPRINCIPAL="MyServicePrincipal"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/AZURESERVICEPRINCIPALSECRET="jT7ELPbD2GGuvLmjABDL"' # cspell: disable-line
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/FEATURES=AZUREEXTENSION'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3701,7 +3661,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -3747,12 +3707,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                     $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
         }
@@ -3791,14 +3751,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                                $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                                $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                                $ArgumentList | Should -MatchExactly '\/ROLE=SPI_AS_NEWFARM' # cspell: disable-line
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ROLE=SPI_AS_NEWFARM' # cspell: disable-line
 
                                 # Return $true if none of the above throw.
                                 $true
-                            } -Exactly -Times 1 -Scope It
+                            } -Scope It -Times 1
                         }
                     }
                 }
@@ -3808,14 +3768,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                                $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                                $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                                $ArgumentList | Should -MatchExactly '\/ROLE=SPI_AS_NEWFARM' # cspell: disable-line
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ROLE=SPI_AS_NEWFARM' # cspell: disable-line
 
                                 # Return $true if none of the above throw.
                                 $true
-                            } -Exactly -Times 1 -Scope It
+                            } -Scope It -Times 1
                         }
                     }
                 }
@@ -3825,7 +3785,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -3881,12 +3841,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                         $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3935,19 +3895,19 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                         $mockVerboseMessage = $script:localizedData.Invoke_SetupAction_SetupArguments
 
-                        Should -Invoke -CommandName Write-Verbose -ParameterFilter {
+                        Should-Invoke -CommandName Write-Verbose -Exactly -ParameterFilter {
                             # Only test the command that output the string that should be tested.
                             $correctMessage = $Message -match $mockVerboseMessage
 
                             # Only test string if it is the correct verbose command
                             if ($correctMessage)
                             {
-                                $Message | Should -MatchExactly $MockExpectedRegEx
+                                $Message | Should-MatchString -CaseSensitive $MockExpectedRegEx
                             }
 
                             # Return wether the correct command was called or not.
                             $correctMessage
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }
@@ -3975,14 +3935,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -Confirm:$false @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                                $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                                $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                                $ArgumentList | Should -MatchExactly '\/ROLE=ALLFEATURES_WITHDEFAULTS' # cspell: disable-line
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ROLE=ALLFEATURES_WITHDEFAULTS' # cspell: disable-line
 
                                 # Return $true if none of the above throw.
                                 $true
-                            } -Exactly -Times 1 -Scope It
+                            } -Scope It -Times 1
                         }
                     }
                 }
@@ -3992,14 +3952,14 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -Force @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                                $ArgumentList | Should -MatchExactly '\/ACTION=Install'
-                                $ArgumentList | Should -MatchExactly '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
-                                $ArgumentList | Should -MatchExactly '\/ROLE=ALLFEATURES_WITHDEFAULTS' # cspell: disable-line
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=Install'
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/IACCEPTSQLSERVERLICENSETERMS' # cspell: disable-line
+                                $ArgumentList | Should-MatchString -CaseSensitive '\/ROLE=ALLFEATURES_WITHDEFAULTS' # cspell: disable-line
 
                                 # Return $true if none of the above throw.
                                 $true
-                            } -Exactly -Times 1 -Scope It
+                            } -Scope It -Times 1
                         }
                     }
                 }
@@ -4009,7 +3969,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                         InModuleScope -ScriptBlock {
                             $null = Invoke-SetupAction -WhatIf @mockDefaultParameters
 
-                            Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                         }
                     }
                 }
@@ -4055,12 +4015,12 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
 
                         $null = Invoke-SetupAction @installSqlDscServerParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Scope It -Times 1
                     }
                 }
             }

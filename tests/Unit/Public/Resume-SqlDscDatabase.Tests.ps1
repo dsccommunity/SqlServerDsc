@@ -9,54 +9,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
     Context 'When the command has proper parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -76,8 +28,8 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
@@ -89,19 +41,19 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should have ServerObject as a mandatory parameter in ServerObjectSet' {
             $parameterInfo = $command.Parameters['ServerObject']
 
-            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should-BeTrue
         }
 
         It 'Should have Name as a mandatory parameter in ServerObjectSet' {
             $parameterInfo = $command.Parameters['Name']
 
-            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should-BeTrue
         }
 
         It 'Should have DatabaseObject as a mandatory parameter in DatabaseObjectSet' {
             $parameterInfo = $command.Parameters['DatabaseObject']
 
-            $parameterInfo.ParameterSets['DatabaseObjectSet'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['DatabaseObjectSet'].IsMandatory | Should-BeTrue
         }
     }
 
@@ -121,9 +73,9 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should bring the database online and not throw' {
             $null = Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
 
-            Should -Invoke -CommandName 'Get-SqlDscDatabase' -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName 'Get-SqlDscDatabase' -Exactly -Scope It -Times 1
         }
 
         It 'Should call Get-SqlDscDatabase with Refresh when specified' {
@@ -131,9 +83,9 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
 
             $null = Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Refresh -Force
 
-            Should -Invoke -CommandName 'Get-SqlDscDatabase' -ParameterFilter {
+            Should-Invoke -CommandName 'Get-SqlDscDatabase' -Exactly -ParameterFilter {
                 $Refresh -eq $true
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
 
         It 'Should return the database object when PassThru is specified' {
@@ -141,8 +93,8 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
 
             $result = Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -PassThru -Force
 
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should -Be 'TestDatabase'
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.Name | Should-Be 'TestDatabase'
         }
 
         It 'Should not bring the database online when database is already online' {
@@ -150,7 +102,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
 
             $null = Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
         }
     }
 
@@ -166,7 +118,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should bring the database online using DatabaseObject parameter' {
             $null = Resume-SqlDscDatabase -DatabaseObject $mockDatabaseObject -Force
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
         }
 
         It 'Should return the database object when PassThru is specified' {
@@ -174,8 +126,8 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
 
             $result = Resume-SqlDscDatabase -DatabaseObject $mockDatabaseObject -PassThru -Force
 
-            $result | Should -BeOfType 'Microsoft.SqlServer.Management.Smo.Database'
-            $result.Name | Should -Be 'TestDatabase'
+            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Database'
+            $result.Name | Should-Be 'TestDatabase'
         }
     }
 
@@ -195,7 +147,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should bring the database online via pipeline' {
             $null = $mockServerObject | Resume-SqlDscDatabase -Name 'TestDatabase' -Force
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
         }
     }
 
@@ -211,7 +163,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should bring the database online via pipeline' {
             $null = $mockDatabaseObject | Resume-SqlDscDatabase -Force
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Normal)
         }
     }
 
@@ -231,7 +183,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         It 'Should not bring the database online when WhatIf is specified' {
             $null = Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -WhatIf
 
-            $mockDatabaseObject.Status | Should -Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Offline)
+            $mockDatabaseObject.Status | Should-Be ([Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Offline)
         }
     }
 
@@ -254,7 +206,7 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when SetOnline fails' {
-            { Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force } | Should -Throw -ExpectedMessage '*Failed to bring database*online*'
+            $null = { Resume-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force } | Should-Throw -ExceptionMessage '*Failed to bring database*online*'
         }
     }
 }

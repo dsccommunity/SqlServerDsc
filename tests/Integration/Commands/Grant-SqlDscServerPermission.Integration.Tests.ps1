@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -66,12 +38,12 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permission was granted
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'Grant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.ViewServerState -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.ViewServerState | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.ViewServerState | Should-BeTrue
         }
 
         It 'Should grant multiple permissions successfully' {
@@ -80,16 +52,16 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permissions were granted
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'Grant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.ViewServerState -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.ViewServerState | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.ViewServerState | Should-BeTrue
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.ViewAnyDatabase -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.ViewAnyDatabase | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.ViewAnyDatabase | Should-BeTrue
         }
 
         It 'Should grant permissions with WithGrant option' {
@@ -98,12 +70,12 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permission was granted with grant option
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'GrantWithGrant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.CreateAnyDatabase -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.CreateAnyDatabase | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.CreateAnyDatabase | Should-BeTrue
         }
 
         It 'Should accept Login from pipeline' {
@@ -112,12 +84,12 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permission was granted
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testLoginName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'Grant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.ViewAnyDefinition -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.ViewAnyDefinition | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.ViewAnyDefinition | Should-BeTrue
         }
     }
 
@@ -137,12 +109,12 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permission was granted
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testRoleName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'Grant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.ViewServerState -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.ViewServerState | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.ViewServerState | Should-BeTrue
         }
 
         It 'Should grant persistent CreateEndpoint permission to role for other tests' {
@@ -153,12 +125,12 @@ Describe 'Grant-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integrati
             # Verify the permission was granted - this permission will remain persistent for other integration tests
             $permission = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name $script:testRoleName -ErrorAction 'Stop'
 
-            $permission | Should -Not -BeNullOrEmpty
+            $permission | Should-BeTruthy
             $grantedPermissions = $permission | Where-Object { $_.PermissionState -eq 'Grant' }
 
             $expectedPermission = $grantedPermissions | Where-Object { $_.PermissionType.CreateEndpoint -eq $true }
-            $expectedPermission | Should -HaveCount 1
-            $expectedPermission.PermissionType.CreateEndpoint | Should -BeTrue
+            $expectedPermission | Should-BeCollection -Count 1
+            $expectedPermission.PermissionType.CreateEndpoint | Should-BeTrue
         }
     }
 }

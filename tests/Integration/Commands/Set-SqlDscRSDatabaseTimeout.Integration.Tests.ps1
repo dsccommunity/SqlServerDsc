@@ -1,0 +1,120 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Set-SqlDscRSDatabaseTimeout' {
+    Context 'When setting database timeout for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Verbose output the timeouts before changing them
+            Write-Verbose "Current DatabaseLogonTimeout: $($script:configuration.DatabaseLogonTimeout)" -Verbose
+            Write-Verbose "Current DatabaseQueryTimeout: $($script:configuration.DatabaseQueryTimeout)" -Verbose
+        }
+
+        It 'Should not throw when setting LogonTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting both LogonTimeout and QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should return the configuration when using PassThru' {
+            $result = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -PassThru -Force -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+            $result.InstanceName | Should-Be 'SSRS'
+        }
+    }
+
+    Context 'When setting database timeout for SQL Server Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Verbose output the timeouts before changing them
+            Write-Verbose "Current DatabaseLogonTimeout: $($script:configuration.DatabaseLogonTimeout)" -Verbose
+            Write-Verbose "Current DatabaseQueryTimeout: $($script:configuration.DatabaseQueryTimeout)" -Verbose
+        }
+
+        It 'Should not throw when setting LogonTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting both LogonTimeout and QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should return the configuration when using PassThru' {
+            $result = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -PassThru -Force -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+            $result.InstanceName | Should-Be 'SSRS'
+        }
+    }
+
+    Context 'When setting database timeout for SQL Server Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Verbose output the timeouts before changing them
+            Write-Verbose "Current DatabaseLogonTimeout: $($script:configuration.DatabaseLogonTimeout)" -Verbose
+            Write-Verbose "Current DatabaseQueryTimeout: $($script:configuration.DatabaseQueryTimeout)" -Verbose
+        }
+
+        It 'Should not throw when setting LogonTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting both LogonTimeout and QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should return the configuration when using PassThru' {
+            $result = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -PassThru -Force -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+            $result.InstanceName | Should-Be 'SSRS'
+        }
+    }
+
+    Context 'When setting database timeout for Power BI Report Server' -Tag @('Integration_PowerBI') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+
+            # Verbose output the timeouts before changing them
+            Write-Verbose "Current DatabaseLogonTimeout: $($script:configuration.DatabaseLogonTimeout)" -Verbose
+            Write-Verbose "Current DatabaseQueryTimeout: $($script:configuration.DatabaseQueryTimeout)" -Verbose
+        }
+
+        It 'Should not throw when setting LogonTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should not throw when setting both LogonTimeout and QueryTimeout' {
+            $null = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -QueryTimeout 120 -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should return the configuration when using PassThru' {
+            $result = $script:configuration | Set-SqlDscRSDatabaseTimeout -LogonTimeout 120 -PassThru -Force -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+            $result.InstanceName | Should-Be 'PBIRS'
+        }
+    }
+}

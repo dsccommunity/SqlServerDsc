@@ -2,58 +2,10 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = '__AllParameterSets'
+            MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-ServerObject] <Server> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
@@ -64,17 +16,17 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             } |
             Select-Object -Property @(
                 @{
-                    Name = 'ParameterSetName'
+                    Name       = 'ParameterSetName'
                     Expression = { $_.Name }
                 },
                 @{
-                    Name = 'ParameterListAsString'
+                    Name       = 'ParameterListAsString'
                     Expression = { $_.ToString() }
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When disconnecting using a server object' {
@@ -82,7 +34,7 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
             $mockServerObject.InstanceName = 'MockInstance'
 
-            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.ServerConnection' |
+            $mockConnectionContext = New-Object -TypeName 'Microsoft.SqlServer.Management.Common.ServerConnection' |
                 Add-Member -MemberType 'ScriptMethod' -Name 'Disconnect' -Value {
                     $script:mockMethodDisconnectCallCount += 1
                 } -PassThru -Force
@@ -98,7 +50,7 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             It 'Should call the correct mock with the expected parameters' {
                 $null = Disconnect-SqlDscDatabaseEngine -ServerObject $mockServerObject -Confirm:$false
 
-                $mockMethodDisconnectCallCount | Should -Be 1
+                $mockMethodDisconnectCallCount | Should-Be 1
             }
         }
 
@@ -106,7 +58,7 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             It 'Should call the correct mock with the expected parameters' {
                 $null = Disconnect-SqlDscDatabaseEngine -ServerObject $mockServerObject -Force
 
-                $mockMethodDisconnectCallCount | Should -Be 1
+                $mockMethodDisconnectCallCount | Should-Be 1
             }
         }
 
@@ -114,7 +66,7 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             It 'Should call the correct mock with the expected parameters' {
                 $null = Disconnect-SqlDscDatabaseEngine -ServerObject $mockServerObject -WhatIf
 
-                $mockMethodDisconnectCallCount | Should -Be 0
+                $mockMethodDisconnectCallCount | Should-Be 0
             }
         }
 
@@ -122,7 +74,7 @@ Describe 'Disconnect-SqlDscDatabaseEngine' -Tag 'Public' {
             It 'Should call the correct mock with the expected parameters' {
                 $null = $mockServerObject | Disconnect-SqlDscDatabaseEngine -Force
 
-                $mockMethodDisconnectCallCount | Should -Be 1
+                $mockMethodDisconnectCallCount | Should-Be 1
             }
         }
     }

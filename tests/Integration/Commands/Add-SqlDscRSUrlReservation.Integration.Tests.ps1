@@ -1,0 +1,140 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Add-SqlDscRSUrlReservation' {
+    Context 'When adding URL reservation for SQL Server Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Use a unique port for testing to avoid conflicts
+            $script:testPort = 18080
+            $script:testUrl = "http://+:$script:testPort"
+        }
+
+        It 'Should add URL reservation for ReportServerWebService using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            $reservations.UrlString | Should-ContainCollection $script:testUrl
+        }
+
+        It 'Should add URL reservation for ReportServerWebApp using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebApp' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added for ReportServerWebApp
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Find the index for ReportServerWebApp
+            $webAppIndex = [System.Array]::IndexOf($reservations.Application, 'ReportServerWebApp')
+
+            $webAppIndex | Should-BeGreaterThanOrEqual 0 -Because 'ReportServerWebApp should be in the applications'
+            $reservations.UrlString[$webAppIndex] | Should-Be $script:testUrl
+        }
+    }
+
+    Context 'When adding URL reservation for SQL Server Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Use a unique port for testing to avoid conflicts
+            $script:testPort = 18080
+            $script:testUrl = "http://+:$script:testPort"
+        }
+
+        It 'Should add URL reservation for ReportServerWebService using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            $reservations.UrlString | Should-ContainCollection $script:testUrl
+        }
+
+        It 'Should add URL reservation for ReportServerWebApp using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebApp' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added for ReportServerWebApp
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Find the index for ReportServerWebApp
+            $webAppIndex = [System.Array]::IndexOf($reservations.Application, 'ReportServerWebApp')
+
+            $webAppIndex | Should-BeGreaterThanOrEqual 0 -Because 'ReportServerWebApp should be in the applications'
+            $reservations.UrlString[$webAppIndex] | Should-Be $script:testUrl
+        }
+    }
+
+    Context 'When adding URL reservation for SQL Server Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Use a unique port for testing to avoid conflicts
+            $script:testPort = 18080
+            $script:testUrl = "http://+:$script:testPort"
+        }
+
+        It 'Should add URL reservation for ReportServerWebService using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            $reservations.UrlString | Should-ContainCollection $script:testUrl
+        }
+
+        It 'Should add URL reservation for ReportServerWebApp using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebApp' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added for ReportServerWebApp
+            $config = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Find the index for ReportServerWebApp
+            $webAppIndex = [System.Array]::IndexOf($reservations.Application, 'ReportServerWebApp')
+
+            $webAppIndex | Should-BeGreaterThanOrEqual 0 -Because 'ReportServerWebApp should be in the applications'
+            $reservations.UrlString[$webAppIndex] | Should-Be $script:testUrl
+        }
+    }
+
+    Context 'When adding URL reservation for Power BI Report Server' -Tag @('Integration_PowerBI') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+
+            # Use a unique port for testing to avoid conflicts
+            $script:testPort = 18080
+            $script:testUrl = "http://+:$script:testPort"
+        }
+
+        It 'Should add URL reservation for ReportServerWebService using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added
+            $config = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            $reservations.UrlString | Should-ContainCollection $script:testUrl
+        }
+
+        It 'Should add URL reservation for ReportServerWebApp using pipeline' {
+            $script:configuration | Add-SqlDscRSUrlReservation -Application 'ReportServerWebApp' -UrlString $script:testUrl -Force -ErrorAction 'Stop'
+
+            # Verify the URL was added for ReportServerWebApp
+            $config = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $reservations = $config | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+
+            # Find the index for ReportServerWebApp
+            $webAppIndex = [System.Array]::IndexOf($reservations.Application, 'ReportServerWebApp')
+
+            $webAppIndex | Should-BeGreaterThanOrEqual 0 -Because 'ReportServerWebApp should be in the applications'
+            $reservations.UrlString[$webAppIndex] | Should-Be $script:testUrl
+        }
+    }
+}

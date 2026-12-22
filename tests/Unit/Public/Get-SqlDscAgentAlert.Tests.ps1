@@ -1,48 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-}
-
 Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -61,26 +19,27 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
     Context 'When command has correct parameter properties' {
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentAlert').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            #Write-Verbose ((Get-Command -Name 'Get-SqlDscAgentAlert').ParameterSets.Parameters['ServerObject'] | Out-String) -Verbose
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have ServerObject accept pipeline input' {
             $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentAlert').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should -BeTrue
+            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter in ByName parameter set' {
             $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentAlert').Parameters['Name']
             $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should -BeTrue
+            $byNameParameterSet.IsMandatory | Should-BeTrue
         }
     }
 
@@ -112,9 +71,9 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
         It 'Should return all alerts when no name is specified' {
             $result = Get-SqlDscAgentAlert -ServerObject $script:mockServerObject
 
-            $result | Should -HaveCount 2
-            $result[0].Name | Should -Be 'Alert1'
-            $result[1].Name | Should -Be 'Alert2'
+            $result | Should-BeCollection -Count 2
+            $result[0].Name | Should-Be 'Alert1'
+            $result[1].Name | Should-Be 'Alert2'
         }
     }
 
@@ -141,15 +100,15 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
         It 'Should return specific alert when name matches' {
             $result = Get-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert'
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestAlert'
-            $result.Severity | Should -Be 16
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestAlert'
+            $result.Severity | Should-Be 16
         }
 
         It 'Should return null when alert does not exist' {
             $result = Get-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'NonExistentAlert'
 
-            $result | Should -BeNull
+            $result | Should-BeFalsy
         }
     }
 
@@ -169,7 +128,7 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should accept server object from pipeline' {
             $result = $script:mockServerObject | Get-SqlDscAgentAlert
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 }

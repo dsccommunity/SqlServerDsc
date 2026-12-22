@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -51,7 +23,7 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
 
             $result = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $emptyCollection
 
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
 
         It 'Should accept empty collection through pipeline' {
@@ -59,7 +31,7 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
 
             $result = $emptyCollection | ConvertTo-SqlDscServerPermission
 
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 
@@ -71,16 +43,16 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             $result = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $serverPermissionInfo
 
             # Validate the result structure
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
 
             # Each result should have State and Permission properties
             foreach ($permission in $result)
             {
-                $permission.State | Should -Not -BeNullOrEmpty
-                $permission.Permission | Should -Not -BeNullOrEmpty
+                $permission.State | Should-BeTruthy
+                $permission.Permission | Should-BeTruthy
 
                 # Validate that permission state is one of the expected values
-                $permission.State | Should -BeIn @('Grant', 'Deny', 'GrantWithGrant')
+                @('Grant', 'Deny', 'GrantWithGrant') | Should-ContainCollection ($permission.State)
             }
         }
 
@@ -91,16 +63,16 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             $result = $serverPermissionInfo | ConvertTo-SqlDscServerPermission
 
             # Validate the result structure
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
 
             # Each result should have State and Permission properties
             foreach ($permission in $result)
             {
-                $permission.State | Should -Not -BeNullOrEmpty
-                $permission.Permission | Should -Not -BeNullOrEmpty
+                $permission.State | Should-BeTruthy
+                $permission.Permission | Should-BeTruthy
 
                 # Validate that permission state is one of the expected values
-                $permission.State | Should -BeIn @('Grant', 'Deny', 'GrantWithGrant')
+                @('Grant', 'Deny', 'GrantWithGrant') | Should-ContainCollection ($permission.State)
             }
         }
     }
@@ -113,16 +85,16 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             $result = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $serverPermissionInfo
 
             # Validate the result structure
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
 
             # Each result should have State and Permission properties
             foreach ($permission in $result)
             {
-                $permission.State | Should -Not -BeNullOrEmpty
-                $permission.Permission | Should -Not -BeNullOrEmpty
+                $permission.State | Should-BeTruthy
+                $permission.Permission | Should-BeTruthy
 
                 # Validate that permission state is one of the expected values
-                $permission.State | Should -BeIn @('Grant', 'Deny', 'GrantWithGrant')
+                @('Grant', 'Deny', 'GrantWithGrant') | Should-ContainCollection ($permission.State)
             }
         }
     }
@@ -135,16 +107,16 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             $result = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $serverPermissionInfo
 
             # Validate the result structure
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
 
             # Each result should have State and Permission properties
             foreach ($permission in $result)
             {
-                $permission.State | Should -Not -BeNullOrEmpty
-                $permission.Permission | Should -Not -BeNullOrEmpty
+                $permission.State | Should-BeTruthy
+                $permission.Permission | Should-BeTruthy
 
                 # Validate that permission state is one of the expected values
-                $permission.State | Should -BeIn @('Grant', 'Deny', 'GrantWithGrant')
+                @('Grant', 'Deny', 'GrantWithGrant') | Should-ContainCollection ($permission.State)
             }
         }
 
@@ -155,23 +127,23 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             $result = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $serverPermissionInfo
 
             # Validate the result structure
-            $result | Should -Not -BeNullOrEmpty
+            $result | Should-BeTruthy
 
             # Each result should have State and Permission properties
             foreach ($permission in $result)
             {
-                $permission.State | Should -Not -BeNullOrEmpty
-                $permission.Permission | Should -Not -BeNullOrEmpty
+                $permission.State | Should-BeTruthy
+                $permission.Permission | Should-BeTruthy
 
                 # Validate that permission state is one of the expected values
-                $permission.State | Should -BeIn @('Grant', 'Deny', 'GrantWithGrant')
+                @('Grant', 'Deny', 'GrantWithGrant') | Should-ContainCollection ($permission.State)
             }
 
             # Verify that the CreateEndpoint permission granted by Grant-SqlDscServerPermission test is present
             $grantPermission = $result | Where-Object { $_.State -eq 'Grant' }
 
-            $grantPermission | Should -Not -BeNullOrEmpty
-            $grantPermission.Permission | Should -Contain 'CreateEndpoint' -Because 'CreateEndpoint permission should have been granted by Grant-SqlDscServerPermission integration test'
+            $grantPermission | Should-BeTruthy
+            $grantPermission.Permission | Should-ContainCollection 'CreateEndpoint' -Because 'CreateEndpoint permission should have been granted by Grant-SqlDscServerPermission integration test'
         }
     }
 
@@ -188,8 +160,8 @@ Describe 'ConvertTo-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integ
             foreach ($state in $uniqueStates)
             {
                 $permissionsForState = $result | Where-Object { $_.State -eq $state }
-                $permissionsForState | Should -HaveCount 1
-                $permissionsForState[0].Permission | Should -Not -BeNullOrEmpty
+                $permissionsForState | Should-BeCollection -Count 1
+                $permissionsForState[0].Permission | Should-BeTruthy
             }
         }
     }

@@ -1,0 +1,170 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Stop-SqlDscRSWebService' {
+    Context 'When validating parameter sets' {
+        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+            @{
+                ExpectedParameterSetName = '__AllParameterSets'
+                ExpectedParameters = '[-Configuration] <Object> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $result = (Get-Command -Name 'Stop-SqlDscRSWebService').ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
+        }
+    }
+
+    Context 'When stopping web service successfully' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $false
+                    EnableReportManager  = $false
+                }
+            }
+        }
+
+        It 'Should stop web service without errors' {
+            $mockCimInstance | Stop-SqlDscRSWebService -Confirm:$false
+
+            Should-Invoke -CommandName Get-RSServiceState -Exactly -ParameterFilter {
+                $DisableWebService -eq $true
+            } -Times 1
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+                $MethodName -eq 'SetServiceState' -and
+                $Arguments.EnableWebService -eq $false
+            } -Times 1
+        }
+
+        It 'Should not return anything' {
+            $result = $mockCimInstance | Stop-SqlDscRSWebService -Confirm:$false
+
+            $result | Should-BeFalsy
+        }
+    }
+
+    Context 'When stopping web service with Force' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $false
+                    EnableReportManager  = $false
+                }
+            }
+        }
+
+        It 'Should stop web service without confirmation' {
+            $mockCimInstance | Stop-SqlDscRSWebService -Force
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+
+    Context 'When using WhatIf' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Get-RSServiceState
+        }
+
+        It 'Should not call Invoke-RsCimMethod' {
+            $mockCimInstance | Stop-SqlDscRSWebService -WhatIf
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 0
+            Should-Invoke -CommandName Get-RSServiceState -Exactly -Times 0
+        }
+    }
+
+    Context 'When passing configuration as parameter' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $false
+                    EnableReportManager  = $false
+                }
+            }
+        }
+
+        It 'Should stop web service' {
+            Stop-SqlDscRSWebService -Configuration $mockCimInstance -Confirm:$false
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+
+    Context 'When CIM method fails' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName = 'SSRS'
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $false
+                    EnableReportManager  = $false
+                }
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                throw 'Method SetServiceState() failed with an error.'
+            }
+        }
+
+        It 'Should throw a terminating error' {
+            $null = { $mockCimInstance | Stop-SqlDscRSWebService -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SRSWBS0001,Stop-SqlDscRSWebService'
+        }
+    }
+}

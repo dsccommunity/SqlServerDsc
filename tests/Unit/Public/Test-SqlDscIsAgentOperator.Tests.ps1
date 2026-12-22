@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
 Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -63,25 +15,25 @@ Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
     Context 'When command has correct parameter properties' {
         It 'Should have ServerObject as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscIsAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have ServerObject accept pipeline input' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscIsAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should -BeTrue
+            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
         It 'Should have Name as a mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscIsAgentOperator').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should -BeTrue
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
         }
     }
 
@@ -103,8 +55,8 @@ Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
 
             $result = Test-SqlDscIsAgentOperator -ServerObject $script:mockServerObject -Name 'TestOperator'
 
-            $result | Should -BeTrue
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+            $result | Should-BeTrue
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
         }
 
         It 'Should return false when operator does not exist' {
@@ -114,8 +66,8 @@ Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
 
             $result = Test-SqlDscIsAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator'
 
-            $result | Should -BeFalse
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+            $result | Should-BeFalse
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
         }
 
         Context 'When using pipeline input' {
@@ -126,8 +78,8 @@ Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
 
                 $result = $script:mockServerObject | Test-SqlDscIsAgentOperator -Name 'TestOperator'
 
-                $result | Should -BeTrue
-                Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+                $result | Should-BeTrue
+                Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
             }
         }
 
@@ -139,8 +91,8 @@ Describe 'Test-SqlDscIsAgentOperator' -Tag 'Public' {
 
                 $result = Test-SqlDscIsAgentOperator -ServerObject $script:mockServerObject -Name 'TestOperator' -Refresh
 
-                $result | Should -BeTrue
-                Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+                $result | Should-BeTrue
+                Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
             }
         }
     }

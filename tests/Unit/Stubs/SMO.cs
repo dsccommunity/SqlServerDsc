@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Data;
 using System.Globalization;
 using System.Linq;
 using System.Security;
@@ -331,6 +332,39 @@ namespace Microsoft.SqlServer.Management.Smo
         AutoClosed = 512
     }
 
+    // TypeName: Microsoft.SqlServer.Management.Smo.BackupActionType
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public enum BackupActionType : int
+    {
+        Database = 0,
+        Files = 1,
+        Log = 2
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.BackupCompressionOptions
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public enum BackupCompressionOptions : int
+    {
+        Default = 0,
+        On = 1,
+        Off = 2
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.DeviceType
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public enum DeviceType : int
+    {
+        LogicalDevice = 0,
+        Tape = 1,
+        File = 2,
+        Pipe = 3,
+        VirtualDevice = 4,
+        Url = 5
+    }
+
     #endregion Public Enums
 
     #region Public Classes
@@ -453,7 +487,7 @@ namespace Microsoft.SqlServer.Management.Smo
     public class Server
     {
         public AvailabilityGroupCollection AvailabilityGroups = new AvailabilityGroupCollection();
-        public ServerConnection ConnectionContext;
+        public Microsoft.SqlServer.Management.Common.ServerConnection ConnectionContext;
         public string ComputerNamePhysicalNetBIOS;
         public DatabaseCollection Databases = new DatabaseCollection();
         public string DisplayName;
@@ -481,6 +515,12 @@ namespace Microsoft.SqlServer.Management.Smo
             this.Name = name;
         }
 
+        public Server(Microsoft.SqlServer.Management.Common.ServerConnection serverConnection)
+        {
+            this.ConnectionContext = serverConnection;
+            this.Name = serverConnection.ServerInstance;
+        }
+
         public Server Clone()
         {
             return new Server()
@@ -506,6 +546,8 @@ namespace Microsoft.SqlServer.Management.Smo
             };
         }
 
+        public void Refresh() {}
+
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal, Microsoft.SqlServer.Management.Smo.ServerPermissionSet permissionSetQuery )
         {
             Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] permissionInfo = null;
@@ -526,6 +568,25 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void KillAllProcesses( string databaseName )
         {
+        }
+
+        public void KillProcess( int processId )
+        {
+        }
+
+        public DataTable EnumProcesses( string loginName )
+        {
+            var dataTable = new DataTable();
+            dataTable.Columns.Add("Spid", typeof(int));
+            dataTable.Columns.Add("Login", typeof(string));
+
+            // Return a row with SPID 51 for any login name
+            var row = dataTable.NewRow();
+            row["Spid"] = 51;
+            row["Login"] = loginName;
+            dataTable.Rows.Add(row);
+
+            return dataTable;
         }
 
         // Property for SQL Agent support
@@ -713,6 +774,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public string Certificate;
         public string AsymmetricKey;
         public string Language;
+        public byte[] Sid;
 
         public void Drop()
         {
@@ -739,6 +801,26 @@ namespace Microsoft.SqlServer.Management.Smo
         public Server Parent;
     }
 
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.DefaultLanguage
+    // Used by:
+    //  Database.DefaultLanguage
+    //  Database.DefaultFullTextLanguage
+    public class DefaultLanguage
+    {
+        public DefaultLanguage()
+        {
+        }
+
+        public DefaultLanguage(int lcid, string name)
+        {
+            this.Lcid = lcid;
+            this.Name = name;
+        }
+
+        public int Lcid { get; set; }
+        public string Name { get; set; }
+    }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.Database
     // BaseType: Microsoft.SqlServer.Management.Smo.ScriptNameObjectBase
@@ -833,6 +915,8 @@ namespace Microsoft.SqlServer.Management.Smo
         public string DefaultFileGroup = "PRIMARY";
         public string DefaultFileStreamFileGroup = "FileStreamGroup";
         public string DefaultFullTextCatalog = "TestCatalog";
+        public FullTextCatalogCollection FullTextCatalogs = new FullTextCatalogCollection();
+        public int SetDefaultFullTextCatalogCalls;
         public string DefaultSchema = "dbo";
         public string FilestreamDirectoryName = "TestDirectory";
         public string MirroringPartner = "TestPartner";
@@ -850,8 +934,6 @@ namespace Microsoft.SqlServer.Management.Smo
         // Integer Properties
         public int ActiveConnections = 5;
         public int ChangeTrackingRetentionPeriod = 2;
-        public int DefaultFullTextLanguage = 1033;
-        public int DefaultLanguage = 0;
         public int ID = 5;
         public int MaxDop = 0;
         public int MaxDopForSecondary = 0;
@@ -860,6 +942,10 @@ namespace Microsoft.SqlServer.Management.Smo
         public int MirroringSafetySequence = 1;
         public int MirroringTimeout = 10;
         public int TargetRecoveryTime = 60;
+
+        // Language Properties
+        public DefaultLanguage DefaultFullTextLanguage = new DefaultLanguage(1033, "English");
+        public DefaultLanguage DefaultLanguage = new DefaultLanguage(0, "");
         public int TwoDigitYearCutoff = 2049;
         public int Version = 904;
 
@@ -952,8 +1038,12 @@ namespace Microsoft.SqlServer.Management.Smo
         {
         }
 
+        public int SetDefaultFileGroupCalls { get; private set; }
+        public int SetDefaultFileStreamFileGroupCalls { get; private set; }
+
         public void SetDefaultFileGroup( string fileGroupName )
         {
+            SetDefaultFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default filegroup");
@@ -963,6 +1053,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFileStreamFileGroup( string fileGroupName )
         {
+            SetDefaultFileStreamFileGroupCalls++;
             if (fileGroupName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default FILESTREAM filegroup");
@@ -972,11 +1063,19 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void SetDefaultFullTextCatalog( string catalogName )
         {
+            SetDefaultFullTextCatalogCalls++;
             if (catalogName == "ThrowException")
             {
                 throw new System.Exception("Failed to set default Full-Text catalog");
             }
             this.DefaultFullTextCatalog = catalogName;
+            FullTextCatalogs.StoredDefault = catalogName;
+            // SMO updates the chosen catalog but leaves the previous flag cached.
+            var catalog = FullTextCatalogs[catalogName];
+            if (catalog != null)
+            {
+                catalog.IsDefault = true;
+            }
         }
 
         public void SetSnapshotIsolation( bool enable )
@@ -1000,6 +1099,13 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             this.Status = DatabaseStatus.Offline;
         }
+    }
+
+    public enum FileGroupType
+    {
+        RowsFileGroup = 0,
+        FileStreamDataFileGroup = 2,
+        MemoryOptimizedDataFileGroup = 3
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.FileGroup
@@ -1031,9 +1137,57 @@ namespace Microsoft.SqlServer.Management.Smo
         public DataFileCollection Files { get; set; }
         public bool ReadOnly { get; set; }
         public bool IsDefault { get; set; }
+        public FileGroupType FileGroupType { get; set; }
 
         public void Create()
         {
+        }
+    }
+
+    public class FullTextCatalog
+    {
+        public string Name;
+        public bool IsDefault;
+
+        public FullTextCatalog(Database database, string name)
+        {
+            Name = name;
+        }
+    }
+
+    public class FullTextCatalogCollection : Collection<FullTextCatalog>
+    {
+        public string StoredDefault;
+        public string StoredDefaultAfterFirstRefresh;
+        public int FailOnRefreshCall;
+        public int RefreshChildObjectsCalls { get; private set; }
+
+        public FullTextCatalog this[string name]
+        {
+            get { return this.FirstOrDefault(catalog => catalog.Name == name); }
+        }
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                RefreshChildObjectsCalls++;
+                if (RefreshChildObjectsCalls == FailOnRefreshCall)
+                {
+                    throw new InvalidOperationException("Catalog refresh failed.");
+                }
+
+                foreach (var catalog in this)
+                {
+                    catalog.IsDefault = catalog.Name == StoredDefault;
+                }
+
+                // Simulate another session changing the default after the first read.
+                if (RefreshChildObjectsCalls == 1 && StoredDefaultAfterFirstRefresh != null)
+                {
+                    StoredDefault = StoredDefaultAfterFirstRefresh;
+                }
+            }
         }
     }
 
@@ -1043,6 +1197,29 @@ namespace Microsoft.SqlServer.Management.Smo
     //  New-SqlDscDatabaseSnapshot.Tests.ps1
     public class FileGroupCollection : Collection<FileGroup>
     {
+        public int RefreshChildObjectsCalls { get; private set; }
+        public FileGroup DefaultAfterFirstRefresh;
+
+        public void Refresh(bool refreshChildObjects)
+        {
+            if (refreshChildObjects)
+            {
+                RefreshChildObjectsCalls++;
+
+                // Simulate another connection changing the default during confirmation.
+                if (RefreshChildObjectsCalls == 2 && DefaultAfterFirstRefresh != null)
+                {
+                    foreach (FileGroup group in this)
+                    {
+                        if (group.FileGroupType == DefaultAfterFirstRefresh.FileGroupType)
+                        {
+                            group.IsDefault = group == DefaultAfterFirstRefresh;
+                        }
+                    }
+                }
+            }
+        }
+
         public FileGroup this[string name]
         {
             get
@@ -1287,17 +1464,6 @@ namespace Microsoft.SqlServer.Management.Smo
         {}
     }
 
-    // TypeName: Microsoft.SqlServer.Management.Common.ServerConnection
-    // Used by:
-    //  SqlAGDatabase
-    public class ServerConnection
-    {
-        public string TrueLogin;
-
-        public void Create()
-        {}
-    }
-
     // TypeName: Microsoft.SqlServer.Management.Smo.AvailabilityDatabase
     // Used by:
     //  SqlAGDatabase
@@ -1313,6 +1479,13 @@ namespace Microsoft.SqlServer.Management.Smo
     //  SqlAGDatabase
     public class DatabaseCollection : Collection<Database>
     {
+        public int RefreshCalls { get; private set; }
+
+        public void Refresh()
+        {
+            RefreshCalls++;
+        }
+
         public Database this[string name]
         {
             get
@@ -1595,6 +1768,210 @@ namespace Microsoft.SqlServer.Management.Smo
         }
     }
 
+    // TypeName: Microsoft.SqlServer.Management.Smo.BackupDeviceItem
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public class BackupDeviceItem
+    {
+        // Constructor
+        public BackupDeviceItem() { }
+        public BackupDeviceItem(System.String name, DeviceType deviceType)
+        {
+            this.Name = name;
+            this.DeviceType = deviceType;
+        }
+
+        // Properties
+        public System.String Name { get; set; }
+        public DeviceType DeviceType { get; set; }
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.BackupDeviceList
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public class BackupDeviceList : Collection<BackupDeviceItem>
+    {
+        public BackupDeviceList() { }
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.Backup
+    // Used by:
+    //  Backup-SqlDscDatabase.Tests.ps1
+    public class Backup
+    {
+        // Constructor
+        public Backup() { Devices = new BackupDeviceList(); }
+
+        // Properties
+        public BackupActionType Action { get; set; }
+        public System.String Database { get; set; }
+        public BackupDeviceList Devices { get; set; }
+        public System.Boolean Incremental { get; set; }
+        public System.Boolean CopyOnly { get; set; }
+        public BackupCompressionOptions CompressionOption { get; set; }
+        public System.Boolean Checksum { get; set; }
+        public System.String BackupSetDescription { get; set; }
+        public System.String BackupSetName { get; set; }
+        public System.Int32 RetainDays { get; set; }
+        public System.Boolean Initialize { get; set; }
+        public System.DateTime ExpirationDate { get; set; }
+
+        // Mock tracking properties for testing
+        public int MockSqlBackupCalled { get; set; }
+        public bool MockShouldThrowOnSqlBackup { get; set; }
+
+        // Method
+        public void SqlBackup(Server serverObject)
+        {
+            MockSqlBackupCalled++;
+
+            if (MockShouldThrowOnSqlBackup)
+            {
+                throw new System.Exception("Simulated SqlBackup() failure for testing purposes.");
+            }
+        }
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.RestoreActionType
+    // Used by:
+    //  Restore-SqlDscDatabase.Tests.ps1
+    //  Test-SqlDscBackupFile.Tests.ps1
+    //  Get-SqlDscBackupFileList.Tests.ps1
+    public enum RestoreActionType : int
+    {
+        Database = 0,
+        Files = 1,
+        OnlinePage = 2,
+        OnlineFiles = 3,
+        Log = 4
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.RelocateFile
+    // Used by:
+    //  Restore-SqlDscDatabase.Tests.ps1
+    public class RelocateFile
+    {
+        // Constructors
+        public RelocateFile() { }
+        public RelocateFile(System.String logicalFileName, System.String physicalFileName)
+        {
+            this.LogicalFileName = logicalFileName;
+            this.PhysicalFileName = physicalFileName;
+        }
+
+        // Properties
+        public System.String LogicalFileName { get; set; }
+        public System.String PhysicalFileName { get; set; }
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.RelocateFileList
+    // Used by:
+    //  Restore-SqlDscDatabase.Tests.ps1
+    public class RelocateFileList : Collection<RelocateFile>
+    {
+        public RelocateFileList() { }
+    }
+
+    // TypeName: Microsoft.SqlServer.Management.Smo.Restore
+    // Used by:
+    //  Restore-SqlDscDatabase.Tests.ps1
+    //  Test-SqlDscBackupFile.Tests.ps1
+    //  Get-SqlDscBackupFileList.Tests.ps1
+    public class Restore
+    {
+        // Constructor
+        public Restore()
+        {
+            Devices = new BackupDeviceList();
+            RelocateFiles = new RelocateFileList();
+        }
+
+        // Properties
+        public RestoreActionType Action { get; set; }
+        public System.String Database { get; set; }
+        public BackupDeviceList Devices { get; set; }
+        public System.Boolean NoRecovery { get; set; }
+        public System.Boolean ReplaceDatabase { get; set; }
+        public RelocateFileList RelocateFiles { get; set; }
+        public System.Boolean Checksum { get; set; }
+        public System.Boolean RestrictedUser { get; set; }
+        public System.Boolean Partial { get; set; }
+        public System.Int32 FileNumber { get; set; }
+        public System.String StandbyFile { get; set; }
+        public System.Boolean KeepReplication { get; set; }
+        public System.String ToPointInTime { get; set; }
+        public System.String StopAtMarkName { get; set; }
+        public System.String StopAtMarkAfterDate { get; set; }
+        public System.String StopBeforeMarkName { get; set; }
+        public System.String StopBeforeMarkAfterDate { get; set; }
+        public System.Int32 BlockSize { get; set; }
+        public System.Int32 BufferCount { get; set; }
+        public System.Int32 MaxTransferSize { get; set; }
+
+        // Mock tracking properties for testing
+        public int MockSqlRestoreCalled { get; set; }
+        public bool MockShouldThrowOnSqlRestore { get; set; }
+        public int MockSqlVerifyCalled { get; set; }
+        public bool MockSqlVerifyResult { get; set; }
+        public bool MockShouldThrowOnSqlVerify { get; set; }
+        public int MockReadFileListCalled { get; set; }
+        public System.Data.DataTable MockReadFileListResult { get; set; }
+        public bool MockShouldThrowOnReadFileList { get; set; }
+
+        // Methods
+        public void SqlRestore(Server serverObject)
+        {
+            MockSqlRestoreCalled++;
+
+            if (MockShouldThrowOnSqlRestore)
+            {
+                throw new System.Exception("Simulated SqlRestore() failure for testing purposes.");
+            }
+        }
+
+        public System.Boolean SqlVerify(Server serverObject)
+        {
+            MockSqlVerifyCalled++;
+
+            if (MockShouldThrowOnSqlVerify)
+            {
+                throw new System.Exception("Simulated SqlVerify() failure for testing purposes.");
+            }
+
+            return MockSqlVerifyResult;
+        }
+
+        public System.Boolean SqlVerify(Server serverObject, bool loadHistory, ref string errorMessage)
+        {
+            MockSqlVerifyCalled++;
+
+            if (MockShouldThrowOnSqlVerify)
+            {
+                throw new System.Exception("Simulated SqlVerify() failure for testing purposes.");
+            }
+
+            // Set error message if verification fails
+            if (!MockSqlVerifyResult)
+            {
+                errorMessage = "Simulated verification failure for testing purposes.";
+            }
+
+            return MockSqlVerifyResult;
+        }
+
+        public System.Data.DataTable ReadFileList(Server serverObject)
+        {
+            MockReadFileListCalled++;
+
+            if (MockShouldThrowOnReadFileList)
+            {
+                throw new System.Exception("Simulated ReadFileList() failure for testing purposes.");
+            }
+
+            return MockReadFileListResult;
+        }
+    }
+
     #endregion Public Classes
 }
 
@@ -1859,13 +2236,46 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         }
     }
 
-    public class IPAddressPropertyCollection
+    public class IPAddressPropertyCollection : System.Collections.IEnumerable
     {
-        // Property
-        public System.Int32 Count { get; set; }
+        // Properties
+        public System.Int32 Count { get { return properties.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
-        public Microsoft.SqlServer.Management.Smo.Wmi.ProtocolProperty Item { get; set; }
+
+        // Collection of properties
+        private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ProtocolProperty> properties =
+            new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ProtocolProperty>(System.StringComparer.OrdinalIgnoreCase);
+
+        // Indexer
+        public Microsoft.SqlServer.Management.Smo.Wmi.ProtocolProperty this[string name]
+        {
+            get
+            {
+                if (properties.ContainsKey(name))
+                {
+                    return properties[name];
+                }
+                return null;
+            }
+            set
+            {
+                if (value == null)
+                {
+                    properties.Remove(name);
+                }
+                else
+                {
+                    properties[name] = value;
+                }
+            }
+        }
+
+        // IEnumerable implementation
+        public System.Collections.IEnumerator GetEnumerator()
+        {
+            return properties.Values.GetEnumerator();
+        }
 
         // Fabricated constructor
         private IPAddressPropertyCollection() { }
@@ -1895,13 +2305,46 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         }
     }
 
-    public class ServerIPAddressCollection
+    public class ServerIPAddressCollection : System.Collections.IEnumerable
     {
-        // Property
-        public Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress Item { get; set; }
-        public System.Int32 Count { get; set; }
+        // Properties
+        public System.Int32 Count { get { return addresses.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+
+        // Collection of addresses
+        private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress> addresses =
+            new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress>(System.StringComparer.OrdinalIgnoreCase);
+
+        // Indexer
+        public Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress this[string name]
+        {
+            get
+            {
+                if (addresses.ContainsKey(name))
+                {
+                    return addresses[name];
+                }
+                return null;
+            }
+            set
+            {
+                if (value == null)
+                {
+                    addresses.Remove(name);
+                }
+                else
+                {
+                    addresses[name] = value;
+                }
+            }
+        }
+
+        // IEnumerable implementation
+        public System.Collections.IEnumerator GetEnumerator()
+        {
+            return addresses.Values.GetEnumerator();
+        }
 
         // Fabricated constructor
         private ServerIPAddressCollection() { }
@@ -2442,4 +2885,42 @@ namespace Microsoft.SqlServer.Management.Common
     }
 
     #endregion
+
+    // TypeName: Microsoft.SqlServer.Management.Common.ServerConnection
+    // Used by:
+    //  SqlAGDatabase
+    //  Invoke-SqlDscScalarQuery
+    public class ServerConnection
+    {
+        public string ApplicationName { get; set; }
+        public bool ConnectAsUser { get; set; }
+        public string ConnectAsUserName { get; set; }
+        public string ConnectAsUserPassword { get; set; }
+        public int ConnectTimeout { get; set; }
+        public bool EncryptConnection { get; set; }
+        public string Login { get; set; }
+        public bool LoginSecure { get; set; }
+        public System.Security.SecureString SecurePassword { get; set; }
+        public string ServerInstance { get; set; }
+        public int StatementTimeout { get; set; }
+        public string TrueLogin { get; set; }
+
+        public ServerConnection(){}
+
+        public ServerConnection(string serverInstance)
+        {
+            this.ServerInstance = serverInstance;
+        }
+
+        public void Connect() {}
+
+        public void Disconnect() {}
+
+        // Method: ExecuteScalar
+        // Used for testing scalar query execution in Invoke-SqlDscScalarQuery
+        public object ExecuteScalar(string query)
+        {
+            return null;
+        }
+    }
 }

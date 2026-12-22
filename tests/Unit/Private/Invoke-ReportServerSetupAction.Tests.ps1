@@ -2,38 +2,13 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
+    # Pester 6 no longer falls through to the real command when no -ParameterFilter
+    # matches; add a forwarding default so unmatched Test-Path calls run the real
+    # cmdlet as they did under Pester 5.
+    Mock -CommandName Test-Path -MockWith {
+        & (Get-Command -Name 'Test-Path' -CommandType Cmdlet) @PesterBoundParameters
+    }
 
     # Adding these mocks to handle the ValidateScript blocks
     Mock -CommandName Test-Path -ParameterFilter {
@@ -47,17 +22,6 @@ BeforeAll {
     } -MockWith {
         return $true
     }
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
 }
 
 Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
@@ -94,8 +58,8 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     }
                 )
 
-            $result.ParameterSetName | Should -Be $MockParameterSetName
-            $result.ParameterListAsString | Should -Be $MockExpectedParameters
+            $result.ParameterSetName | Should-Be $MockParameterSetName
+            $result.ParameterListAsString | Should-Be $MockExpectedParameters
         }
     }
 
@@ -130,12 +94,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 # This test verifies the fix for issue #2070 where Assert-ElevatedUser
                 # would throw an error but the function would continue executing
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
-                    Should -Throw -ExpectedMessage '*This command must run in an elevated PowerShell session*'
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                    Should-Throw -ExceptionMessage '*This command must run in an elevated PowerShell session*'
             }
 
             # Ensure Assert-ElevatedUser was called
-            Should -Invoke -CommandName Assert-ElevatedUser -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Assert-ElevatedUser -Exactly -Scope It -Times 1
         }
     }
 
@@ -156,8 +120,8 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the MediaPath does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
-                    Should -Throw -ExpectedMessage "Cannot validate argument on parameter 'MediaPath'. The specified executable does not exist."
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                    Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'MediaPath'. The specified executable does not exist."
             }
         }
     }
@@ -183,8 +147,8 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the InstallFolder does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
-                    Should -Throw -ExpectedMessage "Cannot validate argument on parameter 'InstallFolder'. The parent of the specified install folder does not exist."
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                    Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'InstallFolder'. The parent of the specified install folder does not exist."
             }
         }
     }
@@ -214,12 +178,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -229,12 +193,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -244,7 +208,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -308,12 +272,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Times 1 -Scope It
                 }
             }
         }
@@ -335,8 +299,8 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
-                        Should -Throw -ErrorId 'ARCP0002,Assert-RequiredCommandParameter'
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }
 
@@ -353,7 +317,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
 
@@ -370,7 +334,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -413,19 +377,147 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     $mockVerboseMessage = $script:localizedData.ReportServerSetupAction_SetupArguments
 
-                    Should -Invoke -CommandName Write-Verbose -ParameterFilter {
+                    Should-Invoke -CommandName Write-Verbose -Exactly -ParameterFilter {
                         # Only test the command that output the string that should be tested.
                         $correctMessage = $Message -match $mockVerboseMessage
 
                         # Only test string if it is the correct verbose command
                         if ($correctMessage)
                         {
-                            $Message | Should -MatchExactly $MockExpectedRegEx
+                            $Message | Should-MatchString -CaseSensitive $MockExpectedRegEx
                         }
 
                         # Return wether the correct command was called or not.
                         $correctMessage
-                    } -Exactly -Times 1 -Scope It
+                    } -Times 1 -Scope It
+                }
+            }
+        }
+
+        Context 'When path parameters contain environment variables' {
+            BeforeAll {
+                # Mock Test-Path to return $true for all paths in this context
+                Mock -CommandName Test-Path -MockWith {
+                    return $true
+                }
+
+                Mock -CommandName Start-SqlSetupProcess -MockWith {
+                    return 0
+                } -RemoveParameterValidation 'FilePath'
+
+                Mock -CommandName Format-Path -MockWith {
+                    # Return expanded path for testing
+                    return 'C:\Logs\Test\setup.log'
+                } -ParameterFilter {
+                    $Path -eq '%TEMP%\setup.log'
+                }
+
+                Mock -CommandName Format-Path -MockWith {
+                    return 'C:\Program Files\ReportServer'
+                } -ParameterFilter {
+                    $Path -eq '%ProgramFiles%\ReportServer'
+                }
+
+                Mock -CommandName Format-Path -MockWith {
+                    return 'C:\SqlMedia\setup.exe'
+                } -ParameterFilter {
+                    $Path -eq '%SystemDrive%\SqlMedia\setup.exe'
+                }
+
+                InModuleScope -ScriptBlock {
+                    $script:mockDefaultParameters = @{
+                        Install              = $true
+                        AcceptLicensingTerms = $true
+                        MediaPath            = '%SystemDrive%\SqlMedia\setup.exe'
+                        Force                = $true
+                    }
+                }
+            }
+
+            It 'Should call Format-Path for MediaPath parameter' {
+                InModuleScope -ScriptBlock {
+                    Invoke-ReportServerSetupAction @mockDefaultParameters
+
+                    Should-Invoke -CommandName Format-Path -Exactly -ParameterFilter {
+                        $Path -eq '%SystemDrive%\SqlMedia\setup.exe' -and
+                        $EnsureDriveLetterRoot -eq $true -and
+                        $NoTrailingDirectorySeparator -eq $true -and
+                        $ExpandEnvironmentVariable -eq $true
+                    } -Scope It -Times 1
+                }
+            }
+
+            It 'Should call Format-Path for LogPath parameter when specified' {
+                InModuleScope -ScriptBlock {
+                    $installParameters = $mockDefaultParameters.Clone()
+                    $installParameters.LogPath = '%TEMP%\setup.log'
+
+                    Invoke-ReportServerSetupAction @installParameters
+
+                    Should-Invoke -CommandName Format-Path -Exactly -ParameterFilter {
+                        $Path -eq '%TEMP%\setup.log' -and
+                        $EnsureDriveLetterRoot -eq $true -and
+                        $NoTrailingDirectorySeparator -eq $true -and
+                        $ExpandEnvironmentVariable -eq $true
+                    } -Scope It -Times 1
+                }
+            }
+
+            It 'Should call Format-Path for InstallFolder parameter when specified' {
+                InModuleScope -ScriptBlock {
+                    $installParameters = $mockDefaultParameters.Clone()
+                    $installParameters.InstallFolder = '%ProgramFiles%\ReportServer'
+
+                    Invoke-ReportServerSetupAction @installParameters
+
+                    Should-Invoke -CommandName Format-Path -Exactly -ParameterFilter {
+                        $Path -eq '%ProgramFiles%\ReportServer' -and
+                        $EnsureDriveLetterRoot -eq $true -and
+                        $NoTrailingDirectorySeparator -eq $true -and
+                        $ExpandEnvironmentVariable -eq $true
+                    } -Scope It -Times 1
+                }
+            }
+
+            It 'Should pass the expanded path to Start-SqlSetupProcess for MediaPath' {
+                InModuleScope -ScriptBlock {
+                    Invoke-ReportServerSetupAction @mockDefaultParameters
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $FilePath -eq 'C:\SqlMedia\setup.exe'
+                    } -Scope It -Times 1
+                }
+            }
+
+            It 'Should pass the expanded path in ArgumentList for LogPath' {
+                InModuleScope -ScriptBlock {
+                    $installParameters = $mockDefaultParameters.Clone()
+                    $installParameters.LogPath = '%TEMP%\setup.log'
+
+                    Invoke-ReportServerSetupAction @installParameters
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive '\/log "C:\\Logs\\Test\\setup\.log"'
+
+                        # Return $true if none of the above throw.
+                        $true
+                    } -Times 1 -Scope It
+                }
+            }
+
+            It 'Should pass the expanded path in ArgumentList for InstallFolder' {
+                InModuleScope -ScriptBlock {
+                    $installParameters = $mockDefaultParameters.Clone()
+                    $installParameters.InstallFolder = '%ProgramFiles%\ReportServer'
+
+                    Invoke-ReportServerSetupAction @installParameters
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive '\/InstallFolder="C:\\Program Files\\ReportServer"'
+
+                        # Return $true if none of the above throw.
+                        $true
+                    } -Times 1 -Scope It
                 }
             }
         }
@@ -455,12 +547,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms \/uninstall'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms \/uninstall'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -470,12 +562,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms \/uninstall'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms \/uninstall'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -485,7 +577,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -524,12 +616,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Times 1 -Scope It
                 }
             }
         }
@@ -560,12 +652,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms \/repair'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms \/repair'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -575,12 +667,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -Force @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                            $ArgumentList | Should -MatchExactly '\/quiet \/IAcceptLicenseTerms \/repair'
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                            $ArgumentList | Should-MatchString -CaseSensitive '\/quiet \/IAcceptLicenseTerms \/repair'
 
                             # Return $true if none of the above throw.
                             $true
-                        } -Exactly -Times 1 -Scope It
+                        } -Times 1 -Scope It
                     }
                 }
             }
@@ -590,7 +682,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Invoke-ReportServerSetupAction -WhatIf @mockDefaultParameters
 
-                        Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 0 -Scope It
+                        Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 0
                     }
                 }
             }
@@ -649,12 +741,12 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -ParameterFilter {
-                        $ArgumentList | Should -MatchExactly $MockExpectedRegEx
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
+                        $ArgumentList | Should-MatchString -CaseSensitive $MockExpectedRegEx
 
                         # Return $true if none of the above throw.
                         $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Times 1 -Scope It
                 }
             }
         }
@@ -676,8 +768,8 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
-                        Should -Throw -ErrorId 'ARCP0002,Assert-RequiredCommandParameter'
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                        Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }
 
@@ -694,7 +786,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
 
@@ -711,7 +803,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -754,19 +846,19 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     $mockVerboseMessage = $script:localizedData.ReportServerSetupAction_SetupArguments
 
-                    Should -Invoke -CommandName Write-Verbose -ParameterFilter {
+                    Should-Invoke -CommandName Write-Verbose -Exactly -ParameterFilter {
                         # Only test the command that output the string that should be tested.
                         $correctMessage = $Message -match $mockVerboseMessage
 
                         # Only test string if it is the correct verbose command
                         if ($correctMessage)
                         {
-                            $Message | Should -MatchExactly $MockExpectedRegEx
+                            $Message | Should-MatchString -CaseSensitive $MockExpectedRegEx
                         }
 
                         # Return wether the correct command was called or not.
                         $correctMessage
-                    } -Exactly -Times 1 -Scope It
+                    } -Times 1 -Scope It
                 }
             }
         }
@@ -792,10 +884,10 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                     $mockExitCode = Invoke-ReportServerSetupAction @installSqlDscServerParameters
 
-                    $mockExitCode | Should -Be 3010
-                    $mockExitCode | Should -BeOfType ([System.Int32])
+                    $mockExitCode | Should-Be 3010
+                    $mockExitCode | Should-HaveType ([System.Int32])
 
-                    Should -Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 }
             }
         }

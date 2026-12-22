@@ -252,11 +252,12 @@ function Get-NetIPAddressNetwork
 
     $networkAddress = ([IPAddress]($IPAddress.Address -band $subnetMask.Address)).IPAddressToString
 
-    $networkObject = New-Object -TypeName PSCustomObject
-    Add-Member -InputObject $networkObject -MemberType NoteProperty -Name 'IPAddress' -Value $IPAddress
-    Add-Member -InputObject $networkObject -MemberType NoteProperty -Name 'PrefixLength' -Value $PrefixLength
-    Add-Member -InputObject $networkObject -MemberType NoteProperty -Name 'SubnetMask' -Value $subnetMask
-    Add-Member -InputObject $networkObject -MemberType NoteProperty -Name 'NetworkAddress' -Value $networkAddress
+    $networkObject = [PSCustomObject] @{
+        IPAddress      = $IPAddress
+        PrefixLength   = $PrefixLength
+        SubnetMask     = $subnetMask
+        NetworkAddress = $networkAddress
+    }
 
     return $networkObject
 }
@@ -293,7 +294,12 @@ function New-SQLSelfSignedCertificate
         Subject            = "CN=$certificateSubject"
         EKU                = 'Server Authentication'
         KeyUsage           = 'KeyEncipherment, DataEncipherment'
-        SAN                = "dns:$certificateSubject"
+        <#
+            Include 'localhost' so that connections to 'localhost\<instance>' pass
+            the server certificate name validation, which is enforced by default
+            by SQL Server 2025 (Microsoft.Data.SqlClient) when encryption is used.
+        #>
+        SAN                = @("dns:$certificateSubject", 'dns:localhost')
         FriendlyName       = 'Sql Encryption certificate'
         Path               = $sqlPrivateCertificatePath
         Password           = $sqlPrivateKeyPassword
@@ -321,6 +327,17 @@ function New-SQLSelfSignedCertificate
 
     $env:SqlCertificateThumbprint = $certificate.Thumbprint
     Write-Verbose -Message ('Session environment variable $env:SqlCertificateThumbprint set to ''{0}''' -f $env:SqlCertificateThumbprint)
+
+    # Import the created certificate into the Local Machine Trusted Root store
+    try
+    {
+        Import-PfxCertificate -FilePath $sqlPrivateCertificatePath -Password $sqlPrivateKeyPassword -CertStoreLocation 'Cert:\LocalMachine\Root' -ErrorAction Stop | Out-Null
+        Write-Verbose -Message ('Imported certificate into Cert:\\LocalMachine\\Root with thumbprint ''{0}''.' -f $certificate.Thumbprint)
+    }
+    catch
+    {
+        Write-Warning -Message ('Failed to import certificate into trusted root store: {0}' -f $_.Exception.Message)
+    }
 
     return $certificate
 }
@@ -423,7 +440,7 @@ function Test-SetupArgument
     $actualValues.Count | Should -Be $ExpectedArgument.Count `
         -Because ('the expected arguments was: {0}' -f ($ExpectedArgument.Keys -join ','))
 
-    Write-Verbose -Message 'Verified actual setup argument values against expected setup argument values' -Verbose
+    Write-Verbose -Message 'Verified actual setup argument values against expected setup argument values'
 
     foreach ($argumentKey in $ExpectedArgument.Keys)
     {
@@ -436,6 +453,65 @@ function Test-SetupArgument
 
         $argumentValue = $actualValues.$argumentKey
         $argumentValue | Should -Be $ExpectedArgument.$argumentKey -Because 'the argument should have been set to the correct value when calling setup.exe'
+    }
+}
+
+<#
+    .SYNOPSIS
+        Installs the requested SqlServer module version for CI.
+
+    .DESCRIPTION
+        Installs the requested version from PSGallery if it is missing.
+        Verifies that PowerShell can find that version after installation.
+
+    .PARAMETER Version
+        Specifies the exact version of SqlServer to install.
+
+    .EXAMPLE
+        Install-SqlServerModuleForCI -Version '22.4.5.1' -ErrorAction 'Stop'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+#>
+function Install-SqlServerModuleForCI
+{
+    [CmdletBinding()]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Version]
+        $Version
+    )
+
+    $moduleSpecification = @{
+        ModuleName      = 'SqlServer'
+        RequiredVersion = $Version
+    }
+
+    if (Get-Module -FullyQualifiedName $moduleSpecification -ListAvailable)
+    {
+        return
+    }
+
+    $installParameters = @{
+        Name            = 'SqlServer'
+        Version         = $Version
+        Scope           = 'AllUsers'
+        Repository      = 'PSGallery'
+        TrustRepository = $true
+        Confirm         = $false
+        ErrorAction     = 'Stop'
+    }
+
+    Install-PSResource @installParameters
+
+    if (-not (Get-Module -FullyQualifiedName $moduleSpecification -ListAvailable))
+    {
+        throw "SqlServer $Version is unavailable after installation."
     }
 }
 

@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -61,7 +33,7 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test should return true for current value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value $currentValue.RunValue
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should return false when testing incorrect value' {
@@ -71,7 +43,7 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
             # Test opposite value - should return false
             $oppositeValue = if ($currentValue.RunValue -eq 0) { 1 } else { 0 }
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value $oppositeValue
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should return true after setting value and testing' {
@@ -80,11 +52,11 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test should return true for the value we just set
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 1
-            $result | Should -BeTrue
+            $result | Should-BeTrue
 
             # Test should return false for the opposite value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 0
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should return true after setting different value and testing' {
@@ -93,16 +65,16 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test should return true for the value we just set
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 0
-            $result | Should -BeTrue
+            $result | Should-BeTrue
 
             # Test should return false for the opposite value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 1
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should throw an error when the configuration option does not exist' {
-            { Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -ErrorAction 'Stop' } |
-                Should -Throw
+            $null = { Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -ErrorAction 'Stop' } |
+                Should-Throw
         }
     }
 
@@ -113,12 +85,12 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test should return true for current value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'cost threshold for parallelism' -Value $currentValue.RunValue
-            $result | Should -BeTrue
+            $result | Should-BeTrue
 
             # Test should return false for a different value (if current is not 99, test 99, otherwise test 50)
             $differentValue = if ($currentValue.RunValue -ne 99) { 99 } else { 50 }
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'cost threshold for parallelism' -Value $differentValue
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
 
         It 'Should correctly test max degree of parallelism option' {
@@ -127,12 +99,12 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test should return true for current value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'max degree of parallelism' -Value $currentValue.RunValue
-            $result | Should -BeTrue
+            $result | Should-BeTrue
 
             # Test should return false for a different value (if current is not 8, test 8, otherwise test 4)
             $differentValue = if ($currentValue.RunValue -ne 8) { 8 } else { 4 }
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'max degree of parallelism' -Value $differentValue
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 
@@ -143,12 +115,12 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test using pipeline should return true for current value
             $result = $script:serverObject | Test-SqlDscConfigurationOption -Name 'Agent XPs' -Value $currentValue.RunValue
-            $result | Should -BeTrue
+            $result | Should-BeTrue
 
             # Test using pipeline should return false for opposite value
             $oppositeValue = if ($currentValue.RunValue -eq 0) { 1 } else { 0 }
             $result = $script:serverObject | Test-SqlDscConfigurationOption -Name 'Agent XPs' -Value $oppositeValue
-            $result | Should -BeFalse
+            $result | Should-BeFalse
         }
     }
 
@@ -159,7 +131,7 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test minimum value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 0
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
 
         It 'Should correctly test maximum boundary value for Agent XPs' {
@@ -168,7 +140,7 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
 
             # Test maximum value
             $result = Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 1
-            $result | Should -BeTrue
+            $result | Should-BeTrue
         }
     }
 }

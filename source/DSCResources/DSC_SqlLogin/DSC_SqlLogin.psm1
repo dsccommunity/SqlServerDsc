@@ -71,6 +71,8 @@ function Get-TargetResource
         InstanceName    = $InstanceName
         Disabled        = $login.IsDisabled
         DefaultDatabase = $login.DefaultDatabase
+        Language        = $login.Language
+        Sid             = $login.Sid
     }
 
     if ($login.LoginType -eq 'SqlLogin')
@@ -120,6 +122,12 @@ function Get-TargetResource
 
     .PARAMETER DefaultDatabase
         Specifies the default database for the login.
+
+    .PARAMETER Language
+        Specifies the default language for the login.
+
+    .PARAMETER Sid
+        Specifies the security identifier (SID) for the login. Only applies to SQL Logins. The value should be a hexadecimal string (e.g. '0x1234...').
 #>
 function Set-TargetResource
 {
@@ -179,7 +187,16 @@ function Set-TargetResource
 
         [Parameter()]
         [System.String]
-        $DefaultDatabase
+        $DefaultDatabase,
+
+        [Parameter()]
+        [System.String]
+        $Language,
+
+        [Parameter()]
+        [ValidatePattern('^0x([0-9A-Fa-f]{2})+$')]
+        [System.String]
+        $Sid
     )
 
     $serverObject = Connect-SQL -ServerName $ServerName -InstanceName $InstanceName -ErrorAction 'Stop'
@@ -263,9 +280,19 @@ function Set-TargetResource
                     }
                 }
 
-                if ( $PSBoundParameters.ContainsKey('DefaultDatabase') -and ($login.DefaultDatabase -ne $DefaultDatabase) )
+                if ( ( $PSBoundParameters.ContainsKey('DefaultDatabase') -and ($login.DefaultDatabase -ne $DefaultDatabase) ) -or
+                     ( $PSBoundParameters.ContainsKey('Language') -and ($login.Language -ne $Language) )
+                   )
                 {
-                    $login.DefaultDatabase = $DefaultDatabase
+                    if ( $PSBoundParameters.ContainsKey('DefaultDatabase') )
+                    {
+                        $login.DefaultDatabase = $DefaultDatabase
+                    }
+
+                    if ( $PSBoundParameters.ContainsKey('Language') )
+                    {
+                        $login.Language = $Language
+                    }
                     Update-SQLServerLogin -Login $login
                 }
             }
@@ -319,6 +346,11 @@ function Set-TargetResource
                             $LoginCreateOptions = [Microsoft.SqlServer.Management.Smo.LoginCreateOptions]::None
                         }
 
+                        if ( $PSBoundParameters.ContainsKey('Sid') )
+                        {
+                            $login.Sid = ([byte[]] -split ( $Sid -replace '^0x', '' -replace '..', '0x$& '))
+                        }
+
                         New-SQLServerLogin -Login $login -LoginCreateOptions $LoginCreateOptions -SecureString $LoginCredential.Password -ErrorAction 'Stop'
                     }
 
@@ -338,10 +370,21 @@ function Set-TargetResource
                     $login.Disable()
                 }
 
-                # Set the default database if specified
-                if ( $PSBoundParameters.ContainsKey('DefaultDatabase') )
+                if ( ( $PSBoundParameters.ContainsKey('DefaultDatabase') -and ($login.DefaultDatabase -ne $DefaultDatabase) ) -or
+                     ( $PSBoundParameters.ContainsKey('Language') -and ($login.Language -ne $Language) )
+                   )
                 {
-                    $login.DefaultDatabase = $DefaultDatabase
+                    # Set the default database if specified
+                    if ( $PSBoundParameters.ContainsKey('DefaultDatabase') )
+                    {
+                        $login.DefaultDatabase = $DefaultDatabase
+                    }
+
+                    # Set the language if specified
+                    if ( $PSBoundParameters.ContainsKey('Language') )
+                    {
+                        $login.Language = $Language
+                    }
                     Update-SQLServerLogin -Login $login
                 }
             }
@@ -398,6 +441,14 @@ function Set-TargetResource
 
     .PARAMETER DefaultDatabase
         Specifies the default database for the login.
+
+    .PARAMETER Language
+        Specifies the default language for the login.
+
+    .PARAMETER Sid
+        Specifies the security identifier (SID) for the login. Only applies to SQL Logins. The value should be a hexadecimal string (e.g. '0x1234...').
+
+        Not currently used in Test-TargetResource to enforce Sid.
 #>
 function Test-TargetResource
 {
@@ -457,7 +508,16 @@ function Test-TargetResource
 
         [Parameter()]
         [System.String]
-        $DefaultDatabase
+        $DefaultDatabase,
+
+        [Parameter()]
+        [System.String]
+        $Language,
+
+        [Parameter()]
+        [ValidatePattern('^0x([0-9A-Fa-f]{2})+$')]
+        [System.String]
+        $Sid
     )
 
     Write-Verbose -Message (
@@ -517,6 +577,15 @@ function Test-TargetResource
         {
             Write-Verbose -Message (
                 $script:localizedData.WrongDefaultDatabase -f $Name, $loginInfo.DefaultDatabase, $DefaultDatabase
+            )
+
+            $testPassed = $false
+        }
+
+        if ( $PSBoundParameters.ContainsKey('Language') -and ($loginInfo.Language -ne $Language) )
+        {
+            Write-Verbose -Message (
+                $script:localizedData.WrongLanguage -f $Name, $loginInfo.Language, $Language
             )
 
             $testPassed = $false

@@ -1,0 +1,41 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+<#
+    .NOTES
+        This test file prepares for the service account change workflow in the
+        SSL/TLS (Secure) stage. It creates the backup directory that will be
+        used by subsequent tests.
+
+        The actual encryption key backup is performed by
+        Backup-SqlDscRSEncryptionKey.Integration.Tests.ps1 which runs next
+        in the pipeline.
+#>
+Describe 'Pre.ServiceAccountChange.Secure.RS' -Tag @('Integration_PowerBI') {
+    Context 'When preparing for service account change with encryption key backup' {
+        BeforeAll {
+            $script:instanceName = 'PBIRS'
+
+            # Persistent path for backup file - shared across service account change workflow tests
+            $script:backupDirectory = 'C:\IntegrationTest'
+
+            Write-Verbose -Message "Instance: $script:instanceName, BackupDirectory: $script:backupDirectory" -Verbose
+        }
+
+        It 'Should create the backup directory if it does not exist' {
+            if (-not (Test-Path -Path $script:backupDirectory))
+            {
+                $null = New-Item -Path $script:backupDirectory -ItemType Directory -Force -ErrorAction 'Stop'
+            }
+
+            Test-Path -Path $script:backupDirectory | Should-BeTrue -Because 'the backup directory should exist'
+        }
+
+        It 'Should verify the Reporting Services instance is configured' {
+            $configuration = Get-SqlDscRSConfiguration -InstanceName $script:instanceName -ErrorAction 'Stop'
+
+            $configuration | Should-BeTruthy -Because 'the RS instance should be configured'
+            $configuration.IsInitialized | Should-BeTrue -Because 'the RS instance should be initialized'
+        }
+    }
+}

@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
     Context 'When modifying a database using ServerObject and Name' {
         BeforeAll {
@@ -102,8 +54,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -RecoveryModel 'Simple' -Force
 
-            $mockDatabaseObject.RecoveryModel | Should -Be 'Simple'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $mockDatabaseObject.RecoveryModel | Should-Be 'Simple'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
 
         It 'Should modify multiple properties at once' {
@@ -114,10 +66,10 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -AutoClose -AutoShrink -PageVerify 'None' -Force
 
-            $mockDatabaseObject.AutoClose | Should -BeTrue
-            $mockDatabaseObject.AutoShrink | Should -BeTrue
-            $mockDatabaseObject.PageVerify | Should -Be 'None'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $mockDatabaseObject.AutoClose | Should-BeTrue
+            $mockDatabaseObject.AutoShrink | Should-BeTrue
+            $mockDatabaseObject.PageVerify | Should-Be 'None'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
 
         It 'Should return database object when PassThru is specified' {
@@ -126,19 +78,19 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $result = Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -RecoveryModel 'Simple' -Force -PassThru
 
-            $result | Should -Not -BeNullOrEmpty
-            $result.Name | Should -Be 'TestDatabase'
-            $mockDatabaseObject.RecoveryModel | Should -Be 'Simple'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $result | Should-BeTruthy
+            $result.Name | Should-Be 'TestDatabase'
+            $mockDatabaseObject.RecoveryModel | Should-Be 'Simple'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
 
         It 'Should throw error when database does not exist' {
             $script:mockAlterCalled = $false
 
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
-                Should -Throw -ExpectedMessage '*not found*' -ErrorId 'GSDD0001,Get-SqlDscDatabase'
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*not found*' -FullyQualifiedErrorId 'GSDD0001,Get-SqlDscDatabase'
 
-            $script:mockAlterCalled | Should -BeFalse -Because 'Alter() should not have been called when database does not exist'
+            $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not have been called when database does not exist'
         }
     }
 
@@ -173,8 +125,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force
 
-            $mockDatabaseObject.RecoveryModel | Should -Be 'Simple'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $mockDatabaseObject.RecoveryModel | Should-Be 'Simple'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
     }
 
@@ -198,8 +150,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw error when CompatibilityLevel is invalid for SQL Server version' {
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -CompatibilityLevel 'Version80' -Force } |
-                Should -Throw -ExpectedMessage '*not a valid compatibility level*' -ErrorId 'SSDD0002,Set-SqlDscDatabaseProperty'
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -CompatibilityLevel 'Version80' -Force } |
+                Should-Throw -ExceptionMessage '*not a valid compatibility level*' -FullyQualifiedErrorId 'SSDD0002,Set-SqlDscDatabaseProperty'
         }
 
         It 'Should allow valid CompatibilityLevel for SQL Server version' {
@@ -227,8 +179,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -ServerObject $mockServerObjectWithValidDb -Name 'TestDatabase' -CompatibilityLevel 'Version150' -Force
 
-            $mockDatabaseObjectWithValidProps.CompatibilityLevel | Should -Be 'Version150'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $mockDatabaseObjectWithValidProps.CompatibilityLevel | Should-Be 'Version150'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
     }
 
@@ -256,8 +208,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw error when Collation is invalid' {
-            { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'InvalidCollation' -Force } |
-                Should -Throw -ExpectedMessage '*not a valid collation*' -ErrorId 'SSDD0003,Set-SqlDscDatabaseProperty'
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase' -Collation 'InvalidCollation' -Force } |
+                Should-Throw -ExceptionMessage '*not a valid collation*' -FullyQualifiedErrorId 'SSDD0003,Set-SqlDscDatabaseProperty'
         }
 
         It 'Should allow valid Collation' {
@@ -289,8 +241,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -ServerObject $mockServerObjectWithValidDb -Refresh -Name 'TestDatabase' -Collation 'SQL_Latin1_General_Pref_CP850_CI_AS' -Force
 
-            $mockDatabaseObjectWithValidProps.Collation | Should -Be 'SQL_Latin1_General_Pref_CP850_CI_AS'
-            $script:mockAlterCalled | Should -BeTrue -Because 'Alter() should have been called'
+            $mockDatabaseObjectWithValidProps.Collation | Should-Be 'SQL_Latin1_General_Pref_CP850_CI_AS'
+            $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
     }
 
@@ -323,7 +275,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force
 
-            $script:mockAlterCalled | Should -BeFalse -Because 'Alter() should not be called when property is already set'
+            $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not be called when property is already set'
         }
 
         It 'Should not call Alter() when all properties are already set' {
@@ -331,7 +283,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
             $null = Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -AutoClose -Force
 
-            $script:mockAlterCalled | Should -BeFalse -Because 'Alter() should not be called when all properties are already set'
+            $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not be called when all properties are already set'
         }
     }
 
@@ -357,8 +309,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should throw terminating error when Alter() fails' {
-            { Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force } |
-                Should -Throw -ExpectedMessage '*Failed to set properties*' -ErrorId 'SSDD0004,Set-SqlDscDatabaseProperty'
+            $null = { Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force } |
+                Should-Throw -ExceptionMessage '*Failed to set properties*' -FullyQualifiedErrorId 'SSDD0004,Set-SqlDscDatabaseProperty'
         }
     }
 
@@ -376,8 +328,8 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have the correct parameters in parameter set DatabaseObjectSet' -ForEach @(
@@ -393,22 +345,22 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have many settable SMO properties available as parameters' {
             $command = Get-Command -Name 'Set-SqlDscDatabaseProperty'
 
             # Verify some key properties are available
-            $command.Parameters.Keys | Should -Contain 'Collation'
-            $command.Parameters.Keys | Should -Contain 'CompatibilityLevel'
-            $command.Parameters.Keys | Should -Contain 'RecoveryModel'
-            $command.Parameters.Keys | Should -Contain 'AutoClose'
-            $command.Parameters.Keys | Should -Contain 'AutoShrink'
-            $command.Parameters.Keys | Should -Contain 'PageVerify'
-            $command.Parameters.Keys | Should -Contain 'AnsiNullDefault'
-            $command.Parameters.Keys | Should -Contain 'TargetRecoveryTime'
+            $command.Parameters.Keys | Should-ContainCollection 'Collation'
+            $command.Parameters.Keys | Should-ContainCollection 'CompatibilityLevel'
+            $command.Parameters.Keys | Should-ContainCollection 'RecoveryModel'
+            $command.Parameters.Keys | Should-ContainCollection 'AutoClose'
+            $command.Parameters.Keys | Should-ContainCollection 'AutoShrink'
+            $command.Parameters.Keys | Should-ContainCollection 'PageVerify'
+            $command.Parameters.Keys | Should-ContainCollection 'AnsiNullDefault'
+            $command.Parameters.Keys | Should-ContainCollection 'TargetRecoveryTime'
         }
     }
 }

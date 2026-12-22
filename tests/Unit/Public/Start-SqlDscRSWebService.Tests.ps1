@@ -1,0 +1,170 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+Describe 'Start-SqlDscRSWebService' {
+    Context 'When validating parameter sets' {
+        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+            @{
+                ExpectedParameterSetName = '__AllParameterSets'
+                ExpectedParameters = '[-Configuration] <Object> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $result = (Get-Command -Name 'Start-SqlDscRSWebService').ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
+        }
+    }
+
+    Context 'When starting web service successfully' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $false
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $true
+                    EnableReportManager  = $true
+                }
+            }
+        }
+
+        It 'Should start web service without errors' {
+            $null = $mockCimInstance | Start-SqlDscRSWebService -Confirm:$false
+
+            Should-Invoke -CommandName Get-RSServiceState -Exactly -ParameterFilter {
+                $EnableWebService -eq $true
+            } -Times 1
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+                $MethodName -eq 'SetServiceState' -and
+                $Arguments.EnableWebService -eq $true
+            } -Times 1
+        }
+
+        It 'Should not return anything' {
+            $result = $mockCimInstance | Start-SqlDscRSWebService -Confirm:$false
+
+            $result | Should-BeFalsy
+        }
+    }
+
+    Context 'When starting web service with Force' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $false
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $true
+                    EnableReportManager  = $true
+                }
+            }
+        }
+
+        It 'Should start web service without confirmation' {
+            $null = $mockCimInstance | Start-SqlDscRSWebService -Force
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+
+    Context 'When using WhatIf' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $false
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Get-RSServiceState
+        }
+
+        It 'Should not call Invoke-RsCimMethod' {
+            $mockCimInstance | Start-SqlDscRSWebService -WhatIf
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 0
+            Should-Invoke -CommandName Get-RSServiceState -Exactly -Times 0
+        }
+    }
+
+    Context 'When passing configuration as parameter' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName            = 'SSRS'
+                IsWindowsServiceEnabled = $true
+                IsWebServiceEnabled     = $false
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 0
+                }
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $true
+                    EnableReportManager  = $true
+                }
+            }
+        }
+
+        It 'Should start web service' {
+            $null = Start-SqlDscRSWebService -Configuration $mockCimInstance -Confirm:$false
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+        }
+    }
+
+    Context 'When CIM method fails' {
+        BeforeAll {
+            $mockCimInstance = [PSCustomObject] @{
+                InstanceName = 'SSRS'
+            }
+
+            Mock -CommandName Get-RSServiceState -MockWith {
+                return @{
+                    EnableWindowsService = $true
+                    EnableWebService     = $true
+                    EnableReportManager  = $true
+                }
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                throw 'Method SetServiceState() failed with an error.'
+            }
+        }
+
+        It 'Should throw a terminating error' {
+            $null = { $mockCimInstance | Start-SqlDscRSWebService -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSWBS0001,Start-SqlDscRSWebService'
+        }
+    }
+}

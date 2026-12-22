@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockComputerName = Get-ComputerName
@@ -49,7 +21,7 @@ Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL
 
             # Assert - Verify the trace flag was removed
             $currentTraceFlags = Get-SqlDscTraceFlag -ServerName $script:mockComputerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
-            $currentTraceFlags | Should -Not -Contain $script:singleTestTraceFlag
+            $currentTraceFlags | Should-NotContainCollection $script:singleTestTraceFlag
         }
 
         It 'Should remove multiple trace flags without error' {
@@ -63,7 +35,7 @@ Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL
             $currentTraceFlags = Get-SqlDscTraceFlag -ServerName $script:mockComputerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
             foreach ($traceFlag in $script:testTraceFlags)
             {
-                $currentTraceFlags | Should -Not -Contain $traceFlag
+                $currentTraceFlags | Should-NotContainCollection $traceFlag
             }
         }
 
@@ -88,12 +60,12 @@ Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL
 
             foreach ($removedFlag in $flagsToRemove)
             {
-                $currentTraceFlags | Should -Not -Contain $removedFlag
+                $currentTraceFlags | Should-NotContainCollection $removedFlag
             }
 
             foreach ($keptFlag in $flagsToKeep)
             {
-                $currentTraceFlags | Should -Contain $keptFlag
+                $currentTraceFlags | Should-ContainCollection $keptFlag
             }
 
             # Clean up - Remove remaining test flags
@@ -116,7 +88,7 @@ Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL
 
             # Assert - Verify the trace flag was removed
             $currentTraceFlags = Get-SqlDscTraceFlag -ServiceObject $script:serviceObject -ErrorAction 'Stop'
-            $currentTraceFlags | Should -Not -Contain $script:singleTestTraceFlag
+            $currentTraceFlags | Should-NotContainCollection $script:singleTestTraceFlag
         }
 
         It 'Should remove multiple trace flags using ServiceObject parameter' {
@@ -130,7 +102,7 @@ Describe 'Remove-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL
             $currentTraceFlags = Get-SqlDscTraceFlag -ServiceObject $script:serviceObject -ErrorAction 'Stop'
             foreach ($traceFlag in $script:testTraceFlags)
             {
-                $currentTraceFlags | Should -Not -Contain $traceFlag
+                $currentTraceFlags | Should-NotContainCollection $traceFlag
             }
         }
     }

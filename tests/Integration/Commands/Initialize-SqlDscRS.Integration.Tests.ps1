@@ -1,0 +1,130 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
+param ()
+
+<#
+    .NOTES
+        Initialize-SqlDscRS is a complex command that initializes a Reporting Services
+        instance. This test is designed to be run in a CI environment where the
+        instance may already be initialized. The test verifies the command can be
+        called without throwing, even if initialization is already complete.
+#>
+Describe 'Initialize-SqlDscRS' {
+    Context 'When initializing SQL Server 2017 Reporting Services' -Tag @('Integration_SQL2017_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+
+            # Check if already initialized
+            $script:isInitialized = $script:configuration | Test-SqlDscRSInitialized -ErrorAction 'Stop'
+        }
+
+        It 'Should return initialization status' {
+            $script:isInitialized | Should-HaveType ([System.Boolean])
+        }
+
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            # Only run initialization if not already initialized
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should restart the service to ensure initialization is complete' {
+            <#
+                After initialization, the Reporting Services service must be restarted
+                for the web services to be fully functional. This is consistent with
+                the behavior in the SqlRS MOF resource.
+            #>
+            $script:configuration | Restart-SqlDscRSService -WaitTime 30 -Force -ErrorAction 'Stop'
+
+            # Verify configuration is still accessible after restart
+            $result = Get-SqlDscRSConfiguration -InstanceName $script:configuration.InstanceName -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+        }
+    }
+
+    Context 'When initializing SQL Server 2019 Reporting Services' -Tag @('Integration_SQL2019_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $script:isInitialized = $script:configuration | Test-SqlDscRSInitialized -ErrorAction 'Stop'
+        }
+
+        It 'Should return initialization status' {
+            $script:isInitialized | Should-HaveType ([System.Boolean])
+        }
+
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should restart the service to ensure initialization is complete' {
+            <#
+                After initialization, the Reporting Services service must be restarted
+                for the web services to be fully functional. This is consistent with
+                the behavior in the SqlRS MOF resource.
+            #>
+            $script:configuration | Restart-SqlDscRSService -WaitTime 30 -Force -ErrorAction 'Stop'
+
+            # Verify configuration is still accessible after restart
+            $result = Get-SqlDscRSConfiguration -InstanceName $script:configuration.InstanceName -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+        }
+    }
+
+    Context 'When initializing SQL Server 2022 Reporting Services' -Tag @('Integration_SQL2022_RS') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            $script:isInitialized = $script:configuration | Test-SqlDscRSInitialized -ErrorAction 'Stop'
+        }
+
+        It 'Should return initialization status' {
+            $script:isInitialized | Should-HaveType ([System.Boolean])
+        }
+
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should restart the service to ensure initialization is complete' {
+            <#
+                After initialization, the Reporting Services service must be restarted
+                for the web services to be fully functional. This is consistent with
+                the behavior in the SqlRS MOF resource.
+            #>
+            $script:configuration | Restart-SqlDscRSService -WaitTime 30 -Force -ErrorAction 'Stop'
+
+            # Verify configuration is still accessible after restart
+            $result = Get-SqlDscRSConfiguration -InstanceName $script:configuration.InstanceName -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+        }
+    }
+
+    Context 'When initializing Power BI Report Server' -Tag @('Integration_PowerBI') {
+        BeforeAll {
+            $script:configuration = Get-SqlDscRSConfiguration -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $script:isInitialized = $script:configuration | Test-SqlDscRSInitialized -ErrorAction 'Stop'
+        }
+
+        It 'Should return initialization status' {
+            $script:isInitialized | Should-HaveType ([System.Boolean])
+        }
+
+        It 'Should initialize or return already initialized' -Skip:$script:isInitialized {
+            $script:configuration | Initialize-SqlDscRS -Force -ErrorAction 'Stop'
+        }
+
+        It 'Should restart the service to ensure initialization is complete' {
+            <#
+                After initialization, the Reporting Services service must be restarted
+                for the web services to be fully functional. This is consistent with
+                the behavior in the SqlRS MOF resource.
+            #>
+            $script:configuration | Restart-SqlDscRSService -WaitTime 30 -Force -ErrorAction 'Stop'
+
+            # Verify configuration is still accessible after restart
+            $result = Get-SqlDscRSConfiguration -InstanceName $script:configuration.InstanceName -ErrorAction 'Stop'
+
+            $result | Should-BeTruthy
+        }
+    }
+}

@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Remove-SqlDscRole' -Tag 'Public' {
     Context 'When removing a server role using ServerObject parameter set' {
         BeforeAll {
@@ -105,14 +57,14 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
 
             Remove-SqlDscRole -ServerObject $mockServerWithRefresh -Name 'CustomRole' -Refresh -Force
 
-            $script:refreshCalled | Should -BeTrue
+            $script:refreshCalled | Should-BeTrue
         }
 
         It 'Should throw an error when role does not exist' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -Force } |
-                Should -Throw '*was not found*'
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'NonExistentRole' -Force } |
+                Should-Throw '*was not found*'
         }
     }
 
@@ -160,15 +112,15 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         It 'Should throw an error when trying to remove a built-in role using ServerObject' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'sysadmin' -Force } |
-                Should -Throw '*Cannot remove built-in*'
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'sysadmin' -Force } |
+                Should-Throw '*Cannot remove built-in*'
         }
 
         It 'Should throw an error when trying to remove a built-in role using RoleObject' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -RoleObject $mockBuiltInRole -Force } |
-                Should -Throw '*Cannot remove built-in*'
+            $null = { Remove-SqlDscRole -RoleObject $mockBuiltInRole -Force } |
+                Should-Throw '*Cannot remove built-in*'
         }
     }
 
@@ -198,8 +150,8 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         It 'Should throw an error when role removal fails' {
             Mock -CommandName 'Write-Verbose'
 
-            { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'CustomRole' -Force } |
-                Should -Throw '*Failed to remove*'
+            $null = { Remove-SqlDscRole -ServerObject $mockServerObject -Name 'CustomRole' -Force } |
+                Should-Throw '*Failed to remove*'
         }
     }
 
@@ -221,36 +173,36 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
 
         It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['ServerObject']
             $serverObjectParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $serverObjectParameterSet.IsMandatory | Should -BeTrue
+            $serverObjectParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Name']
             $nameParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $nameParameterSet.IsMandatory | Should -BeTrue
+            $nameParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have RoleObject as a mandatory parameter in RoleObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['RoleObject']
             $roleObjectParameterSet = $parameterInfo.ParameterSets['RoleObject']
-            $roleObjectParameterSet.IsMandatory | Should -BeTrue
+            $roleObjectParameterSet.IsMandatory | Should-BeTrue
         }
 
         It 'Should have Force as a non-mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Force']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
 
         It 'Should have Refresh as a non-mandatory parameter' {
             $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Refresh']
-            $parameterInfo.Attributes.Mandatory | Should -BeFalse
+            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
     }
 }

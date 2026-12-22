@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    Remove-Item -Path 'Env:\SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-}
-
 Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
@@ -67,25 +19,25 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should -Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should -Be $ExpectedParameters
+            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
+            $result.ParameterListAsString | Should-Be $ExpectedParameters
         }
     }
 
     Context 'When command has correct parameter properties' {
         It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Enable-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should-BeTrue
         }
 
         It 'Should have OperatorObject as a mandatory parameter in OperatorObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Enable-SqlDscAgentOperator').Parameters['OperatorObject']
-            $parameterInfo.ParameterSets['OperatorObject'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['OperatorObject'].IsMandatory | Should-BeTrue
         }
 
         It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
             $parameterInfo = (Get-Command -Name 'Enable-SqlDscAgentOperator').Parameters['Name']
-            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should -BeTrue
+            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should-BeTrue
         }
     }
 
@@ -113,24 +65,24 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should enable the operator successfully' {
             Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'TestOperator' -Force
 
-            $script:mockOperator.Enabled | Should -BeTrue
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+            $script:mockOperator.Enabled | Should-BeTrue
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
         }
 
         It 'Should enable the operator with Refresh parameter' {
             Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'TestOperator' -Refresh -Force
 
-            $script:mockOperator.Enabled | Should -BeTrue
-            Should -Invoke -CommandName Get-AgentOperatorObject -ParameterFilter {
+            $script:mockOperator.Enabled | Should-BeTrue
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -ParameterFilter {
                 $Refresh -eq $true
-            } -Exactly -Times 1 -Scope It
+            } -Scope It -Times 1
         }
 
         It 'Should use pipeline input for ServerObject' {
             $script:mockServerObject | Enable-SqlDscAgentOperator -Name 'TestOperator' -Force
 
-            $script:mockOperator.Enabled | Should -BeTrue
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+            $script:mockOperator.Enabled | Should-BeTrue
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
         }
 
         It 'Should throw when operator cannot be found' {
@@ -138,8 +90,8 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
                 throw 'Operator not found'
             }
 
-            { Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -Force } |
-                Should -Throw -ExpectedMessage 'Operator not found'
+            $null = { Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -Force } |
+                Should-Throw -ExceptionMessage 'Operator not found'
         }
 
         It 'Should support WhatIf' {
@@ -147,8 +99,8 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
 
             Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'TestOperator' -WhatIf
 
-            $script:mockOperator.Enabled | Should -BeFalse
-            Should -Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
+            $script:mockOperator.Enabled | Should-BeFalse
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
         }
     }
 
@@ -171,7 +123,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should enable the operator successfully using OperatorObject' {
             Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force
 
-            $script:mockOperator.Enabled | Should -BeTrue
+            $script:mockOperator.Enabled | Should-BeTrue
         }
 
         It 'Should use pipeline input for OperatorObject' {
@@ -179,7 +131,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
 
             $script:mockOperator | Enable-SqlDscAgentOperator -Force
 
-            $script:mockOperator.Enabled | Should -BeTrue
+            $script:mockOperator.Enabled | Should-BeTrue
         }
 
         It 'Should support WhatIf with OperatorObject' {
@@ -187,7 +139,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
 
             Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -WhatIf
 
-            $script:mockOperator.Enabled | Should -BeFalse
+            $script:mockOperator.Enabled | Should-BeFalse
         }
     }
 
@@ -213,8 +165,8 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should throw terminating error when enabling fails' {
-            { Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
-                Should -Throw -ExpectedMessage "*Failed to enable SQL Agent Operator 'TestOperator'*"
+            $null = { Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
+                Should-Throw -ExceptionMessage "*Failed to enable SQL Agent Operator 'TestOperator'*"
         }
     }
 }

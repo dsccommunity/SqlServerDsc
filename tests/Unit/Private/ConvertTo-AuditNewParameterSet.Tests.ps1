@@ -1,54 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:moduleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
     Context 'When converting a File audit with basic properties' {
         BeforeAll {
@@ -68,12 +20,12 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result | Should -BeOfType [System.Collections.Hashtable]
-                $result['ServerObject'] | Should -Be $script:mockServerObject
-                $result['Name'] | Should -Be 'TestAudit'
-                $result['Path'] | Should -Be 'C:\Temp'
-                $result['OnFailure'] | Should -Be 'Continue'
-                $result['QueueDelay'] | Should -Be 1000
+                $result | Should-HaveType ([System.Collections.Hashtable])
+                $result['ServerObject'] | Should-Be $script:mockServerObject
+                $result['Name'] | Should-Be 'TestAudit'
+                $result['Path'] | Should-Be 'C:\Temp'
+                $result['OnFailure'] | Should-Be 'Continue'
+                $result['QueueDelay'] | Should-Be 1000
             }
         }
     }
@@ -94,8 +46,8 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['MaximumFileSize'] | Should -Be 100
-                $result['MaximumFileSizeUnit'] | Should -Be 'Megabyte'
+                $result['MaximumFileSize'] | Should-Be 100
+                $result['MaximumFileSizeUnit'] | Should-Be 'Megabyte'
             }
         }
     }
@@ -116,9 +68,9 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['MaximumFiles'] | Should -Be 10
-                $result['ReserveDiskSpace'] | Should -BeTrue
-                $result.ContainsKey('MaximumRolloverFiles') | Should -BeFalse
+                $result['MaximumFiles'] | Should-Be 10
+                $result['ReserveDiskSpace'] | Should-BeTrue
+                $result.ContainsKey('MaximumRolloverFiles') | Should-BeFalse
             }
         }
     }
@@ -138,9 +90,9 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['MaximumRolloverFiles'] | Should -Be 5
-                $result.ContainsKey('MaximumFiles') | Should -BeFalse
-                $result.ContainsKey('ReserveDiskSpace') | Should -BeFalse
+                $result['MaximumRolloverFiles'] | Should-Be 5
+                $result.ContainsKey('MaximumFiles') | Should-BeFalse
+                $result.ContainsKey('ReserveDiskSpace') | Should-BeFalse
             }
         }
     }
@@ -158,8 +110,8 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['LogType'] | Should -Be 'ApplicationLog'
-                $result.ContainsKey('Path') | Should -BeFalse
+                $result['LogType'] | Should-Be 'ApplicationLog'
+                $result.ContainsKey('Path') | Should-BeFalse
             }
         }
     }
@@ -177,8 +129,8 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['LogType'] | Should -Be 'SecurityLog'
-                $result.ContainsKey('Path') | Should -BeFalse
+                $result['LogType'] | Should-Be 'SecurityLog'
+                $result.ContainsKey('Path') | Should-BeFalse
             }
         }
     }
@@ -198,7 +150,7 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['AuditFilter'] | Should -Be 'database_name = ''master'''
+                $result['AuditFilter'] | Should-Be 'database_name = ''master'''
             }
         }
     }
@@ -219,7 +171,7 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
                 $newGuid = '87654321-4321-4321-4321-210987654321'
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject -AuditGuid $newGuid
 
-                $result['AuditGuid'] | Should -Be $newGuid
+                $result['AuditGuid'] | Should-Be $newGuid
             }
         }
     }
@@ -239,7 +191,7 @@ Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 $result = ConvertTo-AuditNewParameterSet -AuditObject $script:mockAuditObject
 
-                $result['AuditGuid'] | Should -Be '12345678-1234-1234-1234-123456789012'
+                $result['AuditGuid'] | Should-Be '12345678-1234-1234-1234-123456789012'
             }
         }
     }

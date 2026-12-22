@@ -7,51 +7,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'SqlRSSetup' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -67,7 +22,7 @@ Describe 'SqlRSSetup' {
                 Set-StrictMode -Version 1.0
 
                 $instance = [SqlRSSetup]::new()
-                $instance | Should -Not -BeNullOrEmpty
+                $instance | Should-BeTruthy
             }
         }
 
@@ -76,7 +31,7 @@ Describe 'SqlRSSetup' {
                 Set-StrictMode -Version 1.0
 
                 $instance = [SqlRSSetup]::new()
-                $instance.GetType().Name | Should -Be 'SqlRSSetup'
+                $instance.GetType().Name | Should-Be 'SqlRSSetup'
             }
         }
     }
@@ -103,13 +58,13 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $script:mockSqlRSSetupInstance |
                         Add-Member -Force -MemberType 'ScriptMethod' -Name 'GetCurrentState' -Value {
                             return [System.Collections.Hashtable] @{
-                                InstanceName   = 'SSRS'
+                                InstanceName = 'SSRS'
                             }
                         } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Assert' -Value {
                             return
                         } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Normalize' -Value {
                             return
                         } -PassThru
                 }
@@ -121,21 +76,21 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 
                     $currentState = $script:mockSqlRSSetupInstance.Get()
 
-                    $currentState.InstanceName | Should -Be 'SSRS'
-                    $currentState.Timeout | Should -Be 7200
+                    $currentState.InstanceName | Should-Be 'SSRS'
+                    $currentState.Timeout | Should-Be 7200
                     # Returns 0, that means no value was set by GetCurrentState() from the enum InstallAction
-                    $currentState.Action | Should -Be 0
-                    $currentState.AcceptLicensingTerms | Should -BeFalse
-                    $currentState.MediaPath | Should -BeNullOrEmpty
-                    $currentState.ProductKey | Should -BeNullOrEmpty
-                    $currentState.EditionUpgrade | Should -BeNullOrEmpty
+                    $currentState.Action | Should-Be 0
+                    $currentState.AcceptLicensingTerms | Should-BeFalse
+                    $currentState.MediaPath | Should-BeFalsy
+                    $currentState.ProductKey | Should-BeFalsy
+                    $currentState.EditionUpgrade | Should-BeFalsy
                     # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should -Be 0
-                    $currentState.LogPath | Should -BeNullOrEmpty
-                    $currentState.InstallFolder | Should -BeNullOrEmpty
-                    $currentState.SuppressRestart | Should -BeFalse
-                    $currentState.ForceRestart | Should -BeFalse
-                    $currentState.VersionUpgrade | Should -BeNullOrEmpty
+                    $currentState.Edition | Should-Be 0
+                    $currentState.LogPath | Should-BeFalsy
+                    $currentState.InstallFolder | Should-BeFalsy
+                    $currentState.SuppressRestart | Should-BeNull
+                    $currentState.ForceRestart | Should-BeNull
+                    $currentState.VersionUpgrade | Should-BeFalsy
                 }
             }
         }
@@ -164,10 +119,10 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                                 InstanceName = $null
                             }
                         } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Assert' -Value {
                             return
                         } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Normalize' -Value {
                             return
                         } -PassThru
                 }
@@ -179,22 +134,22 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 
                     $currentState = $script:mockSqlRSSetupInstance.Get()
 
-                    $currentState.InstanceName | Should -BeNull
-                    $currentState.Installed | Should -BeFalse
-                    $currentState.Timeout | Should -Be 7200
+                    $currentState.InstanceName | Should-BeFalsy
+                    $currentState.Installed | Should-BeNull
+                    $currentState.Timeout | Should-Be 7200
                     # Returns 0, that means no value was set by GetCurrentState() from the enum InstallAction
-                    $currentState.Action | Should -Be 0
-                    $currentState.AcceptLicensingTerms | Should -BeFalse
-                    $currentState.MediaPath | Should -BeNullOrEmpty
-                    $currentState.ProductKey | Should -BeNullOrEmpty
-                    $currentState.EditionUpgrade | Should -BeNullOrEmpty
+                    $currentState.Action | Should-Be 0
+                    $currentState.AcceptLicensingTerms | Should-BeFalse
+                    $currentState.MediaPath | Should-BeFalsy
+                    $currentState.ProductKey | Should-BeFalsy
+                    $currentState.EditionUpgrade | Should-BeFalsy
                     # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should -Be 0
-                    $currentState.LogPath | Should -BeNullOrEmpty
-                    $currentState.InstallFolder | Should -BeNullOrEmpty
-                    $currentState.SuppressRestart | Should -BeFalse
-                    $currentState.ForceRestart | Should -BeFalse
-                    $currentState.VersionUpgrade | Should -BeNullOrEmpty
+                    $currentState.Edition | Should-Be 0
+                    $currentState.LogPath | Should-BeFalsy
+                    $currentState.InstallFolder | Should-BeFalsy
+                    $currentState.SuppressRestart | Should-BeNull
+                    $currentState.ForceRestart | Should-BeNull
+                    $currentState.VersionUpgrade | Should-BeFalsy
                 }
             }
         }
@@ -202,6 +157,14 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlRSSetup\Test()' -Tag 'Test' {
+    BeforeEach {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $script:mockMethodGetCallCount = 0
+        }
+    }
+
     Context 'When the system is in the desired state' {
         Context 'When the parameter action is set to Install' {
             BeforeAll {
@@ -210,17 +173,13 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Install'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            return $null
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
                 }
             }
 
@@ -228,7 +187,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeTrue
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeTrue
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -240,27 +201,21 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Uninstall'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            <#
-                                Compare() method shall only return the properties NOT in
-                                desired state, in the format of the command Compare-DscParameterState.
-                            #>
-                            return @(
-                                @{
-                                    Property      = 'InstanceName'
-                                    ExpectedValue = 'SSRS'
-                                    ActualValue   = $null
-                                }
-                            )
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
+
+                    $script:mockSqlRSSetupInstance.PropertiesNotInDesiredState = @(
+                        @{
+                            Property      = 'InstanceName'
+                            ExpectedValue = 'SSRS'
+                            ActualValue   = $null
+                        }
+                    )
                 }
             }
 
@@ -268,7 +223,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeTrue
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeTrue
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -280,27 +237,21 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Repair'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            <#
-                                Compare() method shall only return the properties NOT in
-                                desired state, in the format of the command Compare-DscParameterState.
-                            #>
-                            return @(
-                                @{
-                                    Property      = 'InstanceName'
-                                    ExpectedValue = 'SSRS'
-                                    ActualValue   = $null
-                                }
-                            )
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
+
+                    $script:mockSqlRSSetupInstance.PropertiesNotInDesiredState = @(
+                        @{
+                            Property      = 'InstanceName'
+                            ExpectedValue = 'SSRS'
+                            ActualValue   = $null
+                        }
+                    )
                 }
             }
 
@@ -308,7 +259,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeTrue
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeTrue
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -322,17 +275,13 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         Action         = 'Install'
                         VersionUpgrade = $true
                         MediaPath      = $TestDrive
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            return $null
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
                 }
 
                 Mock -CommandName Get-FileProductVersion -MockWith {
@@ -351,7 +300,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeTrue
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeTrue
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -365,27 +316,21 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Install'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            <#
-                                Compare() method shall only return the properties NOT in
-                                desired state, in the format of the command Compare-DscParameterState.
-                            #>
-                            return @(
-                                @{
-                                    Property      = 'InstanceName'
-                                    ExpectedValue = 'SSRS'
-                                    ActualValue   = $null
-                                }
-                            )
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
+
+                    $script:mockSqlRSSetupInstance.PropertiesNotInDesiredState = @(
+                        @{
+                            Property      = 'InstanceName'
+                            ExpectedValue = 'SSRS'
+                            ActualValue   = $null
+                        }
+                    )
                 }
             }
 
@@ -393,7 +338,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeFalse
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeFalse
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -405,17 +352,13 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Uninstall'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            return $null
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
                 }
             }
 
@@ -423,7 +366,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeFalse
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeFalse
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -435,17 +380,13 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         InstanceName = 'SSRS'
                         Edition      = 'Developer'
                         Action       = 'Repair'
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            return $null
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance  |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
                 }
             }
 
@@ -453,7 +394,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeFalse
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeFalse
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -467,17 +410,13 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         Action         = 'Install'
                         VersionUpgrade = $true
                         MediaPath      = $TestDrive
-                    } |
-                        # Mock method Compare() which is called by the base method Set()
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                            return $null
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                            return
-                        } -PassThru |
-                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                            return
-                        } -PassThru
+                    }
+
+                    $script:mockSqlRSSetupInstance |
+                        # Mock method Get() which is called by the base method Test()
+                        Add-Member -Force -MemberType 'ScriptMethod' -Name 'Get' -Value {
+                            $script:mockMethodGetCallCount += 1
+                        }
                 }
 
                 Mock -CommandName Get-FileProductVersion -MockWith {
@@ -496,7 +435,9 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 InModuleScope -ScriptBlock {
                     Set-StrictMode -Version 1.0
 
-                    $script:mockSqlRSSetupInstance.Test() | Should -BeFalse
+                    $script:mockSqlRSSetupInstance.Test() | Should-BeFalse
+
+                    $script:mockMethodGetCallCount | Should-Be 1
                 }
             }
         }
@@ -523,6 +464,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
             Set-StrictMode -Version 1.0
 
             $script:mockMethodModifyCallCount = 0
+            $script:mockMethodTestCallCount = 0
         }
     }
 
@@ -530,16 +472,11 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlRSSetupInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return $null
-                    } -PassThru |
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                        return
-                    } -PassThru |
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'NormalizeProperties' -Value {
-                        return
-                    } -PassThru
+                    # Mock method Test() which is called by the base method Set()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Test' -Value {
+                        $script:mockMethodTestCallCount += 1
+                        return $true
+                    }
             }
         }
 
@@ -549,7 +486,8 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 
                 $script:mockSqlRSSetupInstance.Set()
 
-                $script:mockMethodModifyCallCount | Should -Be 0
+                $script:mockMethodModifyCallCount | Should-Be 0
+                $script:mockMethodTestCallCount | Should-Be 1
             }
         }
     }
@@ -558,17 +496,19 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 $script:mockSqlRSSetupInstance |
-                    # Mock method Compare() which is called by the base method Set()
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Compare' -Value {
-                        return @{
-                            Property      = 'InstanceName'
-                            ExpectedValue = 'SSRS'
-                            ActualValue   = $null
-                        }
-                    } -PassThru |
-                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'AssertProperties' -Value {
-                        return
-                    } -PassThru
+                    # Mock method Test() which is called by the base method Set()
+                    Add-Member -Force -MemberType 'ScriptMethod' -Name 'Test' -Value {
+                        $script:mockMethodTestCallCount += 1
+                        return $false
+                    }
+
+                $script:mockSqlRSSetupInstance.PropertiesNotInDesiredState = @(
+                    @{
+                        Property      = 'InstanceName'
+                        ExpectedValue = 'SSRS'
+                        ActualValue   = $null
+                    }
+                )
             }
         }
 
@@ -578,7 +518,8 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 
                 $script:mockSqlRSSetupInstance.Set()
 
-                $script:mockMethodModifyCallCount | Should -Be 1
+                $script:mockMethodModifyCallCount | Should-Be 1
+                $script:mockMethodTestCallCount | Should-Be 1
             }
         }
     }
@@ -607,8 +548,10 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
                     }
                 )
 
-                $currentState.InstanceName | Should -BeNullOrEmpty
+                $currentState.InstanceName | Should-BeFalsy
             }
+
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
     }
 
@@ -623,8 +566,8 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 return @(
                     [PSCustomObject] @{
-                        InstanceName   = 'SSRS'
-                        InstallFolder  = 'C:\Program Files\SSRS'
+                        InstanceName  = 'SSRS'
+                        InstallFolder = 'C:\Program Files\SSRS'
                     }
                 )
             }
@@ -641,9 +584,11 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
                     }
                 )
 
-                $currentState.InstanceName | Should -Be 'SSRS'
-                $currentState.InstallFolder | Should -Be 'C:\Program Files\SSRS'
+                $currentState.InstanceName | Should-Be 'SSRS'
+                $currentState.InstallFolder | Should-Be 'C:\Program Files\SSRS'
             }
+
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
     }
 }
@@ -676,9 +621,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Install-SqlDscReportingService' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Install-SqlDscReportingService -Exactly -Scope It -Times 1
                 }
             }
 
@@ -709,10 +654,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Install-SqlDscReportingService' -Exactly -Times 1 -Scope It
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Install-SqlDscReportingService -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -743,9 +688,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Install-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Install-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
                 }
             }
 
@@ -776,11 +721,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Install-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
-
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Install-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -813,9 +757,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Uninstall-SqlDscReportingService' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Uninstall-SqlDscReportingService -Exactly -Scope It -Times 1
                 }
             }
 
@@ -846,11 +790,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Uninstall-SqlDscReportingService' -Exactly -Times 1 -Scope It
-
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Uninstall-SqlDscReportingService -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -881,9 +824,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Uninstall-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Uninstall-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
                 }
             }
 
@@ -914,11 +857,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Uninstall-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
-
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Uninstall-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -951,9 +893,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Repair-SqlDscReportingService' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Repair-SqlDscReportingService -Exactly -Scope It -Times 1
                 }
             }
 
@@ -984,11 +926,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'SSRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Repair-SqlDscReportingService' -Exactly -Times 1 -Scope It
-
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Repair-SqlDscReportingService -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1019,9 +960,9 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Repair-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Repair-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
                 }
             }
 
@@ -1052,11 +993,10 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
                                 InstanceName = 'PBIRS'
                             }
                         )
-
-                        Should -Invoke -CommandName 'Repair-SqlDscPowerBIReportServer' -Exactly -Times 1 -Scope It
-
-                        Should -Invoke -CommandName 'Set-DscMachineRebootRequired' -Exactly -Times 1 -Scope It
                     }
+
+                    Should-Invoke -CommandName Repair-SqlDscPowerBIReportServer -Exactly -Scope It -Times 1
+                    Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -1081,7 +1021,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockExpectedErrorMessage = ($script:mockSqlRSSetupInstance.localizedData.InstanceName_Invalid -f 'INSTANCE') + ' (Parameter ''InstanceName'')'
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName = 'INSTANCE'
@@ -1089,7 +1029,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                             MediaPath    = $TestDrive
                         }
                     )
-                } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage
             }
         }
     }
@@ -1111,22 +1051,21 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
                         ArgumentName = 'AcceptLicensingTerms'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName = 'SSRS'
                                 Action       = 'Install'
-
                                 MediaPath    = $TestDrive
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1148,13 +1087,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
                         ArgumentName = 'AcceptLicensingTerms'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1163,7 +1102,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 AcceptLicensingTerms = $false
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1187,13 +1126,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.EditionOrProductKeyMissing
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.EditionOrProductKeyMissing
                         ArgumentName = 'Edition, ProductKey'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1202,7 +1141,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 AcceptLicensingTerms = $true
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1228,13 +1167,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.InstallFolder_ParentMissing -f ($TestDrive | Join-Path -ChildPath 'MissingParent')
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.InstallFolder_ParentMissing -f ($TestDrive | Join-Path -ChildPath 'MissingParent')
                         ArgumentName = 'InstallFolder'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1245,7 +1184,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 InstallFolder        = $TestDrive | Join-Path -ChildPath 'MissingParent' | Join-Path -ChildPath 'SSRS'
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1268,13 +1207,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
                         ArgumentName = 'AcceptLicensingTerms'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName = 'SSRS'
@@ -1282,7 +1221,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 MediaPath    = $TestDrive
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1304,13 +1243,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.AcceptLicensingTerms_Required
                         ArgumentName = 'AcceptLicensingTerms'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1319,7 +1258,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 AcceptLicensingTerms = $false
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1344,13 +1283,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.EditionUpgrade_RequiresKeyOrEdition
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.EditionUpgrade_RequiresKeyOrEdition
                         ArgumentName = 'EditionUpgrade'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1360,7 +1299,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 EditionUpgrade       = $true
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1384,7 +1323,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName         = 'SSRS'
@@ -1395,7 +1334,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                             ProductKey           = 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'
                         }
                     )
-                } | Should -Throw -ExpectedMessage '*DRC0010*'
+                } | Should-Throw -ExceptionMessage '*DRC0010*'
             }
         }
     }
@@ -1419,13 +1358,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.MediaPath_Invalid -f (Join-Path -Path $TestDrive -ChildPath 'InvalidFile.exe')
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.MediaPath_Invalid -f (Join-Path -Path $TestDrive -ChildPath 'InvalidFile.exe')
                         ArgumentName = 'MediaPath'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1435,7 +1374,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 Edition              = 'Developer'
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1461,13 +1400,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                     Set-StrictMode -Version 1.0
 
                     $getInvalidArgumentRecordParameters = @{
-                        Message     = $script:mockSqlRSSetupInstance.localizedData.MediaPath_DoesNotHaveRequiredExtension -f (Join-Path -Path $TestDrive -ChildPath 'InvalidFile.txt')
+                        Message      = $script:mockSqlRSSetupInstance.localizedData.MediaPath_DoesNotHaveRequiredExtension -f (Join-Path -Path $TestDrive -ChildPath 'InvalidFile.txt')
                         ArgumentName = 'MediaPath'
                     }
 
                     $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                    {
+                    $null = {
                         $script:mockSqlRSSetupInstance.AssertProperties(
                             @{
                                 InstanceName         = 'SSRS'
@@ -1477,7 +1416,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                                 Edition              = 'Developer'
                             }
                         )
-                    } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                    } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
                 }
             }
         }
@@ -1504,13 +1443,13 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                 Set-StrictMode -Version 1.0
 
                 $getInvalidArgumentRecordParameters = @{
-                    Message     = $script:mockSqlRSSetupInstance.localizedData.LogPath_ParentMissing -f (Join-Path -Path $TestDrive -ChildPath 'MissingParent')
+                    Message      = $script:mockSqlRSSetupInstance.localizedData.LogPath_ParentMissing -f (Join-Path -Path $TestDrive -ChildPath 'MissingParent')
                     ArgumentName = 'LogPath'
                 }
 
                 $mockExpectedErrorMessage = Get-InvalidArgumentRecord @getInvalidArgumentRecordParameters
 
-                {
+                $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(
                         @{
                             InstanceName         = 'SSRS'
@@ -1521,7 +1460,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
                             LogPath              = $TestDrive | Join-Path -ChildPath 'MissingParent' | Join-Path -ChildPath 'Logs'
                         }
                     )
-                } | Should -Throw -ExpectedMessage $mockExpectedErrorMessage
+                } | Should-Throw -ExceptionMessage $mockExpectedErrorMessage.Exception.Message
             }
         }
     }
@@ -1560,9 +1499,9 @@ Describe 'SqlRSSetup\NormalizeProperties()' -Tag 'NormalizeProperties' {
                         InstallFolder        = $TestDrive | Join-Path -ChildPath 'SSRS'
                     }
                 )
-
-                Should -Invoke -CommandName 'Format-Path' -Exactly -Times 3 -Scope It
             }
+
+            Should-Invoke -CommandName Format-Path -Exactly -Scope It -Times 3
         }
     }
 
@@ -1594,9 +1533,9 @@ Describe 'SqlRSSetup\NormalizeProperties()' -Tag 'NormalizeProperties' {
                         LogPath              = $TestDrive | Join-Path -ChildPath 'Logs'
                     }
                 )
-
-                Should -Invoke -CommandName 'Format-Path' -Exactly -Times 1 -Scope It
             }
+
+            Should-Invoke -CommandName Format-Path -Exactly -Scope It -Times 1
         }
     }
 }

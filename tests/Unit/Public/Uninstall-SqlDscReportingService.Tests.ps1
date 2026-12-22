@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:dscModuleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:dscModuleName -Force -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:dscModuleName
-    $PSDefaultParameterValues['Should:ModuleName'] = $script:dscModuleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should:ModuleName')
-
-    # Unload the module being tested so that it doesn't impact any other tests.
-    Get-Module -Name $script:dscModuleName -All | Remove-Module -Force
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
@@ -68,8 +23,8 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
                 }
             )
 
-        $result.ParameterSetName | Should -Be $MockParameterSetName
-        $result.ParameterListAsString | Should -Be $MockExpectedParameters
+        $result.ParameterSetName | Should-Be $MockParameterSetName
+        $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     Context 'When uninstalling SQL Server Reporting Services' {
@@ -91,10 +46,10 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
                 It 'Should call the Invoke-ReportServerSetupAction with Uninstall action' {
                     Uninstall-SqlDscReportingService -Confirm:$false @mockDefaultParameters
 
-                    Should -Invoke -CommandName Invoke-ReportServerSetupAction -ParameterFilter {
+                    Should-Invoke -CommandName Invoke-ReportServerSetupAction -Exactly -ParameterFilter {
                         $Uninstall -eq $true -and
                         $MediaPath -eq '\ReportingServices.exe'
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
 
@@ -102,10 +57,10 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
                 It 'Should call the Invoke-ReportServerSetupAction with Uninstall action' {
                     Uninstall-SqlDscReportingService -Force @mockDefaultParameters
 
-                    Should -Invoke -CommandName Invoke-ReportServerSetupAction -ParameterFilter {
+                    Should-Invoke -CommandName Invoke-ReportServerSetupAction -Exactly -ParameterFilter {
                         $Uninstall -eq $true -and
                         $Force -eq $true
-                    } -Exactly -Times 1 -Scope It
+                    } -Scope It -Times 1
                 }
             }
 
@@ -113,7 +68,7 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
                 It 'Should call Invoke-ReportServerSetupAction' {
                     Uninstall-SqlDscReportingService -WhatIf @mockDefaultParameters
 
-                    Should -Invoke -CommandName Invoke-ReportServerSetupAction -Exactly -Times 1     -Scope It
+                    Should-Invoke -CommandName Invoke-ReportServerSetupAction -Exactly -Scope It -Times 1
                 }
             }
         }
@@ -133,14 +88,14 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
             It 'Should pass all parameters to Invoke-ReportServerSetupAction' {
                 Uninstall-SqlDscReportingService @uninstallParameters
 
-                Should -Invoke -CommandName Invoke-ReportServerSetupAction -ParameterFilter {
+                Should-Invoke -CommandName Invoke-ReportServerSetupAction -Exactly -ParameterFilter {
                     $Uninstall -eq $true -and
                     $MediaPath -eq '\PowerBIReportServer.exe' -and
                     $LogPath -eq 'C:\Logs\Uninstall.log' -and
                     $SuppressRestart -eq $true -and
                     $Timeout -eq 3600 -and
                     $Force -eq $true
-                } -Exactly -Times 1 -Scope It
+                } -Scope It -Times 1
             }
         }
 
@@ -161,18 +116,18 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
             It 'Should return the exit code when PassThru is specified' {
                 $result = Uninstall-SqlDscReportingService -PassThru @mockDefaultParameters
 
-                $result | Should -Be 3010
-                $result | Should -BeOfType [System.Int32]
+                $result | Should-Be 3010
+                $result | Should-HaveType ([System.Int32])
 
-                Should -Invoke -CommandName Invoke-ReportServerSetupAction
+                Should-Invoke -CommandName Invoke-ReportServerSetupAction
             }
 
             It 'Should not return an exit code when PassThru is not specified' {
                 $result = Uninstall-SqlDscReportingService @mockDefaultParameters
 
-                $result | Should -BeNullOrEmpty
+                $result | Should-BeFalsy
 
-                Should -Invoke -CommandName Invoke-ReportServerSetupAction
+                Should-Invoke -CommandName Invoke-ReportServerSetupAction
             }
         }
     }

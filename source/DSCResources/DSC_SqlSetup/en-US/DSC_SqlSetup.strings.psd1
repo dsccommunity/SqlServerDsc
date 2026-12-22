@@ -15,12 +15,16 @@ ConvertFrom-StringData @'
     ClusterInstanceNotFound = Clustered instance not detected.
     FailoverClusterResourceFound = Clustered SQL Server resource located.
     FailoverClusterResourceNotFound = Could not locate a SQL Server cluster resource for instance {0}.
+    AnalysisServicesClusterResourceFound = Clustered Analysis Services resource located for the service '{0}'.
+    AnalysisServicesClusterResourceNotFound = No cluster resource found for the Analysis Services service '{0}'.
+    AnalysisServicesClusterNetworkNameMismatch = The configured failover cluster network name '{0}' is not the network name '{1}' of the Analysis Services cluster resource, so Analysis Services is not evaluated.
     EvaluateDocumentationComponentsFeature = Detecting Documentation Components feature ({0}).
     DocumentationComponentsFeatureFound = Documentation Components feature detected.
     DocumentationComponentsFeatureNotFound = Documentation Components feature not detected.
     EvaluateDatabaseEngineFeature = Detecting Database Engine feature.
     DatabaseEngineFeatureFound = Database Engine feature detected.
     DatabaseEngineFeatureNotFound = Database Engine feature not detected.
+    DatabaseEngineFeatureNotDesired = Database Engine feature is installed but is not one of the desired features, so its properties will not be read.
     EvaluateFullTextFeature = Detecting Full-text feature.
     FullTextFeatureFound = Full-text feature detected.
     FullTextFeatureNotFound = Full-text feature not detected.
@@ -30,6 +34,7 @@ ConvertFrom-StringData @'
     EvaluateAnalysisServicesFeature = Detecting Analysis Services feature.
     AnalysisServicesFeatureFound = Analysis Services feature detected.
     AnalysisServicesFeatureNotFound = Analysis Services feature not detected.
+    AnalysisServicesFeatureNotDesired = Analysis Services feature is installed but is not one of the desired features, so its properties will not be read.
     EvaluateIntegrationServicesFeature = Detecting Integration Services feature.
     IntegrationServicesFeatureFound = Integration Services feature detected.
     IntegrationServicesFeatureNotFound = Integration Services feature not detected.
@@ -58,6 +63,7 @@ ConvertFrom-StringData @'
     UnableToFindFeature = Unable to find feature '{0}' among the installed features: '{1}'.
     EvaluatingClusterParameters = Clustered install, checking parameters.
     ClusterParameterIsNotInDesiredState = {0} '{1}' is not in the desired state for this cluster.
+    AnalysisServicesNotClustered = Analysis Services is not a clustered instance, which the setup action '{0}' requires.
     EvaluateMasterDataServicesFeature = Detecting Master Data Services (MDS) feature ({0}).
     MasterDataServicesFeatureFound = Master Data Services (MDS) feature detected.
     MasterDataServicesFeatureNotFound = Master Data Services (MDS) feature not detected.

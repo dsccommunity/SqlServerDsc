@@ -1,35 +1,15 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
 }
 
-Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+AfterAll {
+    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
+}
+
+Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
         $script:mockServerName = Get-ComputerName
@@ -58,7 +38,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # Verify it's set
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 3226
+            $result | Should-ContainCollection 3226
         }
 
         It 'Should set multiple trace flags and verify the change' {
@@ -70,7 +50,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
             foreach ($flag in $testTraceFlags)
             {
-                $result | Should -Contain $flag
+                $result | Should-ContainCollection $flag
             }
         }
 
@@ -80,15 +60,15 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # Verify it's set
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 3226
+            $result | Should-ContainCollection 3226
 
             # Now replace with different trace flag
             Set-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -TraceFlag 1222 -Force -ErrorAction 'Stop'
 
             # Verify the old flag is gone and new one is present
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 1222
-            $result | Should -Not -Contain 3226
+            $result | Should-ContainCollection 1222
+            $result | Should-NotContainCollection 3226
         }
 
         It 'Should clear all trace flags when passing empty array' {
@@ -97,15 +77,15 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # Verify they're set
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 3226
-            $result | Should -Contain 1222
+            $result | Should-ContainCollection 3226
+            $result | Should-ContainCollection 1222
 
             # Now clear all trace flags
             Set-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -TraceFlag @() -Force -ErrorAction 'Stop'
 
             # Verify they're cleared
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -BeNullOrEmpty
+            $result | Should-BeFalsy
         }
     }
 
@@ -121,15 +101,15 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
             $currentFlags = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
             if ($originalFlags)
             {
-                $currentFlags | Should -HaveCount $originalFlags.Count
+                $currentFlags | Should-BeCollection -Count $originalFlags.Count
                 foreach ($flag in $originalFlags)
                 {
-                    $currentFlags | Should -Contain $flag
+                    $currentFlags | Should-ContainCollection $flag
                 }
             }
             else
             {
-                $currentFlags | Should -BeNullOrEmpty
+                $currentFlags | Should-BeFalsy
             }
         }
     }
@@ -138,27 +118,53 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
         It 'Should accept ServiceObject from pipeline and set trace flags' {
             # Get the service object
             $serviceObject = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' -InstanceName $script:mockInstanceName -ServerName $script:mockServerName -ErrorAction 'Stop'
-            $serviceObject | Should -Not -BeNullOrEmpty
+            $serviceObject | Should-BeTruthy
 
             # Set trace flag using pipeline
             $serviceObject | Set-SqlDscTraceFlag -TraceFlag 3226 -Force -ErrorAction 'Stop'
 
             # Verify it's set
             $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 3226
+            $result | Should-ContainCollection 3226
+        }
+    }
+
+    Context 'When passing the ServiceObject parameter directly' {
+        AfterEach {
+            if ($script:startupRegistry)
+            {
+                $script:startupRegistry.Dispose()
+            }
         }
 
-        It 'Should accept ServiceObject parameter directly' {
+        It 'Should set the trace flag and preserve the startup log path and its terminator' {
             # Get the service object
             $serviceObject = Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' -InstanceName $script:mockInstanceName -ServerName $script:mockServerName -ErrorAction 'Stop'
-            $serviceObject | Should -Not -BeNullOrEmpty
+            $serviceObject | Should-BeTruthy
+
+            $readerParameters = @{
+                Service = $serviceObject
+            }
+
+            $script:startupRegistry = InModuleScope -Parameters $readerParameters -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Get-StartupLogRegistry -ServiceObject $Service -ErrorAction 'Stop'
+            }
+
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+            $original = Get-SqlDscStartupParameter -ServiceObject $serviceObject -ErrorAction 'Stop'
+            $original.LogFilePath.Count | Should-Be 1
 
             # Set trace flag using direct parameter
             Set-SqlDscTraceFlag -ServiceObject $serviceObject -TraceFlag 1222 -Force -ErrorAction 'Stop'
 
-            # Verify it's set
-            $result = Get-SqlDscTraceFlag -ServerName $script:mockServerName -InstanceName $script:mockInstanceName
-            $result | Should -Contain 1222
+            # Check the stored terminator before a fresh SMO read (#2531).
+            $script:startupRegistry.Read().Terminated | Should-BeTrue -ErrorAction 'Stop'
+
+            $startup = Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName $script:mockInstanceName -ErrorAction 'Stop'
+            $startup.TraceFlag | Should-ContainCollection 1222
+            $startup.LogFilePath.Count | Should-Be 1
+            $startup.LogFilePath[0] | Should-BeString -CaseSensitive $original.LogFilePath[0]
         }
     }
 
@@ -171,7 +177,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
             # Verify it's set
             $result = Get-SqlDscTraceFlag -InstanceName $script:mockInstanceName
-            $result | Should -Contain 3226
+            $result | Should-ContainCollection 3226
         }
     }
 }

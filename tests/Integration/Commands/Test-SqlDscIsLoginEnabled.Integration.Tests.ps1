@@ -1,35 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    Import-Module -Name $script:moduleName -Force -ErrorAction 'Stop'
-}
-
-Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022') {
+Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $script:mockInstanceName = 'DSCSQLTEST'
 
@@ -56,8 +28,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             # Test if login is enabled
             $result = Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name $script:testLoginName
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeTrue
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeTrue
         }
 
         It 'Should return False when login is disabled' {
@@ -67,8 +39,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             # Test if login is enabled
             $result = Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name $script:testLoginName
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeFalse
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeFalse
         }
 
         It 'Should work with Refresh parameter when login is enabled' {
@@ -78,8 +50,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             # Test with Refresh parameter
             $result = Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name $script:testLoginName -Refresh
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeTrue
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeTrue
         }
 
         It 'Should work with Refresh parameter when login is disabled' {
@@ -89,8 +61,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             # Test with Refresh parameter
             $result = Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name $script:testLoginName -Refresh
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeFalse
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeFalse
         }
 
         It 'Should accept ServerObject from pipeline' {
@@ -100,8 +72,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             # Test using pipeline
             $result = $script:serverObject | Test-SqlDscIsLoginEnabled -Name $script:testLoginName
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeTrue
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeTrue
         }
     }
 
@@ -114,8 +86,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             $loginObject = Get-SqlDscLogin -ServerObject $script:serverObject -Name $script:testLoginName
             $result = Test-SqlDscIsLoginEnabled -LoginObject $loginObject
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeTrue
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeTrue
         }
 
         It 'Should return False when login object is disabled' {
@@ -126,8 +98,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             $loginObject = Get-SqlDscLogin -ServerObject $script:serverObject -Name $script:testLoginName
             $result = Test-SqlDscIsLoginEnabled -LoginObject $loginObject
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeFalse
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeFalse
         }
 
         It 'Should accept LoginObject from pipeline when enabled' {
@@ -138,8 +110,8 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             $loginObject = Get-SqlDscLogin -ServerObject $script:serverObject -Name $script:testLoginName
             $result = $loginObject | Test-SqlDscIsLoginEnabled
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeTrue
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeTrue
         }
 
         It 'Should accept LoginObject from pipeline when disabled' {
@@ -150,15 +122,15 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
             $loginObject = Get-SqlDscLogin -ServerObject $script:serverObject -Name $script:testLoginName
             $result = $loginObject | Test-SqlDscIsLoginEnabled
 
-            $result | Should -BeOfType [System.Boolean]
-            $result | Should -BeFalse
+            $result | Should-HaveType ([System.Boolean])
+            $result | Should-BeFalse
         }
     }
 
     Context 'When testing a non-existent login' {
         It 'Should throw an error for non-existent login' {
-            { Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
-                Should -Throw -ExpectedMessage 'There is no login with the name ''NonExistentLogin''.'
+            $null = { Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'There is no login with the name ''NonExistentLogin''.'
         }
     }
 
@@ -166,7 +138,7 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
         It 'Should return correct state for sa login' {
             $result = Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name 'sa'
 
-            $result | Should -BeOfType [System.Boolean]
+            $result | Should-HaveType ([System.Boolean])
             # We only assert the type here; specific state is environment-dependent.
         }
     }
