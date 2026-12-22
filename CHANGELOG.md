@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Temporary Windows CI checks for exception handling in PowerShell classes.
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
