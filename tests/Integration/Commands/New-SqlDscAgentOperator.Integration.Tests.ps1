@@ -77,7 +77,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Integration_SQL2017', 'Integration_SQL2
         $script:sqlServerObject | New-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator10' -EmailAddress 'operator10@contoso.com' -Force -ErrorAction 'Stop'
 
         # Try to create the same operator again
-        { $script:sqlServerObject | New-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator10' -ErrorAction 'Stop' } |
+        $null = { $script:sqlServerObject | New-SqlDscAgentOperator -Name 'IntegrationTest_NewOperator10' -ErrorAction 'Stop' } |
             Should-Throw
     }
 }

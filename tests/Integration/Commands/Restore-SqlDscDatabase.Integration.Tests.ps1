@@ -447,7 +447,7 @@ Describe 'Restore-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL
                 $existingRelocateFiles += $relocateFile
             }
 
-            { Restore-SqlDscDatabase -ServerObject $script:serverObject -Name $script:existingDbName -BackupFile $script:fullBackupFile -RelocateFile $existingRelocateFiles -Force -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'RSDD0001,Restore-SqlDscDatabase'
+            $null = { Restore-SqlDscDatabase -ServerObject $script:serverObject -Name $script:existingDbName -BackupFile $script:fullBackupFile -RelocateFile $existingRelocateFiles -Force -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'RSDD0001,Restore-SqlDscDatabase'
         }
     }
 
@@ -456,7 +456,7 @@ Describe 'Restore-SqlDscDatabase' -Tag @('Integration_SQL2017', 'Integration_SQL
             $dbName = 'SqlDscInvalidStandby_' + (Get-Random)
             $standbyFile = Join-Path -Path $script:backupDirectory -ChildPath 'standby.ldf'
 
-            { Restore-SqlDscDatabase -ServerObject $script:serverObject -Name $dbName -BackupFile $script:fullBackupFile -NoRecovery -Standby $standbyFile -Force -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'RSDD0006,Restore-SqlDscDatabase'
+            $null = { Restore-SqlDscDatabase -ServerObject $script:serverObject -Name $dbName -BackupFile $script:fullBackupFile -NoRecovery -Standby $standbyFile -Force -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'RSDD0006,Restore-SqlDscDatabase'
         }
     }
 
@@ -1030,7 +1030,7 @@ WITH NOINIT, NOSKIP, REWIND, NOUNLOAD, STATS = 10;
 
                 # But attempting to USE the database should fail
                 $query = "USE [$($script:restrictedUserDbName)];"
-                { Invoke-SqlDscQuery -ServerObject $script:lowPrivServerObject -DatabaseName 'master' -Query $query -Force -ErrorAction 'Stop' } | Should-Throw -Because 'Low-privilege user should not be able to connect to restricted database'
+                $null = { Invoke-SqlDscQuery -ServerObject $script:lowPrivServerObject -DatabaseName 'master' -Query $query -Force -ErrorAction 'Stop' } | Should-Throw -Because 'Low-privilege user should not be able to connect to restricted database'
             }
         }
     }

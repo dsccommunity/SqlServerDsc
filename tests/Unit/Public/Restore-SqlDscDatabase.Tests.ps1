@@ -1,55 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
     Context 'When restoring a database that already exists without ReplaceDatabase' {
         BeforeAll {
@@ -72,7 +23,7 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Restore_SqlDscDatabase_DatabaseExists -f 'TestDatabase'
             }
 
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Restore-SqlDscDatabase'
         }
 
@@ -111,7 +62,7 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
             }
 
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -NoRecovery -Standby 'C:\Standby\undo.ldf' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -NoRecovery -Standby 'C:\Standby\undo.ldf' -Force } |
                 Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0006,Restore-SqlDscDatabase'
         }
     }
@@ -128,37 +79,37 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw error when ToPointInTime is used with Full restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -ToPointInTime '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -ToPointInTime '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'ToPointInTime' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkName is used with Differential restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopAtMarkName 'MyMark' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopAtMarkName 'MyMark' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopAtMarkName' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopBeforeMarkName is used with Files restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Files' -StopBeforeMarkName 'MyMark' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Files' -StopBeforeMarkName 'MyMark' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopBeforeMarkName' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkAfterDate is used with Full restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopAtMarkAfterDate' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopBeforeMarkAfterDate is used with Differential restore' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*The parameter(s) 'StopBeforeMarkAfterDate' are not allowed to be specified*" -FullyQualifiedErrorId 'Parameters,New-ArgumentException'
         }
 
         It 'Should throw error when StopAtMarkAfterDate is used without StopAtMarkName' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*'StopAtMarkName'*must*all be specified*" -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter'
         }
 
         It 'Should throw error when StopBeforeMarkAfterDate is used without StopBeforeMarkName' {
-            { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
                 Should-Throw -ExceptionMessage "*'StopBeforeMarkName'*must*all be specified*" -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter'
         }
     }

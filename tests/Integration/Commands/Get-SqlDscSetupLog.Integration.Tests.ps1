@@ -26,7 +26,7 @@ Describe 'Get-SqlDscSetupLog' -Tag @('Integration_SQL2017', 'Integration_SQL2019
         It 'Should throw when setup log path does not exist' {
             # Test that the command throws a terminating error for non-existent paths
             # when using ErrorAction Stop
-            {
+            $null = {
                 Get-SqlDscSetupLog -Path 'C:\NonExistentPath' -ErrorAction 'Stop'
             } | Should-Throw
         }

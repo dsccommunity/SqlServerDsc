@@ -1,7 +1,10 @@
 # Instruction rationale
 
-Files that end in `.instructions.md` contain path-specific instructions.
-This README is an index to explanations of those instructions.
+## Error handling
 
-- [Stopping a calling function](../../CONTRIBUTING.md#stopping-a-calling-function)
-  explains the error preference rule in the PowerShell guidelines.
+An [elevation check][check] can fail and still let the calling function change
+state. The [error handling instructions][errors] explain how to stop
+dependent work and let the caller decide whether to continue.
+
+[errors]: ./dsc-community-style-guidelines-error-handling.instructions.md
+[check]: https://github.com/dsccommunity/SqlServerDsc/pull/2125

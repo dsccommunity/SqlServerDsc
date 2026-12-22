@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
+  - Check the filegroup flags after confirmation so that a change from
+    another connection during the prompt does not cause a skipped write.
+- `Set-SqlDscDatabaseDefaultFullTextCatalog`
+  - Set the default full-text catalog for a database.
+    ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
+  - The command refreshes the catalog flags after confirmation and after
+    a change, even without `-Refresh`. If the refresh fails after a successful
+    write, the command reports `SSDDF0006`.
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -25,8 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
-  - Documented why the PowerShell instructions set the error action preference
-    before a command that must stop its calling function on failure.
+  - Clarified how to discard unused test output. The style checker now
+    flags uncaptured `Should-Throw` results.
+  - Added shared error handling instructions for public commands, private
+    functions, and class-based DSC resources.
+  - Clarified how agents set up the build environment and when to use
+    `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
     `.github/instructions/` that match each file's path.
     Added the `pester-unit-tests` skill to review, write, and update unit
@@ -75,9 +87,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     fallback stops the change.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - `Get-SqlDscDatabase`
-  - **Refresh** now updates filegroup properties for each accessible database
-    in the result. This includes changes to the default filegroup made through
-    another connection.
+  - **Refresh** now updates filegroup and full-text catalog properties for
+    each accessible database in the result. This includes changes to the
+    default filegroup or full-text catalog made through another connection.
+    If the catalog refresh fails, the command warns and returns the database.
 - Set-SqlDscStartupParameter
   - Restore the missing null terminator if a trace flag update leaves the
     startup log file argument unchanged except for its terminator. This
@@ -104,6 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
     when distribution is absent.
 - SqlServerDsc
+  - Unit and integration tests now discard unused `Should-Throw` results.
+    This keeps the error records out of the test results so that export
+    does not try to access resources after cleanup.
+    ([issue #2550](https://github.com/dsccommunity/SqlServerDsc/issues/2550))
   - Wait one second before `Get-DscConfiguration` and `Test-DscConfiguration`
     in the _SqlRSSetup_, _SqlRS_, and _SqlDatabaseUser_ integration tests to
     reduce intermittent failures with registry error 1018.
@@ -127,9 +144,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     occupy a Microsoft-hosted agent for approximately six hours.
     ([issue #2485](https://github.com/dsccommunity/SqlServerDsc/issues/2485))
   - `Test-ShouldRunDscResourceIntegrationTests.ps1` now selects the DSC
-    resource integration tests when files under `tests/Integration/Resources/`
-    or `tests/Integration/Pester.BeforeContainer.ps1` change, even if no
-    source files change.
+    resource integration tests when a file under `tests/Integration/Resources/`
+    changes or when `Pester.BeforeContainer.ps1` changes in `tests/` or
+    `tests/Integration/`. This applies even if no source files change.
 - SqlSetup
   - The test for the Replication feature now also treats the registry value
     `SQL_Replication_Core_Inst` being 2, as seen on a failover cluster instance,
@@ -235,6 +252,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     distributor is local.
     The SQL Server 2022 test verifies the connection type and
     instance name with the stub in `SMO.cs`.
+    Tests now discard unused error records from `Should-Throw` so they
+    do not appear in the test output.
   - Moved calls to `Get-TargetResource` and `Set-TargetResource` from
     `BeforeEach` into each affected `It` block. Unit tests enable strict mode
     version 1.0 before calling the functions under test in `InModuleScope`.
@@ -248,9 +267,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Updated `CONTRIBUTING.md` to show how public commands, private functions,
+    and DSC classes handle errors. The examples show when to skip a pipeline
+    item, stop a command, or handle a failed prerequisite in the caller.
+    ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
+  - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
+    Unit tests now share SMO stub types during discovery and import
+    _CommonTestHelper_ before each file runs. Test folders that use one
+    module set the default module for _Pester_ commands.
+    MOF resource unit tests now run from `tests/Unit/DSCResources`.
+    Each resource test file uses `Get-Module` to locate the built resource,
+    imports it, and sets the _Pester_ defaults in `BeforeAll`.
+    Each unit test file restores the previous value of `SqlServerDscCI`.
   - Bump GitHub actions checkout to v7
   - Bump action Stale to v11
-  - Bump codeql-action/upload-sarif to v4.37.4
+  - Bump codeql-action/upload-sarif to v4.39.1
   - Update tests to Pester 6 syntax where supported.
   - Moved the repository instructions to `AGENTS.md` and updated the test
     guidelines and examples to use Pester 6 syntax.

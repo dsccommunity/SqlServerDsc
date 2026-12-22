@@ -135,7 +135,7 @@ Describe 'New-SqlDscRole' -Tag @('Integration_SQL2017', 'Integration_SQL2019', '
     Context 'When attempting to create duplicate roles' {
         It 'Should throw an error when creating a role that already exists' {
             # Try to re-create the persistent role which should already exist
-            { New-SqlDscRole -ServerObject $script:serverObject -Name $script:persistentTestRole -Force -ErrorAction 'Stop' } |
+            $null = { New-SqlDscRole -ServerObject $script:serverObject -Name $script:persistentTestRole -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage "*already exists*"
         }
     }

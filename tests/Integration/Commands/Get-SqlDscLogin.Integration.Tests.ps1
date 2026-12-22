@@ -42,7 +42,7 @@ Describe 'Get-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 
         }
 
         It 'Should throw an error when the login does not exist' {
-            { Get-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage 'There is no login with the name ''NonExistentLogin''.'
         }
 

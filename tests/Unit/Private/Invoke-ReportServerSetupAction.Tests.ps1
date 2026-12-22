@@ -2,42 +2,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingConvertToSecureStringWithPlainText', '', Justification = 'because ConvertTo-SecureString is used to simplify the tests.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-
     # Pester 6 no longer falls through to the real command when no -ParameterFilter
     # matches; add a forwarding default so unmatched Test-Path calls run the real
     # cmdlet as they did under Pester 5.
@@ -57,15 +22,6 @@ BeforeAll {
     } -MockWith {
         return $true
     }
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
 }
 
 Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
@@ -138,7 +94,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 # This test verifies the fix for issue #2070 where Assert-ElevatedUser
                 # would throw an error but the function would continue executing
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage '*This command must run in an elevated PowerShell session*'
             }
 
@@ -164,7 +120,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the MediaPath does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'MediaPath'. The specified executable does not exist."
             }
         }
@@ -191,7 +147,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
         It 'Should throw an error when the InstallFolder does not exist' {
             InModuleScope -ScriptBlock {
-                { Invoke-ReportServerSetupAction @mockDefaultParameters } |
+                $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
                     Should-Throw -ExceptionMessage "Cannot validate argument on parameter 'InstallFolder'. The parent of the specified install folder does not exist."
             }
         }
@@ -343,7 +299,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
                         Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }
@@ -812,7 +768,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         EditionUpgrade = $true
                     }
 
-                    { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
+                    $null = { Invoke-ReportServerSetupAction @installSqlDscServerParameters } |
                         Should-Throw -FullyQualifiedErrorId 'ARCP0002,Assert-RequiredCommandParameter'
                 }
             }

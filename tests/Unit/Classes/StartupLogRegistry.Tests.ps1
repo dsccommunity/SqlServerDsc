@@ -1,51 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $script:previousSqlServerDscCI = $env:SqlServerDscCI
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    $env:SqlServerDscCI = $script:previousSqlServerDscCI
-}
-
 Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
     Context 'When using the Windows registry' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
         BeforeAll {
@@ -89,7 +44,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
 
         Context 'When constructing the reader without a Parameters key' {
             It 'Should fail before returning a reader' {
-                { $registryType::new($hive, 'TEST') } | Should-Throw -ExceptionMessage '*SLR0004*'
+                $null = { $registryType::new($hive, 'TEST') } | Should-Throw -ExceptionMessage '*SLR0004*'
             }
         }
 
@@ -100,7 +55,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $parameters.SetValue('SQLArg4', '-lC:\Other\mastlog.ldf')
                 $reader = $registryType::new($hive, 'TEST')
 
-                { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
+                $null = { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
             }
         }
 
@@ -111,7 +66,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $parameters.SetValue('SQLArg5', $bytes, [Microsoft.Win32.RegistryValueKind]::Binary)
                 $reader = $registryType::new($hive, 'TEST')
 
-                { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
+                $null = { $reader.Read() } | Should-Throw -ExceptionMessage '*SLR0002*'
             }
         }
 
@@ -185,7 +140,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                     $replacement = '-lC:\Other\mastlog.ldf'
                     $parameters.SetValue('SQLArg5', $replacement)
 
-                    { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
+                    $null = { $reader.RestoreTerminator($before.Value) } | Should-Throw -ExceptionMessage '*SSDSP0004*'
 
                     $parameters.GetValue('SQLArg5') | Should-BeString -CaseSensitive $replacement
                 }
@@ -202,7 +157,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
                 $reader.Dispose()
 
                 $handle.IsClosed | Should-BeTrue
-                { $reader.Read() } | Should-Throw
+                $null = { $reader.Read() } | Should-Throw
             }
         }
     }
@@ -260,7 +215,7 @@ Describe 'StartupLogRegistry' -Tag 'StartupLogRegistry' {
 
         It 'Should reject an embedded null character' {
             $bytes = [System.Text.Encoding]::Unicode.GetBytes('-lfile' + [System.Char] 0 + '.ldf')
-            { $registryType::Inspect('SQLArg2', 1, $bytes, $bytes.Length) } | Should-Throw
+            $null = { $registryType::Inspect('SQLArg2', 1, $bytes, $bytes.Length) } | Should-Throw
         }
     }
 }

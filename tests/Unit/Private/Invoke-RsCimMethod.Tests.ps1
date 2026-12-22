@@ -1,42 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
 BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-
-    $env:SqlServerDscCI = $true
-
     InModuleScope -ScriptBlock {
         <#
             Stub for Invoke-CimMethod since it doesn't exist on macOS and
@@ -76,16 +41,9 @@ BeforeAll {
 }
 
 AfterAll {
-    Remove-Item -Path 'env:SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-
     InModuleScope -ScriptBlock {
         Remove-Item -Path 'function:script:Invoke-CimMethod' -Force -ErrorAction SilentlyContinue
     }
-
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
 }
 
 Describe 'Invoke-RsCimMethod' -Tag 'Private' {
@@ -278,7 +236,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 1*Extended error message*'
             }
 
@@ -306,7 +264,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 2*Error property message*'
             }
         }
@@ -332,7 +290,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 3*Fallback error message*'
             }
         }
@@ -358,7 +316,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 4*No error details were returned*'
             }
         }
@@ -379,7 +337,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
                     Should-Throw -ExceptionMessage '*Connection failure*'
             }
 
@@ -407,7 +365,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -SkipRetry } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -SkipRetry } |
                     Should-Throw -ExceptionMessage '*TestMethod*Single attempt failure*'
             }
 
@@ -434,7 +392,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 5 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 5 } |
                     Should-Throw
             }
 
@@ -449,7 +407,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryDelaySeconds 60 -RetryCount 2 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryDelaySeconds 60 -RetryCount 2 } |
                     Should-Throw
             }
 
@@ -478,7 +436,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 0 } |
+                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 0 } |
                     Should-Throw -ExceptionMessage '*TestMethod*No retry failure*'
             }
 

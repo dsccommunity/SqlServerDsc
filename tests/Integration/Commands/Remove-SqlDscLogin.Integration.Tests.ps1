@@ -59,7 +59,7 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             }
 
             # Try to remove a non-existent login
-            {
+            $null = {
                 $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
@@ -194,7 +194,7 @@ Describe 'Remove-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
             $processes.Rows.Count | Should-BeGreaterThan 0 -Because 'There should be at least one active session for the login'
 
             # Try to remove the login without KillActiveSessions - should fail
-            { $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName4 -Force -ErrorAction 'Stop' } | Should-Throw
+            $null = { $script:serverObject | Remove-SqlDscLogin -Name $script:testLoginName4 -Force -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

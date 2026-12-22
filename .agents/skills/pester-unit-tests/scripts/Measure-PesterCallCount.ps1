@@ -5,7 +5,7 @@
     .DESCRIPTION
         Parses the file without running it. Checks block names, mock placement,
         call counts, calls outside It, and strict mode in module scope. Flags
-        literal exception messages for review against the localized strings.
+        uncaptured Should-Throw output and literal exception messages.
 
     .PARAMETER Path
         Specifies the path to one PowerShell test file.
@@ -268,6 +268,102 @@ $findings = foreach ($command in $commands)
 
     if ($name -eq 'Should-Throw')
     {
+        # Follow a bare assertion through InModuleScope to the enclosing It.
+        $outputCommand = $command
+
+        while ($true)
+        {
+            # Merging other streams into success output still passes the record on.
+            $redirectsOutput = $outputCommand.Redirections.Where({
+                $_ -is [FileRedirectionAst] -and $_.FromStream -in [RedirectionStream]::Output, [RedirectionStream]::All
+            })
+
+            $pipeline = $outputCommand.Parent
+
+            if ($redirectsOutput.Count -gt 0 -or $pipeline -isnot [PipelineAst] -or
+                $pipeline.PipelineElements[-1] -ne $outputCommand)
+            {
+                break
+            }
+
+            $block = $pipeline.Parent
+
+            # Each executed pipeline in a chain forwards its success output.
+            while ($block -is [PipelineChainAst])
+            {
+                $block = $block.Parent
+            }
+
+            # Only statement bodies forward output. Conditions and assignments consume it.
+            while ($block -is [StatementBlockAst])
+            {
+                $statement = $block.Parent
+
+                if ($statement -is [SubExpressionAst] -or $statement -is [ArrayExpressionAst])
+                {
+                    $block = $statement
+                    break
+                }
+
+                if ($statement -is [CatchClauseAst])
+                {
+                    $statement = $statement.Parent
+                }
+
+                if ($statement -isnot [IfStatementAst] -and $statement -isnot [SwitchStatementAst] -and
+                    $statement -isnot [LoopStatementAst] -and $statement -isnot [TryStatementAst])
+                {
+                    break
+                }
+
+                $block = $statement.Parent
+            }
+
+            # Recheck the outer pipeline for redirection or a command that uses the result.
+            if ($block -is [ParenExpressionAst] -or $block -is [SubExpressionAst] -or $block -is [ArrayExpressionAst])
+            {
+                if ($block.Parent -isnot [CommandExpressionAst])
+                {
+                    break
+                }
+
+                $outputCommand = $block.Parent
+                continue
+            }
+
+            if ($block -isnot [NamedBlockAst])
+            {
+                break
+            }
+
+            $scriptBlock = $block.Parent
+            $owner = $scriptBlock.Parent.Parent
+
+            if ($owner -isnot [CommandAst])
+            {
+                break
+            }
+
+            $blockName = $owner.GetCommandName() -replace '^.*\\', ''
+
+            if ($blockName -eq 'It')
+            {
+                [PSCustomObject] @{
+                    Line     = $line
+                    Rule     = 'ShouldThrowOutput'
+                    Severity = 'Violation'
+                    Review   = 'Assign the Should-Throw pipeline to $null unless the test uses the error record.'
+                }
+            }
+
+            if ($blockName -ne 'InModuleScope')
+            {
+                break
+            }
+
+            $outputCommand = $owner
+        }
+
         # ExceptionMessage is the first positional argument in Pester 6.
         $expectedMessage = $null
 

@@ -64,17 +64,17 @@ Describe 'Set-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integrat
         }
 
         It 'Should throw an error when setting an invalid value for Agent XPs' {
-            { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 2 -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value 2 -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw an error when setting a negative value for Agent XPs' {
-            { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value -1 -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'Agent XPs' -Value -1 -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
 
         It 'Should throw an error when the configuration option does not exist' {
-            { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

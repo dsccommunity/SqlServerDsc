@@ -1,50 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 # cSpell:ignore MSRS NTLM
 Describe 'Get-SqlDscRSConfigFile' {
     Context 'When parameter validation' {
@@ -168,7 +124,7 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0001*'
+            $null = { Get-SqlDscRSConfigFile -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0001*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
@@ -187,7 +143,7 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0002*'
+            $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0002*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
@@ -212,7 +168,7 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0003*'
+            $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0003*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Get-Content -Exactly -Scope It -Times 1
@@ -272,7 +228,7 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -SetupConfiguration $mockSetupConfiguration } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0002*'
+            $null = { Get-SqlDscRSConfigFile -SetupConfiguration $mockSetupConfiguration } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0002*'
         }
     }
 
@@ -318,7 +274,7 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
 
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -Path $mockConfigFilePath } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0004*'
+            $null = { Get-SqlDscRSConfigFile -Path $mockConfigFilePath } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0004*'
 
             Should-Invoke -CommandName Test-Path -Exactly -Scope It -Times 1
         }

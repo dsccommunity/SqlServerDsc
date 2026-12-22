@@ -1,52 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     BeforeAll {
         Mock -CommandName Get-FileVersion -MockWith {
@@ -126,7 +80,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath          = $TestDrive
                         $MockParameterName = 'Value'
@@ -172,7 +126,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     $MockParameters.MediaPath = $TestDrive
                     $MockParameters.Role = 'SPI_AS_NewFarm'
 
@@ -185,7 +139,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     Context 'When specifying security mode ''SQL'' and required parameter ''SAPwd'' is missing' {
         It 'Should throw the correct error' {
             InModuleScope -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath    = $TestDrive
                         SecurityMode = 'SQL'
@@ -213,7 +167,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
             InModuleScope -Parameters @{
                 MockFileStreamLevel = $_
             } -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath       = $TestDrive
                         FileStreamLevel = $MockFileStreamLevel
@@ -251,7 +205,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
      ) {
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath          = $TestDrive
                         $MockParameterName = 'AccountName'
@@ -415,7 +369,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw the correct error' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     $MockParameters.MediaPath = $TestDrive
                     $MockParameters.Features = @(
                         'SQLENGINE'
@@ -549,7 +503,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath = $TestDrive
                         Features = $MockFeature
@@ -569,7 +523,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     ) {
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath    = $TestDrive
                         ASServerMode = 'PowerPivot'
@@ -586,7 +540,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
     ) {
         It 'Should throw an exception' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath     = $TestDrive
                         RsInstallMode = 'DefaultNativeMode'
@@ -607,7 +561,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
 
         It 'Should throw an exception' {
             InModuleScope -ScriptBlock {
-                {
+                $null = {
                     Assert-SetupActionProperties -Property @{
                         MediaPath = $TestDrive
                         AllowDqRemoval = $true

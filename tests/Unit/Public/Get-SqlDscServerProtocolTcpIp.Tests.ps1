@@ -1,55 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies has been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies has not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
     Context 'When testing localized strings' {
         It 'Should have localized string for getting specific IP address group' {
@@ -251,11 +202,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw an error when protocol is not TcpIp' {
-            { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw '*is not the TCP/IP protocol*'
+            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw '*is not the TCP/IP protocol*'
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
+            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
         }
     }
 
@@ -280,11 +231,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw an error when IP address group is not found' {
-            { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw '*Could not find TCP/IP address group*'
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw '*Could not find TCP/IP address group*'
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
         }
 
         It 'Should return null when no IP address groups exist and IpAddressGroup is not specified' {

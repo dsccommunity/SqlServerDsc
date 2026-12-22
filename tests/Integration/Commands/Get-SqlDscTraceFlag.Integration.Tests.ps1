@@ -75,7 +75,7 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
 
     Context 'When testing error handling' {
         It 'Should throw an error when specifying an invalid instance name' {
-            { Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'Stop' } |
                 Should-Throw
         }
 

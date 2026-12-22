@@ -91,13 +91,13 @@ Describe 'Get-SqlDscRSConfigFile' {
 
     Context 'When trying to get the configuration file for a non-existent instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -InstanceName 'NonExistentInstance' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Get-SqlDscRSConfigFile -InstanceName 'NonExistentInstance' -ErrorAction 'Stop' } | Should-Throw
         }
     }
 
     Context 'When trying to read a non-existent file path' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should throw a terminating error' {
-            { Get-SqlDscRSConfigFile -Path 'C:\NonExistent\rsreportserver.config' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Get-SqlDscRSConfigFile -Path 'C:\NonExistent\rsreportserver.config' -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

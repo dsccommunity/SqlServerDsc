@@ -114,7 +114,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integration
         }
 
         It 'Should throw error when trying to set properties of non-existent database' {
-            { Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $script:serverObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

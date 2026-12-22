@@ -1,55 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    $env:SqlServerDscCI = $true
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    # Loading mocked classes
-    Add-Type -Path (Join-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '../Stubs') -ChildPath 'SMO.cs')
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    Remove-Item -Path 'env:SqlServerDscCI'
-}
-
 Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
     BeforeAll {
         Mock -CommandName Get-StartupLogRegistry
@@ -145,7 +96,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.DropTerminator = $true
             $mockRegistry.ChangePath = $true
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+            $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                 Should-Throw -ExceptionMessage '*SSDSP0004*'
 
             $mockRegistry.Repairs | Should-Be 0
@@ -157,7 +108,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 $mockRegistry.DropTerminator = $true
                 $mockRegistry.ChangeAfterRepair = $true
 
-                { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+                $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                     Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
 
                 $mockRegistry.Terminated | Should-BeTrue
@@ -171,7 +122,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.DropTerminator = $true
             $mockRegistry.RepairSucceeds = $false
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+            $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                 Should-Throw -ExceptionMessage '*SSDSP0004*'
 
             $mockRegistry.Repairs | Should-Be 1
@@ -182,7 +133,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.DropTerminator = $true
             $mockRegistry.DenyWrite = $true
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+            $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                 Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
 
             $mockRegistry.Writes | Should-Be 1
@@ -193,7 +144,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
         It 'Should stop before Alter if the stored value already lacks its terminator' {
             $mockRegistry.Terminated = $false
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+            $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                 Should-Throw -ExceptionMessage '*SSDSP0003*'
 
             $mockRegistry.Writes | Should-Be 0
@@ -203,7 +154,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
         It 'Should reject a stale service object before Alter' {
             $mockRegistry.Value = '-lC:\Other\mastlog.ldf'
 
-            { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
+            $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
                 Should-Throw -ExceptionMessage '*SSDSP0003*'
 
             $mockRegistry.Writes | Should-Be 0
@@ -251,7 +202,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
         It 'Should throw the correct error' {
             $mockErrorMessage = 'Cannot bind argument to parameter ''ServiceObject'' because it is null.'
 
-            { Set-SqlDscStartupParameter -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
+            $null = { Set-SqlDscStartupParameter -ServiceObject $null } | Should-Throw -ExceptionMessage $mockErrorMessage
         }
     }
 
@@ -271,7 +222,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
                 $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
 
-                { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'Stop' } |
+                $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -284,7 +235,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
                 $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
 
-                { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'SilentlyContinue' } |
+                $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'SilentlyContinue' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -313,7 +264,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                     $script:localizedData.TraceFlag_Set_FailedToFindServiceObject
                 }
 
-                { Set-SqlDscStartupParameter -ServerName 'localhost' -TraceFlag @() -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $mockErrorMessage
+                $null = { Set-SqlDscStartupParameter -ServerName 'localhost' -TraceFlag @() -ErrorAction 'Stop' } | Should-Throw -ExceptionMessage $mockErrorMessage
 
                 Should-Invoke -CommandName Get-SqlDscManagedComputerService -Exactly -Scope It -Times 1
             }

@@ -109,7 +109,7 @@ Describe 'Get-SqlDscBackupFileList' -Tag @('Integration_SQL2017', 'Integration_S
         }
 
         It 'Should throw an error for an invalid backup file' {
-            { Get-SqlDscBackupFileList -ServerObject $script:serverObject -BackupFile $script:invalidBackupFile } | Should-Throw -FullyQualifiedErrorId 'GSBFL0002,Get-SqlDscBackupFileList'
+            $null = { Get-SqlDscBackupFileList -ServerObject $script:serverObject -BackupFile $script:invalidBackupFile } | Should-Throw -FullyQualifiedErrorId 'GSBFL0002,Get-SqlDscBackupFileList'
         }
     }
 
@@ -117,7 +117,7 @@ Describe 'Get-SqlDscBackupFileList' -Tag @('Integration_SQL2017', 'Integration_S
         It 'Should throw an error for a non-existent backup file' {
             $nonExistentFile = Join-Path -Path $script:backupDirectory -ChildPath 'NonExistentBackupForFileList_12345.bak'
 
-            { Get-SqlDscBackupFileList -ServerObject $script:serverObject -BackupFile $nonExistentFile } | Should-Throw -FullyQualifiedErrorId 'GSBFL0002,Get-SqlDscBackupFileList'
+            $null = { Get-SqlDscBackupFileList -ServerObject $script:serverObject -BackupFile $nonExistentFile } | Should-Throw -FullyQualifiedErrorId 'GSBFL0002,Get-SqlDscBackupFileList'
         }
     }
 }

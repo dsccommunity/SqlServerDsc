@@ -1,8 +1,8 @@
 ---
 name: pester-unit-tests
 description: >-
-  Review Pester unit test style, correct style violations, write new tests,
-  or add cases to an existing suite.
+  Review or fix Pester unit test style, write tests, add cases, or change
+  shared setup in Pester.BeforeContainer.ps1.
 ---
 
 # Pester unit tests
@@ -28,6 +28,9 @@ use static analysis and report what you skipped and why.
    rules, directory-specific guidance, and file patterns. Include applicable
    PowerShell, Pester, and unit test instructions. Repeat for each file you
    touch.
+1. Read each `Pester.BeforeContainer.ps1` from `tests/` down to the test
+   file's folder. Account for shared imports, defaults, and cleanup when
+   you review or change a test header.
 1. Derive style requirements from the applicable instructions, designated
    templates, and configured checks. Use the repository's precedence rules
    to resolve conflicts.
@@ -36,6 +39,35 @@ use static analysis and report what you skipped and why.
    Where guidance is silent, leave existing style alone. For new code,
    choose a clear form compatible with the project's Pester version and
    treat it as a choice, not a repository requirement.
+
+## Decide what belongs in `Pester.BeforeContainer.ps1`
+
+Keep setup and cleanup in the test file by default. A few repeated lines
+are fine. Share a step when it makes the tests easier to follow or keeps
+repeated operations in the correct order. If sharing would require switches
+or branches for individual files, keep those differences in the test files.
+
+Choose where to put the shared code based on which files need it.
+
+1. If the entire test suite needs the step, put it in
+   `tests/Pester.BeforeContainer.ps1`.
+1. Otherwise, check each affected folder. Use its `Pester.BeforeContainer.ps1`
+   only if **every test file in that folder and its subfolders** needs
+   the step. For example, `tests/Unit/Pester.BeforeContainer.ps1` applies
+   to all unit tests.
+1. If only some files need the step, check each affected subfolder. If no
+   folder qualifies, put complex repeated logic in a shared test helper
+   and call it only from the files that need it.
+
+Choose the block according to when the step runs.
+
+- Use `BeforeDiscovery` for dependencies needed during discovery.
+- Use `BeforeAll` for shared imports, stubs, and module defaults.
+- Use `AfterAll` to restore shared state and remove temporary modules.
+  The per-file copy of `$PSDefaultParameterValues` needs no cleanup.
+
+Keep file-specific data, mocks, and cleanup in the test file. For example,
+each MOF resource test imports its own resource and sets its module defaults.
 
 ## Review style without editing
 

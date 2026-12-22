@@ -49,7 +49,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
 
         Context 'When getting startup parameters for a non-existent instance' {
             It 'Should throw an error when the instance does not exist' {
-                {
+                $null = {
                     Get-SqlDscStartupParameter -ServerName $script:mockServerName -InstanceName 'NonExistentInstance' -ErrorAction 'Stop'
                 } | Should-Throw -FullyQualifiedErrorId 'GSDSP0001,Get-SqlDscStartupParameter'
             }
@@ -92,7 +92,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag @('Integration_SQL2017', 'Integration
             }
 
             It 'Should throw an error when the service type is not DatabaseEngine' {
-                {
+                $null = {
                     Get-SqlDscStartupParameter -ServiceObject $script:wrongServiceObject -ErrorAction 'Stop'
                 } | Should-Throw
             }

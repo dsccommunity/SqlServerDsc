@@ -78,7 +78,7 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag @('Integration_SQL2017', 'Integration_SQ
         }
 
         It 'Should throw error when trying to set owner of non-existent database' {
-            { Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force -ErrorAction 'Stop' } |
+            $null = { Set-SqlDscDatabaseOwner -ServerObject $script:serverObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

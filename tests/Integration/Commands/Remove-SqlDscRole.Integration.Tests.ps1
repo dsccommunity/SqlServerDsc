@@ -62,12 +62,12 @@ Describe 'Remove-SqlDscRole' -Tag @('Integration_SQL2017', 'Integration_SQL2019'
         }
 
         It 'Should throw an error when removing a non-existent role' {
-            { Remove-SqlDscRole -ServerObject $script:serverObject -Name 'NonExistentRole' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscRole -ServerObject $script:serverObject -Name 'NonExistentRole' -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Server role ''NonExistentRole'' was not found.*'
         }
 
         It 'Should throw an error when trying to remove a fixed role' {
-            { Remove-SqlDscRole -ServerObject $script:serverObject -Name 'sysadmin' -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscRole -ServerObject $script:serverObject -Name 'sysadmin' -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Cannot remove built-in server role ''sysadmin''*'
         }
     }
@@ -120,7 +120,7 @@ Describe 'Remove-SqlDscRole' -Tag @('Integration_SQL2017', 'Integration_SQL2019'
             # Get a fixed role object
             $fixedRoleObject = Get-SqlDscRole -ServerObject $script:serverObject -Name 'sysadmin'
 
-            { Remove-SqlDscRole -RoleObject $fixedRoleObject -Force -ErrorAction 'Stop' } |
+            $null = { Remove-SqlDscRole -RoleObject $fixedRoleObject -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Cannot remove built-in server role ''sysadmin''*'
         }
     }

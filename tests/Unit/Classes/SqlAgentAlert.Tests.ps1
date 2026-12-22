@@ -1,57 +1,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    try
-    {
-        if (-not (Get-Module -Name 'DscResource.Test'))
-        {
-            # Assumes dependencies have been resolved, so if this module is not available, run 'noop' task.
-            if (-not (Get-Module -Name 'DscResource.Test' -ListAvailable))
-            {
-                # Redirect all streams to $null, except the error stream (stream 2)
-                & "$PSScriptRoot/../../../build.ps1" -Tasks 'noop' 3>&1 4>&1 5>&1 6>&1 > $null
-            }
-
-            # If the dependencies have not been resolved, this will throw an error.
-            Import-Module -Name 'DscResource.Test' -Force -ErrorAction 'Stop'
-        }
-    }
-    catch [System.IO.FileNotFoundException]
-    {
-        throw 'DscResource.Test module dependency not found. Please run ".\build.ps1 -ResolveDependency -Tasks noop" first.'
-    }
-}
-
-BeforeAll {
-    $script:moduleName = 'SqlServerDsc'
-
-    # Load SMO stub types
-    Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
-    # PowerShell class types to get new identities, breaking type comparisons.
-    Import-Module -Name $script:moduleName -ErrorAction 'Stop'
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $script:moduleName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $script:moduleName
-
-    # Set the environment variable for CI to suppress SMO warnings
-    $env:SqlServerDscCI = $true
-}
-
-AfterAll {
-    $PSDefaultParameterValues.Remove('InModuleScope:ModuleName')
-    $PSDefaultParameterValues.Remove('Mock:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-Invoke:ModuleName')
-    $PSDefaultParameterValues.Remove('Should-NotInvoke:ModuleName')
-
-    # Remove the environment variable for CI
-    Remove-Item -Path 'env:SqlServerDscCI' -ErrorAction 'SilentlyContinue'
-}
-
 Describe 'SqlAgentAlert' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -656,7 +605,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*may be used at the same time*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*may be used at the same time*'
                 }
             }
         }
@@ -677,7 +626,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Ensure = 'Present'
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0052)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0052)*'
                 }
             }
 
@@ -736,7 +685,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Severity = 16
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
 
@@ -748,7 +697,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
 
@@ -761,7 +710,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         MessageId = 50001
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw -ExceptionMessage '*(DRC0053)*'
                 }
             }
         }
@@ -855,7 +804,7 @@ Describe 'SqlAgentAlert\AssertProperties()' -Tag 'AssertProperties' {
                         Severity = 16
                     }
 
-                    { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw
+                    $null = { $script:mockSqlAgentAlertInstance.AssertProperties($properties) } | Should-Throw
                 }
 
                 Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ParameterFilter {

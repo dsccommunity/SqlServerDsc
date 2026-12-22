@@ -153,7 +153,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag @('Integration_SQL2017', 'Integrati
         It 'Should handle the case when neither preferred module is available gracefully' {
             # This test verifies error handling when no SQL modules are available
             # We can't easily simulate this in CI where modules are installed, so we test with a non-existent module
-            { Import-SqlDscPreferredModule -Name 'NonExistentSqlModule' -ErrorAction 'Stop' } | Should-Throw
+            $null = { Import-SqlDscPreferredModule -Name 'NonExistentSqlModule' -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

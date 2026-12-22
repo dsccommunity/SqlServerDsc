@@ -202,7 +202,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag @('Integration_SQL2017', 'Integration_
                     # Set to a non-existent version
                     $env:SMODefaultModuleVersion = '999.999.999'
 
-                    { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'GSDPM0001,Get-SqlDscPreferredModule'
+                    $null = { Get-SqlDscPreferredModule -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'GSDPM0001,Get-SqlDscPreferredModule'
                 }
             }
         }
@@ -210,7 +210,7 @@ Describe 'Get-SqlDscPreferredModule' -Tag @('Integration_SQL2017', 'Integration_
 
     Context 'When validating error handling' {
         It 'Should throw a terminating error when no modules are found and ErrorAction is Stop' {
-            { Get-SqlDscPreferredModule -Name @('NonExistentModule1', 'NonExistentModule2') -ErrorAction 'Stop' } |
+            $null = { Get-SqlDscPreferredModule -Name @('NonExistentModule1', 'NonExistentModule2') -ErrorAction 'Stop' } |
                 Should-Throw -FullyQualifiedErrorId 'GSDPM0001,Get-SqlDscPreferredModule'
         }
 

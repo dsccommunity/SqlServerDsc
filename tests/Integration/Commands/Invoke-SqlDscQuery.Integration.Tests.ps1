@@ -137,19 +137,19 @@ INSERT INTO TestTable (Name, Value) VALUES ('Test1', 100), ('Test2', 200), ('Tes
 
     Context 'When testing error handling' {
         It 'Should throw error when querying non-existent database' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName 'NonExistentDatabase' -Query 'SELECT 1' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
 
         It 'Should throw error when executing invalid SQL query' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'INVALID SQL SYNTAX' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }
 
         It 'Should throw error when querying non-existent table' {
-            {
+            $null = {
                 Invoke-SqlDscQuery -ServerObject $script:serverObject -DatabaseName $script:testDatabaseName -Query 'SELECT * FROM NonExistentTable' -Force -ErrorAction 'Stop'
             } | Should-Throw
         }

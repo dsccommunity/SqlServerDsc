@@ -73,7 +73,7 @@ Describe 'Test-SqlDscConfigurationOption' -Tag @('Integration_SQL2017', 'Integra
         }
 
         It 'Should throw an error when the configuration option does not exist' {
-            { Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -ErrorAction 'Stop' } |
+            $null = { Test-SqlDscConfigurationOption -ServerObject $script:serverObject -Name 'NonExistentOption' -Value 1 -ErrorAction 'Stop' } |
                 Should-Throw
         }
     }

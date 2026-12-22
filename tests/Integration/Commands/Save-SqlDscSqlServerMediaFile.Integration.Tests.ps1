@@ -169,7 +169,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag @('Integration_SQL2017', 'Integrat
 
         It 'Should handle invalid URL gracefully' {
             # Test with an invalid URL
-            {
+            $null = {
                 Save-SqlDscSqlServerMediaFile -Url 'https://invalid.example.com/nonexistent.iso' -DestinationPath $script:errorTestPath -FileName 'invalid-test.iso' -Force -Quiet -ErrorAction 'Stop'
             } | Should-Throw
         }

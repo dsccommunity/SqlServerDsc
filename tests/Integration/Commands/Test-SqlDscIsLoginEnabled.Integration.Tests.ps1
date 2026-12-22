@@ -129,7 +129,7 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag @('Integration_SQL2017', 'Integration_
 
     Context 'When testing a non-existent login' {
         It 'Should throw an error for non-existent login' {
-            { Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
+            $null = { Test-SqlDscIsLoginEnabled -ServerObject $script:serverObject -Name 'NonExistentLogin' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage 'There is no login with the name ''NonExistentLogin''.'
         }
     }

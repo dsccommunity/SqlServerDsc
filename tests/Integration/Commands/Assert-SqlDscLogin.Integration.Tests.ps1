@@ -41,7 +41,7 @@ Describe 'Assert-SqlDscLogin' -Tag @('Integration_SQL2017', 'Integration_SQL2019
 
         Context 'When a login does not exist' {
             It 'Should throw a terminating error for non-existent login' {
-                { Assert-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin123' } | Should-Throw -ExceptionMessage "*does not exist as a login*"
+                $null = { Assert-SqlDscLogin -ServerObject $script:serverObject -Name 'NonExistentLogin123' } | Should-Throw -ExceptionMessage "*does not exist as a login*"
             }
 
             It 'Should throw an error with ObjectNotFound category' {
