@@ -135,6 +135,7 @@ function Get-TargetResource
 function Set-TargetResource
 {
     [CmdletBinding()]
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'PasswordValidationMethod', Justification = 'ValidateSet limits this method selector to Login and PasswordHash. LoginCredential holds the credential.')]
     param
     (
         [Parameter()]
@@ -482,6 +483,8 @@ function Set-TargetResource
 function Test-TargetResource
 {
     [CmdletBinding()]
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'PasswordValidationMethod', Justification = 'ValidateSet limits this method selector to Login and PasswordHash. LoginCredential holds the credential.')]
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('SqlServerDsc.AnalyzerRules\Measure-CommandsNeededToLoadSMO', '', Justification = 'Get-TargetResource calls Connect-SQL before the login state is evaluated.')]
     [OutputType([System.Boolean])]
     param
     (
@@ -706,15 +709,15 @@ function Get-SqlLoginPasswordState
     [OutputType([System.Int32])]
     param
     (
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.Object]
         $ServerObject,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.String]
         $Name,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.Management.Automation.PSCredential]
         $Credential
     )
@@ -779,7 +782,7 @@ FROM sys.sql_logins WHERE name = @login;
     .PARAMETER ServerObject
         Administrative SMO connection from Set.
     .EXAMPLE
-        Test-SqlLoginCredential @validationParameters
+        Test-SqlLoginCredential -Name $name -ServerName $server -InstanceName $instance -Credential $credential -Method Login
     .OUTPUTS
         `System.Boolean` - True if no password change is needed.
 #>
@@ -789,23 +792,23 @@ function Test-SqlLoginCredential
     [OutputType([System.Boolean])]
     param
     (
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.String]
         $Name,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.String]
         $ServerName,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.String]
         $InstanceName,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [System.Management.Automation.PSCredential]
         $Credential,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory = $true)]
         [ValidateSet('Login', 'PasswordHash')]
         [System.String]
         $Method,
