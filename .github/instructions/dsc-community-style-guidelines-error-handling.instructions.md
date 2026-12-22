@@ -118,9 +118,10 @@ With _DscResource.Common_, call the appropriate helper without
 catches it. If `catch` finishes normally, execution continues after
 `try` and `catch`.
 
-- To propagate the original error, use a bare `throw` in `catch`.
-- To add localized context, call the helper in `catch`. Pass `$_` to
-  **ErrorRecord** if the helper accepts it.
+- In `catch`, use a bare `throw` only if the error already includes a
+  localized message from the module.
+- Otherwise, call the helper with a localized message for the failed
+  operation. Pass `$_` to **ErrorRecord** if the helper accepts it.
 
 Choose the helper that describes the failure.
 
@@ -131,4 +132,5 @@ Choose the helper that describes the failure.
 - `New-NotImplementedException` for an operation that is not implemented.
 - `New-ObjectNotFoundException` for a missing object.
 
-Without _DscResource.Common_, throw an appropriate .NET exception.
+Without _DscResource.Common_, throw an appropriate .NET exception with
+the localized message.
