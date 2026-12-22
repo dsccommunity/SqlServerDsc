@@ -16,16 +16,29 @@ applyTo: "source/**/*.ps1,source/**/*.psm1"
 
 ## Required calls
 
-When a function or resource depends on a call, put the call inside `try`.
+In functions and resources, use `try` and `catch` for required commands
+and for .NET method calls that can fail.
 
 - For a cmdlet or advanced function, use `-ErrorAction 'Stop'` to make
   non-terminating errors catchable. Without `try` and `catch`, the caller
   can continue after the command calls `$PSCmdlet.ThrowTerminatingError()`.
-- For a native executable, check `$LASTEXITCODE` immediately after it
-  exits. Use the program's documented success codes.
+- If a call signals failure through a return value, check that value
+  before starting dependent work.
 
-If a call signals failure through its return value or exit code, check
-the result before running any dependent operation.
+Verify that after a failed call, the function or resource skips all
+dependent work and emits no success result for that operation.
+
+### Native executables
+
+1. If the program uses nonzero success codes, run it in a child scope
+   with `& { ... }`. Set `$PSNativeCommandUseErrorActionPreference` to
+   `$false` inside the block before launch. The previous preference
+   applies again when the block exits.
+1. If launch fails, propagate the error in `catch`. Skip the exit code
+   check because `$LASTEXITCODE` can still refer to the previous program.
+1. Capture `$LASTEXITCODE` immediately after the program exits. If the
+   code is outside the documented set of success codes, report the
+   failure and skip dependent work.
 
 ## Public commands and private functions
 
@@ -33,15 +46,28 @@ The _current function_ is the advanced function you are writing or reviewing.
 Decide what work it can safely complete after each failure. Its caller decides
 whether to continue the calling script.
 
-### Report a failure
+### Stop the current function
 
-Use `Write-Error` or `$PSCmdlet.WriteError()` for a non-terminating error.
-If the caller checks `$?` immediately after the pipeline, use
-`$PSCmdlet.WriteError()` so the caller sees `$false`. With `Write-Error`,
-the caller can see `$true` even after a failure.
+If the failure invalidates the entire operation or makes it unsafe to
+continue, use `$PSCmdlet.ThrowTerminatingError($errorRecord)` to stop the
+current pipeline. In `catch`, use `$PSCmdlet.ThrowTerminatingError($_)`
+to report the original error.
 
-By default, execution continues. Skip any work that requires the failed
-operation to succeed.
+A `return` in `begin` still allows `process` and `end` to run. Never use
+`Write-Error -ErrorAction 'Stop'` because that can stop the caller's script.
+
+### Report a non-terminating error
+
+If only one independent item fails, report the error and skip that item.
+
+- If the caller checks `$?` immediately after the pipeline, use
+  `$PSCmdlet.WriteError($errorRecord)` so the caller sees `$false`.
+  In `catch`, use `$PSCmdlet.WriteError($_)`.
+- If the caller does not depend on `$?`, you can also use `Write-Error`
+  or, in `catch`, `Write-Error -ErrorRecord $_`. With `Write-Error`,
+  `$?` can be `$true` after a failure.
+
+By default, execution continues after either call.
 
 - Use `return` to exit a function without named blocks.
 - Use `return` in `process` to finish the current pipeline item.
@@ -50,24 +76,6 @@ operation to succeed.
 Use `return` without a value to exit without emitting a result. Use
 `return $null` only when the caller expects an explicit null item in
 the pipeline.
-
-If the failure invalidates the entire operation or makes it unsafe to
-continue, use `$PSCmdlet.ThrowTerminatingError($errorRecord)` to stop the
-current pipeline. A `return` in `begin` still allows `process` and `end` to run.
-
-### Handle failures from commands and .NET methods
-
-1. Follow [Required calls](#required-calls) for commands. Put .NET method
-   calls that can fail inside `try` as well.
-1. In `catch`, use `$PSCmdlet.ThrowTerminatingError($_)` if the current
-   function cannot continue. If only one independent item failed, use
-   `Write-Error -ErrorRecord $_` or `$PSCmdlet.WriteError($_)` and skip it.
-   Apply the same [caller status rule](#report-a-failure) for `$?`.
-1. Verify that the current function skips every operation that depends
-   on the failed call.
-
-Never use `Write-Error -ErrorAction 'Stop'` because that can stop the
-caller's script.
 
 ### Create an error record
 
@@ -103,8 +111,11 @@ Reserve `throw` for a custom localized message in the validation script.
 ## Class-based and MOF-based DSC resources
 
 If the resource cannot determine or enforce the desired state, stop the
-operation. In projects that depend on _DscResource.Common_, use the
-helper that describes the failure.
+operation. In `catch`, report the failure with a localized message.
+
+With _DscResource.Common_, call the appropriate helper without
+**PassThru** so it reports a terminating error. In `catch`, pass `$_` to
+**ErrorRecord** when the helper accepts it.
 
 - `New-ArgumentException` for an invalid argument.
 - `New-InvalidDataException` for invalid data.
@@ -116,8 +127,3 @@ helper that describes the failure.
 In projects without _DscResource.Common_, throw an appropriate .NET
 exception in a DSC class method. In an advanced `*-TargetResource`
 function, use `$PSCmdlet.ThrowTerminatingError($errorRecord)`.
-
-Follow [Required calls](#required-calls). In `catch`,
-report the failure with a localized message. Pass `$_` to **ErrorRecord**
-when the helper accepts it. Ensure that no dependent operation runs after
-the failure.

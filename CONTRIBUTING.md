@@ -316,9 +316,8 @@ Do not use `Write-Error -ErrorAction 'Stop'` to stop the current function.
 It can also stop the calling script. Use **ErrorAction** on the required
 cmdlet or advanced function.
 
-Native executables do not support PowerShell common parameters. Check
-`$LASTEXITCODE` immediately after the executable finishes. Compare it with
-the documented success codes before continuing with dependent work.
+Native executables do not support PowerShell common parameters. See
+[Handle a native executable](#handle-a-native-executable).
 
 The lookup and total size examples use sample data and the `New-Exception`
 and `New-ErrorRecord` commands from _DscResource.Common_. Run them in order
@@ -509,6 +508,43 @@ The two parts of the check serve different purposes.
 Do not use `return` in `begin` to stop the command. It exits only that
 block. The `process` and `end` blocks can still run. Terminate the command
 in `catch` so that neither block runs after the failed check.
+
+##### Handle a native executable
+
+Run the executable inside `try`. If it fails to start, propagate the
+launch error in `catch`. In this case, `$LASTEXITCODE` can still contain
+the previous program's success code.
+
+Some programs use nonzero exit codes for success. When
+`$PSNativeCommandUseErrorActionPreference` is `$true` and
+`$ErrorActionPreference` is `'Stop'`, a nonzero exit code sends control
+to `catch` before you can check the code.
+
+For these programs, set `$PSNativeCommandUseErrorActionPreference` to
+`$false` in a child scope. The call operator (`&`) creates the scope for
+the script block. The caller's preference applies again when the block
+exits, even if the executable fails to start.
+
+This example shows part of an advanced function that needs only the exit
+code. The function supplies the executable path and its arguments.
+
+```powershell
+try
+{
+    $exitCode = & {
+        $PSNativeCommandUseErrorActionPreference = $false
+        $null = & $executable @arguments
+        $LASTEXITCODE
+    }
+}
+catch
+{
+    $PSCmdlet.ThrowTerminatingError($_)
+}
+```
+
+Compare `$exitCode` with the program's documented success codes. If the
+code indicates a failure, report it and skip all dependent work.
 
 ##### Handle a .NET method exception
 
