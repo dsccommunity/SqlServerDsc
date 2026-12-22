@@ -78,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Test-SqlDscServerPermission`
+  - Report unexpected permission lookup errors and return `$false` by
+    default. Use `-ErrorAction Stop` to catch the lookup error.
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
