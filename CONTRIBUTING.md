@@ -307,14 +307,18 @@ Situation | Action
 --- | ---
 The current function can still process other input items. | Report the failed item with `Write-Error` or `$PSCmdlet.WriteError()` and skip that item.
 The current function cannot produce a valid result or safely continue. | Stop the current function with `$PSCmdlet.ThrowTerminatingError($errorRecord)`.
-The current function depends on the success of another command. | Call that command inside `try` with `-ErrorAction 'Stop'`.
+The current function depends on a cmdlet or advanced function. | Call it inside `try` with `-ErrorAction 'Stop'`.
 The current function catches an error from a command it calls and cannot continue. | Use `$PSCmdlet.ThrowTerminatingError($_)` in `catch` to stop the current function and report the original error.
 
 <!-- markdownlint-enable MD013 - Line length -->
 
 Do not use `Write-Error -ErrorAction 'Stop'` to stop the current function.
-It can also stop the calling script. Use **ErrorAction** on the command
-that the current function calls.
+It can also stop the calling script. Use **ErrorAction** on the required
+cmdlet or advanced function.
+
+Native executables do not support PowerShell common parameters. Check
+`$LASTEXITCODE` immediately after the executable finishes. Compare it with
+the documented success codes before continuing with dependent work.
 
 The lookup and total size examples use sample data and the `New-Exception`
 and `New-ErrorRecord` commands from _DscResource.Common_. Run them in order
@@ -548,8 +552,10 @@ _DscResource.Common_. Choose the helper that describes the failure.
 - Use `New-InvalidResultException` if the result is invalid.
 - Use `New-NotImplementedException` for an operation that is not implemented.
 
-For example, if a database creation fails in a resource method, keep the
-original error record and add the localized message for the operation.
+If database creation fails, pass the caught error record to
+`New-InvalidOperationException` with a localized message. Without
+**PassThru**, the helper reports a new terminating error. The message
+includes the original exception text and `InnerException` is `$null`.
 
 ```powershell
 try
@@ -563,6 +569,6 @@ catch
 }
 ```
 
-If a command can report a non-terminating error, call it with
+If a cmdlet or advanced function can report a non-terminating error, use
 `-ErrorAction 'Stop'` inside `try` when the method requires it to succeed.
 A non-terminating error alone does not stop the method or run `catch`.
