@@ -835,6 +835,7 @@ ConvertFrom-StringData @'
     ## Get-OperatingSystem
     Get_OperatingSystem_Getting = Getting operating system information.
     Get_OperatingSystem_FailedToGet = Failed to get operating system information. Unable to find WMI object Win32_OperatingSystem. (GOS0001)
+    Get_OperatingSystem_MissingLanguage = The Win32_OperatingSystem result does not specify an operating system language. (GOS0002)
 
     ## Get-SqlDscRSUrlReservation
     Get_SqlDscRSUrlReservation_Getting = Getting URL reservations for Reporting Services instance '{0}'.

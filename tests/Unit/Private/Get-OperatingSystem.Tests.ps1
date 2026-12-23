@@ -42,17 +42,27 @@ AfterAll {
 Describe 'Get-OperatingSystem' -Tag 'Private' {
     Context 'When the CIM query fails' {
         BeforeAll {
+            $mockAccessError = [System.Management.Automation.ErrorRecord]::new(
+                [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.'),
+                'CimAccessDenied',
+                [System.Management.Automation.ErrorCategory]::PermissionDenied,
+                'Win32_OperatingSystem'
+            )
             Mock -CommandName Get-CimInstance -MockWith {
-                throw 'Lookup failed'
+                throw $mockAccessError
             }
         }
 
         It 'Should propagate the failure' {
-            InModuleScope -ScriptBlock {
+            $errorRecord = InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $null = { Get-OperatingSystem } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                { Get-OperatingSystem -ErrorAction 'Stop' } |
+                    Should-Throw -FullyQualifiedErrorId 'CimAccessDenied,Get-OperatingSystem'
             }
+
+            $errorRecord.Exception | Should-BeSame $mockAccessError.Exception
+            $errorRecord.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $errorRecord.TargetObject | Should-Be 'Win32_OperatingSystem'
         }
     }
 
@@ -69,6 +79,7 @@ Describe 'Get-OperatingSystem' -Tag 'Private' {
 
         It 'Should return the operating system CIM instance' {
             InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
                 $result = Get-OperatingSystem
 
                 $result | Should-BeTruthy
@@ -79,20 +90,52 @@ Describe 'Get-OperatingSystem' -Tag 'Private' {
             Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 $ClassName -eq 'Win32_OperatingSystem' -and
                 $Namespace -eq 'root/cimv2'
-            } -Times 1
+            } -Times 1 -Scope It
         }
     }
 
     Context 'When failing to get the operating system' {
         BeforeAll {
-            Mock -CommandName Get-CimInstance -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-CimInstance
         }
 
-        It 'Should throw a terminating error' {
+        It 'Should report a missing operating system instance' {
             InModuleScope -ScriptBlock {
-                $null = { Get-OperatingSystem } | Should-Throw -FullyQualifiedErrorId 'GOS0001,Get-OperatingSystem'
+                $expectedMessage = $script:localizedData.Get_OperatingSystem_FailedToGet
+                $expectedError = @{
+                    FullyQualifiedErrorId = 'GOS0001,Get-OperatingSystem'
+                    ExceptionMessage      = $expectedMessage
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Get-OperatingSystem -ErrorAction 'Stop' } | Should-Throw @expectedError
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $missingLanguageCases = @(
+            @{ OperatingSystem = [PSCustomObject] @{ Caption = 'Windows Server' }; Description = 'absent' }
+            @{ OperatingSystem = [PSCustomObject] @{ OSLanguage = $null }; Description = 'null' }
+            @{ OperatingSystem = [PSCustomObject] @{ OSLanguage = 0 }; Description = 'zero' }
+        )
+    }
+
+    Context 'When OSLanguage is <Description>' -ForEach $missingLanguageCases {
+        BeforeAll {
+            Mock -CommandName Get-CimInstance -MockWith { return $OperatingSystem }
+        }
+
+        It 'Should report a missing operating system language' {
+            InModuleScope -ScriptBlock {
+                $expectedMessage = $script:localizedData.Get_OperatingSystem_MissingLanguage
+                $expectedError = @{
+                    FullyQualifiedErrorId = 'GOS0002,Get-OperatingSystem'
+                    ExceptionMessage      = $expectedMessage
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Get-OperatingSystem -ErrorAction 'Stop' } | Should-Throw @expectedError
             }
         }
     }

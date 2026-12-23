@@ -2,46 +2,59 @@
 param ()
 
 Describe 'Set-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails' {
+    Context 'When the operating system language lookup fails for the first configuration' {
         BeforeAll {
-            $mockFailure = [System.InvalidOperationException]::new('The language lookup failed.')
-            $bindingParameters = @{
-                Configuration   = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+
+            $commandParameters = @{
                 Application     = 'ReportServerWebService'
                 CertificateHash = 'AABBCCDD'
-                Force           = $true
                 PassThru        = $true
+                Force           = $true
             }
 
-            Mock -CommandName Get-OperatingSystem -MockWith {
-                throw $mockFailure
-            }
             Mock -CommandName Invoke-RsCimMethod
         }
 
-        It 'Should report the language lookup error and skip the configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Set-SqlDscRSSslCertificateBinding @bindingParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-BeSame $mockFailure
-            $result.Continued | Should-BeTrue
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+        BeforeEach {
+            $mockLookupState = @{ Count = 0 }
         }
 
-        It 'Should let a typed catch handle the language lookup error with ErrorAction Stop' {
+        It 'Should report the language error and process the next configuration by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockConfigurations | Set-SqlDscRSSslCertificateBinding @commandParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-BeSame $mockFailure
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockConfigurations[1]
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
+            }
+        }
+
+        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
             $caughtError = $null
+            $guardedOutput = @()
+            $continued = $false
 
             try
             {
-                $null = Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop'
+                $null = $mockConfigurations |
+                    Set-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
+                $continued = $true
             }
-            catch [System.InvalidOperationException]
+            catch [System.UnauthorizedAccessException]
             {
                 $caughtError = $_
             }
 
             $caughtError.Exception | Should-BeSame $mockFailure
+            $guardedOutput.Count | Should-Be 0
+            $continued | Should-BeFalse
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
@@ -195,7 +208,7 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
             $commandParameters = @{
                 Configuration   = $mockConfiguration
-                Lcid            = 1033
+                Lcid            = 1031
                 Force           = $true
                 PassThru        = $true
                 Application     = 'ReportServerWebService'
@@ -219,11 +232,12 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
 
             $result | Should-BeSame $mockConfiguration
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
-                $MethodName -eq 'ListSSLCertificateBindings'
+                $MethodName -eq 'ListSSLCertificateBindings' -and $Arguments.Lcid -eq 1031
             }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
-                $MethodName -eq 'CreateSSLCertificateBinding'
+                $MethodName -eq 'CreateSSLCertificateBinding' -and $Arguments.Lcid -eq 1031
             }
+            Should-NotInvoke -CommandName Get-OperatingSystem
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $MethodName -eq 'RemoveSSLCertificateBindings' }
         }
     }

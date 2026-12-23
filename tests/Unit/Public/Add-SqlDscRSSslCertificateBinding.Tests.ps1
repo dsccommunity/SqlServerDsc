@@ -2,17 +2,60 @@
 param ()
 
 Describe 'Add-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails' {
+    Context 'When the operating system language lookup fails for the first configuration' {
         BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-OperatingSystem -MockWith {
-                throw 'Lookup failed'
+            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+
+            $commandParameters = @{
+                Application     = 'ReportServerWebService'
+                CertificateHash = 'AABBCCDD'
+                PassThru        = $true
+                Force           = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+        }
+
+        BeforeEach {
+            $mockLookupState = @{ Count = 0 }
+        }
+
+        It 'Should report the language error and process the next configuration by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockConfigurations | Add-SqlDscRSSslCertificateBinding @commandParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-BeSame $mockFailure
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockConfigurations[1]
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Add-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
+            $caughtError = $null
+            $guardedOutput = @()
+            $continued = $false
+
+            try
+            {
+                $null = $mockConfigurations |
+                    Add-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
+                $continued = $true
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $caughtError = $_
+            }
+
+            $caughtError.Exception | Should-BeSame $mockFailure
+            $guardedOutput.Count | Should-Be 0
+            $continued | Should-BeFalse
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
 
@@ -84,11 +127,12 @@ Describe 'Add-SqlDscRSSslCertificateBinding' {
         It 'Should use custom IP address and port' {
             $null = & ({ $mockCimInstance | Add-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -IPAddress '192.168.1.1' -Port 8443 -Lcid 1031 -Confirm:$false })
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Arguments.IPAddress -eq '192.168.1.1' -and
                 $Arguments.Port -eq 8443 -and
                 $Arguments.Lcid -eq 1031
-            } -Times 1
+            }
+            Should-NotInvoke -CommandName Get-OperatingSystem
         }
     }
 
