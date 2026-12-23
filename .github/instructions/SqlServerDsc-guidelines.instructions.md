@@ -40,7 +40,29 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
   - Constructor: `MyResourceName() : base () { }` (no $PSScriptRoot parameter)
 
 ## SQL Server Interaction
-- Always prefer SMO over T-SQL
+
+- Always prefer SMO over T-SQL.
+
+### SQL object names
+
+For each SQL object type, check whether a collation governs how SQL Server
+compares its names. If it does, design commands, functions, and DSC resources
+to work without knowing the target's collation in advance. Collations can
+differ between instances and between databases on the same instance.
+
+- Preserve the supplied name. Use the target's SMO collection indexer or
+  select a comparer at runtime that respects the target's actual collation,
+  regardless of which collation is configured.
+- Do not use PowerShell's `-eq` or `-ceq` to compare SQL object names when
+  the comparison depends on collation. Both operators use fixed rules for
+  case sensitivity.
+- Verify the same lookup under both case-sensitive and case-insensitive
+  collations. If the command accepts pipeline input, verify both targets
+  in the same pipeline.
+
+For example, if only `MyObject` exists, a lookup for `myobject` must find
+it under a case-insensitive collation and find no match under a
+case-sensitive collation.
 
 ## Testing CI Environment
 - Database Engine: instance `DSCSQLTEST`

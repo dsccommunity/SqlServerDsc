@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
+  - Added guidance for matching SQL object names at runtime when target
+    instances or databases use different collations.
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
   - Clarified which work must stop after an error, what `Test-*` commands
@@ -83,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- _SqlAgentAlert_ and _SQL Server Agent_ alert commands
+  - **Check alert names before you apply existing configurations.** If
+    `msdb` uses a case-sensitive collation, match the case of **Name** in
+    your configurations and scripts to the alert name in _SQL Server Agent_.
+    Previously, a search for `MyAlert` could also return `myalert`. The
+    resource and commands now follow the collation of `msdb`. We consider
+    this a non-breaking bug fix.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscServerPermission`
   - Report unexpected permission lookup errors and return `$false` by
     default. Use `-ErrorAction Stop` to catch the lookup error.

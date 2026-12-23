@@ -13,7 +13,7 @@
 #>
 class SqlDatabaseNotFoundException : System.Exception
 {
-    SqlDatabaseNotFoundException([System.String] $message) : base($message)
+    SqlDatabaseNotFoundException([System.String] $message) : base ($message)
     {
     }
 }

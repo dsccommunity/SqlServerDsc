@@ -50,7 +50,9 @@
         See more information in [Credential Overview](https://github.com/dsccommunity/SqlServerDsc/wiki/CredentialOverview).
 
     .PARAMETER Name
-        The name of the _SQL Server Agent_ alert.
+        Specify the name of the _SQL Server Agent_ alert. If the `msdb`
+        database uses a case-sensitive collation, use the same uppercase
+        and lowercase letters as the alert name in _SQL Server Agent_.
 
     .PARAMETER Ensure
         Specifies if the _SQL Server Agent_ alert should be present or absent.

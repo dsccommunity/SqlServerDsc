@@ -44,6 +44,7 @@ function Get-AgentAlertObject
 
     try
     {
+        # Let SMO compare alert names according to the msdb collation.
         # A missing alert returns null. An unavailable collection fails the lookup.
         return $ServerObject.JobServer.Alerts[$Name]
     }
