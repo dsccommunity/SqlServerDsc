@@ -3,16 +3,99 @@
 param ()
 
 Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
-    Context 'When connecting to the server fails' {
-        BeforeAll {
-            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
-                throw 'Lookup failed'
+    BeforeDiscovery {
+        $mockConnectionFailureCases = foreach ($mockErrorKind in @('non-terminating', 'statement-terminating'))
+        {
+            @{
+                MockErrorKind = $mockErrorKind
+                MockPassThru  = $false
+            }
+            @{
+                MockErrorKind = $mockErrorKind
+                MockPassThru  = $true
             }
         }
+    }
 
-        It 'Should propagate the failure' {
-            $null = { Invoke-SqlDscQuery -ServerName 'TestServer' -DatabaseName 'Sales' -Query 'SELECT 1' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+    Context 'When connection setup reports a <MockErrorKind> error with PassThru <MockPassThru>' -ForEach $mockConnectionFailureCases {
+        BeforeAll {
+            $mockQueryParameters = @{
+                ServerName   = 'TestServer'
+                DatabaseName = 'Sales'
+                Query        = 'SELECT 1'
+                RedactText   = '1'
+                Force        = $true
+                PassThru     = $MockPassThru
+            }
+
+            $mockConnectionError = [System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new(
+                    'Connection failed',
+                    [System.TimeoutException]::new('Connection timed out')
+                ),
+                'CS0002',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                $mockQueryParameters.ServerName
+            )
+
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                if ($MockErrorKind -eq 'statement-terminating')
+                {
+                    $PSCmdlet.ThrowTerminatingError($mockConnectionError)
+                }
+
+                # Pester runs the mock body with its own preferences.
+                $mockErrorParameters = @{ ErrorRecord = $mockConnectionError }
+
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $mockErrorParameters.ErrorAction = $PesterBoundParameters.ErrorAction
+                }
+
+                Write-Error @mockErrorParameters
+            }
+
+            Mock -CommandName ConvertTo-RedactedText
+        }
+
+        It 'Should report only the connection error and let the caller continue without a result' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Invoke-SqlDscQuery @mockQueryParameters }
+
+            $result.Output.Count | Should-Be 0
+
+            # Attempting database access without a connection would report another error.
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-HaveType ([System.InvalidOperationException])
+            $result.Errors[0].Exception.Message | Should-Be 'Connection failed'
+            $result.Errors[0].Exception.InnerException | Should-HaveType ([System.TimeoutException])
+            ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'CS0002'
+            $result.Continued | Should-BeTrue
+
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName ConvertTo-RedactedText
+        }
+
+        It 'Should let a typed catch handle the connection error with ErrorAction Stop' {
+            $records = @(
+                try
+                {
+                    Invoke-SqlDscQuery @mockQueryParameters -ErrorAction 'Stop'
+                    'Unexpected continuation'
+                }
+                catch [System.InvalidOperationException]
+                {
+                    $_
+                }
+            )
+
+            $records.Count | Should-Be 1
+            $records[0].Exception | Should-HaveType ([System.InvalidOperationException])
+            $records[0].Exception.Message | Should-Be 'Connection failed'
+            $records[0].Exception.InnerException | Should-HaveType ([System.TimeoutException])
+            ($records[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'CS0002'
+
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName ConvertTo-RedactedText
         }
     }
 
@@ -317,7 +400,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 It 'Should throw the correct error' {
                     $null = {
                         Invoke-SqlDscQuery @mockInvokeSqlDscQueryParameters
-                    } | Should-Throw -ExceptionMessage '*Mocked error*'
+                    } | Should-Throw -ExceptionMessage '*Mocked error*' -FullyQualifiedErrorId 'ISDQ0001,Invoke-SqlDscQuery'
 
                     $mockMethodExecuteWithResultsCallCount | Should-Be 1
                 }
