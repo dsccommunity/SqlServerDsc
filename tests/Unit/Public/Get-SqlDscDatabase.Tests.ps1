@@ -111,8 +111,25 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the full-text catalog refresh fails' {
         Context 'When getting a named database' {
-            It 'Should warn and return the named database with refreshed filegroups even with ErrorAction Stop' {
+            BeforeDiscovery {
+                $catalogRefreshFailures = @(
+                    @{
+                        ExceptionType    = 'InvalidOperationException'
+                        RefreshException = [System.InvalidOperationException]::new('Catalog refresh failed.')
+                    }
+                    @{
+                        ExceptionType    = 'FailedOperationException'
+                        RefreshException = [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new(
+                            'SMO refresh failed.',
+                            [Microsoft.SqlServer.Management.Smo.SmoException]::new('Catalog refresh failed.')
+                        )
+                    }
+                )
+            }
+
+            It 'Should warn and return the database for <ExceptionType> with ErrorAction Stop' -ForEach $catalogRefreshFailures {
                 $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 1
+                $mockDatabase.FullTextCatalogs.RefreshException = $RefreshException
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_FullTextCatalogRefreshFailed }
                 $parameters = @{
                     ServerObject    = $mockServerObject

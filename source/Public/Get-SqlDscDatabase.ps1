@@ -155,7 +155,7 @@ function Get-SqlDscDatabase
                         {
                             $database.FullTextCatalogs.Refresh($true)
                         }
-                        catch [System.InvalidOperationException], [System.Data.Common.DbException]
+                        catch
                         {
                             Write-Warning -Message (
                                 $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message

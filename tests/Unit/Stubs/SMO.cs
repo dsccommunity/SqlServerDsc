@@ -1160,6 +1160,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public string StoredDefault;
         public string StoredDefaultAfterFirstRefresh;
         public int FailOnRefreshCall;
+        public Exception RefreshException;
         public int RefreshChildObjectsCalls { get; private set; }
 
         public FullTextCatalog this[string name]
@@ -1174,7 +1175,7 @@ namespace Microsoft.SqlServer.Management.Smo
                 RefreshChildObjectsCalls++;
                 if (RefreshChildObjectsCalls == FailOnRefreshCall)
                 {
-                    throw new InvalidOperationException("Catalog refresh failed.");
+                    throw RefreshException ?? new InvalidOperationException("Catalog refresh failed.");
                 }
 
                 foreach (var catalog in this)
