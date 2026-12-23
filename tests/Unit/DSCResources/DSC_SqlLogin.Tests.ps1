@@ -542,7 +542,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
         }
 
         Context 'When evaluating the login credentials for a SQL login' {
-            Context 'When the parameter Disabled is set to True for a SQL login (ambiguous failure)' {
+            Context 'When the parameter Disabled is set to True for a SQL login (if login fails the login credentials are not in desired state)' {
                 BeforeAll {
                     Mock -CommandName Connect-SQL -MockWith {
                         if ($LoginType -ne 'SqlLogin')
@@ -570,7 +570,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     }
                 }
 
-                It 'Should stop before treating a disabled login as password drift' {
+                It 'Should return $false' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -581,8 +581,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Disabled = $true
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } |
-                            Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
+                        $result = Test-TargetResource @mockTestTargetResourceParameters
+
+                        $result | Should-BeFalse
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -1903,7 +1904,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
                 }
 
-                It 'Should set a mismatched password once' {
+                It 'Should not throw and call the correct mocks' {
                     Mock -CommandName Test-SqlLoginCredential -MockWith { return $false }
 
                     InModuleScope -ScriptBlock {
@@ -2237,6 +2238,72 @@ Describe 'SqlLogin\CONNECT SQL permission' {
 
             Should-NotInvoke -CommandName Update-SQLServerLogin -Scope It
             Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
+        }
+    }
+}
+
+Describe 'SqlLogin\Set-TargetResource disabled login' {
+    BeforeDiscovery {
+        $mockCases = foreach ($access in @(
+                @{ Permission = 'granted'; HasAccess = $true; DenyWindowsLogin = $false }
+                @{ Permission = 'denied'; HasAccess = $true; DenyWindowsLogin = $true }
+                @{ Permission = 'revoked'; HasAccess = $false; DenyWindowsLogin = $false }
+            ))
+        {
+            foreach ($disabled in @($true, $false))
+            {
+                $access + @{ Disabled = $disabled; Password = 'right'; ErrorNumber = 18470; Resets = 0 }
+                $access + @{ Disabled = $disabled; Password = 'wrong'; ErrorNumber = 18456; Resets = 1 }
+            }
+        }
+    }
+
+    Context 'When the password is <Password>, CONNECT SQL is <Permission> and Disabled is <Disabled>' -ForEach $mockCases {
+        BeforeAll {
+            Mock -CommandName Update-SQLServerLogin
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $ErrorNumber
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin.LoginType = 'SqlLogin'
+            $mockLogin.IsDisabled = $true
+            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+            $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $HasAccess
+            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $DenyWindowsLogin
+            $mockLogin | Add-Member -MemberType ScriptMethod -Name Enable -Force -Value { $this.IsDisabled = $false }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+        }
+
+        It 'Should update the policy and reset the password <Resets> times' {
+            $mockParameters = @{
+                Name                        = 'SqlLogin1'
+                LoginType                   = 'SqlLogin'
+                InstanceName                = 'MSSQLSERVER'
+                ServerName                  = 'localhost'
+                Disabled                    = $Disabled
+                LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                LoginPasswordPolicyEnforced = $true
+            }
+
+            InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = Set-TargetResource @Arguments -ErrorAction 'Stop'
+            }
+
+            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times $Resets -Scope It
+            Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
+            $mockLogin.IsDisabled | Should-Be $Disabled
         }
     }
 }

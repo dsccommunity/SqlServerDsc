@@ -44,12 +44,20 @@ the resource stops.
 
 An initial error 18456 alone can have several causes. The resource checks
 the authentication mode, login status and available default database
-status. It stops for a disabled or locked login, a login with denied or
+status. It stops for a locked login, an enabled login with denied or
 revoked `CONNECT SQL` permission, Windows-only mode or a known abnormal
 database state. If no cause is apparent, the resource treats 18456 as a
 password mismatch for compatibility. This can cause an unnecessary reset.
 Failed connections can count toward lockout. Use `PasswordHash` if you
 need to avoid these attempts.
+
+If `CONNECT SQL` is denied or revoked for an enabled login, SQL Server
+returns 18456 for both a correct and a wrong password. `Login` cannot tell
+them apart, so a wrong password stays unchanged. Use `PasswordHash` to
+check and correct it.
+
+For a disabled login, SQL Server returns error 18470 if the password is
+correct. The resource treats 18456 as a mismatch and resets the password.
 
 ### Compare on the server
 
@@ -68,10 +76,20 @@ can require `CONTROL SERVER`. Use `Login` if you cannot grant this access.
 If comparison is unavailable, the resource stops before it changes the
 login. It does not switch to `Login`.
 
-For both methods, a confirmed match on a disabled login does not require
-a password change. An expired password or a required password change
-causes a reset for an enabled configuration. If **Disabled** is `true`,
-the resource stops instead.
+### Expired passwords and required changes
+
+For both methods, an expired password or a required password change causes
+a reset if the login is enabled and **Disabled** is not `true`.
+
+The methods differ for a login that is already disabled.
+
+- With `Login`, SQL Server returns 18470 for a correct password, even if
+  the password must be changed. The resource accepts the password.
+- With `PasswordHash`, the resource reads the expiration and change flags.
+  It stops if **Disabled** is `true`. Otherwise, it resets the password.
+
+If the password matches and neither flag is set, both methods leave the
+password of a disabled login unchanged.
 
 ## Recover from a partial update
 

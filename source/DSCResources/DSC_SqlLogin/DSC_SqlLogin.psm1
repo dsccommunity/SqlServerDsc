@@ -1004,13 +1004,17 @@ function Test-SqlLoginCredential
 
                 $login = $ServerObject.Logins[$Name]
 
-                if (-not $login -or $login.IsDisabled -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
+                if (-not $login -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
                 {
                     New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                 }
 
-                # A correct password also fails with 18456 if CONNECT SQL is denied or revoked.
-                if ($login.DenyWindowsLogin -or -not $login.HasAccess)
+                <#
+                    A correct password also fails with 18456 if CONNECT SQL is
+                    denied or revoked. A disabled login is different. SQL Server
+                    returns 18470 for the correct password.
+                #>
+                if (-not $login.IsDisabled -and ($login.DenyWindowsLogin -or -not $login.HasAccess))
                 {
                     New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                 }
