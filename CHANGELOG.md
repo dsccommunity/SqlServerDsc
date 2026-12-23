@@ -89,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Save-SqlDscSqlServerMediaFile`
+  - Require a successful download and exactly one ISO from the current
+    extraction. Remove temporary files after success or failure.
+    ([issue #2573](https://github.com/dsccommunity/SqlServerDsc/issues/2573))
 - `Set-SqlDscRSUrlReservation` and `Set-SqlDscRSSslCertificateBinding`
   - Skip the failed configuration and continue with the next configuration
     in the pipeline under the default error action.
