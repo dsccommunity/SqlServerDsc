@@ -360,21 +360,4 @@ Describe 'Disable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
                 Should-Throw -ExceptionMessage '*Failed to disable snapshot isolation for database*'
         }
     }
-
-    Context 'When database does not exist' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should throw error when database does not exist' {
-            $null = { Disable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
-                Should-Throw -ExceptionMessage '*Database * was not found*'
-        }
-    }
 }

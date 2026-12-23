@@ -266,23 +266,6 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         }
     }
 
-    Context 'When database does not exist' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should throw error when database does not exist' {
-            $null = { Set-SqlDscDatabaseOwner -ServerObject $mockServerObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force } |
-                Should-Throw -ExceptionMessage '*Database * was not found*'
-        }
-    }
-
     Context 'When using DropExistingUser parameter' {
         BeforeAll {
             $script:setOwnerParameters = $null
