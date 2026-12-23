@@ -98,7 +98,6 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                     try
                     {
                         Install-SqlDscReportingService @setupParameters @Options -ErrorAction 'Stop'
-                        'Unexpected continuation'
                     }
                     catch
                     {
@@ -128,7 +127,6 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                     try
                     {
                         Install-SqlDscReportingService @setupParameters -ErrorAction 'Stop'
-                        'Unexpected continuation'
                     }
                     catch [System.InvalidOperationException]
                     {

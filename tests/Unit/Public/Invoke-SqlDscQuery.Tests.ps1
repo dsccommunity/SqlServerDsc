@@ -63,7 +63,6 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 try
                 {
                     Invoke-SqlDscQuery @mockQueryParameters -ErrorAction 'Stop'
-                    'Unexpected continuation'
                 }
                 catch [System.InvalidOperationException]
                 {

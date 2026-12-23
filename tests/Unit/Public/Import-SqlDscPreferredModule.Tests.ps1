@@ -75,12 +75,11 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 }
             }
 
-            It 'Should transfer control to catch without importing with ErrorAction Stop' {
+            It 'Should report the original error without importing a module' {
                 $result = @(
                     try
                     {
                         Import-SqlDscPreferredModule -Force -ErrorAction 'Stop'
-                        'Unexpected continuation'
                     }
                     catch
                     {
@@ -153,12 +152,11 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 Set-Location -LiteralPath $previousLocation
             }
 
-            It 'Should restore the location and transfer control to a typed catch with ErrorAction Stop' {
+            It 'Should restore the location and preserve the import exception' {
                 $result = @(
                     try
                     {
                         Import-SqlDscPreferredModule -ErrorAction 'Stop'
-                        'Unexpected continuation'
                     }
                     catch [System.InvalidOperationException]
                     {

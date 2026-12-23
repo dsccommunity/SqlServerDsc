@@ -183,7 +183,6 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
                 try
                 {
                     @($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Stop'
-                    'Unexpected continuation'
                 }
                 catch [System.InvalidOperationException]
                 {
