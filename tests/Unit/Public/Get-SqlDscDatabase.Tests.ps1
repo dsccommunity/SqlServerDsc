@@ -248,6 +248,25 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
+    Context 'When reading the filegroup collection fails' {
+        It 'Should report the getter exception and only return the next database' {
+            $mockFileGroups = $mockMaster.FileGroups
+            $mockMaster.MockFileGroupsException = [System.InvalidOperationException]::new('Filegroup lookup failed')
+
+            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be $mockMaster.MockFileGroupsException.Message
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockDatabase
+            $mockFileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
+    }
+
     Context 'When the full-text catalog refresh fails' {
         Context 'When getting a named database' {
             BeforeDiscovery {

@@ -163,7 +163,9 @@ function Get-SqlDscDatabase
                 # Database.Refresh() leaves cached properties of child objects unchanged.
                 if ($isAccessible)
                 {
-                    $database.FileGroups.Refresh($true)
+                    # Use the property getter explicitly so that its exception reaches catch.
+                    $fileGroups = $database.PSObject.Properties['FileGroups'].get_Value()
+                    $fileGroups.Refresh($true)
                 }
             }
             catch
@@ -177,7 +179,8 @@ function Get-SqlDscDatabase
             {
                 try
                 {
-                    $database.FullTextCatalogs.Refresh($true)
+                    $fullTextCatalogs = $database.PSObject.Properties['FullTextCatalogs'].get_Value()
+                    $fullTextCatalogs.Refresh($true)
                 }
                 catch
                 {
