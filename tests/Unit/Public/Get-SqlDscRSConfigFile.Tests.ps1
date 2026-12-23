@@ -3,6 +3,21 @@ param ()
 
 # cSpell:ignore MSRS NTLM
 Describe 'Get-SqlDscRSConfigFile' {
+    BeforeAll {
+        $mockRegistryPath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.SSRS\Setup'
+
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            return @{
+                InstanceName = $InstanceName
+                InstanceId   = 'MSRS13.SSRS'
+            }
+        }
+
+        Mock -CommandName Get-RegistryPropertyValue -MockWith {
+            throw [System.UnauthorizedAccessException]::new('Unexpected registry read')
+        }
+    }
+
     Context 'When Test-Path fails' {
         BeforeAll {
             Mock -CommandName Test-Path -MockWith {
@@ -16,13 +31,25 @@ Describe 'Get-SqlDscRSConfigFile' {
         }
     }
 
-    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+    Context 'When the RsConfigFilePath registry read fails' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
                 throw [System.UnauthorizedAccessException]::new('Access denied')
+            } -ParameterFilter {
+                $Name -eq 'RsConfigFilePath'
             }
 
             Mock -CommandName Get-Content
+        }
+
+        It 'Should preserve the read failure and skip Get-Content' {
+            $failure = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-Content
         }
 
         It 'Should pass the original exception to a guarded caller' {
@@ -40,6 +67,11 @@ Describe 'Get-SqlDscRSConfigFile' {
 
             $failure.Exception.Message | Should-Be 'Access denied'
             $result | Should-BeNull
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'RsConfigFilePath'
+            }
 
             Should-NotInvoke -CommandName Get-Content
         }
@@ -123,13 +155,10 @@ Describe 'Get-SqlDscRSConfigFile' {
 </Configuration>
 '@
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject]@{
-                    InstanceName   = 'SSRS'
-                    InstallFolder  = 'C:\Program Files\SSRS'
-                    ConfigFilePath = $mockConfigFilePath
-                    ServiceName    = 'SQLServerReportingServices'
-                }
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return $mockConfigFilePath
+            } -ParameterFilter {
+                $Path -eq $mockRegistryPath -and $Name -eq 'RsConfigFilePath' -and $AllowMissing
             }
 
             Mock -CommandName Get-Content -MockWith {
@@ -145,7 +174,8 @@ Describe 'Get-SqlDscRSConfigFile' {
             $result.Configuration.Dsn | Should-Be 'TestDsn'
             $result.Configuration.InstanceId | Should-Be 'MSRS13.SSRS'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Get-Content -Exactly -Scope It -Times 1
         }
 
@@ -160,34 +190,29 @@ Describe 'Get-SqlDscRSConfigFile' {
 
     Context 'When using InstanceName parameter and the instance is not found' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-SqlDscInstalledInstance
         }
 
         It 'Should throw a terminating error' {
             $null = { Get-SqlDscRSConfigFile -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0001*'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
         }
     }
 
     Context 'When using InstanceName parameter and the ConfigFilePath is empty' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject]@{
-                    InstanceName   = 'SSRS'
-                    InstallFolder  = 'C:\Program Files\SSRS'
-                    ConfigFilePath = $null
-                    ServiceName    = 'SQLServerReportingServices'
-                }
+            Mock -CommandName Get-RegistryPropertyValue -ParameterFilter {
+                $Name -eq 'RsConfigFilePath'
             }
         }
 
         It 'Should throw a terminating error' {
             $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0002*'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
         }
     }
 
@@ -195,13 +220,10 @@ Describe 'Get-SqlDscRSConfigFile' {
         BeforeAll {
             $mockConfigFilePath = 'C:\Program Files\SSRS\SSRS\ReportServer\RSReportServer.config'
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject]@{
-                    InstanceName   = 'SSRS'
-                    InstallFolder  = 'C:\Program Files\SSRS'
-                    ConfigFilePath = $mockConfigFilePath
-                    ServiceName    = 'SQLServerReportingServices'
-                }
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return $mockConfigFilePath
+            } -ParameterFilter {
+                $Path -eq $mockRegistryPath -and $Name -eq 'RsConfigFilePath' -and $AllowMissing
             }
 
             Mock -CommandName Get-Content -MockWith {
@@ -212,7 +234,8 @@ Describe 'Get-SqlDscRSConfigFile' {
         It 'Should throw a terminating error' {
             $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCF0003*'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Get-Content -Exactly -Scope It -Times 1
         }
     }
@@ -337,13 +360,16 @@ Describe 'Get-SqlDscRSConfigFile' {
 </Configuration>
 '@
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject]@{
-                    InstanceName   = 'PBIRS'
-                    InstallFolder  = 'C:\Program Files\PBIRS'
-                    ConfigFilePath = $mockConfigFilePath
-                    ServiceName    = 'PowerBIReportServer'
-                }
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{ InstanceId = 'PBIRS' }
+            } -ParameterFilter {
+                $InstanceName -eq 'PBIRS' -and $ServiceType -eq 'ReportingServices'
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return $mockConfigFilePath
+            } -ParameterFilter {
+                $Path -like '*\PBIRS\Setup' -and $Name -eq 'RsConfigFilePath' -and $AllowMissing
             }
 
             Mock -CommandName Get-Content -MockWith {
@@ -359,7 +385,7 @@ Describe 'Get-SqlDscRSConfigFile' {
             $result.Configuration.InstanceId | Should-Be 'PBIRS'
             $result.Configuration.Service.IsDataModelRefreshService | Should-Be 'True'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Get-Content -Exactly -Scope It -Times 1
         }
     }
@@ -383,13 +409,10 @@ Describe 'Get-SqlDscRSConfigFile' {
 </Configuration>
 '@
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject]@{
-                    InstanceName   = 'SSRS'
-                    InstallFolder  = 'C:\Program Files\SSRS'
-                    ConfigFilePath = $mockConfigFilePath
-                    ServiceName    = 'SQLServerReportingServices'
-                }
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return $mockConfigFilePath
+            } -ParameterFilter {
+                $Path -eq $mockRegistryPath -and $Name -eq 'RsConfigFilePath' -and $AllowMissing
             }
 
             Mock -CommandName Get-Content -MockWith {

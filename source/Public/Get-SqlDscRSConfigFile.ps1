@@ -135,7 +135,7 @@ function Get-SqlDscRSConfigFile
 
                 try
                 {
-                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+                    $setupConfiguration = Get-RSSetupInstance -InstanceName $InstanceName -Property 'ConfigFilePath' -ErrorAction 'Stop'
                 }
                 catch
                 {

@@ -101,7 +101,7 @@ function Get-SqlDscRSLogPath
 
         try
         {
-            $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $setupConfiguration = Get-RSSetupInstance -InstanceName $InstanceName -Property 'ErrorDumpDirectory' -ErrorAction 'Stop'
         }
         catch
         {

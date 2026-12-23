@@ -265,7 +265,7 @@ class SqlRSSetup : ResourceBase
 
                 try
                 {
-                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -ErrorAction 'Stop'
+                    $currentState = Get-RSSetupInstance -InstanceName $this.InstanceName -Property 'EditionID' -ErrorAction 'Stop'
                 }
                 catch
                 {
@@ -331,7 +331,7 @@ class SqlRSSetup : ResourceBase
 
                 try
                 {
-                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -RegistryOnly -ErrorAction 'Stop'
+                    $currentState = Get-RSSetupInstance -InstanceName $this.InstanceName -Property 'ProductVersion' -ErrorAction 'Stop'
                 }
                 catch
                 {
@@ -407,7 +407,7 @@ class SqlRSSetup : ResourceBase
 
         try
         {
-            $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $rsConfiguration = Get-RSSetupInstance -InstanceName $properties.InstanceName -Property 'InstallFolder' -ErrorAction 'Stop'
         }
         catch
         {

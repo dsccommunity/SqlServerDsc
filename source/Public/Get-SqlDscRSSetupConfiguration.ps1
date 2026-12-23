@@ -120,12 +120,6 @@ function Get-SqlDscRSSetupConfiguration
         return
     }
 
-    $registryValues = [ordered] @{
-        Setup                        = @('InstallRootDirectory', 'SQLPath', 'ServiceName', 'RSVirtualRootServer', 'RsConfigFilePath')
-        CPE                          = @('ErrorDumpDir', 'CustomerFeedback', 'EnableErrorReporting')
-        'MSSQLServer\CurrentVersion' = @('CurrentVersion', 'ProductVersion')
-    }
-
     foreach ($instance in $instances)
     {
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSetupConfiguration_ProcessingInstance -f $instance.InstanceName)
@@ -133,74 +127,7 @@ function Get-SqlDscRSSetupConfiguration
 
         try
         {
-            $settings = @{}
-            $instancePath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}' -f $instance.InstanceId
-
-            foreach ($subkey in $registryValues.Keys)
-            {
-                $path = "$instancePath\$subkey"
-
-                foreach ($name in $registryValues[$subkey])
-                {
-                    # SQL Server 2016 and earlier use SQLPath instead of InstallRootDirectory.
-                    if ($name -eq 'SQLPath' -and $null -ne $settings['InstallRootDirectory'])
-                    {
-                        continue
-                    }
-
-                    $settings[$name] = Get-RegistryPropertyValue -Path $path -Name $name -AllowMissing -ErrorAction 'Stop'
-                }
-            }
-
-            $installFolder = $settings['InstallRootDirectory']
-
-            if ($null -eq $installFolder -and $null -ne $settings['SQLPath'])
-            {
-                $installFolder = $settings['SQLPath']
-
-                if ($installFolder -notmatch '^[A-Za-z]:\\?$')
-                {
-                    $installFolder = $installFolder.TrimEnd('\')
-                }
-            }
-
-            $returnObject = [PSCustomObject] @{
-                InstanceName           = $instance.InstanceName
-                InstallFolder          = $installFolder
-                ServiceName            = $settings['ServiceName']
-                ErrorDumpDirectory     = $settings['ErrorDumpDir']
-                CurrentVersion         = $settings['CurrentVersion']
-                CustomerFeedback       = $settings['CustomerFeedback']
-                EnableErrorReporting   = $settings['EnableErrorReporting']
-                ProductVersion         = $settings['ProductVersion']
-                VirtualRootServer      = $settings['RSVirtualRootServer']
-                ConfigFilePath         = $settings['RsConfigFilePath']
-                EditionID              = $null
-                EditionName            = $null
-                IsSharePointIntegrated = $null
-                InstanceId             = $instance.InstanceId
-            }
-
-            if (-not $RegistryOnly.IsPresent -and -not [System.String]::IsNullOrEmpty($returnObject.CurrentVersion))
-            {
-                $reportServerCurrentVersion = [System.Version] $returnObject.CurrentVersion
-
-                # Get values from MSReportServer_Instance
-                $getCimInstanceParameters = @{
-                    Filter = "InstanceId='{0}'" -f $returnObject.InstanceId
-                    Namespace = 'root\Microsoft\SqlServer\ReportServer\RS_{0}\v{1}' -f $instance.InstanceName, $reportServerCurrentVersion.Major
-                    ClassName = 'MSReportServer_Instance'
-                    ErrorAction = 'Stop'
-                }
-                $msReportServerInstance = Get-CimInstance @getCimInstanceParameters
-                if ($msReportServerInstance)
-                {
-                    $returnObject.EditionID = $msReportServerInstance.EditionID
-                    $returnObject.EditionName = $msReportServerInstance.EditionName
-                    $returnObject.IsSharePointIntegrated = $msReportServerInstance.IsSharePointIntegrated
-                    $returnObject.InstanceId = $msReportServerInstance.InstanceId
-                }
-            }
+            $returnObject = Get-RSSetupInstance -Instance $instance -RegistryOnly:$RegistryOnly -ErrorAction 'Stop'
         }
         catch
         {

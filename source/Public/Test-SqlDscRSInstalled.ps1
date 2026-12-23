@@ -48,7 +48,7 @@ function Test-SqlDscRSInstalled
 
     try
     {
-        $reportingServices = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+        $reportingServices = Get-SqlDscInstalledInstance -InstanceName $InstanceName -ServiceType 'ReportingServices' -ErrorAction 'Stop'
     }
     catch
     {

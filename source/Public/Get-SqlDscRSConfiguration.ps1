@@ -116,7 +116,7 @@ function Get-SqlDscRSConfiguration
 
         try
         {
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $rsSetupConfiguration = Get-RSSetupInstance -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
         }
         catch
         {

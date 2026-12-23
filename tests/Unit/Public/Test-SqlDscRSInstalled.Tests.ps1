@@ -2,9 +2,15 @@
 param ()
 
 Describe 'Test-SqlDscRSInstalled' {
-    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+    BeforeAll {
+        Mock -CommandName Get-RegistryPropertyValue -MockWith {
+            throw [System.UnauthorizedAccessException]::new('Access denied')
+        }
+    }
+
+    Context 'When Get-SqlDscInstalledInstance fails' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
                 throw [System.UnauthorizedAccessException]::new('Access denied')
             }
         }
@@ -17,6 +23,9 @@ Describe 'Test-SqlDscRSInstalled' {
             $result[0] | Should-BeFalse
             $commandErrors.Count | Should-Be 1
             $commandErrors[0].Exception.Message | Should-Be 'Access denied'
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
 
         It 'Should pass the original exception to a guarded caller' {
@@ -34,45 +43,50 @@ Describe 'Test-SqlDscRSInstalled' {
 
             $failure.Exception.Message | Should-Be 'Access denied'
             $result | Should-BeNull
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
     }
 
     Context 'When the instance is found' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
                 return @{
                     InstanceName = 'SSRS'
-                    InstallFolder = 'C:\Program Files\Microsoft SQL Server Reporting Services'
+                    InstanceId   = 'MSRS13.SSRS'
                 }
             }
         }
 
-        It 'Should return $true when the instance exists' {
+        It 'Should confirm installation from the instance registration' {
             $result = Test-SqlDscRSInstalled -InstanceName 'SSRS'
 
             $result | Should-BeTrue
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -ParameterFilter {
-                $InstanceName -eq 'SSRS' -and $RegistryOnly
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -ParameterFilter {
+                $InstanceName -eq 'SSRS' -and $ServiceType -eq 'ReportingServices' -and $ErrorAction -eq 'Stop'
             } -Scope It -Times 1
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
     }
 
     Context 'When the instance is not found' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
                 return $null
             }
         }
 
-        It 'Should return $false when the instance does not exist' {
+        It 'Should return false for an absent instance' {
             $result = Test-SqlDscRSInstalled -InstanceName 'SSRS'
 
             $result | Should-BeFalse
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -ParameterFilter {
-                $InstanceName -eq 'SSRS' -and $RegistryOnly
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -ParameterFilter {
+                $InstanceName -eq 'SSRS' -and $ServiceType -eq 'ReportingServices' -and $ErrorAction -eq 'Stop'
             } -Scope It -Times 1
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
     }
 }
