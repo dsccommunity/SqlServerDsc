@@ -2,6 +2,47 @@
 param ()
 
 Describe 'Remove-SqlDscAudit' -Tag 'Public' {
+    Context 'When the named audit is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithObject, 'Sales')
+            $mockServerWithoutObject | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockServerWithObject | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockObject }
+            $mockObject.UserData = 0
+            $mockObject | Add-Member -MemberType ScriptMethod -Name DropIfExists -Value { $this.UserData++ }
+            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Audit_Missing }) -f 'Sales'
+        }
+
+        It 'Should stop the pipeline and let the default caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscAudit -Name 'Sales' -Force
+            }
+
+            $result.Errors.Count | Should-Be 1
+            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockObject.UserData | Should-Be 0
+        }
+
+        It 'Should let a guarded caller catch the missing audit error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscAudit -Name 'Sales' -Force -ErrorAction 'Stop'
+            }
+
+            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockObject.UserData | Should-Be 0
+        }
+    }
+
     Context 'When Get-SqlDscAudit fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()

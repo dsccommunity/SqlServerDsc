@@ -7,6 +7,45 @@ BeforeAll {
 }
 
 Describe 'Enable-SqlDscLogin' -Tag 'Public' {
+    Context 'When the named login is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerWithLogin, 'Sales')
+            $mockLogin.IsDisabled = $true
+            $mockServerWithLogin.Logins.Add('Sales', $mockLogin)
+            $mockServers = @($mockServerWithoutLogin, $mockServerWithLogin)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
+        }
+
+        It 'Should stop the pipeline and let the default caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Enable-SqlDscLogin -Name 'Sales' -Force
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Enable-SqlDscLogin'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockLogin.IsDisabled | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the missing login error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Enable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Stop'
+            }
+
+            $result.Error.FullyQualifiedErrorId | Should-Be 'GSDL0001,Enable-SqlDscLogin'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockLogin.IsDisabled | Should-BeTrue
+        }
+    }
+
     Context 'When Get-SqlDscLogin fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -98,22 +137,6 @@ Describe 'Enable-SqlDscLogin' -Tag 'Public' {
                 Enable-SqlDscLogin -ServerObject $mockServerObject -Name 'TestLogin' -WhatIf
 
                 $script:mockMethodEnableWasRun | Should-Be 0
-            }
-        }
-
-        Context 'When the login does not exist' {
-            BeforeAll {
-                Mock -CommandName Get-SqlDscLogin -MockWith {
-                    return @()
-                }
-            }
-
-            It 'Should throw a terminating error when login is not found' {
-                $null = { Enable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } | Should-Throw
-
-                Should-Invoke -CommandName Get-SqlDscLogin -Exactly -ParameterFilter {
-                    $ServerObject -eq $mockServerObject -and $Name -eq 'NonExistent'
-                } -Scope It -Times 1
             }
         }
 

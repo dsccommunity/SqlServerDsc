@@ -303,6 +303,41 @@ BeforeDiscovery {
 }
 
 Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
+    Context 'When the named database is missing' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockServer.Databases.Add($mockObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
+        }
+
+        It 'Should report the error and return false by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false
+            }
+
+            $result.Errors.Count | Should-Be 1
+            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeFalse
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the missing database error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false -ErrorAction 'Stop'
+            }
+
+            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+        }
+    }
+
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -357,13 +392,6 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase'
 
             $result | Should-BeTrue
-        }
-
-        It 'Should throw for a missing database with ErrorAction Stop' {
-            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
-
-            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage ($expectedMessage -f 'NonExistentDatabase')
         }
 
         It 'Should return true when single property matches' {

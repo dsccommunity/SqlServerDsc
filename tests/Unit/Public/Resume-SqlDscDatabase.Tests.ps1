@@ -10,6 +10,47 @@
 param ()
 
 Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
+    Context 'When the named database is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerWithObject, 'Sales')
+            $mockObject.Status = [Microsoft.SqlServer.Management.Smo.DatabaseStatus]::Offline
+            $mockObject | Add-Member -NotePropertyName MockWrites -NotePropertyValue 0
+            $mockObject | Add-Member -MemberType ScriptMethod -Name SetOnline -Force -Value { $this.MockWrites++ }
+            $mockServerWithObject.Databases.Add($mockObject)
+            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
+        }
+
+        It 'Should stop the pipeline and let the default caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Resume-SqlDscDatabase -Name 'Sales' -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockObject.MockWrites | Should-Be 0
+        }
+
+        It 'Should let a guarded caller catch the missing database error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Resume-SqlDscDatabase -Name 'Sales' -Force -PassThru -ErrorAction 'Stop'
+            }
+
+            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockObject.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()

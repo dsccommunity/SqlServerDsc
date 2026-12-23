@@ -243,11 +243,38 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
         }
 
         Context 'When the database does not exist' {
-            It 'Should report a missing database' {
-                $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+            BeforeAll {
+                $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'MissingDatabase'
+            }
 
-                $null = { Set-SqlDscDatabaseDefaultFullTextCatalog -ServerObject $mockServer -Name 'Missing' -CatalogName 'MyCatalog' -Force } |
-                    Should-Throw -ExceptionMessage ($expected -f 'Missing')
+            It 'Should stop without a result and let the default caller continue' {
+                $serverParameters.Name = 'MissingDatabase'
+                $result = Invoke-DefaultErrorAction -ScriptBlock {
+                    Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru
+                }
+
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSDD0001,Set-SqlDscDatabaseDefaultFullTextCatalog'
+                $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+                $result.Errors[0].TargetObject | Should-Be 'MissingDatabase'
+                $result.Output.Count | Should-Be 0
+                $result.Continued | Should-BeTrue
+                $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
+            }
+
+            It 'Should let a guarded caller catch the missing database error' {
+                $serverParameters.Name = 'MissingDatabase'
+
+                $result = Invoke-GuardedErrorAction -ScriptBlock {
+                    Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -PassThru -ErrorAction 'Stop'
+                }
+
+                $result.Error.FullyQualifiedErrorId | Should-Be 'GSDD0001,Set-SqlDscDatabaseDefaultFullTextCatalog'
+                $result.Error.Exception.Message | Should-Be $expectedMessage
+                $result.Error.TargetObject | Should-Be 'MissingDatabase'
+                $result.Output.Count | Should-Be 0
+                $result.Continued | Should-BeFalse
+                $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
             }
         }
     }

@@ -10,6 +10,44 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
+    Context 'When the named database is missing' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockObject | Add-Member -NotePropertyName MockWrites -NotePropertyValue 0
+            $mockObject | Add-Member -MemberType ScriptMethod -Name SetOwner -Force -Value { $this.MockWrites++ }
+            $mockServer.Databases.Add($mockObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
+        }
+
+        It 'Should stop without a result and let the default caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscDatabaseOwner -ServerObject $mockServer -Name 'Sales' -OwnerName 'NewOwner' -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockObject.MockWrites | Should-Be 0
+        }
+
+        It 'Should let a guarded caller catch the missing database error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                Set-SqlDscDatabaseOwner -ServerObject $mockServer -Name 'Sales' -OwnerName 'NewOwner' -Force -PassThru -ErrorAction 'Stop'
+            }
+
+            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockObject.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When refreshing the database after changing ownership fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -193,23 +231,6 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         It 'Should throw error when SetOwner() fails' {
             $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabaseObject -OwnerName 'sa' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to set owner of database*'
-        }
-    }
-
-    Context 'When database does not exist' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should throw error when database does not exist' {
-            $null = { Set-SqlDscDatabaseOwner -ServerObject $mockServerObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force } |
-                Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }
 

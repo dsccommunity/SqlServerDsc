@@ -173,9 +173,15 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
             $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
-            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value {}
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData++ }
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Audit_Missing }) -f 'Sales'
 
             Mock -CommandName New-SqlDscAudit
+        }
+
+        BeforeEach {
+            $mockAudit.UserData = 0
+            $mockAudit.QueueDelay = 1000
         }
 
         It 'Should report the missing audit and update the second server by default' {
@@ -187,10 +193,29 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $result.Errors.Count | Should-Be 1
             ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
             $result.Errors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 1
             $result.Output[0] | Should-BeSame $mockAudit
             $mockAudit.QueueDelay | Should-Be 2000
+            $mockAudit.UserData | Should-Be 1
             $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+
+        It 'Should let a guarded caller catch the missing audit error' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                @($mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Stop'
+            }
+
+            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $result.Error.Exception.Message | Should-Be $expectedMessage
+            $result.Error.TargetObject | Should-Be 'Sales'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockAudit.QueueDelay | Should-Be 1000
+            $mockAudit.UserData | Should-Be 0
             Should-NotInvoke -CommandName New-SqlDscAudit
         }
     }

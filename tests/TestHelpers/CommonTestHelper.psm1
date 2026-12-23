@@ -76,6 +76,62 @@ function Invoke-DefaultErrorAction
 
 <#
     .SYNOPSIS
+        Runs a command in a guarded caller.
+
+    .DESCRIPTION
+        Captures the output emitted before a terminating error, the error
+        caught by the caller, and whether the caller reached its next statement.
+
+    .PARAMETER ScriptBlock
+        The command or pipeline to run inside the caller's try block.
+
+    .EXAMPLE
+        $result = Invoke-GuardedErrorAction -ScriptBlock {
+            Get-SqlDscLogin -ServerObject $server -Name 'Missing' -ErrorAction 'Stop'
+        }
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        The output, caught error, and caller continuation flag.
+#>
+function Invoke-GuardedErrorAction
+{
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.ScriptBlock]
+        $ScriptBlock
+    )
+
+    $output = [System.Collections.Generic.List[object]]::new()
+    $continued = $false
+    $failure = $null
+
+    try
+    {
+        & $ScriptBlock | ForEach-Object -Process { $output.Add($_) }
+        $continued = $true
+    }
+    catch
+    {
+        $failure = $_
+    }
+
+    return [PSCustomObject] @{
+        Output    = $output
+        Error     = $failure
+        Continued = $continued
+    }
+}
+
+<#
+    .SYNOPSIS
         Ensure the correct module stubs are loaded.
 
     .PARAMETER SQLVersion
