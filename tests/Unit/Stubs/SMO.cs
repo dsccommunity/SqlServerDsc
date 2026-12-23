@@ -503,6 +503,8 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsHadrEnabled = false;
         public bool IsMemberOfWsfcCluster = false;
         public Hashtable Logins = new Hashtable();
+        public int MockLoginDisableCallCount;
+        public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
         public Hashtable Roles = new Hashtable();
@@ -763,6 +765,16 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Disable()
         {
+            if (this.Parent != null)
+            {
+                this.Parent.MockLoginDisableCallCount++;
+
+                if (this.Parent.MockLoginDisableException != null)
+                {
+                    throw this.Parent.MockLoginDisableException;
+                }
+            }
+
             this.IsDisabled = true;
         }
 

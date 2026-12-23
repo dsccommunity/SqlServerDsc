@@ -240,6 +240,78 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
         }
     }
 
+    BeforeDiscovery {
+        $mockMethodFailures = @(
+            @{
+                MockMethod           = 'Create'
+                MockLoginName        = 'Existing'
+                MockSecurePassword   = [System.Security.SecureString]::new()
+                MockDisableError     = $null
+                ExpectedMessage      = 'The login already exists'
+                ExpectedDisableCalls = 0
+            }
+            @{
+                MockMethod           = 'Disable'
+                MockLoginName        = 'DisabledLogin'
+                MockSecurePassword   = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+                MockDisableError     = [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new('Cannot disable the login')
+                ExpectedMessage      = 'Cannot disable the login'
+                ExpectedDisableCalls = 1
+            }
+        )
+    }
+
+    Context 'When the SMO <MockMethod> method fails' -ForEach $mockMethodFailures {
+        BeforeEach {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerObject.MockLoginDisableException = $MockDisableError
+
+            $loginParameters = @{
+                ServerObject   = $mockServerObject
+                Name           = $MockLoginName
+                SqlLogin       = $true
+                SecurePassword = $MockSecurePassword
+                Disabled       = $true
+                Force          = $true
+                PassThru       = $true
+            }
+        }
+
+        It 'Should report the SMO error and let the caller continue without a login by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { New-SqlDscLogin @loginParameters }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $smoException = $result.Errors[0].Exception.InnerException
+            $smoException | Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
+            $smoException.Message | Should-Be $ExpectedMessage
+            $mockServerObject.MockLoginDisableCallCount | Should-Be $ExpectedDisableCalls
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a typed catch handle the SMO error with ErrorAction Stop' {
+            $loginError = $null
+            $loginOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                New-SqlDscLogin @loginParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $loginOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
+            {
+                $loginError = $_
+            }
+
+            $loginError.Exception.InnerException.Message | Should-Be $ExpectedMessage
+            $loginOutput.Count | Should-Be 0
+            $mockServerObject.MockLoginDisableCallCount | Should-Be $ExpectedDisableCalls
+            $callerContinued | Should-BeFalse
+        }
+    }
+
     Context 'When using parameter Confirm with value $false' {
         BeforeAll {
             Mock -CommandName Test-SqlDscIsLogin -MockWith {
@@ -426,10 +498,22 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
                 $script:mockSecurePassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
             }
 
-            It 'Should call Disable method on login object and set IsDisabled property' {
-                $login = New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'DisabledLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Disabled -PassThru -Confirm:$false
+            It 'Should return the created and disabled login once' {
+                $loginParameters = @{
+                    ServerObject   = $script:mockServerObject
+                    Name           = 'DisabledLogin'
+                    SqlLogin       = $true
+                    SecurePassword = $script:mockSecurePassword
+                    Disabled       = $true
+                    Confirm        = $false
+                    PassThru       = $true
+                }
 
-                $login.IsDisabled | Should-BeTrue
+                $result = @(New-SqlDscLogin @loginParameters)
+
+                $result.Count | Should-Be 1
+                $result[0].MockCreateCalled | Should-BeTrue
+                $result[0].IsDisabled | Should-BeTrue
 
                 Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Scope It -Times 1
             }
