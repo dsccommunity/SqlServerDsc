@@ -337,6 +337,194 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
         }
     }
 
+    BeforeDiscovery {
+        $mockQueryMethodCases = @(
+            @{
+                MockQueryMethod          = 'ExecuteNonQuery'
+                MockPassThru             = $false
+                MockNonQueryCallCount    = 1
+                MockWithResultsCallCount = 0
+            }
+            @{
+                MockQueryMethod          = 'ExecuteWithResults'
+                MockPassThru             = $true
+                MockNonQueryCallCount    = 0
+                MockWithResultsCallCount = 1
+            }
+        )
+
+        $mockTimeoutCases = @(
+            @{
+                MockInitialTimeout = 0
+                MockNextTimeout    = 15
+            }
+            @{
+                MockInitialTimeout = 15
+                MockNextTimeout    = 0
+            }
+        )
+    }
+
+    Context 'When executing a query with <MockQueryMethod> on a supplied server' -ForEach $mockQueryMethodCases {
+        BeforeAll {
+            $mockSensitiveText = 'TimeoutProbeSecret'
+            $mockFailureCause = [System.TimeoutException]::new('Query timed out')
+            $mockFailure = [System.InvalidOperationException]::new('Query failed', $mockFailureCause)
+
+            $mockQueryParameters = @{
+                DatabaseName = 'Sales'
+                Query        = "SELECT '$mockSensitiveText'"
+                RedactText   = $mockSensitiveText
+                PassThru     = $MockPassThru
+                Force        = $true
+            }
+        }
+
+        BeforeEach {
+            $mockServersByTimeout = @{}
+
+            foreach ($initialTimeout in @(0, 15))
+            {
+                $mockConnection = [Microsoft.SqlServer.Management.Common.ServerConnection]::new()
+                $mockConnection.StatementTimeout = $initialTimeout
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new($mockConnection)
+                $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockQueryState -NotePropertyValue @{
+                    NonQueryCalls    = 0
+                    WithResultsCalls = 0
+                    Timeout          = $null
+                    Failure          = $null
+                    DataSet          = [System.Data.DataSet]::new()
+                }
+
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name ExecuteNonQuery -Value {
+                    $this.MockQueryState.NonQueryCalls++
+                    $this.MockQueryState.Timeout = $this.Parent.ConnectionContext.StatementTimeout
+
+                    if ($null -ne $this.MockQueryState.Failure)
+                    {
+                        throw $this.MockQueryState.Failure
+                    }
+
+                    return 1
+                }
+
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name ExecuteWithResults -Value {
+                    $this.MockQueryState.WithResultsCalls++
+                    $this.MockQueryState.Timeout = $this.Parent.ConnectionContext.StatementTimeout
+
+                    if ($null -ne $this.MockQueryState.Failure)
+                    {
+                        throw $this.MockQueryState.Failure
+                    }
+
+                    return $this.MockQueryState.DataSet
+                }
+
+                $mockServer.Databases.Add($mockDatabase)
+                $mockServersByTimeout[$initialTimeout] = $mockServer
+            }
+        }
+
+        Context 'When the statement timeout override is omitted' {
+            It 'Should execute the query with the original timeout' {
+                $mockServer = $mockServersByTimeout[15]
+                $mockQueryState = $mockServer.Databases['Sales'].MockQueryState
+
+                $result = @(Invoke-SqlDscQuery @mockQueryParameters -ServerObject $mockServer)
+
+                $result.Count | Should-Be $MockWithResultsCallCount
+                $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
+                $mockQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
+                $mockQueryState.Timeout | Should-Be 15
+                $mockServer.ConnectionContext.StatementTimeout | Should-Be 15
+            }
+        }
+
+        Context 'When overriding an original statement timeout of <MockInitialTimeout> seconds' -ForEach $mockTimeoutCases {
+            BeforeEach {
+                $mockServer = $mockServersByTimeout[$MockInitialTimeout]
+                $mockNextServer = $mockServersByTimeout[$MockNextTimeout]
+                $mockQueryState = $mockServer.Databases['Sales'].MockQueryState
+                $mockNextQueryState = $mockNextServer.Databases['Sales'].MockQueryState
+            }
+
+            It 'Should use the override during execution and restore the original timeout on success' {
+                $result = @(Invoke-SqlDscQuery @mockQueryParameters -ServerObject $mockServer -StatementTimeout 42)
+
+                $result.Count | Should-Be $MockWithResultsCallCount
+                if ($MockPassThru)
+                {
+                    $result[0] | Should-BeSame $mockQueryState.DataSet
+                }
+
+                $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
+                $mockQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
+                $mockQueryState.Timeout | Should-Be 42
+                $mockServer.ConnectionContext.StatementTimeout | Should-Be $MockInitialTimeout
+            }
+
+            It 'Should report a query failure without query text and restore both server timeouts' {
+                $mockQueryState.Failure = $mockFailure
+                $mockServers = @($mockServer, $mockNextServer)
+                $ErrorActionPreference = 'Continue'
+
+                $records = @($mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 2>&1)
+                $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+                $commandErrors.Count | Should-Be 1
+                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
+                $commandErrors[0].TargetObject | Should-Be 'Sales'
+                $commandErrors[0].Exception.Message | Should-BeLikeString '*Query failed*'
+                $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockFailureCause
+                $commandErrors[0].ToString() | Should-NotMatchString $mockSensitiveText
+                $result.Count | Should-Be $MockWithResultsCallCount
+                if ($MockPassThru)
+                {
+                    $result[0] | Should-BeSame $mockNextQueryState.DataSet
+                }
+
+                $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
+                $mockQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
+                $mockQueryState.Timeout | Should-Be 42
+                $mockServer.ConnectionContext.StatementTimeout | Should-Be $MockInitialTimeout
+                $mockNextQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
+                $mockNextQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
+                $mockNextQueryState.Timeout | Should-Be 42
+                $mockNextServer.ConnectionContext.StatementTimeout | Should-Be $MockNextTimeout
+            }
+
+            It 'Should restore the failed server timeout before a caller catches the query failure' {
+                $mockQueryState.Failure = $mockFailure
+                $mockServers = @($mockServer, $mockNextServer)
+                $caughtError = $null
+                $result = [System.Collections.Generic.List[System.Object]]::new()
+
+                try
+                {
+                    $mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $result.Add($_) }
+                }
+                catch [System.Management.Automation.ActionPreferenceStopException]
+                {
+                    $caughtError = $_
+                }
+
+                $caughtError.FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
+                $caughtError.Exception.GetBaseException() | Should-BeSame $mockFailureCause
+                $result.Count | Should-Be 0
+                $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
+                $mockQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
+                $mockQueryState.Timeout | Should-Be 42
+                $mockServer.ConnectionContext.StatementTimeout | Should-Be $MockInitialTimeout
+                $mockNextQueryState.NonQueryCalls | Should-Be 0
+                $mockNextQueryState.WithResultsCalls | Should-Be 0
+                $mockNextServer.ConnectionContext.StatementTimeout | Should-Be $MockNextTimeout
+            }
+        }
+    }
+
     Context 'When an exception is thrown' {
         BeforeAll {
             $databaseObject = New-Object -TypeName PSCustomObject |
