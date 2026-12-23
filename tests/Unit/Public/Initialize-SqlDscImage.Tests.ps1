@@ -21,7 +21,7 @@ Describe 'Initialize-SqlDscImage' -Tag 'Public' {
                 },
                 @{
                     Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
+                    Expression = { Format-TestParameterSet -ParameterSet $_ }
                 }
             )
 
@@ -84,7 +84,7 @@ Describe 'Initialize-SqlDscImage' -Tag 'Public' {
                 }
 
                 It 'Should propagate the launch failure' {
-                    $null = { Initialize-SqlDscImage -Force @mockDefaultParameters } |
+                    $null = { Initialize-SqlDscImage @mockDefaultParameters } |
                         Should-Throw -ExceptionMessage 'Setup failed to start'
                 }
             }
@@ -106,7 +106,7 @@ Describe 'Initialize-SqlDscImage' -Tag 'Public' {
 
             Context 'When using parameter Force' {
                 It 'Should call the mock with the correct argument string' {
-                    Initialize-SqlDscImage -Force @mockDefaultParameters
+                    Initialize-SqlDscImage @mockDefaultParameters
 
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
                         $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=PrepareImage'

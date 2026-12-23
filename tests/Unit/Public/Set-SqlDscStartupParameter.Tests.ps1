@@ -252,7 +252,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 },
                 @{
                     Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
+                    Expression = { Format-TestParameterSet -ParameterSet $_ }
                 }
             )
 

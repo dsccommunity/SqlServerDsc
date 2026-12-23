@@ -2015,7 +2015,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $result = Get-TargetResource @mockGetTargetResourceParameters -FailoverClusterNetworkName 'OtherCluster'
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.FailoverClusterNetworkName = 'OtherCluster'
+
+                $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterNetworkName | Should-Be 'TestAsCluster'
                 $result.ASCollation | Should-BeNull
@@ -2032,7 +2035,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $result = Get-TargetResource @mockGetTargetResourceParameters -Action 'Install'
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Action = 'Install'
+
+                $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.ASCollation | Should-Be 'Finnish_Swedish_CI_AS'
             }
@@ -2049,7 +2055,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $result = Get-TargetResource @mockGetTargetResourceParameters -Action $Action
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Action = $Action
+
+                $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterIPAddress | Should-BeNull
             }
@@ -2061,7 +2070,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'SQLENGINE,AS'
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Features = 'SQLENGINE,AS'
+
+                $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterIPAddress | Should-Be '10.0.0.20'
             }
@@ -2074,7 +2086,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $result = Get-TargetResource @mockGetTargetResourceParameters -Features 'IS'
+                $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
+                $getTargetResourceParameters.Features = 'IS'
+
+                $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterIPAddress | Should-BeNull
             }

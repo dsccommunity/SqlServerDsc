@@ -1197,7 +1197,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -LoginName 'AnyValue' -UserType 'NoLogin'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }
@@ -1211,7 +1211,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -CertificateName 'AnyValue' -UserType 'NoLogin'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }
@@ -1225,7 +1225,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -AsymmetricKeyName 'AnyValue' -UserType 'NoLogin'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }
@@ -1239,7 +1239,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -UserType 'Login'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }
@@ -1253,7 +1253,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -UserType 'AsymmetricKey'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }
@@ -1267,7 +1267,7 @@ Describe 'Assert-Parameters' -Tag 'Helper' {
 
                 $null = {
                     Assert-Parameters -UserType 'Certificate'
-                } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + " (Parameter 'Action')")
+                } | Should-Throw -ExceptionMessage ('*' + [System.ArgumentException]::new($mockErrorMessage, 'Action').Message)
             }
         }
     }

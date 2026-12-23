@@ -1440,7 +1440,7 @@ Describe 'SqlSecureConnection\Get-CertificatePrivateKey' -Tag 'Helper' {
         #>
         if (-not ('SqlServerDscTestLegacyKeyCertificate' -as [System.Type]))
         {
-            Add-Type -TypeDefinition @'
+            $certificateType = @'
 #pragma warning disable 618, SYSLIB0057
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -1468,6 +1468,13 @@ public class SqlServerDscTestLegacyKeyCertificate : X509Certificate2
     }
 }
 '@
+            if ($PSEdition -eq 'Desktop')
+            {
+                # The .NET Framework compiler only accepts numeric warning codes.
+                $certificateType = $certificateType.Replace(', SYSLIB0057', '')
+            }
+
+            Add-Type -TypeDefinition $certificateType
         }
     }
 

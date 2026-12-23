@@ -21,7 +21,7 @@ Describe 'Update-SqlDscServerEdition' -Tag 'Public' {
                 },
                 @{
                     Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
+                    Expression = { Format-TestParameterSet -ParameterSet $_ }
                 }
             )
 
@@ -64,7 +64,7 @@ Describe 'Update-SqlDscServerEdition' -Tag 'Public' {
                 }
 
                 It 'Should propagate the launch failure' {
-                    $null = { Update-SqlDscServerEdition -Force @mockDefaultParameters } |
+                    $null = { Update-SqlDscServerEdition @mockDefaultParameters } |
                         Should-Throw -ExceptionMessage 'Setup failed to start'
                 }
             }
@@ -86,7 +86,7 @@ Describe 'Update-SqlDscServerEdition' -Tag 'Public' {
 
             Context 'When using parameter Force' {
                 It 'Should call the mock with the correct argument string' {
-                    Update-SqlDscServerEdition -Force @mockDefaultParameters
+                    Update-SqlDscServerEdition @mockDefaultParameters
 
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
                         $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=EditionUpgrade'

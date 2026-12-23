@@ -1670,7 +1670,7 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $mockExpectedErrorMessage = ($script:mockSqlRSSetupInstance.localizedData.InstanceName_Invalid -f 'INSTANCE') + ' (Parameter ''InstanceName'')'
+                $mockExpectedErrorMessage = [System.ArgumentException]::new(($script:mockSqlRSSetupInstance.localizedData.InstanceName_Invalid -f 'INSTANCE'), 'InstanceName').Message
 
                 $null = {
                     $script:mockSqlRSSetupInstance.AssertProperties(

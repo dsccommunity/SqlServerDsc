@@ -227,7 +227,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.MaxDop = 4
                     $mockTestTargetResourceParameters.DynamicAlloc =  $true
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxDop'')' -f $script:localizedData.MaxDopParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxDopParamMustBeNull, 'MaxDop').Message
 
                     $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -367,7 +367,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                 $mockSetTargetResourceParameters.MaxDop = 4
                 $mockSetTargetResourceParameters.DynamicAlloc =  $true
 
-                $mockErrorMessage = '{0} (Parameter ''MaxDop'')' -f $script:localizedData.MaxDopParamMustBeNull
+                $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxDopParamMustBeNull, 'MaxDop').Message
 
                 $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }

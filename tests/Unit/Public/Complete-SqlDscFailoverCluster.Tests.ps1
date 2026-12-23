@@ -21,7 +21,7 @@ Describe 'Complete-SqlDscFailoverCluster' -Tag 'Public' {
                 },
                 @{
                     Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
+                    Expression = { Format-TestParameterSet -ParameterSet $_ }
                 }
             )
 

@@ -83,7 +83,7 @@ Describe 'SqlConfiguration\Get-TargetResource' {
                     RestartTimeout = 120
                 }
 
-                $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f $mockGetTargetResourceParameters.OptionName) + " (Parameter 'OptionName')"
+                $errorMessage = [System.ArgumentException]::new(($script:localizedData.ConfigurationOptionNotFound -f $mockGetTargetResourceParameters.OptionName), 'OptionName').Message
 
                 $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
             }
@@ -294,7 +294,7 @@ Describe 'SqlConfiguration\Set-TargetResource' {
                         RestartTimeout = 120
                     }
 
-                    $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f 'InvalidOptionName') + " (Parameter 'OptionName')"
+                    $errorMessage = [System.ArgumentException]::new(($script:localizedData.ConfigurationOptionNotFound -f 'InvalidOptionName'), 'OptionName').Message
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
                 }

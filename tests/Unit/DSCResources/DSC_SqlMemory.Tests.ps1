@@ -139,7 +139,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.DynamicAlloc = $true
                     $mockTestTargetResourceParameters.MaxMemory = $true
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustBeNull, 'MaxMemory').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -170,7 +170,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.DynamicAlloc = $true
                     $mockTestTargetResourceParameters.MaxMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemoryPercent'')' -f $script:localizedData.MaxMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryPercentParamMustBeNull, 'MaxMemoryPercent').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -201,7 +201,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.MaxMemory = 8192
                     $mockTestTargetResourceParameters.MaxMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemoryPercent'')' -f $script:localizedData.MaxMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryPercentParamMustBeNull, 'MaxMemoryPercent').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -232,7 +232,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.MinMemory = 8192
                     $mockTestTargetResourceParameters.MinMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MinMemoryPercent'')' -f $script:localizedData.MinMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MinMemoryPercentParamMustBeNull, 'MinMemoryPercent').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -262,7 +262,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
 
                     $mockTestTargetResourceParameters.MaxMemory = $null
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustNotBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustNotBeNull, 'MaxMemory').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -292,7 +292,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
 
                     $mockTestTargetResourceParameters.MaxMemory = 0
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustNotBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustNotBeNull, 'MaxMemory').Message
 
                      $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -707,7 +707,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.DynamicAlloc = $true
                     $mockSetTargetResourceParameters.MaxMemory = $true
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustBeNull, 'MaxMemory').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -722,7 +722,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.DynamicAlloc = $true
                     $mockSetTargetResourceParameters.MaxMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemoryPercent'')' -f $script:localizedData.MaxMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryPercentParamMustBeNull, 'MaxMemoryPercent').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -737,7 +737,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.MaxMemory = 8192
                     $mockSetTargetResourceParameters.MaxMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemoryPercent'')' -f $script:localizedData.MaxMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryPercentParamMustBeNull, 'MaxMemoryPercent').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -752,7 +752,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                     $mockSetTargetResourceParameters.MinMemory = 8192
                     $mockSetTargetResourceParameters.MinMemoryPercent = 50
 
-                    $mockErrorMessage = '{0} (Parameter ''MinMemoryPercent'')' -f $script:localizedData.MinMemoryPercentParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MinMemoryPercentParamMustBeNull, 'MinMemoryPercent').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -766,7 +766,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
 
                     $mockSetTargetResourceParameters.MaxMemory = $null
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustNotBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustNotBeNull, 'MaxMemory').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -780,7 +780,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
 
                     $mockSetTargetResourceParameters.MaxMemory = 0
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxMemory'')' -f $script:localizedData.MaxMemoryParamMustNotBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxMemoryParamMustNotBeNull, 'MaxMemory').Message
 
                      $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }

@@ -132,6 +132,34 @@ function Invoke-GuardedErrorAction
 
 <#
     .SYNOPSIS
+        Formats a parameter set with the same unsigned integer names on both editions.
+
+    .PARAMETER ParameterSet
+        The parameter set returned by Get-Command.
+
+    .EXAMPLE
+        Format-TestParameterSet -ParameterSet (Get-Command -Name 'Set-SqlDscAudit').ParameterSets[0]
+
+    .OUTPUTS
+        System.String
+#>
+function Format-TestParameterSet
+{
+    [CmdletBinding()]
+    [OutputType([System.String])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.CommandParameterSetInfo]
+        $ParameterSet
+    )
+
+    # Windows PowerShell displays uint32 and uint16 where PowerShell 7 uses aliases.
+    return $ParameterSet.ToString().Replace('<uint32', '<uint').Replace('<uint16', '<ushort')
+}
+
+<#
+    .SYNOPSIS
         Ensure the correct module stubs are loaded.
 
     .PARAMETER SQLVersion

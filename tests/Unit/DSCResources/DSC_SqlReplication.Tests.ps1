@@ -1274,7 +1274,7 @@ Describe 'DSC_SqlReplication' {
 
             It 'Should report the missing remote distributor' {
                 InModuleScope -ScriptBlock {
-                    $mockErrorMessage = '{0} (Parameter ''RemoteDistributor'')' -f $script:localizedData.NoRemoteDistributor
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.NoRemoteDistributor, 'RemoteDistributor').Message
 
                     Set-StrictMode -Version 1.0
 

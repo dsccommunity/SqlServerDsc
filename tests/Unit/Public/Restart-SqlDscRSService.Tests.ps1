@@ -77,7 +77,7 @@ Describe 'Restart-SqlDscRSService' {
                 Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                    @{ Name = 'ParameterListAsString'; Expression = { Format-TestParameterSet -ParameterSet $_ } }
                 )
 
             $result.ParameterSetName | Should-Be $ExpectedParameterSetName

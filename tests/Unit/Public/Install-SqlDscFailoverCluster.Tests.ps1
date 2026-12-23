@@ -21,7 +21,7 @@ Describe 'Install-SqlDscFailoverCluster' -Tag 'Public' {
                 },
                 @{
                     Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
+                    Expression = { Format-TestParameterSet -ParameterSet $_ }
                 }
             )
 
@@ -68,7 +68,7 @@ Describe 'Install-SqlDscFailoverCluster' -Tag 'Public' {
                 }
 
                 It 'Should propagate the launch failure' {
-                    $null = { Install-SqlDscFailoverCluster -Force @mockDefaultParameters } |
+                    $null = { Install-SqlDscFailoverCluster @mockDefaultParameters } |
                         Should-Throw -ExceptionMessage 'Setup failed to start'
                 }
             }
@@ -94,7 +94,7 @@ Describe 'Install-SqlDscFailoverCluster' -Tag 'Public' {
 
             Context 'When using parameter Force' {
                 It 'Should call the mock with the correct argument string' {
-                    Install-SqlDscFailoverCluster -Force @mockDefaultParameters
+                    Install-SqlDscFailoverCluster @mockDefaultParameters
 
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -ParameterFilter {
                         $ArgumentList | Should-MatchString -CaseSensitive '\/ACTION=InstallFailoverCluster'

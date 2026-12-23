@@ -1705,7 +1705,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.PathInvalid -f 'C:\Temp'
 
-                $mockErrorMessage += ' (Parameter ''Path'')'
+                $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'Path').Message
 
                 $null = { $script:mockSqlAuditInstance.Get() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
@@ -1717,7 +1717,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.PathInvalid -f 'C:\Temp'
 
-                $mockErrorMessage += ' (Parameter ''Path'')'
+                $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'Path').Message
 
                 $null = { $script:mockSqlAuditInstance.Set() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
@@ -1729,7 +1729,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                 $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.PathInvalid -f 'C:\Temp'
 
-                $mockErrorMessage += ' (Parameter ''Path'')'
+                $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'Path').Message
 
                 $null = { $script:mockSqlAuditInstance.Test() } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
@@ -1848,7 +1848,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.BothFileSizePropertiesMustBeSet
 
-                    $mockErrorMessage += ' (Parameter ''MaximumFileSize, MaximumFileSizeUnit'')'
+                    $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'MaximumFileSize, MaximumFileSizeUnit').Message
 
                     $null = {
                         $mockSqlAuditInstance.AssertProperties(
@@ -1880,7 +1880,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.MaximumFileSizeValueInvalid
 
-                    $mockErrorMessage += ' (Parameter ''MaximumFileSize'')'
+                    $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'MaximumFileSize').Message
 
                     $null = {
                         $mockSqlAuditInstance.AssertProperties(
@@ -1930,7 +1930,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.QueueDelayValueInvalid
 
-                    $mockErrorMessage += ' (Parameter ''QueueDelay'')'
+                    $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'QueueDelay').Message
 
                     $null = {
                         $mockSqlAuditInstance.AssertProperties(
@@ -1962,7 +1962,7 @@ Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
 
                     $mockErrorMessage = $script:mockSqlAuditInstance.localizedData.ReservDiskSpaceWithoutMaximumFiles
 
-                    $mockErrorMessage += ' (Parameter ''ReserveDiskSpace'')'
+                    $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'ReserveDiskSpace').Message
 
                     $mockParameters = @{
                         MaximumFileSize     = 10

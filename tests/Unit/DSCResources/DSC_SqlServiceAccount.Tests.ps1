@@ -1086,7 +1086,7 @@ Describe 'SqlServerServiceAccount\Get-SqlServiceName' -Tag 'Helper' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $mockErrorMessage = '{0} (Parameter ''ServiceType'')' -f ($script:localizedData.UnknownServiceType -f 'DatabaseEngine')
+                $mockErrorMessage = [System.ArgumentException]::new(($script:localizedData.UnknownServiceType -f 'DatabaseEngine'), 'ServiceType').Message
 
                 $null = { Get-SqlServiceName -InstanceName 'TestInstance' -ServiceType DatabaseEngine } | Should-Throw -ExceptionMessage $mockErrorMessage
             }
@@ -1240,7 +1240,7 @@ Describe 'SqlServerServiceAccount\Get-ServiceObject' -Tag 'Helper' {
                 $mockGetServiceObjectParameters.ServiceType = 'IntegrationServices'
                 $mockGetServiceObjectParameters.InstanceName = 'MSSQLSERVER'
 
-                $testErrorMessage = '{0} (Parameter ''VersionNumber'')' -f ($script:localizedData.MissingParameter -f 'IntegrationServices')
+                $testErrorMessage = [System.ArgumentException]::new(($script:localizedData.MissingParameter -f 'IntegrationServices'), 'VersionNumber').Message
 
                 $null = { Get-ServiceObject @mockGetServiceObjectParameters } | Should-Throw $testErrorMessage
             }

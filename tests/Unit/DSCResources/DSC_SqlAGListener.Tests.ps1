@@ -122,9 +122,9 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 }
 
                 Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
-                    return @{
+                    return [PSCustomObject] @{
                         PortNumber                           = 5031
-                        AvailabilityGroupListenerIPAddresses = @{
+                        AvailabilityGroupListenerIPAddresses = [PSCustomObject] @{
                             IsDHCP     = $false
                             IPAddress  = '192.168.0.1'
                             SubnetMask = '255.255.255.0'
@@ -209,9 +209,9 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 }
 
                 Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
-                    return @{
+                    return [PSCustomObject] @{
                         PortNumber                           = 5031
-                        AvailabilityGroupListenerIPAddresses = @{
+                        AvailabilityGroupListenerIPAddresses = [PSCustomObject] @{
                             IsDHCP     = $true
                             IPAddress  = '192.168.0.1'
                             SubnetMask = '255.255.255.0'
@@ -283,9 +283,9 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 }
 
                 Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
-                    return @{
+                    return [PSCustomObject] @{
                         PortNumber                           = 5031
-                        AvailabilityGroupListenerIPAddresses = @{
+                        AvailabilityGroupListenerIPAddresses = [PSCustomObject] @{
                             IsDHCP     = $false
                             IPAddress  = '192.168.0.1'
                             SubnetMask = ''
@@ -357,9 +357,9 @@ Describe 'SqlAGListener\Get-TargetResource' -Tag 'Get' {
                 }
 
                 Mock -CommandName Get-SQLAlwaysOnAvailabilityGroupListener -MockWith {
-                    return @{
+                    return [PSCustomObject] @{
                         PortNumber                           = -1
-                        AvailabilityGroupListenerIPAddresses = @{
+                        AvailabilityGroupListenerIPAddresses = [PSCustomObject] @{
                             IsDHCP     = $false
                             IPAddress  = '192.168.0.1'
                             SubnetMask = '255.255.255.0'

@@ -98,7 +98,7 @@ Describe 'SqlLogin\Get-TargetResource' -Tag 'Get' {
                         $result.Disabled | Should-BeTrue
                         $result.DefaultDatabase | Should-Be 'master'
                         $result.Language | Should-Be 'us_english'
-                        $result.Sid | Should-BeCollection @([byte[]] -split ('B76150A66B38F64FAE9470091789AA66' -replace '..', '0x$& '))
+                        [System.BitConverter]::ToString($result.Sid) | Should-Be 'B7-61-50-A6-6B-38-F6-4F-AE-94-70-09-17-89-AA-66'
 
                         if ($MockLoginType -eq 'SqlLogin')
                         {

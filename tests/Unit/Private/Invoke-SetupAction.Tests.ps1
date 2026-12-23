@@ -97,7 +97,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     },
                     @{
                         Name = 'ParameterListAsString'
-                        Expression = { $_.ToString() }
+                        Expression = { Format-TestParameterSet -ParameterSet $_ }
                     }
                 )
 

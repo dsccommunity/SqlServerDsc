@@ -161,8 +161,10 @@ function Get-SqlDscPreferredModule
             $errorMessage = $script:localizedData.PreferredModule_ModuleNotFound
         }
 
-        # cSpell: disable-next
-        Write-Error -Message $errorMessage -Category 'ObjectNotFound' -ErrorId 'GSDPM0001' -TargetObject ($Name -join ', ')
+        # Write-Error inherits an unsupported Ignore preference on Windows PowerShell.
+        $exception = [Microsoft.PowerShell.Commands.WriteErrorException]::new($errorMessage)
+        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSDPM0001' -ErrorCategory 'ObjectNotFound' -TargetObject ($Name -join ', ')
+        $PSCmdlet.WriteError($errorRecord)
         return
     }
 

@@ -257,7 +257,7 @@ Describe 'DatabasePermission' -Tag 'DatabasePermission' {
                     'System.String'
                 )
 
-                $mockErrorMessage += " (Parameter 'Object')"
+                $mockErrorMessage = [System.ArgumentException]::new($mockErrorMessage, 'Object').Message
 
                 # Escape the brackets so Pester can evaluate the string correctly.
                 $mockErrorMessage = $mockErrorMessage -replace '\[', '`['
