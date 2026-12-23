@@ -295,6 +295,66 @@ Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-SqlDscDatabasePermission'
+                Property   = 'Permission'
+            }
+            @{
+                Dependency = 'ConvertTo-SqlDscDatabasePermission'
+                Property   = 'Permission'
+            }
+            @{
+                Dependency = 'Test-DscProperty'
+                Property   = 'PermissionToInclude'
+            }
+            @{
+                Dependency = 'Test-DscProperty'
+                Property   = 'PermissionToExclude'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails for <Property>' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -eq 'ConvertTo-SqlDscDatabasePermission')
+            {
+                Mock -CommandName Get-SqlDscDatabasePermission -MockWith {
+                    return [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo]::new()
+                }
+            }
+            elseif ($Dependency -eq 'Test-DscProperty')
+            {
+                Mock -CommandName Get-SqlDscDatabasePermission
+                Mock -CommandName Test-DscProperty -MockWith {
+                    return $false
+                }
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            } -ParameterFilter {
+                $Dependency -ne 'Test-DscProperty' -or $Name -eq $Property
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    DatabaseName = 'Inventory'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When there are no permission in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -1083,6 +1143,47 @@ Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Test-SqlDscIsDatabasePrincipal'
+            }
+            @{
+                Dependency = 'Get-DscProperty'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -eq 'Get-DscProperty')
+            {
+                Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                    return $true
+                }
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    DatabaseName = 'Inventory'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ Permission = @() }) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the database principal does not exist' {
         BeforeAll {
             InModuleScope -ScriptBlock {

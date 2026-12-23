@@ -2,6 +2,32 @@
 param ()
 
 Describe 'Get-SqlDscRole' -Tag 'Public' {
+    Context 'When the principal collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Roles = $null
+        }
+
+        It 'Should propagate the lookup error' {
+            $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' } |
+                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
+        }
+    }
+
+    Context 'When the Roles collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When getting all server roles' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

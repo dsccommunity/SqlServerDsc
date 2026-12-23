@@ -42,6 +42,19 @@ Describe 'Uninstall-SqlDscReportingService' -Tag 'Public' {
                 }
             }
 
+            Context 'When setup cannot start' {
+                BeforeAll {
+                    Mock -CommandName Invoke-ReportServerSetupAction -MockWith {
+                        throw 'Setup failed to start'
+                    } -RemoveParameterValidation @('MediaPath', 'InstallFolder')
+                }
+
+                It 'Should propagate the launch failure' {
+                    $null = { Uninstall-SqlDscReportingService -Force @mockDefaultParameters } |
+                        Should-Throw -ExceptionMessage 'Setup failed to start'
+                }
+            }
+
             Context 'When using parameter Confirm with value $false' {
                 It 'Should call the Invoke-ReportServerSetupAction with Uninstall action' {
                     Uninstall-SqlDscReportingService -Confirm:$false @mockDefaultParameters

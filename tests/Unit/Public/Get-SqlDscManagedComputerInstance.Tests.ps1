@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
+    Context 'When Get-SqlDscManagedComputer fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscManagedComputerInstance -InstanceName 'Named' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting instance from server' {
             InModuleScope -ScriptBlock {

@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Invoke-SqlDscScalarQuery' -Tag 'Public' {
+    Context 'When redacting the query fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName ConvertTo-RedactedText -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Invoke-SqlDscScalarQuery -ServerObject $mockServer -Query 'SELECT 1' -RedactText '1' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName   = '__AllParameterSets'

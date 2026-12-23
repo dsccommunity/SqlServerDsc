@@ -3,6 +3,33 @@
 param ()
 
 Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
+    Context 'When connecting to the server fails' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Invoke-SqlDscQuery -ServerName 'TestServer' -DatabaseName 'Sales' -Query 'SELECT 1' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When redacting the query fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName ConvertTo-RedactedText -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Invoke-SqlDscQuery -ServerObject $mockServer -Query 'SELECT 1' -RedactText '1' -DatabaseName 'Sales' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName   = 'ByServerName'

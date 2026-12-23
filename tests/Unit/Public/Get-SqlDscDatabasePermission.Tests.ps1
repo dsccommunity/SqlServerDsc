@@ -2,6 +2,22 @@
 param ()
 
 Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
+    Context 'When Test-SqlDscIsDatabasePrincipal fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When the database collection is unavailable' {
         BeforeAll {
             $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()

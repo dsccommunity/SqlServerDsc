@@ -216,7 +216,7 @@ function New-SqlDscAudit
             ServerObject = $ServerObject
             Name         = $Name
             Refresh      = $Refresh
-            ErrorAction  = 'Ignore'
+            ErrorAction  = 'SilentlyContinue'
         }
 
         # A missing object is expected. The lookup terminates on other failures.

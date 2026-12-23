@@ -566,6 +566,63 @@ Describe 'SqlAgentAlert\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlAgentAlert\Modify()' -Tag 'Modify' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-SqlDscAgentAlert'
+                Ensure     = 'Present'
+            }
+            @{
+                Dependency = 'New-SqlDscAgentAlert'
+                Ensure     = 'Present'
+            }
+            @{
+                Dependency = 'Set-SqlDscAgentAlert'
+                Ensure     = 'Present'
+            }
+            @{
+                Dependency = 'Remove-SqlDscAgentAlert'
+                Ensure     = 'Absent'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -eq 'Set-SqlDscAgentAlert')
+            {
+                Mock -CommandName Get-SqlDscAgentAlert -MockWith {
+                    $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new()
+                    $mockAlert.Severity = 10
+                    return $mockAlert
+                }
+            }
+            elseif ($Dependency -eq 'New-SqlDscAgentAlert')
+            {
+                Mock -CommandName Get-SqlDscAgentAlert
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlAgentAlert] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = $Ensure
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ Severity = 16 }) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     BeforeAll {
         Mock -CommandName New-SqlDscAgentAlert
         Mock -CommandName Remove-SqlDscAgentAlert

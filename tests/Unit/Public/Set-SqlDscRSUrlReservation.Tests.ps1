@@ -2,6 +2,86 @@
 param ()
 
 Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
+    Context 'When the current configuration cannot be read' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+                throw 'Lookup failed'
+            }
+            Mock -CommandName Add-SqlDscRSUrlReservation
+            Mock -CommandName Remove-SqlDscRSUrlReservation
+        }
+
+        It 'Should stop before making changes' {
+            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Remove-SqlDscRSUrlReservation
+            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
+        }
+    }
+
+    Context 'When removing an existing reservation fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+                return [PSCustomObject] @{
+                    Application = @('ReportServerWebService')
+                    UrlString   = @('https://+:443')
+                }
+            }
+            Mock -CommandName Remove-SqlDscRSUrlReservation -MockWith {
+                throw 'Removal failed'
+            }
+            Mock -CommandName Add-SqlDscRSUrlReservation
+        }
+
+        It 'Should stop before adding a replacement' {
+            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Removal failed'
+
+            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
+        }
+    }
+
+    Context 'When removing an existing reservation fails during recreation' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+                return [PSCustomObject] @{
+                    Application = @('ReportServerWebService')
+                    UrlString   = @('https://+:443')
+                }
+            }
+            Mock -CommandName Remove-SqlDscRSUrlReservation -MockWith {
+                throw 'Removal failed'
+            }
+            Mock -CommandName Add-SqlDscRSUrlReservation
+        }
+
+        It 'Should stop before adding a replacement' {
+            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -RecreateExisting -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Removal failed'
+
+            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
+        }
+    }
+
+    Context 'When adding the new reservation fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSUrlReservation
+            Mock -CommandName Add-SqlDscRSUrlReservation -MockWith {
+                throw 'Add failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Add failed'
+        }
+    }
+
     Context 'When validating parameter sets' {
         BeforeAll {
             $command = Get-Command -Name 'Set-SqlDscRSUrlReservation'

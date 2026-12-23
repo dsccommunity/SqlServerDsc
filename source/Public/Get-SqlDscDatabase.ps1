@@ -7,7 +7,7 @@
         If no name is specified, all databases are returned.
 
         If the named database is missing, the command reports a non-terminating
-        error and returns no object. Use -ErrorAction Ignore when absence is
+        error and returns no object. Use -ErrorAction SilentlyContinue when absence is
         expected. A failed lookup still terminates the command.
 
     .PARAMETER ServerObject

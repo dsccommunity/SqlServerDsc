@@ -2,6 +2,41 @@
 param ()
 
 Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
+    Context 'When the protocol name mapping fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
+                return [PSCustomObject] @{ ServerProtocols = @{} }
+            }
+
+            Mock -CommandName Get-SqlDscServerProtocolName -MockWith {
+                throw 'Mapping unavailable'
+            }
+        }
+
+        It 'Should report the failure for a named protocol' {
+            $null = { Get-SqlDscServerProtocol -ServerName 'TestServer' -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } |
+                Should-Throw -ExceptionMessage 'Mapping unavailable'
+        }
+
+        It 'Should report the failure for all protocols' {
+            $null = { Get-SqlDscServerProtocol -ServerName 'TestServer' -InstanceName 'MSSQLSERVER' } |
+                Should-Throw -ExceptionMessage 'Mapping unavailable'
+        }
+    }
+
+    Context 'When Get-ComputerName fails' {
+        BeforeAll {
+            Mock -CommandName Get-ComputerName -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting specific protocol state' {
             InModuleScope -ScriptBlock {

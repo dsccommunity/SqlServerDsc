@@ -2,6 +2,22 @@
 param ()
 
 Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
+    Context 'When Get-SqlDscLogin fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscLogin -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
         @{
             ExpectedParameterSetName = 'ServerObject'

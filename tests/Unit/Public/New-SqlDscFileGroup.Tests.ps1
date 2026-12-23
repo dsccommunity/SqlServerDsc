@@ -2,6 +2,26 @@
 param ()
 
 Describe 'New-SqlDscFileGroup' -Tag 'Public' {
+    Context 'When converting the filegroup specification fails' {
+        BeforeAll {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            $mockDatabase.Parent = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSpec = InModuleScope -ScriptBlock {
+                return [DatabaseFileGroupSpec]::new('Archive')
+            }
+
+            Mock -CommandName ConvertTo-SqlDscFileGroup -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscFileGroup -Database $mockDatabase -FileGroupSpec $mockSpec -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When creating a new FileGroup with a Database' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

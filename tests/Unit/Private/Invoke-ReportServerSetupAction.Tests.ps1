@@ -25,6 +25,62 @@ BeforeAll {
 }
 
 Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
+    BeforeDiscovery {
+        $pathCases = @(
+            @{
+                PathName    = 'MediaPath'
+                InvalidPath = 'C:\Media\setup.exe'
+            }
+            @{
+                PathName    = 'LogPath'
+                InvalidPath = 'C:\Logs\setup.log'
+            }
+            @{
+                PathName    = 'InstallFolder'
+                InvalidPath = 'C:\Programs\SSRS'
+            }
+        )
+    }
+
+    Context 'When formatting <PathName> fails' -ForEach $pathCases {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            }
+
+            Mock -CommandName Start-SqlSetupProcess -RemoveParameterValidation 'FilePath'
+
+            Mock -CommandName Format-Path -MockWith {
+                if ($Path -eq $InvalidPath)
+                {
+                    throw 'Path conversion failed'
+                }
+
+                return $Path
+            }
+        }
+
+        It 'Should stop before launching setup' {
+            InModuleScope -ScriptBlock {
+                $mockParameters = @{
+                    Install              = $true
+                    AcceptLicensingTerms = $true
+                    MediaPath            = 'C:\Media\setup.exe'
+                    LogPath              = 'C:\Logs\setup.log'
+                    InstallFolder        = 'C:\Programs\SSRS'
+                    Confirm              = $false
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Invoke-ReportServerSetupAction @mockParameters } |
+                    Should-Throw -ExceptionMessage 'Path conversion failed'
+            }
+
+            Should-NotInvoke -CommandName Start-SqlSetupProcess
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'Install'
@@ -169,6 +225,38 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                         Install = $true
                         AcceptLicensingTerms = $true
                         MediaPath = '\SqlMedia\setup.exe' # Added setup.exe to match the Test-Path mock
+                    }
+                }
+            }
+
+            Context 'When setup cannot start' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith {
+                        throw 'Setup failed to start'
+                    } -RemoveParameterValidation 'FilePath'
+                }
+
+                It 'Should propagate the launch failure' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -ExceptionMessage 'Setup failed to start'
+                    }
+                }
+            }
+
+            Context 'When setup returns exit code 1603' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith {
+                        return 1603
+                    } -RemoveParameterValidation 'FilePath'
+                }
+
+                It 'Should report the failed installation' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -FullyQualifiedErrorId 'IRS0001,Invoke-ReportServerSetupAction'
                     }
                 }
             }

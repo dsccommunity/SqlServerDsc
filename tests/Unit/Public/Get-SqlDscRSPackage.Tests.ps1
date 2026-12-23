@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSPackage' -Tag 'Public' {
+    Context 'When the package version cannot be read' {
+        BeforeAll {
+            Mock -CommandName Get-FileVersion -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSPackage -FilePath 'ReportServer.exe' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When using the FilePath parameter' {
         Context 'When the file is a valid SSRS executable' {
             BeforeAll {

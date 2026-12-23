@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
+    Context 'When the principal collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Databases = $null
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+        }
+    }
+
     Context 'When database does not exist' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |

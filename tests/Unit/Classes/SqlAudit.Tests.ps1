@@ -746,6 +746,148 @@ Describe 'SqlAudit\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlAudit\Modify()' -Tag 'Modify' {
+    Context 'When updating an existing application log audit' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                $mockAudit.DestinationType = 'ApplicationLog'
+                return $mockAudit
+            }
+
+            Mock -CommandName Set-SqlDscAudit
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        It 'Should update the queue delay without recreating the audit' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'MSSQLSERVER'
+                    LogType      = 'ApplicationLog'
+                    QueueDelay   = 2000
+                    Ensure       = 'Present'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $mockResource.Modify(@{ QueueDelay = 2000 })
+            }
+
+            Should-Invoke -CommandName Set-SqlDscAudit -Exactly -Times 1 -Scope It -ParameterFilter {
+                $QueueDelay -eq 2000
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+    }
+
+    Context 'When removing an incompatible audit fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                $mockAudit.DestinationType = 'File'
+                return $mockAudit
+            }
+
+            Mock -CommandName Remove-SqlDscAudit -MockWith {
+                throw 'Removal failed'
+            }
+
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        It 'Should stop before recreating the audit' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'MSSQLSERVER'
+                    Ensure       = 'Present'
+                    Force        = $true
+                    LogType      = 'ApplicationLog'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ LogType = 'ApplicationLog' }) } |
+                    Should-Throw -ExceptionMessage '*Removal failed*'
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Remove-SqlDscAudit'
+                Changes    = @{ Ensure = 'Absent' }
+            }
+            @{
+                Dependency = 'Get-SqlDscAudit'
+                Changes    = @{ Enabled = $true }
+            }
+            @{
+                Dependency = 'Set-SqlDscAudit'
+                Changes    = @{ QueueDelay = 2000 }
+            }
+            @{
+                Dependency = 'Enable-SqlDscAudit'
+                Changes    = @{ Enabled = $true }
+            }
+            @{
+                Dependency = 'Disable-SqlDscAudit'
+                Changes    = @{ Enabled = $false }
+            }
+            @{
+                Dependency = 'New-SqlDscAudit'
+                Changes    = @{ Ensure = 'Present' }
+            }
+            @{
+                Dependency = 'Get-DscProperty'
+                Changes    = @{ Ensure = 'Present' }
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -ne 'Get-SqlDscAudit')
+            {
+                Mock -CommandName Get-SqlDscAudit -MockWith {
+                    $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                    $mockAudit.DestinationType = 'ApplicationLog'
+                    return $mockAudit
+                }
+            }
+
+            if ($Dependency -ne 'Set-SqlDscAudit')
+            {
+                Mock -CommandName Set-SqlDscAudit
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = 'Present'
+                    LogType      = 'ApplicationLog'
+                    QueueDelay   = 2000
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify($Changes) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the system is not in the desired state' {
         Context 'When audit is present but should be absent' {
             BeforeAll {
@@ -1454,6 +1596,24 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
 }
 
 Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
+    Context 'When the audit path cannot be checked' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                throw 'Access denied'
+            }
+        }
+
+        It 'Should preserve the path lookup error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{ Name = 'Sales' }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.AssertProperties(@{ Path = $TestDrive }) } |
+                    Should-Throw -ExceptionMessage '*Access denied*'
+            }
+        }
+    }
+
     Context 'When the path does not exist' {
         BeforeAll {
             InModuleScope -ScriptBlock {

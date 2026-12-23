@@ -361,7 +361,7 @@ class SqlAudit : SqlResourceBase
         {
             # A missing audit leaves Name unset so the base class reports Absent.
             $auditObject = $serverObject |
-                Get-SqlDscAudit -Name $properties.Name -ErrorAction 'Ignore'
+                Get-SqlDscAudit -Name $properties.Name -ErrorAction 'SilentlyContinue'
         }
         catch
         {
@@ -537,13 +537,14 @@ class SqlAudit : SqlResourceBase
 
                         try
                         {
-                            # Enabled is applied separately after the audit is updated.
+                            # LogType is set at creation. Enabled is applied after the update.
                             $assignedOptionalDscProperties = $this | Get-DscProperty -HasValue -Attribute 'Optional' -ExcludeName @(
                                 'ServerName'
                                 'Ensure'
                                 'Force'
                                 'Credential'
                                 'Enabled'
+                                'LogType'
                             ) -ErrorAction 'Stop'
 
                             if ($assignedOptionalDscProperties.Count -gt 0)

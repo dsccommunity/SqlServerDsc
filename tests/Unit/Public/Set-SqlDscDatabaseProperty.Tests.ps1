@@ -2,6 +2,63 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
+    Context 'When the compatibility level lookup fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                return $mockDatabase
+            }
+            Mock -CommandName Get-SqlDscCompatibilityLevel -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -CompatibilityLevel 'Version150' -Force } |
+                Should-Throw -ExceptionMessage '*Lookup failed*'
+        }
+    }
+
+    Context 'When enumerating collations fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                return $mockDatabase
+            }
+            $mockServer | Add-Member -MemberType ScriptMethod -Name EnumCollations -Force -Value {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -Collation 'Latin1_General_CI_AS' -Force } |
+                Should-Throw -ExceptionMessage '*Lookup failed*'
+        }
+    }
+
+    Context 'When removing common parameters fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                return $mockDatabase
+            }
+            Mock -CommandName Remove-CommonParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose -Force } |
+                Should-Throw -ExceptionMessage '*Lookup failed*'
+        }
+    }
+
     Context 'When modifying a database using ServerObject and Name' {
         BeforeAll {
             $script:mockAlterCalled = $false

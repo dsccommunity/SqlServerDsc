@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
+    Context 'When Set-SqlDscStartupParameter fails' {
+        BeforeAll {
+            Mock -CommandName Set-SqlDscStartupParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscTraceFlag -TraceFlag 4199 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ByServiceObject'

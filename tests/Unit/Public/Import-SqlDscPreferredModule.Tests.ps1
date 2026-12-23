@@ -3,6 +3,82 @@
 param ()
 
 Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
+    Context 'When loading the preferred module fails' {
+        BeforeAll {
+            $mockModule = New-MockObject -Type 'PSModuleInfo' -Properties @{
+                Name    = 'SqlServer'
+                Version = [System.Version] '21.1.18068'
+            }
+
+            Mock -CommandName Get-SqlDscPreferredModule -MockWith {
+                return $mockModule
+            }
+
+            Mock -CommandName Get-Module
+            Mock -CommandName Import-Module -MockWith {
+                return $mockModule
+            }
+        }
+
+        Context 'When the loaded modules cannot be queried' {
+            BeforeAll {
+                Mock -CommandName Get-Module -MockWith {
+                    throw 'Module lookup failed'
+                }
+            }
+
+            It 'Should stop before importing' {
+                $null = { Import-SqlDscPreferredModule } |
+                    Should-Throw -ExceptionMessage 'Module lookup failed'
+
+                Should-NotInvoke -CommandName Import-Module
+            }
+        }
+
+        Context 'When the location cannot be saved' {
+            BeforeAll {
+                Mock -CommandName Push-Location -MockWith {
+                    throw 'Push failed'
+                }
+            }
+
+            It 'Should stop before importing' {
+                $null = { Import-SqlDscPreferredModule } |
+                    Should-Throw -ExceptionMessage 'Push failed'
+
+                Should-NotInvoke -CommandName Import-Module
+            }
+        }
+
+        Context 'When the import fails' {
+            BeforeAll {
+                Mock -CommandName Import-Module -MockWith {
+                    throw 'Import failed'
+                }
+            }
+
+            It 'Should restore the location' {
+                $null = { Import-SqlDscPreferredModule } |
+                    Should-Throw -ExceptionMessage 'Import failed'
+
+                Should-Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When the location cannot be restored' {
+            BeforeAll {
+                Mock -CommandName Pop-Location -MockWith {
+                    throw 'Pop failed'
+                }
+            }
+
+            It 'Should report the restore failure' {
+                $null = { Import-SqlDscPreferredModule } |
+                    Should-Throw -ExceptionMessage 'Pop failed'
+            }
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = '__AllParameterSets'

@@ -324,6 +324,65 @@ Describe 'SqlPermission\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-SqlDscServerPermission'
+                Property   = 'Permission'
+            }
+            @{
+                Dependency = 'ConvertTo-SqlDscServerPermission'
+                Property   = 'Permission'
+            }
+            @{
+                Dependency = 'Test-DscProperty'
+                Property   = 'PermissionToInclude'
+            }
+            @{
+                Dependency = 'Test-DscProperty'
+                Property   = 'PermissionToExclude'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails for <Property>' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -eq 'ConvertTo-SqlDscServerPermission')
+            {
+                Mock -CommandName Get-SqlDscServerPermission -MockWith {
+                    return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
+                }
+            }
+            elseif ($Dependency -eq 'Test-DscProperty')
+            {
+                Mock -CommandName Get-SqlDscServerPermission
+                Mock -CommandName Test-DscProperty -MockWith {
+                    return $false
+                }
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            } -ParameterFilter {
+                $Dependency -ne 'Test-DscProperty' -or $Name -eq $Property
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlPermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When there are no permission in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -1127,6 +1186,57 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlPermission\Modify()' -Tag 'Modify' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Test-SqlDscIsLogin'
+            }
+            @{
+                Dependency = 'Test-SqlDscIsRole'
+            }
+            @{
+                Dependency = 'Get-SqlDscLogin'
+            }
+            @{
+                Dependency = 'Get-DscProperty'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -ne 'Test-SqlDscIsLogin')
+            {
+                Mock -CommandName Test-SqlDscIsLogin -MockWith {
+                    return $Dependency -ne 'Test-SqlDscIsRole'
+                }
+            }
+
+            if ($Dependency -eq 'Get-DscProperty')
+            {
+                Mock -CommandName Get-SqlDscLogin
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlPermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ Permission = @() }) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the principal does not exist' {
         BeforeAll {
             InModuleScope -ScriptBlock {

@@ -748,7 +748,7 @@ class SqlDatabase : SqlResourceBase
         try
         {
             $databaseObject = $serverObject |
-                Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'Ignore'
+                Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'SilentlyContinue'
         }
         catch
         {
@@ -991,7 +991,7 @@ class SqlDatabase : SqlResourceBase
 
             try
             {
-                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'Ignore'
+                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'SilentlyContinue'
             }
             catch
             {

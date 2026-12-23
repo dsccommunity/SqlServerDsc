@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Test-SqlDscIsLogin' -Tag 'Public' {
+    Context 'When the principal collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Logins = $null
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscIsLogin -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+        }
+    }
+
     Context 'When the instance does not have the specified principal' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |

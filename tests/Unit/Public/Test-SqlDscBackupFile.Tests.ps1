@@ -2,6 +2,31 @@
 param ()
 
 Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
+    Context 'When creating a backup device fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+            Mock -CommandName New-Object -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                throw 'Device creation failed'
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
+            }
+        }
+
+        It 'Should report the failure and return false' {
+            $result = Test-SqlDscBackupFile -ServerObject $mockServer -BackupFile 'Sales.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable mockErrors
+
+            $result | Should-BeFalse
+            $mockErrors[-1].Exception.Message | Should-Be 'Device creation failed'
+        }
+    }
+
     Context 'When verifying a valid backup file' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

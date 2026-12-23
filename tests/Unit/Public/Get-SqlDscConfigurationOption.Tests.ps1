@@ -2,6 +2,18 @@
 param ()
 
 Describe 'Get-SqlDscConfigurationOption' -Tag 'Public' {
+    Context 'When configuration metadata is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer | Add-Member -NotePropertyName Configuration -NotePropertyValue $null -Force
+        }
+
+        It 'Should report the failed refresh' {
+            $null = { Get-SqlDscConfigurationOption -ServerObject $mockServer -Refresh } |
+                Should-Throw -FullyQualifiedErrorId 'InvokeMethodOnNull,Get-SqlDscConfigurationOption'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'Metadata'

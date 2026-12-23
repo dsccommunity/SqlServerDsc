@@ -2,6 +2,72 @@
 param ()
 
 Describe 'Test-SqlDscRSAccessible' {
+    Context 'When the request fails before connecting' {
+        BeforeAll {
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                throw 'Request configuration failed'
+            }
+        }
+
+        It 'Should report the failure and return false' {
+            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+
+            $result | Should-BeFalse
+            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+        }
+    }
+
+    Context 'When the retry delay fails' {
+        BeforeAll {
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                throw [System.Net.WebException]::new('Unavailable')
+            }
+            Mock -CommandName Start-Sleep -MockWith {
+                throw 'Retry interrupted'
+            }
+        }
+
+        It 'Should report the failure and return false' {
+            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+
+            $result | Should-BeFalse
+            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+        }
+    }
+
+    Context 'When the request fails before connecting in detailed mode' {
+        BeforeAll {
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                throw 'Request configuration failed'
+            }
+        }
+
+        It 'Should report the failure and return no site records' {
+            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+
+            $result | Should-BeNull
+            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+        }
+    }
+
+    Context 'When the retry delay fails in detailed mode' {
+        BeforeAll {
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                throw [System.Net.WebException]::new('Unavailable')
+            }
+            Mock -CommandName Start-Sleep -MockWith {
+                throw 'Retry interrupted'
+            }
+        }
+
+        It 'Should report the failure and return no site records' {
+            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+
+            $result | Should-BeNull
+            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+        }
+    }
+
     BeforeAll {
         # Mock Start-Sleep to avoid actual sleeping during tests
         Mock -CommandName Start-Sleep

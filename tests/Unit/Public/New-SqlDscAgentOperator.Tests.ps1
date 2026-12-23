@@ -2,6 +2,20 @@
 param ()
 
 Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When Assert-BoundParameter fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Assert-BoundParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscAgentOperator -ServerObject $mockServer -Name 'Sales' -EmailAddress 'alerts@example.com' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

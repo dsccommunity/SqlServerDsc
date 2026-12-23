@@ -139,6 +139,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Commands now stop dependent work when a prerequisite fails. A failed
     lookup stops the affected DSC resource from changing an object whose
     state is unknown. A confirmed missing object can still be created.
+    Expected missing audits, databases, and Agent operators no longer cause
+    a preference error in _Windows PowerShell 5.1_.
+    _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
     `$false` by default. **Detailed** continues to return site records.
@@ -302,6 +305,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added tests for creation, removal, and failed lookups through the
     `Get()`, `Test()`, and `Set()` methods of _SqlAgentAlert_, _SqlAudit_,
     _SqlDatabase_, and _SqlRSSetup_.
+    Expanded error handling tests and verified that
+    `Test-SqlDscIsSupportedFeature` returns one Boolean per piped feature.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Updated `CONTRIBUTING.md` to show how public commands, private functions,
     and DSC classes handle errors. The examples show when to skip a pipeline

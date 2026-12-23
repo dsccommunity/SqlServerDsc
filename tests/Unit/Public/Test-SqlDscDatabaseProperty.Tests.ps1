@@ -303,6 +303,22 @@ BeforeDiscovery {
 }
 
 Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
+    Context 'When Get-SqlDscDatabase fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+        }
+    }
+
     Context 'When using ServerObjectSet parameter set' {
         BeforeAll {
             $mockExistingDatabase = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

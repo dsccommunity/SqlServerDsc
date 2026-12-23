@@ -2,6 +2,53 @@
 param ()
 
 Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
+    Context 'When the database collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Databases = $null
+        }
+
+        It 'Should stop before attempting a restore' {
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -BackupFile 'Sales.bak' -Force } |
+                Should-Throw -FullyQualifiedErrorId 'NullArray,Restore-SqlDscDatabase'
+        }
+    }
+
+    Context 'When SqlRestore fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+            Mock -CommandName New-Object -MockWith {
+                $mockOperation = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+                $mockOperation.MockShouldThrowOnSqlRestore = $true
+                return $mockOperation
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+
+        It 'Should report the failed restore' {
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -BackupFile 'Sales.bak' -Name 'Sales' -Force } |
+                Should-Throw -FullyQualifiedErrorId 'RSDD0003,Restore-SqlDscDatabase'
+        }
+    }
+
+    Context 'When the Databases collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When restoring a database that already exists without ReplaceDatabase' {
         BeforeAll {
             $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

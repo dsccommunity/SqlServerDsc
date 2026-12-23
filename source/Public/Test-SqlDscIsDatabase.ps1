@@ -70,7 +70,7 @@ function Test-SqlDscIsDatabase
         # A missing object is expected. The lookup terminates on other failures.
         try
         {
-            $sqlDatabaseObject = Get-SqlDscDatabase -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Ignore'
+            $sqlDatabaseObject = Get-SqlDscDatabase -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'SilentlyContinue'
         }
         catch
         {

@@ -269,6 +269,129 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlRSSetup\Test()' -Tag 'Test' {
+    Context 'When evaluating an upgrade of an installed instance' {
+        BeforeEach {
+            InModuleScope -ScriptBlock {
+                $script:mockSetup = [SqlRSSetup] @{
+                    InstanceName = 'SSRS'
+                    Action       = 'Install'
+                    Edition      = 'Developer'
+                    MediaPath    = $TestDrive
+                }
+
+                # Isolate upgrade checks from the base resource's existence check.
+                $script:mockSetup | Add-Member -Force -MemberType ScriptMethod -Name Get -Value {
+                    $script:mockMethodGetCallCount += 1
+                }
+            }
+        }
+
+        Context 'When checking the edition' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                    return @{ EditionId = 2176971986 }
+                }
+            }
+
+            BeforeEach {
+                InModuleScope -ScriptBlock {
+                    $script:mockSetup.EditionUpgrade = $true
+                }
+            }
+
+            Context 'When the installed edition differs' {
+                BeforeAll {
+                    Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
+                        return @{ Edition = 'Standard' }
+                    }
+                }
+
+                It 'Should require an upgrade' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $script:mockSetup.Test() | Should-BeFalse
+                    }
+                }
+            }
+
+            Context 'When the edition lookup fails' {
+                BeforeAll {
+                    Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
+                        throw 'Edition lookup failed'
+                    }
+                }
+
+                It 'Should preserve the edition error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { $script:mockSetup.Test() } |
+                            Should-Throw -ExceptionMessage '*Edition lookup failed*'
+                    }
+                }
+            }
+
+            Context 'When the installed configuration cannot be read' {
+                BeforeAll {
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                        throw 'Configuration unavailable'
+                    }
+                }
+
+                It 'Should stop before converting the edition' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { $script:mockSetup.Test() } |
+                            Should-Throw -ExceptionMessage '*Configuration unavailable*'
+                    }
+                }
+            }
+        }
+
+        Context 'When checking the version' {
+            BeforeEach {
+                InModuleScope -ScriptBlock {
+                    $script:mockSetup.VersionUpgrade = $true
+                }
+            }
+
+            Context 'When the installation media version cannot be read' {
+                BeforeAll {
+                    Mock -CommandName Get-FileProductVersion -MockWith {
+                        throw 'Media unavailable'
+                    }
+                }
+
+                It 'Should preserve the media error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { $script:mockSetup.Test() } |
+                            Should-Throw -ExceptionMessage '*Media unavailable*'
+                    }
+                }
+            }
+
+            Context 'When the installed version cannot be read' {
+                BeforeAll {
+                    Mock -CommandName Get-FileProductVersion -MockWith {
+                        return [System.Version] '16.0.1000'
+                    }
+
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                        throw 'Configuration unavailable'
+                    }
+                }
+
+                It 'Should preserve the configuration error' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { $script:mockSetup.Test() } |
+                            Should-Throw -ExceptionMessage '*Configuration unavailable*'
+                    }
+                }
+            }
+        }
+    }
+
     BeforeEach {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
@@ -741,6 +864,24 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
+    Context 'When the setup configuration cannot be read' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should preserve the lookup error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlRSSetup] @{ InstanceName = 'SSRS' }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.GetCurrentState(@{ InstanceName = 'SSRS' }) } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When current state is missing SSRS instance' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -809,6 +950,76 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
+    Context 'When the installer returns a failure exit code' {
+        BeforeAll {
+            Mock -CommandName Install-SqlDscReportingService -MockWith {
+                return 1603
+            }
+        }
+
+        It 'Should report the exit code' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlRSSetup] @{
+                    InstanceName         = 'SSRS'
+                    MediaPath            = 'setup.exe'
+                    Edition              = 'Developer'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                }
+                $expectedMessage = $script:localizedData.SetupAction_SetupExitMessage -f 1603
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{}) } |
+                    Should-Throw -ExceptionMessage "*$expectedMessage*"
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Install-SqlDscReportingService'
+            }
+            @{
+                Dependency = 'Set-DscMachineRebootRequired'
+            }
+            @{
+                Dependency = 'Get-DscProperty'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -ne 'Install-SqlDscReportingService')
+            {
+                Mock -CommandName Install-SqlDscReportingService -MockWith {
+                    return 3010
+                }
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlRSSetup] @{
+                    InstanceName         = 'SSRS'
+                    MediaPath            = 'setup.exe'
+                    Edition              = 'Developer'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{}) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When action is Install' {
         Context 'When current state is missing SSRS instance' {
             Context 'When the install command is successful' {
@@ -1219,6 +1430,66 @@ Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
 }
 
 Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-Item'
+                Option     = 'MediaPath'
+            }
+            @{
+                Dependency = 'Split-Path'
+                Option     = 'LogPath'
+            }
+            @{
+                Dependency = 'Split-Path'
+                Option     = 'InstallFolder'
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails for <Option>' -ForEach $failureCases {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            }
+
+            if ($Dependency -ne 'Get-Item')
+            {
+                Mock -CommandName Get-Item -MockWith {
+                    return [PSCustomObject] @{ Extension = '.exe' }
+                }
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlRSSetup] @{
+                    InstanceName         = 'SSRS'
+                    MediaPath            = 'setup.exe'
+                    Edition              = 'Developer'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                }
+                $mockProperties = @{
+                    InstanceName         = 'SSRS'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                    Edition              = 'Developer'
+                    MediaPath            = 'setup.exe'
+                }
+                $mockProperties[$Option] = 'setup.exe'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.AssertProperties($mockProperties) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the passing invalid instance name' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -1682,6 +1953,24 @@ Describe 'SqlRSSetup\AssertProperties()' -Tag 'AssertProperties' {
 }
 
 Describe 'SqlRSSetup\NormalizeProperties()' -Tag 'NormalizeProperties' {
+    Context 'When formatting the media path fails' {
+        BeforeAll {
+            Mock -CommandName Format-Path -MockWith {
+                throw 'Invalid path'
+            }
+        }
+
+        It 'Should propagate the path error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlRSSetup] @{ MediaPath = $TestDrive }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.NormalizeProperties(@{ InstanceName = 'SSRS'; MediaPath = $TestDrive }) } |
+                    Should-Throw -ExceptionMessage '*Invalid path*'
+            }
+        }
+    }
+
     Context 'When the passing all path parameters' {
         BeforeAll {
             InModuleScope -ScriptBlock {

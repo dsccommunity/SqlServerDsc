@@ -76,7 +76,7 @@ function Get-SqlDscAgentOperator
                 # A missing object is expected. The lookup terminates on other failures.
                 try
                 {
-                    $operatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Ignore'
+                    $operatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -ErrorAction 'SilentlyContinue'
                 }
                 catch
                 {

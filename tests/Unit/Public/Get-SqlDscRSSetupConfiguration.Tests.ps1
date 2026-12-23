@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSSetupConfiguration' {
+    Context 'When Get-SqlDscInstalledInstance fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             function script:Get-CimInstance

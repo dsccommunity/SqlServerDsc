@@ -2,6 +2,59 @@
 param ()
 
 Describe 'New-SqlDscAudit' -Tag 'Public' {
+    Context 'When constructing an audit fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscAudit
+            Mock -CommandName New-Object -MockWith {
+                throw 'Audit construction failed'
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Audit'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
+                Should-Throw -ExceptionMessage 'Audit construction failed'
+        }
+    }
+
+    Context 'When SMO fails to create the audit' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Create -Force -Value {
+                throw 'Audit creation failed'
+            }
+
+            Mock -CommandName Get-SqlDscAudit
+            Mock -CommandName New-Object -MockWith {
+                return $mockAudit
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Audit'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
+                Should-Throw -ExceptionMessage '*Audit creation failed*'
+        }
+    }
+
+    Context 'When Get-SqlDscAudit fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'Log'

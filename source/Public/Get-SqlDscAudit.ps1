@@ -6,7 +6,7 @@
         This command gets a server audit from a SQL Server Database Engine instance.
 
         If the named audit is missing, the command reports a non-terminating
-        error and returns no object. Use -ErrorAction Ignore when absence is
+        error and returns no object. Use -ErrorAction SilentlyContinue when absence is
         expected. A failed lookup still terminates the command.
 
     .PARAMETER ServerObject

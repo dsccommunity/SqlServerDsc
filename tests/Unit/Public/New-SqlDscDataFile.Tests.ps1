@@ -2,6 +2,44 @@
 param ()
 
 Describe 'New-SqlDscDataFile' -Tag 'Public' {
+    Context 'When converting the file specification fails' {
+        BeforeAll {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'PRIMARY')
+            $mockSpec = InModuleScope -ScriptBlock {
+                return [DatabaseFileSpec]::new('Sales', 'C:\Data\Sales.mdf')
+            }
+
+            Mock -CommandName ConvertTo-SqlDscDataFile -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should leave the file collection unchanged' {
+            $null = { New-SqlDscDataFile -FileGroup $mockGroup -DataFileSpec $mockSpec -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            $mockGroup.Files.Count | Should-Be 0
+        }
+    }
+
+    Context 'When adding a file to the filegroup fails' {
+        BeforeAll {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $mockDatabase.Name = 'Sales'
+            $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'PRIMARY')
+            Add-Member -InputObject $mockGroup.Files -MemberType ScriptMethod -Name Add -Force -Value {
+                throw 'Add failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscDataFile -FileGroup $mockGroup -Name 'Sales' -FileName 'C:\Data\Sales.mdf' -Force } |
+                Should-Throw -ExceptionMessage '*Add failed*'
+        }
+    }
+
     Context 'When creating a new DataFile' {
         BeforeAll {
             $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

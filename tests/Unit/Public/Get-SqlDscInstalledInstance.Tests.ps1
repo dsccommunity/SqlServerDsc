@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
+    Context 'When Get-ChildItem fails' {
+        BeforeAll {
+            Mock -CommandName Get-ChildItem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscInstalledInstance -InstanceName 'SSRS' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName   = '__AllParameterSets'
