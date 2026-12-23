@@ -71,7 +71,7 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             {
                 $server | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Standard'
                 $server | Add-Member -NotePropertyName Edition -NotePropertyValue 'Developer Edition'
-                $server | Add-Member -NotePropertyName Settings -NotePropertyValue @{ DefaultFile = $script:mockDefaultDataPath }
+                $server | Add-Member -NotePropertyName Settings -NotePropertyValue ([pscustomobject] @{ DefaultFile = $script:mockDefaultDataPath })
             }
 
             $mockSourceDatabases = @{}
@@ -241,7 +241,7 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             foreach ($server in @($mockUnavailableServer, $mockAvailableServer))
             {
                 $server | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Enterprise'
-                $server | Add-Member -NotePropertyName Settings -NotePropertyValue @{ DefaultFile = $script:mockDefaultDataPath }
+                $server | Add-Member -NotePropertyName Settings -NotePropertyValue ([pscustomobject] @{ DefaultFile = $script:mockDefaultDataPath })
 
                 $database = [Microsoft.SqlServer.Management.Smo.Database]::new($server, 'Source')
                 $fileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($database, 'PRIMARY')
@@ -314,6 +314,88 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerObject.Name -eq 'Available' -and $FileGroup.Count -eq 2 -and $FileGroup[1].Name -eq 'SECONDARY'
             }
+        }
+    }
+
+    BeforeDiscovery {
+        $mockPropertyCases = @(
+            @{ Owner = 'Group'; Property = 'Name'; Failure = 'getter error' }
+            @{ Owner = 'File'; Property = 'Name'; Failure = 'getter error' }
+            @{ Owner = 'File'; Property = 'FileName'; Failure = 'getter error' }
+            @{ Owner = 'File'; Property = 'FileName'; Failure = 'empty value' }
+            @{ Owner = 'Server'; Property = 'Settings'; Failure = 'getter error' }
+            @{ Owner = 'Settings'; Property = 'DefaultFile'; Failure = 'getter error' }
+            @{ Owner = 'Server'; Property = 'Information'; Failure = 'getter error' }
+            @{ Owner = 'Information'; Property = 'MasterDBPath'; Failure = 'getter error' }
+        )
+    }
+
+    Context 'When <Owner>.<Property> reports <Failure>' -ForEach $mockPropertyCases {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Unavailable')
+            $mockServer | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Enterprise'
+            $mockSettings = [pscustomobject] @{ DefaultFile = $script:mockDefaultDataPath }
+            $mockInformation = [pscustomobject] @{ MasterDBPath = $script:mockMasterDbPath }
+            $mockServer | Add-Member -NotePropertyName Settings -NotePropertyValue $mockSettings
+            $mockServer | Add-Member -NotePropertyName Information -NotePropertyValue $mockInformation
+
+            if ($Owner -eq 'Information' -or $Property -eq 'Information')
+            {
+                $mockSettings.DefaultFile = ''
+            }
+
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Source')
+            $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'PRIMARY')
+            $mockPath = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Source.mdf'
+            $mockFile = [Microsoft.SqlServer.Management.Smo.DataFile]::new($mockGroup, 'Source', $mockPath)
+            $mockGroup.Files.Add($mockFile)
+            $mockDatabase.FileGroups.Add($mockGroup)
+            $mockPropertyOwners = @{
+                Server      = $mockServer
+                Settings    = $mockSettings
+                Information = $mockInformation
+                Group       = $mockGroup
+                File        = $mockFile
+            }
+            $mockPropertyOwner = $mockPropertyOwners[$Owner]
+            $mockGetterException = [System.InvalidOperationException]::new("Cannot read $Owner.$Property.")
+
+            if ($Failure -eq 'getter error')
+            {
+                $mockPropertyOwner |
+                    Add-Member -MemberType ScriptProperty -Name $Property -Value ({ throw $mockGetterException }.GetNewClosure()) -Force
+            }
+            else
+            {
+                $mockPropertyOwner.$Property = ''
+            }
+
+            Mock -CommandName Get-SqlDscDatabase -MockWith { return $mockDatabase }
+            Mock -CommandName New-SqlDscDataFile
+            Mock -CommandName New-SqlDscFileGroup
+            Mock -CommandName New-SqlDscDatabase
+        }
+
+        It 'Should report the failure before constructing any specifications' {
+            $results = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer -Name 'Snapshot' -DatabaseName 'Source' -Force -ErrorAction 'Continue' 2>&1)
+
+            $results.Count | Should-Be 1
+            ($results[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
+
+            if ($Failure -eq 'getter error')
+            {
+                $results[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
+            }
+            else
+            {
+                ($results[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'NSDS0005'
+                $results[0].CategoryInfo.Category | Should-Be 'InvalidData'
+            }
+
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName New-SqlDscDataFile
+            Should-NotInvoke -CommandName New-SqlDscFileGroup
+            Should-NotInvoke -CommandName New-SqlDscDatabase
         }
     }
 

@@ -531,6 +531,7 @@ ConvertFrom-StringData @'
     DatabaseSnapshot_EditionNotSupported = Database snapshots are not supported on SQL Server instance '{0}' with edition '{1}'. Snapshots are only supported in Enterprise, Developer, and Evaluation editions. (NSDS0001)
     DatabaseSnapshot_SourceFileGroupsMissing = No file groups were returned for source database '{0}'. (NSDS0003)
     DatabaseSnapshot_SourceFilesMissing = No file collection was returned for file group '{1}' in source database '{0}'. (NSDS0004)
+    DatabaseSnapshot_SourceFileNameMissing = The physical file name for data file '{1}' in source database '{0}' is missing. (NSDS0005)
 
     ## New-SqlDscFileGroup
     FileGroup_Create_ShouldProcessDescription = Creating the filegroup '{0}' for database '{1}' on instance '{2}'. (NSDFG0001)
