@@ -2,19 +2,69 @@
 param ()
 
 Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
-    Context 'When finding the setup summary fails' {
+    BeforeDiscovery {
+        $searchFailures = @(
+            @{ Scenario = 'before any files are found'; SearchPath = 'C:\SQL' }
+            @{ Scenario = 'after an older file is found'; SearchPath = 'C:\SQLWithOlderLog' }
+        )
+    }
+
+    Context 'When setup summary discovery fails <Scenario>' -ForEach $searchFailures {
         BeforeAll {
             Mock -CommandName Test-Path -MockWith {
                 return $true
             }
             Mock -CommandName Get-ChildItem -MockWith {
-                throw 'Lookup failed'
+                if ($Path -eq 'C:\SQLWithOlderLog')
+                {
+                    [PSCustomObject] @{
+                        FullName      = 'C:\SQLWithOlderLog\150\Setup Bootstrap\Log\Summary.txt'
+                        LastWriteTime = [System.DateTime]::new(2020, 1, 1)
+                    }
+                }
+
+                $errorAction = 'Continue'
+
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $errorAction = $PesterBoundParameters.ErrorAction
+                }
+
+                $errorParameters = @{
+                    Exception    = [System.UnauthorizedAccessException]::new('Access denied during discovery')
+                    ErrorId      = 'SetupLogSearchDenied'
+                    Category     = 'PermissionDenied'
+                    TargetObject = $Path[0]
+                    ErrorAction  = $errorAction
+                }
+
+                Write-Error @errorParameters
             }
+            Mock -CommandName Get-Content
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should let a typed catch handle the access error without reading a summary' {
+            $failure = $null
+            $result = @(
+                try
+                {
+                    Get-SqlDscSetupLog -Path $SearchPath -ErrorAction 'Stop'
+                }
+                catch [System.UnauthorizedAccessException]
+                {
+                    $failure = $_
+                }
+            )
+
+            $failure.FullyQualifiedErrorId | Should-Be 'SetupLogSearchDenied,Get-SqlDscSetupLog'
+            $failure.Exception.Message | Should-Be 'Access denied during discovery'
+            $failure.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $failure.TargetObject | Should-Be $SearchPath
+            $result | Should-BeCollection -Count 0
+
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-Content
         }
     }
 
@@ -30,13 +80,48 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
                 }
             }
             Mock -CommandName Get-Content -MockWith {
-                throw 'Lookup failed'
+                'First line of the summary'
+                $errorAction = 'Continue'
+
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $errorAction = $PesterBoundParameters.ErrorAction
+                }
+
+                $errorParameters = @{
+                    Exception    = [System.UnauthorizedAccessException]::new('Access denied while reading the summary')
+                    ErrorId      = 'SetupLogReadDenied'
+                    Category     = 'PermissionDenied'
+                    TargetObject = $Path[0]
+                    ErrorAction  = $errorAction
+                }
+
+                Write-Error @errorParameters
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should let a typed catch handle the access error without emitting any part of the summary' {
+            $failure = $null
+            $result = @(
+                try
+                {
+                    Get-SqlDscSetupLog -Path $TestDrive -ErrorAction 'Stop'
+                }
+                catch [System.UnauthorizedAccessException]
+                {
+                    $failure = $_
+                }
+            )
+
+            $failure.FullyQualifiedErrorId | Should-Be 'SetupLogReadDenied,Get-SqlDscSetupLog'
+            $failure.Exception.Message | Should-Be 'Access denied while reading the summary'
+            $failure.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $failure.TargetObject | Should-Be 'C:\SQL\Setup Bootstrap\Log\Summary.txt'
+            $result | Should-BeCollection -Count 0
+
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-Content -Exactly -Times 1 -Scope It
         }
     }
 
@@ -145,25 +230,19 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
                 return $true
             }
 
-            Mock -CommandName Get-ChildItem -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-ChildItem
+            Mock -CommandName Get-Content
         }
 
-        It 'Should return a message indicating no log file was found' {
-            $result = Get-SqlDscSetupLog
+        It 'Should emit zero items and no error after searching for the summary' {
+            $result = @(Get-SqlDscSetupLog -ErrorVariable commandErrors)
 
-            $result | Should-BeFalsy
-        }
+            $result | Should-BeCollection -Count 0
+            $commandErrors | Should-BeCollection -Count 0
 
-        It 'Should not call Get-Content' {
-            Mock -CommandName Get-Content -MockWith {
-                throw 'Get-Content should not be called'
-            }
-
-            $result = Get-SqlDscSetupLog
-
-            Should-Invoke -CommandName Get-Content -Exactly -Times 0
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-Content
         }
     }
 
