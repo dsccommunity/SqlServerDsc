@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Added regression tests that check which operations run after an error
     and whether the caller can continue with the default error preference.
+    CI runs unit tests for commands, functions, and classes on both
+    _Windows PowerShell_ 5.1 and _PowerShell_ 7.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
