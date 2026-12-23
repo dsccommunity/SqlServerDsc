@@ -370,10 +370,39 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
     }
 
     Context 'When the database collection is unavailable' -Tag 'Lifecycle' {
-        It 'Should stop Set before Modify' {
-            InModuleScope -ScriptBlock {
+        BeforeDiscovery {
+            $unavailableCollectionCases = @(
+                @{ Failure = 'null collection' }
+                @{ Failure = 'collection getter'; ExpectedCause = 'Collection getter failed' }
+                @{ Failure = 'named indexer'; ExpectedCause = 'Named lookup failed' }
+            )
+        }
+
+        It 'Should stop Set before Modify for <Failure>' -ForEach $unavailableCollectionCases {
+            InModuleScope -Parameters $_ -ScriptBlock {
                 $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                $mockServer.Databases = $null
+                $mockCollection = $mockServer.Databases
+                $expectedLookupCalls = 0
+
+                switch ($Failure)
+                {
+                    'null collection'
+                    {
+                        $mockServer.Databases = $null
+                    }
+
+                    'collection getter'
+                    {
+                        $mockServer.MockDatabasesException = [System.InvalidOperationException]::new($ExpectedCause)
+                    }
+
+                    'named indexer'
+                    {
+                        $mockCollection.MockNamedLookupException = [System.InvalidOperationException]::new($ExpectedCause)
+                        $expectedLookupCalls = 1
+                    }
+                }
+
                 $mockResource = [SqlDatabase] @{
                     Name          = 'TestDatabase'
                     InstanceName  = 'NamedInstance'
@@ -390,9 +419,15 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
                 $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'TestDatabase', 'NamedInstance'
 
                 Set-StrictMode -Version 1.0
-                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+                $failureRecord = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                if ($Failure -ne 'null collection')
+                {
+                    $failureRecord.Exception.Message | Should-BeLikeString "*$ExpectedCause*"
+                }
 
                 $script:mockModifyCalls | Should-Be 0
+                $mockCollection.NamedLookupCalls | Should-Be $expectedLookupCalls
             }
         }
     }

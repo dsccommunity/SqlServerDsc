@@ -489,7 +489,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public AvailabilityGroupCollection AvailabilityGroups = new AvailabilityGroupCollection();
         public Microsoft.SqlServer.Management.Common.ServerConnection ConnectionContext;
         public string ComputerNamePhysicalNetBIOS;
-        public DatabaseCollection Databases = new DatabaseCollection();
+        private DatabaseCollection databases = new DatabaseCollection();
+        public Exception MockDatabasesException;
+
+        public DatabaseCollection Databases
+        {
+            get
+            {
+                if (this.MockDatabasesException != null)
+                {
+                    throw this.MockDatabasesException;
+                }
+
+                return this.databases;
+            }
+            set { this.databases = value; }
+        }
         public string DisplayName;
         public string DomainInstanceName;
         public EndpointCollection Endpoints = new EndpointCollection();
@@ -890,7 +905,25 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool HasFileInCloud = false;
         public bool HasMemoryOptimizedObjects = false;
         public bool HonorBrokerPriority = false;
-        public bool IsAccessible = true;
+        private bool isAccessible = true;
+        public Exception MockIsAccessibleException;
+        public int IsAccessibleCalls { get; private set; }
+
+        public bool IsAccessible
+        {
+            get
+            {
+                this.IsAccessibleCalls++;
+
+                if (this.MockIsAccessibleException != null)
+                {
+                    throw this.MockIsAccessibleException;
+                }
+
+                return this.isAccessible;
+            }
+            set { this.isAccessible = value; }
+        }
         public bool IsDatabaseSnapshot = false;
         public bool IsDatabaseSnapshotBase = false;
         public bool IsDbAccessAdmin = false;
@@ -1542,6 +1575,8 @@ namespace Microsoft.SqlServer.Management.Smo
     public class DatabaseCollection : Collection<Database>
     {
         public int RefreshCalls { get; private set; }
+        public int NamedLookupCalls { get; private set; }
+        public Exception MockNamedLookupException;
 
         public void Refresh()
         {
@@ -1552,6 +1587,13 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             get
             {
+                this.NamedLookupCalls++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
                 foreach ( Database database in this )
                 {
                     if ( name == database.Name )

@@ -138,13 +138,80 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $expectedMessage = $expectedMessage -f 'NonExistentDatabase'
 
             $null = { Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage $expectedMessage
+                Should-Throw -ExceptionMessage $expectedMessage -FullyQualifiedErrorId 'GSDD0001,Get-SqlDscDatabase'
         }
 
         It 'Should return no result for a missing database with SilentlyContinue' {
             $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Refresh -ErrorAction 'SilentlyContinue'
 
             $result | Should-BeFalsy
+        }
+    }
+
+    Context 'When a server database lookup fails' {
+        It 'Should report collection and indexer failures and only return the database from the available server' {
+            $mockIndexerError = [System.InvalidOperationException]::new('Named lookup failed')
+            $mockGetterError = [System.InvalidOperationException]::new('Collection getter failed')
+            $mockFailedLookupServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFailedLookupServer, 'TestDatabase')
+            $mockFailedLookupServer.Databases.Add($mockCachedDatabase)
+            $mockFailedLookupServer.Databases.MockNamedLookupException = $mockIndexerError
+
+            $mockFailedReadServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockUnavailableCollection = $mockFailedReadServer.Databases
+            $mockFailedReadServer.MockDatabasesException = $mockGetterError
+            $mockServers = @($mockFailedReadServer, $mockFailedLookupServer, $mockServerObject)
+
+            $records = @($mockServers | Get-SqlDscDatabase -Name 'TestDatabase' -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $commandErrors.Count | Should-Be 2
+            $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
+            $commandErrors[1].Exception.GetBaseException() | Should-BeSame $mockIndexerError
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockDatabase
+            $mockUnavailableCollection.NamedLookupCalls | Should-Be 0
+            $mockFailedLookupServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockServerObject.Databases.NamedLookupCalls | Should-Be 1
+        }
+
+        It 'Should report the failed lookup without refreshing or returning the cached database' {
+            $lookupException = [System.InvalidOperationException]::new('Named lookup failed')
+            $mockServerObject.Databases.MockNamedLookupException = $lookupException
+            $parameters = @{
+                ServerObject = $mockServerObject
+                Name         = 'TestDatabase'
+                Refresh      = $true
+                ErrorAction  = 'Continue'
+            }
+
+            $records = @(Get-SqlDscDatabase @parameters 2>&1)
+
+            $records.Count | Should-Be 1
+            $records[0].Exception.GetBaseException() | Should-BeSame $lookupException
+            $mockServerObject.Databases.RefreshCalls | Should-Be 1
+            $mockServerObject.Databases.NamedLookupCalls | Should-Be 1
+            $mockDatabase.IsAccessibleCalls | Should-Be 0
+        }
+    }
+
+    Context 'When a database accessibility check fails' {
+        It 'Should report the failure and only return the next database' {
+            $mockMaster.MockIsAccessibleException = [System.InvalidOperationException]::new('Accessibility check failed')
+
+            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockMaster.MockIsAccessibleException
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockDatabase
+            $mockMaster.IsAccessibleCalls | Should-Be 1
+            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.IsAccessibleCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
         }
     }
 
