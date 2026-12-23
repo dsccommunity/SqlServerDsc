@@ -144,7 +144,8 @@ function Remove-SqlDscLogin
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
 
                 # cSpell:ignore Spid
@@ -164,7 +165,8 @@ function Remove-SqlDscLogin
                         $failure = $_.Exception.GetBaseException()
                         if ($failure -isnot [System.Data.Common.DbException] -or $failure.Number -ne 6106)
                         {
-                            $PSCmdlet.ThrowTerminatingError($_)
+                            $PSCmdlet.WriteError($_)
+                            return
                         }
 
                         Write-Debug -Message (
@@ -189,7 +191,7 @@ function Remove-SqlDscLogin
                     TargetObject  = $LoginObject
                 }
 
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
             }
         }
     }
