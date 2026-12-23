@@ -291,6 +291,9 @@ ConvertFrom-StringData @'
     SqlServerMediaFile_Save_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2}
     SqlServerMediaFile_Save_RenamingFile = Renaming the downloaded file from '{0}' to '{1}'.
 
+    ## Get-SqlDscInstalledInstance
+    Get_SqlDscInstalledInstance_InvalidRegistration = The registry entry for instance '{0}' has an invalid instance name or ID. (GSDII0001)
+
     ## Get-SqlDscRSSetupConfiguration
     Get_SqlDscRSSetupConfiguration_GetAllInstances = Getting all SQL Server Reporting Services instances.
     Get_SqlDscRSSetupConfiguration_GetSpecificInstance = Getting SQL Server Reporting Services instance '{0}'.
@@ -340,6 +343,7 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Get_SqlDscRSExecutionLog_ShouldProcessCaption = Query Reporting Services execution log
     Get_SqlDscRSExecutionLog_QueryFailed = Failed to query execution log for Reporting Services instance '{0}'. (GSRSEL0001)
+    Get_SqlDscRSExecutionLog_DatabaseInfoMissing = The configuration for Reporting Services instance '{0}' must contain a database server name and database name. (GSRSEL0002)
 
     ## Get-SqlDscRSWebPortalApplicationName
     Get_SqlDscRSWebPortalApplicationName_GettingApplicationName = Getting web portal application name.

@@ -134,7 +134,9 @@ function Get-SqlDscRSConfiguration
             $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        if ([System.String]::IsNullOrEmpty($rsSetupConfiguration.CurrentVersion))
+        $currentVersion = $null
+
+        if (-not [System.Version]::TryParse($rsSetupConfiguration.CurrentVersion, [ref] $currentVersion))
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_VersionNotFound -f $InstanceName
 
@@ -145,7 +147,7 @@ function Get-SqlDscRSConfiguration
             $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        $Version = ([System.Version] $rsSetupConfiguration.CurrentVersion).Major
+        $Version = $currentVersion.Major
     }
 
     Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfiguration_GettingConfiguration -f $InstanceName, $Version)

@@ -9,6 +9,9 @@
         from the instance's setup configuration, which contains the LogFiles folder
         where service logs, portal logs, and memory dumps are stored.
 
+        The command reads the path from the registry. It reports a read error and
+        continues with any remaining pipeline inputs by default.
+
         The returned path can be used with `Get-ChildItem` and `Get-Content` to
         access and read the log files.
 
@@ -98,11 +101,12 @@ function Get-SqlDscRSLogPath
 
         try
         {
-            $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+            $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         if (-not $setupConfiguration)
@@ -113,10 +117,11 @@ function Get-SqlDscRSLogPath
 
             $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSLP0001' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
 
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
+            $PSCmdlet.WriteError($errorRecord)
+            return
         }
 
-        if ([System.String]::IsNullOrEmpty($setupConfiguration.ErrorDumpDirectory))
+        if ([System.String]::IsNullOrWhiteSpace($setupConfiguration.ErrorDumpDirectory))
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSLogPath_LogPathNotFound -f $InstanceName
 
@@ -124,7 +129,8 @@ function Get-SqlDscRSLogPath
 
             $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSLP0002' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
 
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
+            $PSCmdlet.WriteError($errorRecord)
+            return
         }
 
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_FoundPath -f $setupConfiguration.ErrorDumpDirectory)

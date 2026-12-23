@@ -5,15 +5,35 @@ Describe 'Test-SqlDscRSInstalled' {
     Context 'When Get-SqlDscRSSetupConfiguration fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
         }
 
-        It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Test-SqlDscRSInstalled -InstanceName 'SSRS' }
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeFalse
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
         }
     }
 
@@ -33,7 +53,7 @@ Describe 'Test-SqlDscRSInstalled' {
             $result | Should-BeTrue
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -ParameterFilter {
-                $InstanceName -eq 'SSRS'
+                $InstanceName -eq 'SSRS' -and $RegistryOnly
             } -Scope It -Times 1
         }
     }
@@ -51,7 +71,7 @@ Describe 'Test-SqlDscRSInstalled' {
             $result | Should-BeFalse
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -ParameterFilter {
-                $InstanceName -eq 'SSRS'
+                $InstanceName -eq 'SSRS' -and $RegistryOnly
             } -Scope It -Times 1
         }
     }

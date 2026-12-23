@@ -5,13 +5,34 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
     Context 'When Get-ChildItem fails' {
         BeforeAll {
             Mock -CommandName Get-ChildItem -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscInstalledInstance -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
         }
     }
 
@@ -64,6 +85,57 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         It 'Should return an empty array' {
             $result = Get-SqlDscInstalledInstance
             $result | Should-BeFalsy
+        }
+    }
+
+    Context 'When a Reporting Services registration is missing an instance ID' {
+        BeforeAll {
+            $mockRegistryItem = [PSCustomObject] @{
+                PSChildName = 'RS'
+            } |
+                Add-Member -MemberType 'ScriptMethod' -Name 'GetValueNames' -Value {
+                    return @('SSRS', 'PBIRS')
+                } -PassThru |
+                Add-Member -MemberType 'ScriptMethod' -Name 'GetValue' -Value {
+                    param ($Name)
+
+                    if ($Name -eq 'PBIRS')
+                    {
+                        return 'PBIRS'
+                    }
+                } -PassThru
+
+            Mock -CommandName Get-ChildItem -MockWith {
+                return $mockRegistryItem
+            }
+        }
+
+        It 'Should report the incomplete registration and return the next valid instance' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
+            $result.Errors[0].TargetObject | Should-Be 'SSRS'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0].InstanceId | Should-Be 'PBIRS'
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should stop discovery with ErrorAction Stop' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $failure = $_
+            }
+
+            $failure.FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
+            $result | Should-BeNull
         }
     }
 
@@ -129,9 +201,9 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
                 } -PassThru |
                 Add-Member -MemberType 'ScriptMethod' -Name 'GetValue' -Value {
                     param($name)
-                    if ($name -eq 'MSSQLSERVER')
+                    if ($name -eq 'NAMED2')
                     {
-                        return 'MSRS14.MSSQLSERVER'
+                        return 'MSRS14.NAMED2'
                     }
                 } -PassThru -Force
         }

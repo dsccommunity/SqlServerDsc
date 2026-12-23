@@ -8,6 +8,12 @@
 param ()
 
 BeforeDiscovery {
+    $setupActions = @(
+        @{ Action = 'Install' }
+        @{ Action = 'Repair' }
+        @{ Action = 'Uninstall' }
+    )
+
     $setupCases = @(
         @{
             Installed = $false
@@ -393,6 +399,24 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         $null = { $script:mockSetup.Test() } |
                             Should-Throw -ExceptionMessage '*Media unavailable*'
                     }
+                }
+            }
+
+            Context 'When the installation media returns no product version' {
+                BeforeAll {
+                    Mock -CommandName Get-FileProductVersion
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration
+                }
+
+                It 'Should stop before comparing the installed version' {
+                    InModuleScope -ScriptBlock {
+                        $expectedMessage = $script:mockSetup.localizedData.CannotDetermineMediaVersion -f $script:mockSetup.MediaPath
+
+                        Set-StrictMode -Version 1.0
+                        $null = { $script:mockSetup.Test() } | Should-Throw -ExceptionMessage ("*{0}*" -f $expectedMessage)
+                    }
+
+                    Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
                 }
             }
 
@@ -934,10 +958,16 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When setup discovery fails' -Tag 'Lifecycle' {
+    Context 'When setup discovery fails before <Action>' -Tag 'Lifecycle' -ForEach $setupActions {
         BeforeAll {
             & $initializeMockSetup
 
+            InModuleScope -Parameters @{ Action = $Action } -ScriptBlock {
+                $script:mockSetup.Action = $Action
+                $script:mockSetup.ForceRestart = $true
+            }
+
+            Mock -CommandName Set-DscMachineRebootRequired
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 throw 'Access denied'
             }
@@ -952,6 +982,48 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 
                 $script:mockSetupChanges.Count | Should-Be 0
             }
+
+            Should-NotInvoke -CommandName Set-DscMachineRebootRequired
+        }
+    }
+
+    Context 'When the installed version is invalid for a requested upgrade' -Tag 'Lifecycle' {
+        BeforeAll {
+            & $initializeMockSetup
+
+            InModuleScope -ScriptBlock {
+                $script:mockSetup.VersionUpgrade = $true
+                $script:mockSetup.ForceRestart = $true
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return @{
+                    InstanceName   = 'SSRS'
+                    InstallFolder  = 'C:\Program Files\SSRS'
+                    ProductVersion = 'unknown'
+                }
+            }
+
+            Mock -CommandName Get-FileProductVersion -MockWith {
+                return [System.Version] '16.0.1000'
+            }
+
+            Mock -CommandName Set-DscMachineRebootRequired
+        }
+
+        It 'Should stop Set before modifying the installation' {
+            InModuleScope -ScriptBlock {
+                $expectedMessage = $script:mockSetup.localizedData.CannotDetermineProductVersion -f 'SSRS'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockSetup.Set() } | Should-Throw
+
+                $failure.Exception.Message | Should-MatchString ([System.Text.RegularExpressions.Regex]::Escape($expectedMessage))
+
+                $script:mockSetupChanges.Count | Should-Be 0
+            }
+
+            Should-NotInvoke -CommandName Set-DscMachineRebootRequired
         }
     }
 }

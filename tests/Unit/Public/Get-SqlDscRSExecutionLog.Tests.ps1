@@ -5,13 +5,73 @@ Describe 'Get-SqlDscRSExecutionLog' {
     Context 'When Get-SqlDscRSConfiguration fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
+
+            Mock -CommandName Invoke-SqlDscQuery
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
+
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
+        }
+    }
+
+    BeforeDiscovery {
+        $incompleteDatabaseSettings = @(
+            @{ DatabaseServerName = ''; DatabaseName = 'ReportServer'; MissingProperty = 'DatabaseServerName' }
+            @{ DatabaseServerName = 'localhost'; DatabaseName = ''; MissingProperty = 'DatabaseName' }
+        )
+    }
+
+    Context 'When the configuration has no <MissingProperty>' -ForEach $incompleteDatabaseSettings {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                return @{
+                    DatabaseServerName = $DatabaseServerName
+                    DatabaseName       = $DatabaseName
+                }
+            }
+
+            Mock -CommandName Invoke-SqlDscQuery
+        }
+
+        It 'Should report incomplete database settings without querying the log' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRSEL0002,Get-SqlDscRSExecutionLog'
+            $result.Continued | Should-BeTrue
+
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }
     }
 

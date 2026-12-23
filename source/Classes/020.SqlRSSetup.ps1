@@ -273,7 +273,7 @@ class SqlRSSetup : ResourceBase
                     New-InvalidOperationException -Message $message -ErrorRecord $_
                 }
 
-                if ([System.String]::IsNullOrEmpty($currentState.EditionId))
+                if ($null -eq $currentState -or [System.String]::IsNullOrWhiteSpace($currentState.EditionId))
                 {
                     New-InvalidResultException -Message (
                         $this.localizedData.CannotDetermineEdition -f $this.InstanceName
@@ -320,41 +320,45 @@ class SqlRSSetup : ResourceBase
                     New-InvalidOperationException -Message $message -ErrorRecord $_
                 }
 
-                if ($fileVersion)
+                if ($null -eq $fileVersion)
                 {
-                    $currentState = $null
+                    New-InvalidResultException -Message (
+                        $this.localizedData.CannotDetermineMediaVersion -f $this.MediaPath
+                    )
+                }
 
-                    try
-                    {
-                        $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -RegistryOnly -ErrorAction 'Stop'
-                    }
-                    catch
-                    {
-                        $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
-                        New-InvalidOperationException -Message $message -ErrorRecord $_
-                    }
+                $currentState = $null
 
-                    if ([System.String]::IsNullOrEmpty($currentState.ProductVersion))
-                    {
-                        New-InvalidResultException -Message (
-                            $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
+                try
+                {
+                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -RegistryOnly -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
+
+                $installedVersion = $null
+
+                if ($null -eq $currentState -or -not [System.Version]::TryParse($currentState.ProductVersion, [ref] $installedVersion))
+                {
+                    New-InvalidResultException -Message (
+                        $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
+                    )
+                }
+
+                if ($installedVersion -lt $fileVersion)
+                {
+                    $inDesiredState = $false
+
+                    Write-Verbose -Message (
+                        $this.localizedData.NotDesiredProductVersion -f @(
+                            $fileVersion.ToString(),
+                            $this.InstanceName,
+                            $installedVersion.ToString()
                         )
-                    }
-
-                    $installedVersion = [System.Version] $currentState.ProductVersion
-
-                    if ($installedVersion -lt $fileVersion)
-                    {
-                        $inDesiredState = $false
-
-                        Write-Verbose -Message (
-                            $this.localizedData.NotDesiredProductVersion -f @(
-                                $fileVersion.ToString(),
-                                $this.InstanceName,
-                                $installedVersion.ToString()
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }

@@ -5,13 +5,40 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
     Context 'When Get-SqlDscInstalledInstance fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
+
+            Mock -CommandName Get-RegistryPropertyValue
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
+
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
     }
 
@@ -346,17 +373,20 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
     }
 
     Context 'When no instances are found' {
-        Context 'When no instance name is specified' {
+        Context 'When the Instance Names key is absent' {
             BeforeAll {
-                Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
-                    return @()
+                Mock -CommandName Get-ChildItem -MockWith {
+                    throw [System.Management.Automation.ItemNotFoundException]::new()
                 }
+
+                Mock -CommandName Get-RegistryPropertyValue
             }
 
-            It 'Should return an empty array' {
-                $result = Get-SqlDscRSSetupConfiguration
+            It 'Should return no configuration without reporting a failure' {
+                $result = Get-SqlDscRSSetupConfiguration -ErrorAction 'Stop'
 
-                $result | Should-BeFalsy
+                $result | Should-BeNull
+                Should-NotInvoke -CommandName Get-RegistryPropertyValue
             }
         }
 
@@ -440,6 +470,71 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
                 Should-Throw -ExceptionMessage 'Access denied'
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-CimInstance
+        }
+    }
+
+    Context 'When an instance registry read fails before another instance' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @(
+                    @{ InstanceName = 'SSRS'; InstanceId = 'SSRS' }
+                    @{ InstanceName = 'PBIRS'; InstanceId = 'PBIRS' }
+                )
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            } -ParameterFilter {
+                $Path -like '*\SSRS\*'
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 'C:\PBIRS'
+            } -ParameterFilter {
+                $Path -like '*\PBIRS\*' -and $Name -eq 'InstallRootDirectory'
+            }
+
+            Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should report the first read error and return the next configuration' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSSetupConfiguration -RegistryOnly }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0].InstanceName | Should-Be 'PBIRS'
+            $result.Output[0].InstallFolder | Should-Be 'C:\PBIRS'
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Path -like '*\SSRS\*'
+            }
+            Should-NotInvoke -CommandName Get-CimInstance
+        }
+
+        It 'Should stop before the next instance with ErrorAction Stop' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
+
+            Should-NotInvoke -CommandName Get-RegistryPropertyValue -ParameterFilter {
+                $Path -like '*\PBIRS\*'
+            }
             Should-NotInvoke -CommandName Get-CimInstance
         }
     }

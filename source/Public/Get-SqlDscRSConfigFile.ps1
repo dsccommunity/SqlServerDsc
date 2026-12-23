@@ -135,7 +135,7 @@ function Get-SqlDscRSConfigFile
 
                 try
                 {
-                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
                 }
                 catch
                 {
@@ -153,7 +153,7 @@ function Get-SqlDscRSConfigFile
                     $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ([System.String]::IsNullOrEmpty($setupConfiguration.ConfigFilePath))
+                if ([System.String]::IsNullOrWhiteSpace($setupConfiguration.ConfigFilePath))
                 {
                     $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_ConfigFilePathNotFound -f $InstanceName
 
@@ -171,7 +171,7 @@ function Get-SqlDscRSConfigFile
             {
                 Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfigFile_GettingConfigFile -f $SetupConfiguration.InstanceName)
 
-                if ([System.String]::IsNullOrEmpty($SetupConfiguration.ConfigFilePath))
+                if ([System.String]::IsNullOrWhiteSpace($SetupConfiguration.ConfigFilePath))
                 {
                     $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_ConfigFilePathNotFound -f $SetupConfiguration.InstanceName
 

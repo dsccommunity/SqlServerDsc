@@ -13,7 +13,8 @@
         provider through CIM for edition and SharePoint integration information.
 
         When no InstanceName is specified, it returns configuration information for all
-        installed Reporting Services instances.
+        installed Reporting Services instances. Missing registry metadata is returned
+        as null.
 
     .PARAMETER InstanceName
         Specifies the instance name to return configuration information for.
@@ -105,6 +106,20 @@ function Get-SqlDscRSSetupConfiguration
         $PSCmdlet.ThrowTerminatingError($_)
     }
 
+    if (-not $instances)
+    {
+        if ($PSBoundParameters.ContainsKey('InstanceName'))
+        {
+            Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSetupConfiguration_InstanceNotFound -f $InstanceName)
+        }
+        else
+        {
+            Write-Verbose -Message $script:localizedData.Get_SqlDscRSSetupConfiguration_NoInstancesFound
+        }
+
+        return
+    }
+
     $registryValues = [ordered] @{
         Setup                        = @('InstallRootDirectory', 'SQLPath', 'ServiceName', 'RSVirtualRootServer', 'RsConfigFilePath')
         CPE                          = @('ErrorDumpDir', 'CustomerFeedback', 'EnableErrorReporting')
@@ -194,18 +209,6 @@ function Get-SqlDscRSSetupConfiguration
         }
 
         $reportingServicesInstances += $returnObject
-    }
-
-    if ($reportingServicesInstances.Count -eq 0)
-    {
-        if ($PSBoundParameters.ContainsKey('InstanceName'))
-        {
-            Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSetupConfiguration_InstanceNotFound -f $InstanceName)
-        }
-        else
-        {
-            Write-Verbose -Message $script:localizedData.Get_SqlDscRSSetupConfiguration_NoInstancesFound
-        }
     }
 
     return $reportingServicesInstances

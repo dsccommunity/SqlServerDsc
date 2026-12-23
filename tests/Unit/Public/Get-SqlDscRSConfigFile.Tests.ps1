@@ -19,13 +19,40 @@ Describe 'Get-SqlDscRSConfigFile' {
     Context 'When Get-SqlDscRSSetupConfiguration fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
+
+            Mock -CommandName Get-Content
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfigFile -InstanceName 'SSRS' }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+
+            Should-NotInvoke -CommandName Get-Content
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscRSConfigFile -InstanceName 'SSRS' -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
+
+            Should-NotInvoke -CommandName Get-Content
         }
     }
 

@@ -5,13 +5,34 @@ Describe 'Get-SqlDscRSConfiguration' {
     Context 'When Get-SqlDscRSSetupConfiguration fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfiguration -InstanceName 'SSRS' }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should pass the original exception to a guarded caller' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
         }
     }
 
@@ -232,6 +253,27 @@ Describe 'Get-SqlDscRSConfiguration' {
 
         It 'Should throw a terminating error' {
             $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+        }
+    }
+
+    Context 'When the registry returns an invalid CurrentVersion' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return @{ CurrentVersion = 'unknown' }
+            }
+
+            Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should stop before querying the report server provider' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRSCD0002,Get-SqlDscRSConfiguration'
+            $result.Continued | Should-BeTrue
+
+            Should-NotInvoke -CommandName Get-CimInstance
         }
     }
 

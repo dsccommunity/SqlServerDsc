@@ -2,16 +2,55 @@
 param ()
 
 Describe 'Get-SqlDscRSLogPath' {
-    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+    Context 'When a piped configuration lookup fails before another instance' {
         BeforeAll {
+            $configurations = @(
+                [PSCustomObject] @{ InstanceName = 'SSRS' }
+                [PSCustomObject] @{ InstanceName = 'PBIRS' }
+            )
+
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                throw 'Lookup failed'
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            } -ParameterFilter {
+                $InstanceName -eq 'SSRS'
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return @{ ErrorDumpDirectory = 'C:\PBIRS\LogFiles' }
+            } -ParameterFilter {
+                $InstanceName -eq 'PBIRS' -and $RegistryOnly
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSLogPath -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should preserve the read error and return the next instance log path' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { $configurations | Get-SqlDscRSLogPath }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-Be 'C:\PBIRS\LogFiles'
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should stop before the next instance with ErrorAction Stop' {
+            $failure = $null
+            $result = $null
+
+            try
+            {
+                $result = $configurations | Get-SqlDscRSLogPath -ErrorAction 'Stop'
+            }
+            catch [System.UnauthorizedAccessException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should-Be 'Access denied'
+            $result | Should-BeNull
+
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration -ParameterFilter {
+                $InstanceName -eq 'PBIRS'
+            }
         }
     }
 
@@ -87,7 +126,7 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSLogPath -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0001*'
+            $null = { Get-SqlDscRSLogPath -InstanceName 'NonExistent' -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0001*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
@@ -106,7 +145,7 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSLogPath -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0002*'
+            $null = { Get-SqlDscRSLogPath -InstanceName 'SSRS' -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'GSRSLP0002*'
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
