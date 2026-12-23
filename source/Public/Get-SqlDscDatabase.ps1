@@ -182,6 +182,6 @@ function Get-SqlDscDatabase
             $refreshedDatabases.Add($database)
         }
 
-        return $refreshedDatabases
+        return $refreshedDatabases.ToArray()
     }
 }
