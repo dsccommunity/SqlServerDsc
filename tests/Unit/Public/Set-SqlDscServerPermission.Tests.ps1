@@ -132,19 +132,199 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         }
     }
 
-    Context 'When denying a permission fails' {
+    Context 'When reconciling multiple permission states' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
-            Mock -CommandName Get-SqlDscServerPermission
-            Mock -CommandName Deny-SqlDscServerPermission -MockWith {
-                throw 'Lookup failed'
+            $mockCurrentPermission = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
+            $mockCurrentPermission.PermissionState = 'Grant'
+            $mockCurrentPermission.PermissionType.ControlServer = $true
+            $permissionParameters = @{
+                Grant          = 'ConnectSql'
+                GrantWithGrant = 'AlterAnyEndpoint'
+                Deny           = 'ViewServerState'
+                Force          = $true
+            }
+            $orderedPermissions = @('ControlServer', 'ConnectSql', 'AlterAnyEndpoint', 'ViewServerState')
+            $mockMutations = [System.Collections.Generic.List[string]]::new()
+            $recordMutation = {
+                $mockMutations.Add("$($Login.Name)$($ServerRole.Name) $Permission")
+            }
+
+            Mock -CommandName Get-SqlDscServerPermission -MockWith { return $mockCurrentPermission }
+            Mock -CommandName Revoke-SqlDscServerPermission -MockWith $recordMutation
+            Mock -CommandName Grant-SqlDscServerPermission -MockWith $recordMutation
+            Mock -CommandName Deny-SqlDscServerPermission -MockWith $recordMutation
+        }
+
+        BeforeEach {
+            $mockMutations.Clear()
+        }
+
+        Context 'When all operations succeed' {
+            It 'Should revoke before granting, granting with grant option, and denying' {
+                Set-SqlDscServerPermission -Login $mockLogin @permissionParameters
+
+                $mockMutations | Should-BeCollection @(
+                    'Operator ControlServer'
+                    'Operator ConnectSql'
+                    'Operator AlterAnyEndpoint'
+                    'Operator ViewServerState'
+                )
+                Should-Invoke -CommandName Revoke-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Permission -contains 'ControlServer' -and -not $WithGrant
+                }
+                Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Permission -contains 'ConnectSql' -and -not $WithGrant
+                }
+                Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Permission -contains 'AlterAnyEndpoint' -and $WithGrant
+                }
+                Should-Invoke -CommandName Deny-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Permission -contains 'ViewServerState'
+                }
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        Context 'When the current permissions match the requested state' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscServerPermission -MockWith {
+                    $desiredState = @{
+                        Grant          = 'ConnectSql'
+                        GrantWithGrant = 'AlterAnyEndpoint'
+                        Deny           = 'ViewServerState'
+                    }
+
+                    foreach ($state in $desiredState.Keys)
+                    {
+                        $permissionInfo = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
+                        $permissionInfo.PermissionState = $state
+                        $permissionInfo.PermissionType.($desiredState[$state]) = $true
+                        $permissionInfo
+                    }
+                }
+            }
+
+            It 'Should make no changes' {
+                Set-SqlDscServerPermission -Login $mockLogin @permissionParameters
+
+                Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+                Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+                Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            }
+        }
+
+        BeforeDiscovery {
+            $mutationFailureCases = @(
+                @{
+                    Operation         = 'revoke'
+                    MutationCommand   = 'Revoke-SqlDscServerPermission'
+                    FailedPermission  = 'ControlServer'
+                    ErrorId           = 'RSDSP0001'
+                    PrincipalType     = [Microsoft.SqlServer.Management.Smo.Login]
+                    NonTerminating    = $false
+                }
+                @{
+                    Operation         = 'grant'
+                    MutationCommand   = 'Grant-SqlDscServerPermission'
+                    FailedPermission  = 'ConnectSql'
+                    ErrorId           = 'GSDSP0001'
+                    PrincipalType     = [Microsoft.SqlServer.Management.Smo.Login]
+                    NonTerminating    = $true
+                }
+                @{
+                    Operation         = 'grant with grant option'
+                    MutationCommand   = 'Grant-SqlDscServerPermission'
+                    FailedPermission  = 'AlterAnyEndpoint'
+                    ErrorId           = 'GSDSP0001'
+                    PrincipalType     = [Microsoft.SqlServer.Management.Smo.ServerRole]
+                    NonTerminating    = $false
+                }
+                @{
+                    Operation         = 'deny'
+                    MutationCommand   = 'Deny-SqlDscServerPermission'
+                    FailedPermission  = 'ViewServerState'
+                    ErrorId           = 'DSDSP0001'
+                    PrincipalType     = [Microsoft.SqlServer.Management.Smo.ServerRole]
+                    NonTerminating    = $true
+                }
+            )
+        }
+
+        Context 'When the <Operation> mutation fails' -ForEach $mutationFailureCases {
+            BeforeAll {
+                $principals = @(
+                    $PrincipalType::new($mockServer, 'Operator')
+                    $PrincipalType::new($mockServer, 'Reader')
+                )
+                $mockCause = [System.UnauthorizedAccessException]::new('Permission mutation failed')
+                $mockException = [System.InvalidOperationException]::new('Unable to change permission', $mockCause)
+                $mockFailure = [System.Management.Automation.ErrorRecord]::new(
+                    $mockException, $ErrorId, 'InvalidOperation', 'Operator'
+                )
+                $lastPermissionIndex = [System.Array]::IndexOf($orderedPermissions, $FailedPermission)
+                $operatorMutations = @($orderedPermissions[0..$lastPermissionIndex] |
+                    ForEach-Object -Process { "Operator $_" })
+                $readerMutations = $orderedPermissions | ForEach-Object -Process { "Reader $_" }
+
+                Mock -CommandName $MutationCommand -ParameterFilter {
+                    ($Login.Name -eq 'Operator' -or $ServerRole.Name -eq 'Operator') -and $Permission -contains $FailedPermission
+                } -MockWith {
+                    $mockMutations.Add("Operator $Permission")
+
+                    if ($NonTerminating)
+                    {
+                        # Make Write-Error honor the error action passed to the mocked command.
+                        if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                        {
+                            $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                        }
+
+                        Write-Error -ErrorRecord $mockFailure
+                        return
+                    }
+
+                    throw $mockFailure
+                }
+            }
+
+            It 'Should report the failure and reconcile the next principal' {
+                $permissionOutput = @(
+                    $principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'SilentlyContinue' -ErrorVariable permissionErrors
+                )
+
+                $permissionOutput.Count | Should-Be 0
+                # ErrorVariable also captures errors handled inside the command and its mocks.
+                $reportedErrors = @($permissionErrors | Where-Object -FilterScript {
+                    $_.InvocationInfo.MyCommand.Name -eq 'Set-SqlDscServerPermission'
+                })
+                $reportedErrors.Count | Should-Be 1
+                ($reportedErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+                $reportedErrors[0].TargetObject | Should-Be 'Operator'
+                [System.Object]::ReferenceEquals($reportedErrors[0].Exception.InnerException, $mockCause) | Should-BeTrue
+                $mockMutations | Should-BeCollection ($operatorMutations + $readerMutations)
+            }
+
+            It 'Should let a typed catch handle the failure and skip remaining mutations with ErrorAction Stop' {
+                $permissionError = $null
+                $permissionOutput = [System.Collections.Generic.List[object]]::new()
+
+                try
+                {
+                    $principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $permissionOutput.Add($_) }
+                }
+                catch [System.InvalidOperationException]
+                {
+                    $permissionError = $_
+                }
+
+                ($permissionError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+                $permissionError.TargetObject | Should-Be 'Operator'
+                [System.Object]::ReferenceEquals($permissionError.Exception.InnerException, $mockCause) | Should-BeTrue
+                $permissionOutput.Count | Should-Be 0
+                $mockMutations | Should-BeCollection $operatorMutations
+            }
         }
     }
 

@@ -2153,6 +2153,62 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
         }
     }
 
+    Context 'When a grant reports a non-terminating error' {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscLogin -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
+            }
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Grant-SqlDscServerPermission -ParameterFilter { -not $WithGrant } -MockWith {
+                # Make Write-Error honor the error action passed to the mocked command.
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                }
+
+                Write-Error -Message 'Grant was refused' -ErrorId 'GrantRefused' -Category 'PermissionDenied'
+            }
+            Mock -CommandName Deny-SqlDscServerPermission
+        }
+
+        It 'Should report the grant failure and skip the remaining changes' {
+            InModuleScope -ScriptBlock {
+                $mockParameters = @{
+                    PermissionToInclude = [ServerPermission[]] @(
+                        [ServerPermission] @{
+                            State      = 'Grant'
+                            Permission = 'ConnectSql'
+                        }
+                        [ServerPermission] @{
+                            State      = 'GrantWithGrant'
+                            Permission = 'AlterAnyEndpoint'
+                        }
+                        [ServerPermission] @{
+                            State      = 'Deny'
+                            Permission = 'ViewServerState'
+                        }
+                    )
+                }
+                $expectedMessage = $script:mockPermissionResource.localizedData.FailedToSetPermission -f
+                    $script:mockPermissionResource.Name
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Modify($mockParameters) } |
+                    Should-Throw -ExceptionMessage ('*{0}*Grant was refused*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
+            }
+
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                -not $WithGrant -and $Permission -contains 'ConnectSql'
+            }
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission -ParameterFilter { $WithGrant }
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+        }
+    }
+
     Context 'When Grant/Deny/Revoke commands fail to change permission' {
         Context 'When granting permissions' {
             BeforeAll {

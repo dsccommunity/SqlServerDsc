@@ -85,7 +85,8 @@
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
         where the permissions will be set.
-        The command stops if the permission change fails.
+        A failed permission change stops further changes for that principal.
+        By default, the command continues with the next principal in the pipeline.
 
         > [!IMPORTANT]
         > This command only modifies permission categories that are explicitly specified.
@@ -296,7 +297,8 @@ function Set-SqlDscServerPermission
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+            return
         }
     }
 }
