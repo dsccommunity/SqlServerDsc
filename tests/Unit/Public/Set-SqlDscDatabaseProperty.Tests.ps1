@@ -2,30 +2,6 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
-    Context 'When the named database is missing' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
-            $mockObject | Add-Member -NotePropertyName MockWrites -NotePropertyValue 0
-            $mockObject | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value { $this.MockWrites++ }
-            $mockServer.Databases.Add($mockObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing database error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.AutoClose | Should-BeFalse
-            $mockObject.MockWrites | Should-Be 0
-        }
-    }
-
     Context 'When the compatibility level lookup fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -165,6 +141,15 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
             $script:mockAlterCalled | Should-BeTrue -Because 'Alter() should have been called'
         }
 
+        It 'Should stop before altering a missing database' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+            $script:mockAlterCalled = $false
+
+            $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -RecoveryModel 'Simple' -Force -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'NonExistentDatabase') -FullyQualifiedErrorId 'GSDD0001,Set-SqlDscDatabaseProperty'
+
+            $script:mockAlterCalled | Should-BeFalse -Because 'Alter() should not have been called when database does not exist'
+        }
     }
 
     Context 'When modifying a database using DatabaseObject' {

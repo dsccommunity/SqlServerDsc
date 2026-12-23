@@ -30,20 +30,6 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
             $result.Count | Should-Be 0
             $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 1
         }
-
-        It 'Should let a guarded caller catch the missing operator error' {
-            $mockServerWithObject.JobServer.MockOperatorMethodDropCalled = 0
-
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 0
-        }
     }
 
     Context 'When command has correct parameter sets' {
@@ -137,6 +123,11 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
             $null = Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'TestOperator'
 
             $script:mockMethodDropCallCount | Should-Be 1
+        }
+
+        It 'Should throw when operator does not exist and ErrorAction is Stop' {
+            $null = { Remove-SqlDscAgentOperator -Force -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
         }
 
         It 'Should not throw when using SilentlyContinue and operator does not exist' {

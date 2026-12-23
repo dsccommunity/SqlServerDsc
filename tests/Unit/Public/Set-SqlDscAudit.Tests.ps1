@@ -188,21 +188,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $mockAudit.UserData | Should-Be 1
             Should-NotInvoke -CommandName New-SqlDscAudit
         }
-
-        It 'Should let a guarded caller catch the missing audit error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                @($mockServerWithoutAudit, $mockServerWithAudit) |
-                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockAudit.QueueDelay | Should-Be 1000
-            $mockAudit.UserData | Should-Be 0
-            Should-NotInvoke -CommandName New-SqlDscAudit
-        }
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(

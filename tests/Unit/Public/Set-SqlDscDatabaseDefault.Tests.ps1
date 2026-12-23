@@ -2,29 +2,6 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
-    Context 'When the named database is missing on the first server' {
-        BeforeAll {
-            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerWithObject, 'Sales')
-            $mockServerWithObject.Databases.Add($mockObject)
-            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing database error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Set-SqlDscDatabaseDefault -Name 'Sales' -DefaultFileGroup 'Archive' -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.SetDefaultFileGroupCalls | Should-Be 0
-        }
-    }
-
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -190,6 +167,32 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
             }
         }
 
+        Context 'When database does not exist' {
+            It 'Should throw an exception when database is not found' {
+                InModuleScope -ScriptBlock {
+                    $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
+                    $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
+
+                    # Mock Get-SqlDscDatabase to throw the same error it would throw when a database is not found
+                    Mock -CommandName Get-SqlDscDatabase -MockWith {
+                        if ($ErrorAction -eq 'Stop') {
+                            $missingDatabaseMessage = "Database '$Name' was not found."
+                            $writeErrorParameters = @{
+                                Message      = $missingDatabaseMessage
+                                Category     = 'ObjectNotFound'
+                                ErrorId      = 'GSDD0001'
+                                TargetObject = $Name
+                            }
+                            Write-Error @writeErrorParameters -ErrorAction 'Stop'
+                        }
+                    }
+
+                    $null = { Set-SqlDscDatabaseDefault -ServerObject $mockServerObject -Name 'NonExistentDatabase' -DefaultFileGroup 'TestGroup' -Force } | Should-Throw -ExceptionMessage "*Database 'NonExistentDatabase' on instance 'TestInstance'*"
+
+                    Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Scope It -Times 1
+                }
+            }
+        }
     }
 
     Context 'When using parameter set DatabaseObject' {

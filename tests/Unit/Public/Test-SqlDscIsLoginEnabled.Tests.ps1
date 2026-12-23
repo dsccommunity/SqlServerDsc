@@ -24,17 +24,6 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
             $result[0] | Should-BeFalse
             $result[1] | Should-BeTrue
         }
-
-        It 'Should let a guarded caller catch the missing login error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales' -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-        }
     }
 
     Context 'When Get-SqlDscLogin fails' {

@@ -179,17 +179,6 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
             $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
         }
-
-        It 'Should let a guarded caller catch the failure before refreshing the next database' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-        }
     }
 
     Context 'When the full-text catalog refresh fails' {

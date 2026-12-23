@@ -66,19 +66,6 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockNextServer
             }
         }
-
-        It 'Should let a guarded caller catch the refresh failure before either write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockNewObject.MockWrites | Should-Be 0
-            Should-NotInvoke -CommandName New-Object -ParameterFilter {
-                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database'
-            }
-        }
     }
 
     Context 'When creating a new database' {

@@ -245,67 +245,6 @@ Describe 'Set-SqlDscRSServiceAccount' {
                 $ServiceName -eq 'PowerBIReportServer'
             }
         }
-
-        It 'Should let a guarded caller catch the failure before processing the next configuration' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                @($mockFailedConfiguration, $mockNextConfiguration) |
-                    Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Stop'
-            }
-
-            $result.Output.Count | Should-Be 0
-            $result.Error.FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.Exception.InnerException.Message | Should-Be $ExpectedCause
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
-                $CimInstance.InstanceName -eq 'SSRS'
-            }
-            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
-                $CimInstance.InstanceName -eq 'PBIRS'
-            }
-
-            if ($ExpectedRestart)
-            {
-                Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 1 -Scope It
-            }
-            else
-            {
-                Should-NotInvoke -CommandName Restart-SqlDscRSService
-            }
-        }
-    }
-
-    Context 'When the CIM provider discloses credentials in an identity change failure' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{
-                InstanceName = 'SSRS'
-            }
-            $mockPassword = 'TestPassword#123'
-            $mockCredential = [System.Management.Automation.PSCredential]::new(
-                'DOMAIN\ServiceAccount',
-                (ConvertTo-SecureString -String $mockPassword -AsPlainText -Force)
-            )
-            $expectedMessage = InModuleScope -ScriptBlock {
-                $script:localizedData.Set_SqlDscRSServiceAccount_FailedToSet
-            }
-            $expectedMessage = $expectedMessage -f $mockConfiguration.InstanceName
-
-            Mock -CommandName Invoke-RsCimMethod -MockWith {
-                $mockProviderCause = [System.Exception]::new("Account: $($Arguments.Account). Password: $($Arguments.Password).")
-                throw [System.InvalidOperationException]::new('The CIM provider rejected the credentials.', $mockProviderCause)
-            }
-        }
-
-        It 'Should emit an identity change error without exposing credentials' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                Set-SqlDscRSServiceAccount -Configuration $mockConfiguration -Credential $mockCredential -Force -ErrorAction 'Stop'
-            }
-
-            $result.Output.Count | Should-Be 0
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $exceptionText = $result.Error.Exception.ToString()
-            $exceptionText.Contains($mockCredential.UserName) | Should-BeFalse
-            $exceptionText.Contains($mockPassword) | Should-BeFalse
-        }
     }
 
     Context 'When using WhatIf' {

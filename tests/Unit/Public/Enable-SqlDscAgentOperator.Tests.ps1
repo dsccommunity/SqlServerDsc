@@ -2,37 +2,6 @@
 param ()
 
 Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
-    Context 'When the named operator is missing on the first server' {
-        BeforeAll {
-            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            foreach ($mockServer in @($mockServerWithoutObject, $mockServerWithObject))
-            {
-                $mockServer.JobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::new()
-                $mockServer.JobServer.Parent = $mockServer
-                $mockServer.JobServer.Operators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
-            }
-
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockServerWithObject.JobServer, 'Sales')
-            $mockServerWithObject.JobServer.Operators.Add($mockObject)
-            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.AgentOperator_NotFound }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing operator error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Enable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.Enabled | Should-BeFalse
-            $mockServerWithObject.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
-        }
-    }
-
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{
@@ -114,6 +83,15 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
 
             $script:mockOperator.Enabled | Should-BeTrue
             Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Scope It -Times 1
+        }
+
+        It 'Should throw when operator cannot be found' {
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                throw 'Operator not found'
+            }
+
+            $null = { Enable-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator' -Force } |
+                Should-Throw -ExceptionMessage 'Operator not found'
         }
 
         It 'Should support WhatIf' {

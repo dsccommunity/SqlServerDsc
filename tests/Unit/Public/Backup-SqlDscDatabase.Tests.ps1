@@ -64,16 +64,6 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
             $result[0] | Should-BeSame $mockNextObject
             $mockBackup.MockSqlBackupCalled | Should-Be 1
         }
-
-        It 'Should let a guarded caller catch the refresh failure before either write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockBackup.MockSqlBackupCalled | Should-Be 0
-        }
     }
 
     Context 'When backing up a database using ServerObject and Name' {

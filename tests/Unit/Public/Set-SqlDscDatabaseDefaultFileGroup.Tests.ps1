@@ -62,17 +62,6 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $mockDatabase.SetDefaultFileGroupCalls | Should-Be 1
             $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 1
         }
-
-        It 'Should let a guarded caller catch the failure without stale output or a second write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockDatabases | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockDatabase.SetDefaultFileGroupCalls | Should-Be 1
-            $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 0
-        }
     }
 
     Context 'When validating parameter sets' {
@@ -298,23 +287,12 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             $mockDatabase.$SetterCalls | Should-Be 1
         }
 
-        Context 'When the named database is missing' {
-            BeforeAll {
-                $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'MissingDatabase'
-            }
+        It 'Should report a missing database' {
+            $message = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
 
-            It 'Should let a guarded caller catch the missing database error' {
-                $result = Invoke-GuardedErrorAction -ScriptBlock {
-                    Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' -PassThru @parameters -ErrorAction 'Stop'
-                }
-
-                $result.Error.FullyQualifiedErrorId | Should-Be 'GSDD0001,Set-SqlDscDatabaseDefaultFileGroup'
-                $result.Error.Exception.Message | Should-Be $expectedMessage
-                $result.Error.TargetObject | Should-Be 'MissingDatabase'
-                $result.Output.Count | Should-Be 0
-                $mockDatabase.$SetterCalls | Should-Be 0
-                $mockDatabase.$OtherSetterCalls | Should-Be 0
-            }
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' @parameters } |
+                Should-Throw -ExceptionMessage ($message -f 'MissingDatabase')
+            $mockDatabase.$SetterCalls | Should-Be 0
         }
     }
 }

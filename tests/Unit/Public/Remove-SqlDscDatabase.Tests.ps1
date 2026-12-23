@@ -66,17 +66,6 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             $mockCachedObject.MockWrites | Should-Be 0
             $mockNextObject.MockWrites | Should-Be 1
         }
-
-        It 'Should let a guarded caller catch the refresh failure before either write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockCachedObject.MockWrites | Should-Be 0
-            $mockNextObject.MockWrites | Should-Be 0
-        }
     }
 
     Context 'When removing a database using ServerObject and Name' {

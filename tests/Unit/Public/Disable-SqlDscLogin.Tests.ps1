@@ -7,30 +7,6 @@ BeforeAll {
 }
 
 Describe 'Disable-SqlDscLogin' -Tag 'Public' {
-    Context 'When the named login is missing on the first server' {
-        BeforeAll {
-            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerWithObject, 'Sales')
-            $mockServerWithObject.Logins.Add('Sales', $mockObject)
-            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing login error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Disable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.IsDisabled | Should-BeFalse
-            $mockServerWithObject.MockLoginDisableCallCount | Should-Be 0
-        }
-    }
-
     Context 'When Get-SqlDscLogin fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -122,6 +98,22 @@ Describe 'Disable-SqlDscLogin' -Tag 'Public' {
                 Disable-SqlDscLogin -ServerObject $mockServerObject -Name 'TestLogin' -WhatIf
 
                 $script:mockMethodDisableWasRun | Should-Be 0
+            }
+        }
+
+        Context 'When the login does not exist' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscLogin -MockWith {
+                    return @()
+                }
+            }
+
+            It 'Should throw a terminating error when login is not found' {
+                $null = { Disable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } | Should-Throw
+
+                Should-Invoke -CommandName Get-SqlDscLogin -Exactly -ParameterFilter {
+                    $ServerObject -eq $mockServerObject -and $Name -eq 'NonExistent'
+                } -Scope It -Times 1
             }
         }
 

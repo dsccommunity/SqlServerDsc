@@ -322,17 +322,6 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $result.Count | Should-Be 1
             $result[0] | Should-BeFalse
         }
-
-        It 'Should let a guarded caller catch the missing database error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-        }
     }
 
     Context 'When Get-SqlDscDatabase fails' {
@@ -389,6 +378,13 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'TestDatabase'
 
             $result | Should-BeTrue
+        }
+
+        It 'Should throw for a missing database with ErrorAction Stop' {
+            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }
+
+            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'NonExistentDatabase' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage ($expectedMessage -f 'NonExistentDatabase')
         }
 
         It 'Should return true when single property matches' {

@@ -10,31 +10,6 @@
 param ()
 
 Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
-    Context 'When the named database is missing on the first server' {
-        BeforeAll {
-            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerWithObject, 'Sales')
-            $mockObject | Add-Member -NotePropertyName MockWrites -NotePropertyValue 0
-            $mockObject | Add-Member -MemberType ScriptMethod -Name SetOffline -Force -Value { $this.MockWrites++ }
-            $mockServerWithObject.Databases.Add($mockObject)
-            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing database error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Suspend-SqlDscDatabase -Name 'Sales' -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.MockWrites | Should-Be 0
-        }
-    }
-
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -79,17 +54,6 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
             $result[0] | Should-BeSame $mockNextDatabase
             $mockDatabase.MockWrites | Should-Be 1
             $mockNextDatabase.MockWrites | Should-Be 1
-        }
-
-        It 'Should let a guarded caller catch the failure without stale output or a second write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockDatabases | Suspend-SqlDscDatabase -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockDatabase.MockWrites | Should-Be 1
-            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 

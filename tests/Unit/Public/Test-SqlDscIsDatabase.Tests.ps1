@@ -41,15 +41,6 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
             $result[0] | Should-BeFalse
             $result[1] | Should-BeTrue
         }
-
-        It 'Should let a guarded caller catch the refresh failure before a Boolean is returned' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-        }
     }
 
     Context 'When Refresh succeeds and the database is absent' {

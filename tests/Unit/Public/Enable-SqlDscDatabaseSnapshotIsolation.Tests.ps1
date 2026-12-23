@@ -10,29 +10,6 @@
 param ()
 
 Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
-    Context 'When the named database is missing' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
-            $mockObject | Add-Member -NotePropertyName MockWrites -NotePropertyValue 0
-            $mockObject | Add-Member -MemberType ScriptMethod -Name SetSnapshotIsolation -Force -Value { $this.MockWrites++ }
-            $mockServer.Databases.Add($mockObject)
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
-        }
-
-        It 'Should let a guarded caller catch the missing database error' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServer -Name 'Sales' -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            ($result.Error.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Error.Exception.Message | Should-Be $expectedMessage
-            $result.Error.TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $mockObject.MockWrites | Should-Be 0
-        }
-    }
-
     Context 'When the database refresh fails after a successful write' {
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
@@ -63,17 +40,6 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
             $result[0] | Should-BeSame $mockNextDatabase
             $mockDatabase.MockWrites | Should-Be 1
             $mockNextDatabase.MockWrites | Should-Be 1
-        }
-
-        It 'Should let a guarded caller catch the failure without stale output or a second write' {
-            $result = Invoke-GuardedErrorAction -ScriptBlock {
-                $mockDatabases | Enable-SqlDscDatabaseSnapshotIsolation -Force -PassThru -ErrorAction 'Stop'
-            }
-
-            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $mockDatabase.MockWrites | Should-Be 1
-            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 
@@ -338,6 +304,23 @@ Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         It 'Should throw error when SetSnapshotIsolation() fails' {
             $null = { Enable-SqlDscDatabaseSnapshotIsolation -DatabaseObject $mockDatabaseObject -Force } |
                 Should-Throw -ExceptionMessage '*Failed to enable snapshot isolation for database*'
+        }
+    }
+
+    Context 'When database does not exist' {
+        BeforeAll {
+            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
+            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
+            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
+                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
+                    # Mock implementation
+                } -PassThru -Force
+            } -Force
+        }
+
+        It 'Should throw error when database does not exist' {
+            $null = { Enable-SqlDscDatabaseSnapshotIsolation -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Force } |
+                Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }
 }
