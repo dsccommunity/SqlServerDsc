@@ -56,13 +56,44 @@ Describe 'Repair-SqlDscServer' -Tag 'Public' {
             Context 'When setup cannot start' {
                 BeforeAll {
                     Mock -CommandName Start-SqlSetupProcess -MockWith {
-                        throw 'Setup failed to start'
+                        throw [System.IO.IOException]::new('Setup failed to start.')
                     } -RemoveParameterValidation 'FilePath'
+
+                    $repairParameters = $mockDefaultParameters.Clone()
+                    $repairParameters.Remove('ErrorAction')
+                    $repairParameters.Force = $true
                 }
 
-                It 'Should propagate the launch failure' {
-                    $null = { Repair-SqlDscServer -Force @mockDefaultParameters } |
-                        Should-Throw -ExceptionMessage 'Setup failed to start'
+                It 'Should report one launch error and let the caller continue by default' {
+                    $result = Invoke-DefaultErrorAction -ScriptBlock { Repair-SqlDscServer @repairParameters }
+
+                    $result.Errors.Count | Should-Be 1
+                    $result.Errors[0].Exception.Message | Should-Be 'Setup failed to start.'
+                    $result.Output.Count | Should-Be 0
+                    $result.Continued | Should-BeTrue
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                }
+
+                It 'Should let a typed catch handle the launch error with ErrorAction Stop' {
+                    $setupError = $null
+                    $setupOutput = [System.Collections.Generic.List[object]]::new()
+                    $callerContinued = $false
+
+                    try
+                    {
+                        Repair-SqlDscServer @repairParameters -ErrorAction 'Stop' |
+                            ForEach-Object -Process { $setupOutput.Add($_) }
+                        $callerContinued = $true
+                    }
+                    catch [System.IO.IOException]
+                    {
+                        $setupError = $_
+                    }
+
+                    $setupError.Exception.Message | Should-Be 'Setup failed to start.'
+                    $setupOutput.Count | Should-Be 0
+                    $callerContinued | Should-BeFalse
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
                 }
             }
 

@@ -73,19 +73,6 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 }
             }
 
-            Context 'When setup cannot start' {
-                BeforeAll {
-                    Mock -CommandName Start-SqlSetupProcess -MockWith {
-                        throw 'Setup failed to start'
-                    } -RemoveParameterValidation 'FilePath'
-                }
-
-                It 'Should propagate the launch failure' {
-                    $null = { Install-SqlDscServer -Force @mockDefaultParameters } |
-                        Should-Throw -ExceptionMessage 'Setup failed to start'
-                }
-            }
-
             Context 'When using parameter Confirm with value $false' {
                 It 'Should call the mock with the correct argument string' {
                     Install-SqlDscServer -Confirm:$false @mockDefaultParameters
@@ -593,6 +580,241 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                     # Return $true if none of the above throw.
                     $true
                 } -Scope It -Times 1
+            }
+        }
+    }
+
+    Context 'When installing with setup validation enabled' {
+        BeforeAll {
+            $mediaPath = Join-Path -Path $TestDrive -ChildPath 'SqlMedia'
+            $null = New-Item -Path $mediaPath -ItemType Directory
+            $null = New-Item -Path $mediaPath -Name 'setup.exe' -ItemType File
+
+            $invalidMediaPath = Join-Path -Path $TestDrive -ChildPath 'InvalidMedia'
+            $null = New-Item -Path $invalidMediaPath -ItemType Directory
+            $null = New-Item -Path $invalidMediaPath -Name 'setup.exe' -ItemType Directory
+
+            $defaultSetupParameters = @{
+                Install              = $true
+                AcceptLicensingTerms = $true
+                MediaPath            = $mediaPath
+                InstanceName         = 'INSTANCE'
+                Features             = @('SqlEngine')
+                SqlSysAdminAccounts  = @('DOMAIN\User')
+                Force                = $true
+            }
+
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Start-SqlSetupProcess -MockWith { return 0 }
+        }
+
+        BeforeDiscovery {
+            $validationFailures = @(
+                @{
+                    Failure = 'conflicting memory options'
+                    ErrorId = 'Parameters'
+                    Options = @{ UseSqlRecommendedMemoryLimits = $true; SqlMinMemory = 100 }
+                }
+                @{
+                    Failure = 'a missing required administrator account for Analysis Services'
+                    ErrorId = 'ARCP0001'
+                    Options = @{ Features = @('SqlEngine', 'AS') }
+                }
+                @{
+                    Failure = 'a feature unsupported by the media version before parameter validation'
+                    ErrorId = 'AF0001'
+                    Options = @{
+                        Features                      = @('SqlEngine', 'RS')
+                        UseSqlRecommendedMemoryLimits = $true
+                        SqlMinMemory                  = 100
+                    }
+                }
+                @{
+                    Failure = 'denied elevation'
+                    ErrorId = 'UserNotElevated'
+                    Options = @{}
+                }
+                @{
+                    Failure = 'missing setup media'
+                    ErrorId = 'ParameterArgumentValidationError'
+                    Options = @{}
+                }
+                @{
+                    Failure = 'a media version read failure'
+                    ErrorId = 'GFV0001'
+                    Options = @{}
+                }
+            )
+        }
+
+        Context 'When validation detects <Failure>' -ForEach $validationFailures {
+            BeforeAll {
+                $setupParameters = $defaultSetupParameters.Clone()
+
+                foreach ($option in $Options.Keys)
+                {
+                    $setupParameters[$option] = $Options[$option]
+                }
+
+                if ($ErrorId -ne 'GFV0001')
+                {
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                    }
+                }
+
+                switch ($ErrorId)
+                {
+                    'UserNotElevated'
+                    {
+                        Mock -CommandName Assert-ElevatedUser -MockWith {
+                            throw [System.Management.Automation.ErrorRecord]::new(
+                                [System.InvalidOperationException]::new('Elevation is required.'),
+                                'UserNotElevated',
+                                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                                'Command parameters'
+                            )
+                        }
+                    }
+                    'ParameterArgumentValidationError'
+                    {
+                        $setupParameters.MediaPath = Join-Path -Path $TestDrive -ChildPath 'MissingMedia'
+                    }
+                    'GFV0001'
+                    {
+                        $setupParameters.MediaPath = $invalidMediaPath
+                    }
+                }
+            }
+
+            It 'Should report only the original error and let the caller continue by default' {
+                $result = Invoke-DefaultErrorAction -ScriptBlock { Install-SqlDscServer @setupParameters }
+
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
+                $result.Output.Count | Should-Be 0
+                $result.Continued | Should-BeTrue
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
+            }
+
+            It 'Should let the caller catch the original error with ErrorAction Stop' {
+                $setupError = $null
+                $setupOutput = [System.Collections.Generic.List[object]]::new()
+                $callerContinued = $false
+
+                try
+                {
+                    Install-SqlDscServer @setupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $setupOutput.Add($_) }
+                    $callerContinued = $true
+                }
+                catch
+                {
+                    $setupError = $_
+                }
+
+                $setupError.FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
+                $setupOutput.Count | Should-Be 0
+                $callerContinued | Should-BeFalse
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
+            }
+        }
+
+        Context 'When setup cannot start' {
+            BeforeAll {
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                }
+                Mock -CommandName Start-SqlSetupProcess -MockWith {
+                    & {
+                        [CmdletBinding()]
+                        param ()
+
+                        $launchError = [System.Management.Automation.ErrorRecord]::new(
+                            [System.IO.IOException]::new('Setup failed to start.'),
+                            'SetupLaunchFailed',
+                            [System.Management.Automation.ErrorCategory]::OpenError,
+                            $null
+                        )
+
+                        $PSCmdlet.ThrowTerminatingError($launchError)
+                    }
+                }
+            }
+
+            It 'Should report one launch error and let the caller continue by default' {
+                $result = Invoke-DefaultErrorAction -ScriptBlock { Install-SqlDscServer @defaultSetupParameters }
+
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
+                $result.Errors[0].Exception.Message | Should-Be 'Setup failed to start.'
+                $result.Output.Count | Should-Be 0
+                $result.Continued | Should-BeTrue
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+
+            It 'Should let a typed catch handle the launch error with ErrorAction Stop' {
+                $setupError = $null
+                $setupOutput = [System.Collections.Generic.List[object]]::new()
+                $callerContinued = $false
+
+                try
+                {
+                    Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $setupOutput.Add($_) }
+                    $callerContinued = $true
+                }
+                catch [System.IO.IOException]
+                {
+                    $setupError = $_
+                }
+
+                $setupError.FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
+                $setupError.Exception.Message | Should-Be 'Setup failed to start.'
+                $setupOutput.Count | Should-Be 0
+                $callerContinued | Should-BeFalse
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When setup completes' {
+            BeforeAll {
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                }
+            }
+
+            It 'Should return no output after a successful installation' {
+                $result = @(Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop')
+
+                $result.Count | Should-Be 0
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+
+            Context 'When a reboot is required' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith { return 3010 }
+                }
+
+                It 'Should warn about the required reboot and return no output' {
+                    $expectedWarning = InModuleScope -ScriptBlock {
+                        '{0} {1}' -f ($script:localizedData.SetupAction_SetupExitMessage -f 3010),
+                            $script:localizedData.SetupAction_SetupSuccessfulRebootRequired
+                    }
+
+                    $warningParameters = @{
+                        ErrorAction     = 'Stop'
+                        WarningAction   = 'SilentlyContinue'
+                        WarningVariable = 'setupWarnings'
+                    }
+
+                    $result = @(Install-SqlDscServer @defaultSetupParameters @warningParameters)
+
+                    $setupWarnings.Count | Should-Be 1
+                    $setupWarnings[0].Message | Should-Be $expectedWarning
+                    $result.Count | Should-Be 0
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                }
             }
         }
     }
