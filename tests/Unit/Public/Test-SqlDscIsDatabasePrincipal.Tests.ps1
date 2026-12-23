@@ -434,36 +434,6 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                     $result | Should-BeFalse
                 }
             }
-
-            Context 'When fixed roles are excluded from evaluation' {
-                BeforeAll {
-                    $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-                    $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'AdventureWorks')
-                    $mockServerObject.Databases.Add($mockDatabase)
-
-                    $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
-                    $mockUsers.Add([Microsoft.SqlServer.Management.Smo.User]::new($mockDatabase, 'Zebes\SamusAran'))
-                    $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
-                    $mockDatabase | Add-Member -NotePropertyName ApplicationRoles -NotePropertyValue @{
-                        MyAppRole = [pscustomobject] @{
-                            Name = 'MyAppRole'
-                        }
-                    }
-
-                    $mockFixedRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'db_datareader')
-                    $mockFixedRole.IsFixedRole = $true
-                    $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
-                    $mockRoles.Add($mockFixedRole)
-                    $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'UserDefinedRole'))
-                    $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
-                }
-
-                It 'Should return $true' {
-                    $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'UserDefinedRole' -ExcludeFixedRoles
-
-                    $result | Should-BeTrue
-                }
-            }
         }
 
         Context 'When the specified principal is a fixed role' {
@@ -513,35 +483,40 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                     $result | Should-BeFalse
                 }
             }
+        }
 
-            Context 'When fixed roles are excluded from evaluation' {
-                BeforeAll {
-                    $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
-                    $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'AdventureWorks')
-                    $mockServerObject.Databases.Add($mockDatabase)
+        Context 'When only user-defined roles are evaluated' {
+            BeforeAll {
+                $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'AdventureWorks')
+                $mockServerObject.Databases.Add($mockDatabase)
 
-                    $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
-                    $mockUsers.Add([Microsoft.SqlServer.Management.Smo.User]::new($mockDatabase, 'Zebes\SamusAran'))
-                    $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
-                    $mockDatabase | Add-Member -NotePropertyName ApplicationRoles -NotePropertyValue @{
-                        MyAppRole = [pscustomobject] @{
-                            Name = 'MyAppRole'
-                        }
-                    }
+                $mockFixedRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'db_datareader')
+                $mockFixedRole.IsFixedRole = $true
+                $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
+                $mockRoles.Add($mockFixedRole)
+                $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'UserDefinedRole'))
+                $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
 
-                    $mockFixedRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'db_datareader')
-                    $mockFixedRole.IsFixedRole = $true
-                    $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
-                    $mockRoles.Add($mockFixedRole)
-                    $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'UserDefinedRole'))
-                    $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
+                $testPrincipalParameters = @{
+                    ServerObject            = $mockServerObject
+                    DatabaseName            = $mockDatabase.Name
+                    ExcludeUsers            = $true
+                    ExcludeApplicationRoles = $true
+                    ExcludeFixedRoles       = $true
                 }
+            }
 
-                It 'Should return $false' {
-                    $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'db_datareader' -ExcludeFixedRoles
+            It 'Should return $true for a user-defined role' {
+                $result = Test-SqlDscIsDatabasePrincipal @testPrincipalParameters -Name 'UserDefinedRole'
 
-                    $result | Should-BeFalse
-                }
+                $result | Should-BeTrue
+            }
+
+            It 'Should return $false for a fixed role' {
+                $result = Test-SqlDscIsDatabasePrincipal @testPrincipalParameters -Name 'db_datareader'
+
+                $result | Should-BeFalse
             }
         }
     }
