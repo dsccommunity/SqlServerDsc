@@ -468,9 +468,8 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
             It 'Should report a query failure without query text and restore both server timeouts' {
                 $mockQueryState.Failure = $mockFailure
                 $mockServers = @($mockServer, $mockNextServer)
-                $ErrorActionPreference = 'Continue'
 
-                $records = @($mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 2>&1)
+                $records = @($mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 -ErrorAction 'Continue' 2>&1)
                 $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
                 $commandErrors.Count | Should-Be 1
