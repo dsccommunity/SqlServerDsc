@@ -98,6 +98,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     configuration. By default, the next configuration can still restart.
     ([issue #2563](https://github.com/dsccommunity/SqlServerDsc/issues/2563))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
+  - `New-SqlDscAgentAlert` and `Set-SqlDscAgentAlert` reject a request
+    with both **Severity** and **MessageId** before they read the first
+    pipeline item, even if the pipeline is empty.
+    ([issue #2570](https://github.com/dsccommunity/SqlServerDsc/issues/2570))
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
     your configurations and scripts to the alert name in _SQL Server Agent_.
@@ -117,6 +121,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
+- `Restore-SqlDscDatabase` and `Remove-SqlDscLogin`
+  - By default, a failed restore or login removal lets the command process
+    the next independent input. Use `-ErrorAction Stop` to stop the pipeline
+    at the first error.
+    ([issue #2569](https://github.com/dsccommunity/SqlServerDsc/issues/2569),
+    [issue #2571](https://github.com/dsccommunity/SqlServerDsc/issues/2571))
 - `New-SqlDscLogin`
   - Stop before creation if the login lookup fails. Report `NSDL0001`
     only if the login already exists.
