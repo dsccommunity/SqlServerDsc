@@ -7,6 +7,73 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $missingPrerequisiteCases = foreach ($property in @('Permission', 'PermissionToInclude', 'PermissionToExclude'))
+    {
+        @{
+            PermissionProperty = $property
+            Missing            = 'database'
+        }
+        @{
+            PermissionProperty = $property
+            Missing            = 'user or role'
+        }
+    }
+}
+
+BeforeAll {
+    $initializePermissionResource = {
+        param
+        (
+            [System.String]
+            $PermissionProperty = 'PermissionToExclude',
+
+            [System.String]
+            $Missing
+        )
+
+        InModuleScope -Parameters @{
+            PermissionProperty = $PermissionProperty
+            Missing            = $Missing
+        } -ScriptBlock {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue @{}
+            $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue @{}
+            $mockDatabase | Add-Member -NotePropertyName ApplicationRoles -NotePropertyValue @{}
+
+            if ($Missing -ne 'database')
+            {
+                $mockServer.Databases.Add($mockDatabase)
+            }
+
+            $script:mockPermissionResource = [SqlDatabasePermission] @{
+                InstanceName = 'NamedInstance'
+                DatabaseName = 'Inventory'
+                Name         = 'RemovedUser'
+            }
+            $script:mockPermissionResource.SqlServerObject = $mockServer
+            $script:mockPermissionResource.$PermissionProperty = @(
+                [DatabasePermission] @{
+                    State      = 'Grant'
+                    Permission = @('Update')
+                }
+            )
+
+            if ($PermissionProperty -eq 'Permission')
+            {
+                foreach ($state in @('GrantWithGrant', 'Deny'))
+                {
+                    $script:mockPermissionResource.Permission += [DatabasePermission] @{
+                        State      = $state
+                        Permission = @()
+                    }
+                }
+            }
+        }
+    }
+}
+
 Describe 'SqlDatabasePermission' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -32,34 +99,23 @@ Describe 'SqlDatabasePermission' {
 }
 
 Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
-    Context 'When the database is missing' {
+    Context 'When the <Missing> is missing with <PermissionProperty>' -ForEach $missingPrerequisiteCases {
         BeforeAll {
-            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
-                return [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            }
+            & $initializePermissionResource -PermissionProperty $PermissionProperty -Missing $Missing
+            Mock -CommandName Get-SqlDscDatabasePermission
         }
 
-        It 'Should report a missing prerequisite instead of returning empty permissions' {
+        It 'Should return no permissions without querying them' {
             InModuleScope -ScriptBlock {
-                $mockInstance = [SqlDatabasePermission] @{
-                    Name                = 'MockUserName'
-                    DatabaseName        = 'MockDatabaseName'
-                    InstanceName        = 'NamedInstance'
-                    PermissionToInclude = @(
-                        [DatabasePermission] @{
-                            State      = 'Grant'
-                            Permission = @('Connect')
-                        }
-                    )
-                }
-
-                $expectedMessage = $mockInstance.localizedData.NameIsMissing -f 'MockUserName', 'MockDatabaseName', 'NamedInstance'
-
                 Set-StrictMode -Version 1.0
-                $failure = { $mockInstance.Get() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+                $currentState = $script:mockPermissionResource.Get()
 
-                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $currentState.Permission | Should-BeFalsy
+                $currentState.PermissionToInclude | Should-BeFalsy
+                $currentState.PermissionToExclude | Should-BeFalsy
             }
+
+            Should-NotInvoke -CommandName Get-SqlDscDatabasePermission
         }
     }
 
@@ -295,6 +351,12 @@ Describe 'SqlDatabasePermission\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
+    BeforeAll {
+        Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+            return $true
+        }
+    }
+
     BeforeDiscovery {
         $failureCases = @(
             @{
@@ -936,6 +998,77 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
+    Context 'When the <Missing> is still missing at Set() with <PermissionProperty>' -ForEach $missingPrerequisiteCases {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty $PermissionProperty -Missing $Missing
+            Mock -CommandName Set-SqlDscDatabasePermission
+        }
+
+        It 'Should report the missing prerequisite before changing permissions' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Set() } | Should-Throw
+
+                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            }
+
+            Should-NotInvoke -CommandName Set-SqlDscDatabasePermission
+        }
+    }
+
+    BeforeDiscovery {
+        $createdUserCases = @(
+            @{ HasUpdate = $true }
+            @{ HasUpdate = $false }
+        )
+    }
+
+    Context 'When another resource creates the user before Set() with Update set to <HasUpdate>' -ForEach $createdUserCases {
+        BeforeAll {
+            & $initializePermissionResource
+
+            Mock -CommandName Get-SqlDscDatabasePermission -MockWith {
+                if ($HasUpdate)
+                {
+                    $mockPermission = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet]::new()
+                    $mockPermission.Update = $true
+
+                    return [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                        PermissionState = 'Grant'
+                        PermissionType  = $mockPermission
+                    }
+                }
+            }
+
+            Mock -CommandName Set-SqlDscDatabasePermission
+        }
+
+        It 'Should check the new user and revoke Update only if granted' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockPermissionResource.Test()
+
+                $mockDatabase = $script:mockPermissionResource.SqlServerObject.Databases['Inventory']
+                $mockDatabase.Users['RemovedUser'] = [PSCustomObject] @{ Name = 'RemovedUser' }
+
+                $script:mockPermissionResource.Set()
+            }
+
+            Should-Invoke -CommandName Get-SqlDscDatabasePermission -Exactly -Times 1 -Scope It
+
+            if ($HasUpdate)
+            {
+                Should-Invoke -CommandName Set-SqlDscDatabasePermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Name -eq 'RemovedUser' -and $State -eq 'Revoke' -and $Permission.Update
+                }
+            }
+            else
+            {
+                Should-NotInvoke -CommandName Set-SqlDscDatabasePermission
+            }
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             $script:mockSqlDatabasePermissionInstance = [SqlDatabasePermission] @{
@@ -1044,6 +1177,175 @@ Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
+    Context 'When the <Missing> is missing with <PermissionProperty>' -ForEach $missingPrerequisiteCases {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty $PermissionProperty -Missing $Missing
+        }
+
+        It 'Should return false so DSC can apply the configuration' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When a database role is created between permission checks' {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscDatabasePermission
+        }
+
+        It 'Should satisfy an exclusion only after the role exists without the permission' {
+            InModuleScope -ScriptBlock {
+                $script:mockPermissionResource.Name = 'ReportReaders'
+                $mockDatabase = $script:mockPermissionResource.SqlServerObject.Databases['Inventory']
+
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeFalse
+
+                $mockDatabase.Roles['ReportReaders'] = [PSCustomObject] @{
+                    Name        = 'ReportReaders'
+                    IsFixedRole = $false
+                }
+
+                $script:mockPermissionResource.Test() | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-SqlDscDatabasePermission -Exactly -Times 1 -Scope It
+        }
+    }
+
+    Context 'When the database disappears after the principal check' {
+        BeforeAll {
+            & $initializePermissionResource -Missing 'database'
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                return $true
+            }
+        }
+
+        It 'Should return false for the missing database' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When permissions cannot be read for an existing user' {
+        BeforeAll {
+            & $initializePermissionResource
+
+            InModuleScope -ScriptBlock {
+                $script:mockPermissionResource.Name = 'ExistingUser'
+                $mockDatabase = $script:mockPermissionResource.SqlServerObject.Databases['Inventory']
+                $mockDatabase.Users['ExistingUser'] = [PSCustomObject] @{ Name = 'ExistingUser' }
+                $mockDatabase | Add-Member -MemberType ScriptMethod -Name EnumDatabasePermissions -Force -Value {
+                    throw 'Permission read failed'
+                }
+            }
+        }
+
+        It 'Should report the read failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Test() } | Should-Throw -ExceptionMessage '*Permission read failed*'
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            }
+        }
+    }
+
+    Context 'When the principal lookup fails' {
+        BeforeAll {
+            & $initializePermissionResource
+
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                throw 'Principal lookup failed'
+            }
+
+            Mock -CommandName Get-SqlDscDatabasePermission
+        }
+
+        It 'Should report the lookup failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Test() } | Should-Throw -ExceptionMessage '*Principal lookup failed*'
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscDatabasePermission
+        }
+    }
+
+    BeforeDiscovery {
+        $fixedRoleCases = @(
+            @{
+                PermissionProperty = 'PermissionToExclude'
+                Permissions        = @('Update')
+            }
+            @{
+                PermissionProperty = 'PermissionToInclude'
+                Permissions        = @('Update')
+            }
+            @{
+                PermissionProperty = 'Permission'
+                Permissions        = @('Update')
+            }
+            @{
+                PermissionProperty = 'Permission'
+                Permissions        = @()
+            }
+        )
+    }
+
+    Context 'When <PermissionProperty> specifies <Permissions.Count> permissions for a fixed database role' -ForEach $fixedRoleCases {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty $PermissionProperty
+        }
+
+        It 'Should reject the unsupported principal' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $script:mockPermissionResource.Name = 'db_datareader'
+                $script:mockPermissionResource.SqlServerObject.Databases['Inventory'].Roles['db_datareader'] = [PSCustomObject] @{
+                    Name        = 'db_datareader'
+                    IsFixedRole = $true
+                }
+
+                $script:mockPermissionResource.$PermissionProperty[0].Permission = $Permissions
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Test() } | Should-Throw
+
+                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            }
+        }
+    }
+
+    Context 'When a missing user also needs a permission' {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscDatabasePermission
+        }
+
+        It 'Should return false without reading permissions' {
+            InModuleScope -ScriptBlock {
+                $script:mockPermissionResource.PermissionToInclude = @(
+                    [DatabasePermission] @{
+                        State      = 'Grant'
+                        Permission = @('Connect')
+                    }
+                )
+
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeFalse
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscDatabasePermission
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             $script:mockSqlDatabasePermissionInstance = [SqlDatabasePermission] @{

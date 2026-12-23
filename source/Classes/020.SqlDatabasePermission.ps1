@@ -224,17 +224,35 @@ class SqlDatabasePermission : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        # The resource can grant permissions only to an existing principal.
+        $principalParameters = @{
+            ServerObject = $serverObject
+            DatabaseName = $this.DatabaseName
+            Name         = $this.Name
+            ErrorAction  = 'Stop'
+        }
+
         $databasePermissionInfo = $null
 
+        # Another resource can create the database or principal before Set().
+        # Return before evaluating exclusions so Test() reports a missing prerequisite.
         try
         {
-            $databasePermissionInfo = $serverObject |
-                Get-SqlDscDatabasePermission -DatabaseName $this.DatabaseName -Name $this.Name -ErrorAction 'Stop'
+            $principalExists = Test-SqlDscIsDatabasePrincipal @principalParameters
+
+            if (-not $principalExists)
+            {
+                return $currentState
+            }
+
+            $databasePermissionInfo = Get-SqlDscDatabasePermission @principalParameters
+        }
+        catch [SqlDatabaseNotFoundException]
+        {
+            return $currentState
         }
         catch
         {
-            if ($_.FullyQualifiedErrorId -in @('GSDDP0001,Get-SqlDscDatabasePermission', 'GSDDP0002,Get-SqlDscDatabasePermission'))
+            if ($_.FullyQualifiedErrorId -eq 'GSDDP0001,Get-SqlDscDatabasePermission')
             {
                 $message = $this.localizedData.NameIsMissing -f $this.Name, $this.DatabaseName, $this.InstanceName
                 New-ObjectNotFoundException -Message $message -ErrorRecord $_
@@ -417,14 +435,13 @@ class SqlDatabasePermission : SqlResourceBase
         {
             $isDatabasePrincipal = Test-SqlDscIsDatabasePrincipal @testSqlDscIsDatabasePrincipalParameters -ErrorAction 'Stop'
         }
+        catch [SqlDatabaseNotFoundException]
+        {
+            $message = $this.localizedData.NameIsMissing -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-ObjectNotFoundException -Message $message -ErrorRecord $_
+        }
         catch
         {
-            if ($_.FullyQualifiedErrorId -eq 'TSDISO0001,Test-SqlDscIsDatabasePrincipal')
-            {
-                $message = $this.localizedData.NameIsMissing -f $this.Name, $this.DatabaseName, $this.InstanceName
-                New-ObjectNotFoundException -Message $message -ErrorRecord $_
-            }
-
             $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
             New-InvalidOperationException -Message $message -ErrorRecord $_
         }

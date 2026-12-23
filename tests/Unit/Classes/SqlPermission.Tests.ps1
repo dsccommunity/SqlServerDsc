@@ -7,6 +7,49 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $missingPrincipalCases = @(
+        @{ PermissionProperty = 'Permission' }
+        @{ PermissionProperty = 'PermissionToInclude' }
+        @{ PermissionProperty = 'PermissionToExclude' }
+    )
+}
+
+BeforeAll {
+    $initializePermissionResource = {
+        param
+        (
+            [System.String]
+            $PermissionProperty = 'PermissionToExclude'
+        )
+
+        InModuleScope -Parameters @{ PermissionProperty = $PermissionProperty } -ScriptBlock {
+            $script:mockPermissionResource = [SqlPermission] @{
+                InstanceName = 'NamedInstance'
+                Name         = 'ReportReaders'
+            }
+            $script:mockPermissionResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $script:mockPermissionResource.$PermissionProperty = @(
+                [ServerPermission] @{
+                    State      = 'Grant'
+                    Permission = @('ViewServerState')
+                }
+            )
+
+            if ($PermissionProperty -eq 'Permission')
+            {
+                foreach ($state in @('GrantWithGrant', 'Deny'))
+                {
+                    $script:mockPermissionResource.Permission += [ServerPermission] @{
+                        State      = $state
+                        Permission = @()
+                    }
+                }
+            }
+        }
+    }
+}
+
 Describe 'SqlPermission' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -38,33 +81,23 @@ Describe 'SqlPermission' {
 }
 
 Describe 'SqlPermission\Get()' -Tag 'Get' {
-    Context 'When the server principal is missing' {
+    Context 'When neither a login nor a server role exists with <PermissionProperty>' -ForEach $missingPrincipalCases {
         BeforeAll {
-            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
-                return [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            }
+            & $initializePermissionResource -PermissionProperty $PermissionProperty
+            Mock -CommandName Get-SqlDscServerPermission
         }
 
-        It 'Should report a missing prerequisite instead of returning empty permissions' {
+        It 'Should return no permissions without querying them' {
             InModuleScope -ScriptBlock {
-                $mockInstance = [SqlPermission] @{
-                    Name                = 'MockUserName'
-                    InstanceName        = 'NamedInstance'
-                    PermissionToInclude = @(
-                        [ServerPermission] @{
-                            State      = 'Grant'
-                            Permission = @('ConnectSql')
-                        }
-                    )
-                }
-
-                $expectedMessage = $mockInstance.localizedData.NameIsMissing -f 'MockUserName', 'NamedInstance'
-
                 Set-StrictMode -Version 1.0
-                $failure = { $mockInstance.Get() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+                $currentState = $script:mockPermissionResource.Get()
 
-                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $currentState.Permission | Should-BeFalsy
+                $currentState.PermissionToInclude | Should-BeFalsy
+                $currentState.PermissionToExclude | Should-BeFalsy
             }
+
+            Should-NotInvoke -CommandName Get-SqlDscServerPermission
         }
     }
 
@@ -324,6 +357,12 @@ Describe 'SqlPermission\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscLogin -MockWith {
+            return [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
+        }
+    }
+
     BeforeDiscovery {
         $failureCases = @(
             @{
@@ -995,6 +1034,85 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlPermission\Set()' -Tag 'Set' {
+    Context 'When the principal is still missing at Set() with <PermissionProperty>' -ForEach $missingPrincipalCases {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty $PermissionProperty
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should report the missing principal before changing permissions' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Set() } | Should-Throw
+
+                $failure.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            }
+
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+    }
+
+    BeforeDiscovery {
+        $createdPrincipalCases = @(
+            @{ PrincipalType = 'Login' }
+            @{ PrincipalType = 'ServerRole' }
+        )
+    }
+
+    Context 'When another resource creates the <PrincipalType> before Set()' -ForEach $createdPrincipalCases {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should check the new principal and revoke the excluded permission' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockPermissionResource.Test()
+
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+
+                if ($PrincipalType -eq 'Login')
+                {
+                    $mockServer.Logins['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'ReportReaders')
+                }
+                else
+                {
+                    $mockServer.Roles['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'ReportReaders')
+                }
+
+                $mockServer | Add-Member -MemberType ScriptMethod -Name EnumServerPermissions -Force -Value {
+                    $mockPermission = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+                    $mockPermission.ViewServerState = $true
+
+                    return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        PermissionState = 'Grant'
+                        PermissionType  = $mockPermission
+                    }
+                }
+
+                $script:mockPermissionResource.Set()
+            }
+
+            if ($PrincipalType -eq 'Login')
+            {
+                Should-Invoke -CommandName Revoke-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Login.Name -eq 'ReportReaders' -and $Permission -contains 'ViewServerState'
+                }
+            }
+            else
+            {
+                Should-Invoke -CommandName Revoke-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ServerRole.Name -eq 'ReportReaders' -and $Permission -contains 'ViewServerState'
+                }
+            }
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
@@ -1087,6 +1205,90 @@ Describe 'SqlPermission\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlPermission\Test()' -Tag 'Test' {
+    Context 'When neither a login nor a server role exists with <PermissionProperty>' -ForEach $missingPrincipalCases {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty $PermissionProperty
+        }
+
+        It 'Should return false so DSC can apply the configuration' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When a server role exists without the excluded permission' {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscServerPermission
+        }
+
+        It 'Should return true after checking the role permissions' {
+            InModuleScope -ScriptBlock {
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+                $mockServer.Roles['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'ReportReaders')
+
+                Set-StrictMode -Version 1.0
+                $script:mockPermissionResource.Test() | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerRole.Name -eq 'ReportReaders'
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $lookupFailures = @(
+            @{ Collection = 'Logins' }
+            @{ Collection = 'Roles' }
+        )
+    }
+
+    Context 'When SQL Server cannot read the <Collection> collection' -ForEach $lookupFailures {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscServerPermission
+        }
+
+        It 'Should report the lookup failure without reading permissions' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $script:mockPermissionResource.SqlServerObject.$Collection = $null
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Test() } | Should-Throw
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscServerPermission
+        }
+    }
+
+    Context 'When SQL Server cannot read permissions for an existing login' {
+        BeforeAll {
+            & $initializePermissionResource
+
+            InModuleScope -ScriptBlock {
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+                $mockServer.Logins['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'ReportReaders')
+                $mockServer | Add-Member -MemberType ScriptMethod -Name EnumServerPermissions -Force -Value {
+                    throw 'Permission read failed'
+                }
+            }
+        }
+
+        It 'Should report the read failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.Test() } | Should-Throw -ExceptionMessage '*Permission read failed*'
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            }
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
@@ -1189,10 +1391,7 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
     BeforeDiscovery {
         $failureCases = @(
             @{
-                Dependency = 'Test-SqlDscIsLogin'
-            }
-            @{
-                Dependency = 'Test-SqlDscIsRole'
+                Dependency = 'Get-SqlDscRole'
             }
             @{
                 Dependency = 'Get-SqlDscLogin'
@@ -1205,16 +1404,15 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
 
     Context 'When <Dependency> fails' -ForEach $failureCases {
         BeforeAll {
-            if ($Dependency -ne 'Test-SqlDscIsLogin')
-            {
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $Dependency -ne 'Test-SqlDscIsRole'
-                }
-            }
-
-            if ($Dependency -eq 'Get-DscProperty')
+            if ($Dependency -eq 'Get-SqlDscRole')
             {
                 Mock -CommandName Get-SqlDscLogin
+            }
+            elseif ($Dependency -eq 'Get-DscProperty')
+            {
+                Mock -CommandName Get-SqlDscLogin -MockWith {
+                    return [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
+                }
             }
 
             Mock -CommandName $Dependency -MockWith {
@@ -1258,13 +1456,8 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                 return [Microsoft.SqlServer.Management.Smo.Server]::new()
             }
 
-            Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                return $false
-            }
-
-            Mock -CommandName Test-SqlDscIsRole -MockWith {
-                return $false
-            }
+            Mock -CommandName Get-SqlDscLogin
+            Mock -CommandName Get-SqlDscRole
         }
 
         It 'Should throw the correct error' {
@@ -1333,15 +1526,7 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                 return [Microsoft.SqlServer.Management.Smo.Server]::new()
             }
 
-            # Principal is not a login
-            Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                return $false
-            }
-
-            # Principal is a server role
-            Mock -CommandName Test-SqlDscIsRole -MockWith {
-                return $true
-            }
+            Mock -CommandName Get-SqlDscLogin
 
             Mock -CommandName Get-SqlDscRole -MockWith {
                 $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
@@ -1440,14 +1625,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
 
                 Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
-                }
-
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
-                }
-
-                Mock -CommandName Test-SqlDscIsRole -MockWith {
-                    return $false
                 }
 
                 Mock -CommandName Get-SqlDscLogin -MockWith {
@@ -1551,10 +1728,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
                 }
 
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
-                }
-
                 Mock -CommandName Get-SqlDscLogin -MockWith {
                     $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
                     $mockServerObject.InstanceName = 'NamedInstance'
@@ -1649,10 +1822,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
 
                 Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
-                }
-
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
                 }
 
                 Mock -CommandName Get-SqlDscLogin -MockWith {
@@ -1768,10 +1937,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
                 }
 
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
-                }
-
                 Mock -CommandName Get-SqlDscLogin -MockWith {
                     $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
                     $mockServerObject.InstanceName = 'NamedInstance'
@@ -1873,10 +2038,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
 
                 Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
-                }
-
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
                 }
 
                 Mock -CommandName Get-SqlDscLogin -MockWith {
@@ -1982,10 +2143,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
                 }
 
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
-                }
-
                 Mock -CommandName Get-SqlDscLogin -MockWith {
                     $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
                     $mockServerObject.InstanceName = 'NamedInstance'
@@ -2087,10 +2244,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
 
                 Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                     return [Microsoft.SqlServer.Management.Smo.Server]::new()
-                }
-
-                Mock -CommandName Test-SqlDscIsLogin -MockWith {
-                    return $true
                 }
 
                 Mock -CommandName Get-SqlDscLogin -MockWith {

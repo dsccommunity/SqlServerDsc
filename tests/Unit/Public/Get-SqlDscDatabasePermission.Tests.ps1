@@ -43,8 +43,13 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
+                $failure = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
+
+                $failure.Exception.GetType().Name | Should-Be 'SqlDatabaseNotFoundException'
+                $failure.FullyQualifiedErrorId | Should-Be 'GSDDP0002,Get-SqlDscDatabasePermission'
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $failure.TargetObject | Should-Be 'MissingDatabase'
             }
         }
 

@@ -135,6 +135,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
   - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
     when distribution is absent.
+- _SqlDatabasePermission_ and _SqlPermission_
+  - **Potential breaking change.** If the database, user, login, or role
+    is missing, `Get()` now returns no permissions and `Test()` returns
+    `$false`. Previously, `Test()` could return `$true` for
+    **PermissionToExclude** or for **Permission** with all three permission
+    lists empty. Use `-Verbose` to see what is missing. Another resource can
+    create the object before `Set()` checks again. If the object is still
+    missing, `Set()` fails. A read error still stops the resource.
+    These resources require an existing user, login, or role. We consider
+    this a bug fix that does not require a major version increase.
+    To remove a database user, remove its permission configuration and set
+    **Ensure** to `Absent` in _SqlDatabaseUser_. Use _SqlLogin_ for a login,
+    _SqlDatabaseRole_ for a user-defined database role, or _SqlRole_ for
+    a user-defined server role.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - _SqlDatabasePermission_ does not support fixed database roles such as
+    `db_datareader`. If **Name** specifies a fixed database role, `Get()`,
+    `Test()`, and `Set()` now throw an `ObjectNotFound` error for
+    **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Test-SqlDscIsDatabasePrincipal` and `Get-SqlDscDatabasePermission`
+  - Both commands now use `SqlDatabaseNotFoundException` to distinguish a
+    missing database from a read failure. The error IDs stay the same.
+    With `-Verbose`, both commands report a missing database.
+    `Test-SqlDscIsDatabasePrincipal` also reports when no user or role
+    matches the search.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
   - Commands now stop dependent work when a prerequisite fails. A failed
     lookup stops the affected DSC resource from changing an object whose

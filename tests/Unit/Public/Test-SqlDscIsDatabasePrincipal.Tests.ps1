@@ -40,8 +40,13 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         }
 
         It 'Should throw the database error with ErrorAction Stop' {
-            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
+            $failure = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
+
+            $failure.Exception.GetType().Name | Should-Be 'SqlDatabaseNotFoundException'
+            $failure.FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+            $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $failure.TargetObject | Should-Be 'MissingDatabase'
         }
     }
 

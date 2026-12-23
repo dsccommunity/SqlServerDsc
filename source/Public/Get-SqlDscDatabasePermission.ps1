@@ -135,8 +135,16 @@ function Get-SqlDscDatabasePermission
         else
         {
             $missingDatabaseMessage = $script:localizedData.DatabasePermission_MissingDatabase -f $DatabaseName
+            Write-Verbose -Message $missingDatabaseMessage
 
-            Write-Error -Message $missingDatabaseMessage -Category 'InvalidOperation' -ErrorId 'GSDDP0002' -TargetObject $DatabaseName
+            $errorParameters = @{
+                Exception     = [SqlDatabaseNotFoundException]::new($missingDatabaseMessage)
+                ErrorId       = 'GSDDP0002'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $DatabaseName
+            }
+
+            Write-Error -ErrorRecord (New-ErrorRecord @errorParameters)
             return
         }
 

@@ -188,6 +188,41 @@ class SqlPermission : SqlResourceBase
         ([ResourceBase] $this).Set()
     }
 
+    # Resolve the principal once for each read or write. Both commands report
+    # only a missing name as a non-terminating error. Lookup failures terminate.
+    hidden [System.Collections.Hashtable] GetPrincipalParameter()
+    {
+        $serverObject = $this.GetServerObject()
+
+        try
+        {
+            $login = Get-SqlDscLogin -ServerObject $serverObject -Name $this.Name -ErrorAction 'Ignore'
+
+            if ($login)
+            {
+                return @{
+                    Login = $login
+                }
+            }
+
+            $serverRole = Get-SqlDscRole -ServerObject $serverObject -Name $this.Name -ErrorAction 'Ignore'
+
+            if ($serverRole)
+            {
+                return @{
+                    ServerRole = $serverRole
+                }
+            }
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
+
+        return $null
+    }
+
     <#
         Base method Get() call this method to get the current state as a hashtable.
         The parameter properties will contain the key properties.
@@ -221,24 +256,24 @@ class SqlPermission : SqlResourceBase
             )
         )
 
-        $serverObject = $this.GetServerObject()
+        $principalParameter = $this.GetPrincipalParameter()
 
-        # The resource can grant permissions only to an existing principal.
+        # Another resource can create the principal before Set(). A missing
+        # principal cannot satisfy an exclusion.
+        if (-not $principalParameter)
+        {
+            Write-Verbose -Message ($this.localizedData.Get_CurrentState_PrincipalMissing -f $this.Name, $this.InstanceName)
+            return $currentState
+        }
+
         $serverPermissionInfo = $null
 
         try
         {
-            $serverPermissionInfo = $serverObject |
-                Get-SqlDscServerPermission -Name $this.Name -ErrorAction 'Stop'
+            $serverPermissionInfo = Get-SqlDscServerPermission @principalParameter -ErrorAction 'Stop'
         }
         catch
         {
-            if ($_.FullyQualifiedErrorId -eq 'GSDSP0001,Get-SqlDscServerPermission')
-            {
-                $message = $this.localizedData.NameIsMissing -f $this.Name, $this.InstanceName
-                New-ObjectNotFoundException -Message $message -ErrorRecord $_
-            }
-
             $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
             New-InvalidOperationException -Message $message -ErrorRecord $_
         }
@@ -400,84 +435,12 @@ class SqlPermission : SqlResourceBase
     #>
     hidden [void] Modify([System.Collections.Hashtable] $properties)
     {
-        $serverObject = $this.GetServerObject()
+        $principalParameter = $this.GetPrincipalParameter()
 
-        $testSqlDscIsPrincipalParameters = @{
-            ServerObject = $serverObject
-            Name         = $this.Name
-        }
-
-        # This will test whether the principal exist.
-        $isLogin = $null
-
-        try
+        if (-not $principalParameter)
         {
-            $isLogin = Test-SqlDscIsLogin @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
-            New-InvalidOperationException -Message $message -ErrorRecord $_
-        }
-
-        $isRole = $false
-
-        # Only test for role if not already found as a login.
-        if (-not $isLogin)
-        {
-            try
-            {
-                $isRole = Test-SqlDscIsRole @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
-                New-InvalidOperationException -Message $message -ErrorRecord $_
-            }
-        }
-
-        if (-not $isLogin -and -not $isRole)
-        {
-            $missingPrincipalMessage = $this.localizedData.NameIsMissing -f @(
-                $this.Name,
-                $this.InstanceName
-            )
-
+            $missingPrincipalMessage = $this.localizedData.NameIsMissing -f $this.Name, $this.InstanceName
             New-ObjectNotFoundException -Message $missingPrincipalMessage
-        }
-
-        # Get the principal object (Login or ServerRole)
-        $principalObject = $null
-
-        try
-        {
-            if ($isLogin)
-            {
-                $principalObject = $serverObject | Get-SqlDscLogin -Name $this.Name -ErrorAction 'Stop'
-            }
-            else
-            {
-                $principalObject = $serverObject | Get-SqlDscRole -Name $this.Name -ErrorAction 'Stop'
-            }
-        }
-        catch
-        {
-            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
-            New-InvalidOperationException -Message $message -ErrorRecord $_
-        }
-
-        # Create splatting parameter for principal to avoid repeated if/else blocks
-        $principalParameter = if ($isLogin)
-        {
-            @{
-                Login = $principalObject
-            }
-        }
-        else
-        {
-            @{
-                ServerRole = $principalObject
-            }
         }
 
         # This holds each state and their permissions to be revoked.

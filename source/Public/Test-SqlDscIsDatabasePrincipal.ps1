@@ -144,8 +144,11 @@ function Test-SqlDscIsDatabasePrincipal
 
         if (-not $sqlDatabaseObject)
         {
+            $missingDatabaseMessage = $script:localizedData.IsDatabasePrincipal_DatabaseMissing -f $DatabaseName
+            Write-Verbose -Message $missingDatabaseMessage
+
             $errorParameters = @{
-                Exception     = New-Exception -Message ($script:localizedData.IsDatabasePrincipal_DatabaseMissing -f $DatabaseName)
+                Exception     = [SqlDatabaseNotFoundException]::new($missingDatabaseMessage)
                 ErrorId       = 'TSDISO0001'
                 ErrorCategory = 'InvalidOperation'
                 TargetObject  = $DatabaseName
@@ -211,6 +214,11 @@ function Test-SqlDscIsDatabasePrincipal
         {
             $PSCmdlet.WriteError($_)
             return $false
+        }
+
+        if (-not $principalExist)
+        {
+            Write-Verbose -Message ($script:localizedData.Test_IsDatabasePrincipal_NoMatch -f $Name, $DatabaseName)
         }
 
         return $principalExist
