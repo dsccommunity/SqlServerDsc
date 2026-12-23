@@ -40,7 +40,7 @@
 
     .PARAMETER PassThru
         If specified, returns the configuration CIM instance after setting
-        the service account.
+        the service account and completing the restart, if requested.
 
     .PARAMETER Force
         If specified, suppresses the confirmation prompt.
@@ -186,28 +186,52 @@ function Set-SqlDscRSServiceAccount
             try
             {
                 $null = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
-
-                if (-not $SuppressUrlReservationWarning.IsPresent -and $currentServiceAccount -ne $userName)
-                {
-                    Write-Warning -Message ($script:localizedData.Set_SqlDscRSServiceAccount_UrlReservationWarning -f $currentServiceAccount, $userName)
-                }
-
-                if ($RestartService.IsPresent)
-                {
-                    Write-Verbose -Message ($script:localizedData.Set_SqlDscRSServiceAccount_RestartingService -f $serviceName)
-
-                    Restart-SqlDscRSService -ServiceName $serviceName -Force -ErrorAction 'Stop'
-                }
             }
             catch
             {
                 $errorMessage = $script:localizedData.Set_SqlDscRSServiceAccount_FailedToSet -f $instanceName
 
-                $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                # The CIM provider can include input arguments in a nested exception.
+                $exceptionText = $_.Exception.ToString()
+                $comparison = [System.StringComparison]::OrdinalIgnoreCase
+                $containsAccount = $userName -and $exceptionText.IndexOf($userName, $comparison) -ge 0
+                $containsPassword = $passwordPlainText -and $exceptionText.IndexOf($passwordPlainText, $comparison) -ge 0
+                $exceptionParameters = @{ Message = $errorMessage }
 
+                if (-not ($containsAccount -or $containsPassword))
+                {
+                    $exceptionParameters.ErrorRecord = $_
+                }
+
+                $exception = New-Exception @exceptionParameters
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSRSSA0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
+                $PSCmdlet.WriteError($errorRecord)
 
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                return
+            }
+
+            if (-not $SuppressUrlReservationWarning.IsPresent -and $currentServiceAccount -ne $userName)
+            {
+                Write-Warning -Message $script:localizedData.Set_SqlDscRSServiceAccount_UrlReservationWarning
+            }
+
+            if ($RestartService.IsPresent)
+            {
+                Write-Verbose -Message ($script:localizedData.Set_SqlDscRSServiceAccount_RestartingService -f $serviceName)
+
+                try
+                {
+                    $null = Restart-SqlDscRSService -ServiceName $serviceName -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $errorMessage = $script:localizedData.Set_SqlDscRSServiceAccount_FailedToRestart -f $instanceName
+                    $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSRSSA0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
+                    $PSCmdlet.WriteError($errorRecord)
+
+                    return
+                }
             }
         }
 

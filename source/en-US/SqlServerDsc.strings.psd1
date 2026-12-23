@@ -998,7 +998,8 @@ ConvertFrom-StringData @'
     Set_SqlDscRSServiceAccount_ShouldProcessCaption = Set service account for Reporting Services instance
     Set_SqlDscRSServiceAccount_FailedToSet = Failed to set service account for Reporting Services instance '{0}'. (SSRSSA0001)
     Set_SqlDscRSServiceAccount_RestartingService = Restarting Reporting Services service '{0}'.
-    Set_SqlDscRSServiceAccount_UrlReservationWarning = The service account has been changed from '{0}' to '{1}'. URL reservations are tied to the service account and must be recreated. To recreate URL reservations for the new service account, run: `Get-SqlDscRSConfiguration -InstanceName '<InstanceName>' | Set-SqlDscRSUrlReservation -RecreateExisting -Force` (SSRSSA0002)
+    Set_SqlDscRSServiceAccount_FailedToRestart = Changed the service account for Reporting Services instance '{0}'. Failed to restart the service. (SSRSSA0003)
+    Set_SqlDscRSServiceAccount_UrlReservationWarning = The service account has changed. URL reservations are tied to the service account and must be recreated. To recreate URL reservations for the new service account, run: `Get-SqlDscRSConfiguration -InstanceName '<InstanceName>' | Set-SqlDscRSUrlReservation -RecreateExisting -Force` (SSRSSA0002)
 
     ## Test-SqlDscRSInitialized
     Test_SqlDscRSInitialized_Testing = Testing if Reporting Services instance '{0}' is initialized.
