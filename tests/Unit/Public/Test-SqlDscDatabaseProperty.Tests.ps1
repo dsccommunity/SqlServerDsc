@@ -532,44 +532,143 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
     }
 
     Context 'When testing a property that does not exist on the database object' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -PassThru -Force
-
-            # Mock Get-SqlDscDatabase to return our custom minimal database object
-            Mock -CommandName Get-SqlDscDatabase -MockWith {
-                <#
-                    Create a minimal database object without certain properties using PSCustomObject
-                    This allows us to control exactly which properties exist, simulating older SQL Server versions
-                #>
-                return [PSCustomObject] @{
-                    Name      = 'MinimalDatabase'
-                    Collation = 'SQL_Latin1_General_CP1_CI_AS'
-                    # Intentionally not including AcceleratedRecoveryEnabled to simulate SQL Server version that doesn't support it
+        BeforeDiscovery {
+            $missingPropertyCases = @(
+                @{
+                    Scenario           = 'the unavailable property alone'
+                    PropertyParameters = [ordered] @{ Size = 50 }
                 }
+                @{
+                    Scenario           = 'the unavailable property before a match'
+                    PropertyParameters = [ordered] @{
+                        Size      = 50
+                        Collation = 'SQL_Latin1_General_CP1_CI_AS'
+                    }
+                }
+                @{
+                    Scenario           = 'a match before the unavailable property'
+                    PropertyParameters = [ordered] @{
+                        Collation = 'SQL_Latin1_General_CP1_CI_AS'
+                        Size      = 50
+                    }
+                }
+                @{
+                    Scenario           = 'the unavailable property before a mismatch'
+                    PropertyParameters = [ordered] @{
+                        Size      = 50
+                        Collation = 'Latin1_General_CS_AS'
+                    }
+                }
+                @{
+                    Scenario           = 'a mismatch before the unavailable property'
+                    PropertyParameters = [ordered] @{
+                        Collation = 'Latin1_General_CS_AS'
+                        Size      = 50
+                    }
+                }
+            )
+
+            $mixedPropertyCases = @(
+                @{ Scenario = 'a match'; ExpectedCollation = 'SQL_Latin1_General_CP1_CI_AS' }
+                @{ Scenario = 'a mismatch'; ExpectedCollation = 'Latin1_General_CS_AS' }
+            )
+        }
+
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new('TestInstance')
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'MinimalDatabase')
+            $mockDatabase.Collation = 'SQL_Latin1_General_CP1_CI_AS'
+            $mockServerObject.Databases.Add($mockDatabase)
+
+            $messageTemplate = InModuleScope -ScriptBlock { $script:localizedData.DatabaseProperty_PropertyNotFound }
+            $expectedMessage = $messageTemplate -f 'Size', $mockDatabase.Name
+        }
+
+        It 'Should report the error and return false for <Scenario> by default' -ForEach $missingPropertyCases {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' @PropertyParameters
             }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeFalse
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $result.Errors[0].TargetObject | Should-Be 'Size'
+            $result.Continued | Should-BeTrue
         }
 
-        It 'Should throw for a missing property with ErrorAction Stop' {
-            $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.DatabaseProperty_PropertyNotFound }
+        It 'Should let a guarded caller catch the missing property error with ErrorAction Stop' {
+            $parameters = @{
+                ServerObject = $mockServerObject
+                Name         = 'MinimalDatabase'
+                Collation    = 'Latin1_General_CS_AS'
+                Size         = 50
+                ErrorAction  = 'Stop'
+            }
+            $caughtError = $null
 
-            $null = { Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage ($expectedMessage -f 'AcceleratedRecoveryEnabled', 'MinimalDatabase')
+            try
+            {
+                $null = Test-SqlDscDatabaseProperty @parameters
+            }
+            catch
+            {
+                $caughtError = $_
+            }
+
+            $caughtError.FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $caughtError.Exception.Message | Should-Be $expectedMessage
+            $caughtError.CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $caughtError.TargetObject | Should-Be 'Size'
         }
 
-        It 'Should return false for a missing property even if the other property matches' {
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'SQL_Latin1_General_CP1_CI_AS' -ErrorAction 'SilentlyContinue' -ErrorVariable propertyErrors
+        It 'Should return false and capture the error for an unavailable property with <Scenario>' -ForEach $mixedPropertyCases {
+            $parameters = @{
+                ServerObject  = $mockServerObject
+                Name          = 'MinimalDatabase'
+                Size          = 50
+                Collation     = $ExpectedCollation
+                ErrorAction   = 'SilentlyContinue'
+                ErrorVariable = 'propertyErrors'
+            }
 
-            $result | Should-BeFalse
-            $propertyErrors[-1].TargetObject | Should-Be 'AcceleratedRecoveryEnabled'
+            $result = @(Test-SqlDscDatabaseProperty @parameters)
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
+            $propertyErrors.Count | Should-Be 1
+            $propertyErrors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $propertyErrors[0].TargetObject | Should-Be 'Size'
         }
 
-        It 'Should return false when a missing property is tested along with a non-matching property' {
-            # Test with a missing property and a non-matching existing property
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' -AcceleratedRecoveryEnabled:$true -Collation 'Different_Collation' -ErrorAction 'SilentlyContinue'
+        It 'Should return an independent result for the next database object by default' {
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'NextDatabase')
+            $mockNextDatabase | Add-Member -MemberType 'NoteProperty' -Name 'Size' -Value 50
 
-            # Should return false because the existing property (Collation) does not match
-            $result | Should-BeFalse
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockDatabase, $mockNextDatabase | Test-SqlDscDatabaseProperty -Size 50
+            }
+
+            $result.Output.Count | Should-Be 2
+            $result.Output[0] | Should-BeFalse
+            $result.Output[1] | Should-BeTrue
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+            $result.Continued | Should-BeTrue
+        }
+    }
+
+    Context 'When a requested property has a null value' {
+        It 'Should return true for an empty expected value without reporting an error' {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new('TestInstance')
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'TestDatabase')
+            $mockDatabase | Add-Member -MemberType 'NoteProperty' -Name 'AzureEdition' -Value $null
+
+            $result = Test-SqlDscDatabaseProperty -DatabaseObject $mockDatabase -AzureEdition '' -ErrorAction 'Stop'
+
+            $result | Should-BeTrue
         }
     }
 

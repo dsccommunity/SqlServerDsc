@@ -498,7 +498,10 @@
     .OUTPUTS
         `System.Boolean`
 
-        Returns `$true` if the database properties are in the desired state; otherwise `$false`.
+        Returns `$true` if all requested properties are in the desired state.
+        Returns `$false` if a value differs from the requested value.
+        If a requested property is unavailable, the command reports an error and
+        returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
 #>
 function Test-SqlDscDatabaseProperty
 {
