@@ -91,8 +91,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Save-SqlDscSqlServerMediaFile`
   - Require a successful download and exactly one ISO from the current
-    extraction. Remove temporary files after success or failure.
+    extraction. Remove temporary files after success or failure. With
+    **SkipExecution**, keep the specified file name. If you omit **FileName**
+    for an executable, use `media.exe`.
     ([issue #2573](https://github.com/dsccommunity/SqlServerDsc/issues/2573))
+- `Set-SqlDscAudit` and _SqlAudit_
+  - Stop dependent changes if an audit read or update fails. Keep the
+    requested settings for the next audit after a GUID change.
+    ([issue #2572](https://github.com/dsccommunity/SqlServerDsc/issues/2572))
+- _Reporting Services_ commands
+  - Skip the affected configuration if the operating system language is
+    unavailable. You can still supply **Lcid** explicitly.
+    ([issue #2574](https://github.com/dsccommunity/SqlServerDsc/issues/2574))
+  - Report incomplete instance registrations and missing settings before
+    setup, upgrades, or execution log queries. Check only the settings
+    that the requested operation needs.
+    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
 - `Set-SqlDscRSUrlReservation` and `Set-SqlDscRSSslCertificateBinding`
   - Skip the failed configuration and continue with the next configuration
     in the pipeline under the default error action.
