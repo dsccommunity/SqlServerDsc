@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added regression tests that check which operations run after an error
+    and whether the caller can continue with the default error preference.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target

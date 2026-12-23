@@ -1,5 +1,69 @@
 <#
     .SYNOPSIS
+        Runs a command with the default error preference outside the Pester error handler.
+
+    .DESCRIPTION
+        Pester runs each test in a try block. Use a nested pipeline in the same
+        runspace to keep the test data and mocks, but let the caller continue
+        after a statement-terminating error. Capture both streams separately.
+
+    .PARAMETER ScriptBlock
+        The command or pipeline to run without an outer try block.
+
+    .EXAMPLE
+        $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscLogin -ServerObject $server -Name 'Missing' }
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        The output, errors, and a flag that indicates if the next statement ran.
+#>
+function Invoke-DefaultErrorAction
+{
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCustomObject])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.ScriptBlock]
+        $ScriptBlock
+    )
+
+    $caller = [System.Management.Automation.PowerShell]::Create(
+        [System.Management.Automation.RunspaceMode]::CurrentRunspace
+    )
+
+    try
+    {
+        $state = @{ Continued = $false }
+        $wrapper = {
+            param ($CommandToTest, $CallerState)
+
+            $ErrorActionPreference = 'Continue'
+            & $CommandToTest
+            $CallerState.Continued = $true
+        }
+
+        $null = $caller.AddScript($wrapper.ToString(), $true).AddArgument($ScriptBlock).AddArgument($state)
+        $output = $caller.Invoke()
+
+        return [PSCustomObject] @{
+            Output    = $output
+            Errors    = @($caller.Streams.Error)
+            Continued = $state.Continued
+        }
+    }
+    finally
+    {
+        $caller.Dispose()
+    }
+}
+
+<#
+    .SYNOPSIS
         Ensure the correct module stubs are loaded.
 
     .PARAMETER SQLVersion
