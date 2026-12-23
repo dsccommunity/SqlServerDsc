@@ -208,7 +208,15 @@ function Set-TargetResource
         $Sid
     )
 
-    $serverObject = Connect-SQL -ServerName $ServerName -InstanceName $InstanceName -ErrorAction 'Stop'
+    $compareOnServer = $Ensure -eq 'Present' -and $LoginCredential -and $PasswordValidationMethod -eq 'PasswordHash'
+    $connectionParameters = @{
+        ServerName   = $ServerName
+        InstanceName = $InstanceName
+        Encrypt      = $compareOnServer
+        ErrorAction  = 'Stop'
+    }
+
+    $serverObject = Connect-SQL @connectionParameters
 
     switch ( $Ensure )
     {
@@ -724,6 +732,16 @@ function Get-SqlLoginPasswordState
 
     $ErrorActionPreference = 'Stop'
     $connection = $ServerObject.ConnectionContext.SqlConnectionObject
+
+    # Check the actual provider settings before binding the plaintext parameter.
+    $settings = [System.Data.Common.DbConnectionStringBuilder]::new()
+    $settings.set_ConnectionString($connection.ConnectionString)
+
+    if ($settings['Encrypt'] -notin @('True', 'Yes', 'Mandatory', 'Strict'))
+    {
+        New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+    }
+
     $openedHere = $connection.State -eq 'Closed'
     $command = $connection.CreateCommand()
 
@@ -751,12 +769,23 @@ FROM sys.sql_logins WHERE name = @login;
     }
     finally
     {
-        $command.Parameters.Clear()
-        $command.Dispose()
-
-        if ($openedHere)
+        try
         {
-            $connection.Close()
+            $command.Parameters.Clear()
+        }
+        finally
+        {
+            try
+            {
+                $command.Dispose()
+            }
+            finally
+            {
+                if ($openedHere)
+                {
+                    $connection.Close()
+                }
+            }
         }
     }
 }
@@ -834,7 +863,7 @@ function Test-SqlLoginCredential
         {
             if (-not $ServerObject)
             {
-                $ServerObject = Connect-SQL @target
+                $ServerObject = Connect-SQL @target -Encrypt
             }
 
             $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential
@@ -876,16 +905,46 @@ function Test-SqlLoginCredential
         }
         catch
         {
+            # SqlException.Number represents only the first entry in Errors.
+            $numbers = [System.Collections.Generic.HashSet[int]]::new()
             $failure = $_.Exception
 
-            if (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18470)
+            while ($failure)
+            {
+                if ($null -ne $failure.Number)
+                {
+                    $null = $numbers.Add($failure.Number)
+                }
+
+                foreach ($reportedError in $failure.Errors)
+                {
+                    $null = $numbers.Add($reportedError.Number)
+                }
+
+                $failure = $failure.InnerException
+            }
+
+            # Only database errors, possibly accompanied by 18456, justify a retry.
+            $databaseErrors = [int[]] @(976, 4060, 4064)
+
+            if ($database -eq 'Default' -and $numbers.Overlaps($databaseErrors) -and
+                $numbers.IsSubsetOf([int[]] ($databaseErrors + 18456)))
+            {
+                continue
+            }
+
+            if ($numbers.Count -ne 1)
+            {
+                New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+            }
+
+            if ($numbers.Contains(18470))
             {
                 Write-Verbose -Message ($script:localizedData.PasswordValidButLoginDisabled -f $Name)
                 return $true
             }
 
-            if ((Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18487) -or
-                (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18488))
+            if ($numbers.Contains(18487) -or $numbers.Contains(18488))
             {
                 if (-not $Disabled)
                 {
@@ -895,42 +954,32 @@ function Test-SqlLoginCredential
                 New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
             }
 
-            if ($database -eq 'Default')
+            if ($database -eq 'Default' -and $numbers.Contains(18456))
             {
-                if ((Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 4064) -or
-                    (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 4060) -or
-                    (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 976))
+                if (-not $ServerObject)
                 {
-                    continue
+                    $ServerObject = Connect-SQL @target
                 }
 
-                if (Find-ExceptionByNumber -ExceptionToSearch $failure -ErrorNumber 18456)
+                $login = $ServerObject.Logins[$Name]
+
+                if (-not $login -or $login.IsDisabled -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
                 {
-                    if (-not $ServerObject)
-                    {
-                        $ServerObject = Connect-SQL @target
-                    }
+                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                }
 
-                    $login = $ServerObject.Logins[$Name]
+                if ($login.DefaultDatabase)
+                {
+                    $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
 
-                    if (-not $login -or $login.IsDisabled -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
+                    if ($defaultDatabase -and $defaultDatabase.Status -ne 'Normal')
                     {
                         New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                     }
-
-                    if ($login.DefaultDatabase)
-                    {
-                        $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
-
-                        if ($defaultDatabase -and $defaultDatabase.Status -ne 'Normal')
-                        {
-                            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
-                        }
-                    }
-
-                    Write-Verbose -Message ($script:localizedData.PasswordValidationFailed -f $Name)
-                    return $false
                 }
+
+                Write-Verbose -Message ($script:localizedData.PasswordValidationFailed -f $Name)
+                return $false
             }
 
             New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_

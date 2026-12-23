@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - _SqlLogin_
   - Select **PasswordValidationMethod** `PasswordHash` to check the password
-    on the server without a login attempt. The default is `Login`.
+    on the server over an encrypted connection. The default is `Login`.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
@@ -83,8 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - _SqlLogin_
   - **Test** and **Set** now check the password before a reset. Changes to
     other properties preserve a matching password. The default login check
-    tries `master` only for specific database errors. An indeterminate
-    fallback stops the change.
+    checks all SQL errors before it treats 18456 as a mismatch. It tries
+    `master` only for specific database errors. An indeterminate fallback
+    stops the change.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - `Get-SqlDscDatabase`
   - **Refresh** now updates filegroup and full-text catalog properties for
