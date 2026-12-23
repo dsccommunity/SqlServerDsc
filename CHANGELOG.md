@@ -89,73 +89,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `Add-SqlDscFileGroup`
-  - If a file group cannot be added, omit it from **PassThru** and try
-    the next group by default. This applies to arrays and pipeline input.
-    ([issue #2589](https://github.com/dsccommunity/SqlServerDsc/issues/2589))
-- `Set-SqlDscRSServiceAccount`
-  - If the requested restart fails, report that the account changed and
-    withhold the configuration from **PassThru**. Omit account names from
-    the URL reservation warning and suppress provider details that repeat
-    the supplied credentials.
-    ([issue #2583](https://github.com/dsccommunity/SqlServerDsc/issues/2583))
-- `New-SqlDscDatabaseSnapshot`
-  - Skip snapshot creation for a server if the source lookup fails or
-    the command cannot build all the file groups and sparse files.
-    ([issue #2582](https://github.com/dsccommunity/SqlServerDsc/issues/2582))
-- Database, login, and role commands
-  - Skip the affected item after a required refresh fails. Keep stale
-    objects out of the results and continue with the next independent
-    item by default. `Test-SqlDscIsDatabase` now reports a failed refresh.
-    ([issue #2581](https://github.com/dsccommunity/SqlServerDsc/issues/2581))
-- `Get-SqlDscServerProtocol`, `Add-SqlDscTraceFlag`, and `Remove-SqlDscTraceFlag`
-  - Report the original lookup or write error and continue with the next
-    computer or service in the pipeline by default.
-    ([issue #2580](https://github.com/dsccommunity/SqlServerDsc/issues/2580))
-- _SqlDatabase_ and _SqlResourceBase_
-  - Stop database changes when the lookup fails for a reason other than
-    a missing database. Connection errors now identify the resource,
-    server, and instance.
-    ([issue #2578](https://github.com/dsccommunity/SqlServerDsc/issues/2578))
-- `Get-SqlDscPreferredModule` and `Import-SqlDscPreferredModule`
-  - Honor `-ErrorAction Ignore` when no module is found in _Windows
-    PowerShell_ 5.1. When you force a reload, remove only loaded modules.
-    ([issue #2577](https://github.com/dsccommunity/SqlServerDsc/issues/2577))
-- `Backup-SqlDscRSEncryptionKey` and `Restore-SqlDscRSEncryptionKey`
-  - Stop if the shared file or drive is unavailable. If removing a
-    temporary drive also fails, report both failures.
-    ([issue #2576](https://github.com/dsccommunity/SqlServerDsc/issues/2576))
+- SQL Server and Reporting Services commands and resources
+  - Stop dependent work after a required lookup or change fails. By default,
+    later independent pipeline inputs continue. For example, a missing login
+    skips the affected server. A direct call that requires the login stops.
+    Omit stale or incomplete objects after failed writes or refreshes. Missing
+    logins, audits, and Agent operators produce zero pipeline items.
+    _SqlPermission_ checks for a server role when a lookup confirms that
+    the login is missing. Reporting Services account changes report a failed
+    restart and omit supplied credentials from error details.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Save-SqlDscSqlServerMediaFile`
   - Require a successful download and exactly one ISO from the current
     extraction. Remove temporary files after success or failure. With
-    **SkipExecution**, keep the specified file name. If you omit **FileName**
-    for an executable, use `media.exe`.
-    ([issue #2573](https://github.com/dsccommunity/SqlServerDsc/issues/2573))
-- `Set-SqlDscAudit` and _SqlAudit_
-  - Stop dependent changes if an audit read or update fails. Keep the
-    requested settings for the next audit after a GUID change.
-    ([issue #2572](https://github.com/dsccommunity/SqlServerDsc/issues/2572))
-- _Reporting Services_ commands
-  - Skip the affected configuration if the operating system language is
-    unavailable. You can still supply **Lcid** explicitly.
-    ([issue #2574](https://github.com/dsccommunity/SqlServerDsc/issues/2574))
-  - Report incomplete instance registrations and missing settings before
-    setup, upgrades, or execution log queries. Check only the settings
-    that the requested operation needs.
-    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
-- `Set-SqlDscRSUrlReservation` and `Set-SqlDscRSSslCertificateBinding`
-  - Skip the failed configuration and continue with the next configuration
-    in the pipeline under the default error action.
-    ([issue #2562](https://github.com/dsccommunity/SqlServerDsc/issues/2562))
-- `Restart-SqlDscRSService`
-  - If a service fails to stop or start, skip the remaining steps for that
-    configuration. By default, the next configuration can still restart.
-    ([issue #2563](https://github.com/dsccommunity/SqlServerDsc/issues/2563))
+    **SkipExecution**, executable downloads use an `.exe` extension, even
+    if **FileName** specifies a different extension. If you omit **FileName**,
+    the command uses `media.exe`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
-  - `New-SqlDscAgentAlert` and `Set-SqlDscAgentAlert` reject a request
-    with both **Severity** and **MessageId** before they read the first
-    pipeline item, even if the pipeline is empty.
-    ([issue #2570](https://github.com/dsccommunity/SqlServerDsc/issues/2570))
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
     your configurations and scripts to the alert name in _SQL Server Agent_.
@@ -163,31 +114,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     resource and commands now follow the collation of `msdb`. We consider
     this a non-breaking bug fix.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Get-SqlDscLogin`, `Get-SqlDscAudit`, and `Get-SqlDscAgentOperator`
-  - A missing object now sends zero items to the next command in the
-    pipeline. A later match can still reach that command.
-    ([issue #2585](https://github.com/dsccommunity/SqlServerDsc/issues/2585))
-- `Set-SqlDscServerPermission` and _SqlPermission_
-  - Stop changes for the affected principal if a permission read, revoke,
-    grant, or deny fails. By default, the command can still process the
-    next principal in the pipeline.
-    ([issue #2584](https://github.com/dsccommunity/SqlServerDsc/issues/2584))
-  - Stop the resource if a principal lookup fails. A confirmed missing
-    login still allows a server role lookup.
-    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - `Test-SqlDscServerPermission`
   - Report permission lookup, enumeration, or conversion errors and return
     `$false` by default. Use `-ErrorAction Stop` to catch the error.
-    ([issue #2586](https://github.com/dsccommunity/SqlServerDsc/issues/2586))
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
-- `Restore-SqlDscDatabase` and `Remove-SqlDscLogin`
-  - By default, a failed restore or login removal lets the command process
-    the next independent input. Use `-ErrorAction Stop` to stop the pipeline
-    at the first error.
-    ([issue #2569](https://github.com/dsccommunity/SqlServerDsc/issues/2569),
-    [issue #2571](https://github.com/dsccommunity/SqlServerDsc/issues/2571))
 - `New-SqlDscLogin`
   - Stop before creation if the login lookup fails. Report `NSDL0001`
     only if the login already exists.
