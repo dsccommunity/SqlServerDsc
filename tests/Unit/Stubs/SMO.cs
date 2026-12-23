@@ -1446,6 +1446,53 @@ namespace Microsoft.SqlServer.Management.Smo
         }
     }
 
+    public class UserCollection : Collection<User>
+    {
+        public int NamedLookupCalls { get; private set; }
+        public Exception MockNamedLookupException;
+
+        public User this[string name]
+        {
+            get
+            {
+                this.NamedLookupCalls++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
+                return this.FirstOrDefault(user => user.Name == name);
+            }
+        }
+    }
+
+    public class DatabaseRole
+    {
+        public string Name;
+        public bool IsFixedRole;
+
+        public DatabaseRole(Database database, string name)
+        {
+            this.Name = name;
+        }
+    }
+
+    public class DatabaseRoleCollection : Collection<DatabaseRole>
+    {
+        public StringComparer NameComparer = StringComparer.Ordinal;
+        public int NamedLookupCalls { get; private set; }
+
+        public DatabaseRole this[string name]
+        {
+            get
+            {
+                this.NamedLookupCalls++;
+                return this.FirstOrDefault(role => this.NameComparer.Equals(role.Name, name));
+            }
+        }
+    }
+
     // TypeName: Microsoft.SqlServer.Management.Smo.SqlServerManagementException
     // BaseType: System.Exception
     // Used by:

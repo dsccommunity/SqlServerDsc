@@ -13,7 +13,9 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             $mockServerWithFailedIndexer.Databases.MockNamedLookupException = $mockIndexerError
             $mockAvailableServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockAvailableServer, 'Inventory')
-            $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue @{ Sales = [System.Object]::new() }
+            $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
+            $mockUsers.Add([Microsoft.SqlServer.Management.Smo.User]::new($mockDatabase, 'Sales'))
+            $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
             $mockAvailableServer.Databases.Add($mockDatabase)
             $mockServers = @($mockServerWithFailedGetter, $mockServerWithFailedIndexer, $mockAvailableServer)
 
@@ -38,10 +40,10 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
             $mockServer.Databases.Add($mockDatabase)
-            $mockUsers = [Microsoft.SqlServer.Management.Smo.DatabaseCollection]::new()
+            $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
             $mockUsers.MockNamedLookupException = [System.InvalidOperationException]::new('User name lookup failed')
             $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
-            $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseCollection]::new()
+            $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
             $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
 
             $failure = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Inventory' -ErrorAction 'Stop' } |
@@ -60,8 +62,9 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             {
                 $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
                 $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
-                $mockRoles = [System.Collections.Hashtable]::new($comparer)
-                $mockRoles.Add('Sales', [PSCustomObject] @{ IsFixedRole = $false })
+                $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
+                $mockRoles.NameComparer = $comparer
+                $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'Sales'))
                 $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
                 $mockServer.Databases.Add($mockDatabase)
                 $mockServer
