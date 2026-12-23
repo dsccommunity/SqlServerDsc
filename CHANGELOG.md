@@ -89,6 +89,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Get-SqlDscServerProtocol`, `Add-SqlDscTraceFlag`, and `Remove-SqlDscTraceFlag`
+  - Report the original lookup or write error and continue with the next
+    computer or service in the pipeline by default.
+    ([issue #2580](https://github.com/dsccommunity/SqlServerDsc/issues/2580))
+- _SqlDatabase_ and _SqlResourceBase_
+  - Stop database changes when the lookup fails for a reason other than
+    a missing database. Connection errors now identify the resource,
+    server, and instance.
+    ([issue #2578](https://github.com/dsccommunity/SqlServerDsc/issues/2578))
+- `Get-SqlDscPreferredModule` and `Import-SqlDscPreferredModule`
+  - Honor `-ErrorAction Ignore` when no module is found in _Windows
+    PowerShell_ 5.1. When you force a reload, remove only loaded modules.
+    ([issue #2577](https://github.com/dsccommunity/SqlServerDsc/issues/2577))
+- `Backup-SqlDscRSEncryptionKey` and `Restore-SqlDscRSEncryptionKey`
+  - Stop if the shared file or drive is unavailable. If removing a
+    temporary drive also fails, report both failures.
+    ([issue #2576](https://github.com/dsccommunity/SqlServerDsc/issues/2576))
 - `Save-SqlDscSqlServerMediaFile`
   - Require a successful download and exactly one ISO from the current
     extraction. Remove temporary files after success or failure. With
