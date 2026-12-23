@@ -214,6 +214,8 @@ class SqlRSSetup : ResourceBase
     [Nullable[System.UInt32]]
     $Timeout = 7200
 
+    hidden [System.Boolean] $RegistrationOnly
+
     SqlRSSetup () : base ($PSScriptRoot)
     {
         # These properties will not be enforced.
@@ -241,8 +243,19 @@ class SqlRSSetup : ResourceBase
 
     [System.Boolean] Test()
     {
-        # Call the base method to test all of the properties that should be enforced.
-        $baseTestResult = ([ResourceBase] $this).Test()
+        # The base Test() calls Get(). Only Get() called for discovery needs the installation folder.
+        $previousRegistrationOnly = $this.RegistrationOnly
+        $this.RegistrationOnly = $true
+        $baseTestResult = $null
+
+        try
+        {
+            $baseTestResult = ([ResourceBase] $this).Test()
+        }
+        finally
+        {
+            $this.RegistrationOnly = $previousRegistrationOnly
+        }
 
         # The base comparison checks whether the instance exists.
         $inDesiredState = $baseTestResult
@@ -402,12 +415,22 @@ class SqlRSSetup : ResourceBase
             InstallFolder = $null
         }
 
-        # Only EditionUpgrade needs the report server WMI provider.
         $rsConfiguration = $null
+        $lookupParameters = @{
+            InstanceName = $properties.InstanceName
+            ErrorAction  = 'Stop'
+        }
 
         try
         {
-            $rsConfiguration = Get-RSSetupInstance -InstanceName $properties.InstanceName -Property 'InstallFolder' -ErrorAction 'Stop'
+            if ($this.RegistrationOnly)
+            {
+                $rsConfiguration = Get-SqlDscInstalledInstance @lookupParameters -ServiceType 'ReportingServices'
+            }
+            else
+            {
+                $rsConfiguration = Get-RSSetupInstance @lookupParameters -Property 'InstallFolder'
+            }
         }
         catch
         {
@@ -423,7 +446,11 @@ class SqlRSSetup : ResourceBase
             )
 
             $currentState.InstanceName = $rsConfiguration.InstanceName
-            $currentState.InstallFolder = $rsConfiguration.InstallFolder
+
+            if (-not $this.RegistrationOnly)
+            {
+                $currentState.InstallFolder = $rsConfiguration.InstallFolder
+            }
         }
         else
         {
