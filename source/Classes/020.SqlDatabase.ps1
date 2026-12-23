@@ -692,6 +692,16 @@ class SqlDatabase : SqlResourceBase
         ([ResourceBase] $this).Set()
     }
 
+    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
+    {
+        if ($properties.Ensure -eq [Ensure]::Absent)
+        {
+            # ResourceBase caches the keys separately. Only absence needs enforcing.
+            $properties.Clear()
+            $properties.Ensure = [Ensure]::Absent
+        }
+    }
+
     <#
         Base method Get() call this method to get the current state as a hashtable.
         The parameter properties will contain the key properties.
@@ -732,8 +742,19 @@ class SqlDatabase : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $databaseObject = $serverObject |
-            Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'SilentlyContinue'
+        # A missing object is expected. The lookup terminates on other failures.
+        $databaseObject = $null
+
+        try
+        {
+            $databaseObject = $serverObject |
+                Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'SilentlyContinue'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($databaseObject)
         {
@@ -965,7 +986,18 @@ class SqlDatabase : SqlResourceBase
         # Assert that read-only after creation properties are not being modified on existing database
         if ($properties.Keys -contains 'CatalogCollation' -or $properties.Keys -contains 'IsLedger')
         {
-            $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'SilentlyContinue'
+            # A missing object is expected. The lookup terminates on other failures.
+            $databaseObject = $null
+
+            try
+            {
+                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'SilentlyContinue'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             if ($databaseObject)
             {
@@ -1002,10 +1034,21 @@ class SqlDatabase : SqlResourceBase
         # Validate collation if specified
         if ($properties.Keys -contains 'Collation')
         {
-            if ($properties.Collation -notin $serverObject.EnumCollations().Name)
+            $collations = $null
+
+            try
+            {
+                $collations = $serverObject.EnumCollations()
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if ($properties.Collation -notin $collations.Name)
             {
                 $errorMessage = $this.localizedData.InvalidCollation -f $properties.Collation, $this.InstanceName
-
                 New-ArgumentException -ArgumentName 'Collation' -Message $errorMessage
             }
         }
@@ -1013,7 +1056,17 @@ class SqlDatabase : SqlResourceBase
         # Validate compatibility level if specified
         if ($properties.Keys -contains 'CompatibilityLevel')
         {
-            $supportedLevels = $serverObject | Get-SqlDscCompatibilityLevel
+            $supportedLevels = $null
+
+            try
+            {
+                $supportedLevels = $serverObject | Get-SqlDscCompatibilityLevel -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             if ($properties.CompatibilityLevel.ToString() -notin $supportedLevels)
             {
@@ -1031,21 +1084,31 @@ class SqlDatabase : SqlResourceBase
         )
 
         # Get all properties that have an assigned value for creation.
-        $newDatabaseParameters = $this | Get-DscProperty -HasValue -IgnoreZeroEnum -Attribute @(
-            'Key'
-            'Optional'
-        ) -ExcludeName @(
-            # Remove properties that are not database properties.
-            'InstanceName'
-            'ServerName'
-            'Port'
-            'Protocol'
-            'Ensure'
-            'Credential'
+        $newDatabaseParameters = $null
 
-            # Remove properties that must be handled after creation.
-            'SnapshotIsolation'
-        )
+        try
+        {
+            $newDatabaseParameters = $this | Get-DscProperty -HasValue -IgnoreZeroEnum -Attribute @(
+                'Key'
+                'Optional'
+            ) -ExcludeName @(
+                # Remove properties that are not database properties.
+                'InstanceName'
+                'ServerName'
+                'Port'
+                'Protocol'
+                'Ensure'
+                'Credential'
+
+                # Remove properties that must be handled after creation.
+                'SnapshotIsolation'
+            ) -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.FailedToCreateDatabase -f $this.Name
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         # Convert CompatibilityLevel to string (New-SqlDscDatabase expects string).
         if ($newDatabaseParameters.ContainsKey('CompatibilityLevel'))
@@ -1084,7 +1147,17 @@ class SqlDatabase : SqlResourceBase
         # Handle SnapshotIsolation after creation (not supported by New-SqlDscDatabase).
         if ($null -ne $this.SnapshotIsolation -and $this.SnapshotIsolation)
         {
-            $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -Refresh -ErrorAction 'Stop'
+            $databaseObject = $null
+
+            try
+            {
+                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -Refresh -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             Write-Verbose -Message (
                 $this.localizedData.EnablingSnapshotIsolation
@@ -1127,7 +1200,17 @@ class SqlDatabase : SqlResourceBase
             $this.localizedData.UpdatingDatabase -f $this.Name, $this.InstanceName
         )
 
-        $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'Stop'
+        $databaseObject = $null
+
+        try
+        {
+            $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         # Handle OwnerName separately as it requires a method call
         if ($properties.Keys -contains 'OwnerName')

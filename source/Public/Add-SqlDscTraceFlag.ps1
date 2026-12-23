@@ -69,7 +69,7 @@ function Add-SqlDscTraceFlag
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -102,7 +102,14 @@ function Add-SqlDscTraceFlag
         }
 
         # Copy $PSBoundParameters to keep it intact.
-        $getSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+        try
+        {
+            $getSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Remove parameters that Get-SqlDscTraceFlag does not have/support.
         @('Force', 'TraceFlag') |
@@ -110,13 +117,14 @@ function Add-SqlDscTraceFlag
                 $getSqlDscTraceFlagParameters.Remove($_)
             }
 
-        $originalErrorActionPreference = $ErrorActionPreference
-
-        $ErrorActionPreference = 'Stop'
-
-        $currentTraceFlags = Get-SqlDscTraceFlag @getSqlDscTraceFlagParameters -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
+        try
+        {
+            $currentTraceFlags = Get-SqlDscTraceFlag @getSqlDscTraceFlagParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Normalize current trace flags: sort uniquely.
         # Get-SqlDscTraceFlag already filters out nulls and zeros, and returns [UInt32[]].
@@ -140,7 +148,14 @@ function Add-SqlDscTraceFlag
             Sort-Object -Unique
 
         # Compare normalized current and desired trace flags to determine if there's an effective change
-        $compareResult = Compare-Object -ReferenceObject $normalizedCurrentTraceFlags -DifferenceObject $desiredTraceFlags
+        try
+        {
+            $compareResult = Compare-Object -ReferenceObject $normalizedCurrentTraceFlags -DifferenceObject $desiredTraceFlags -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($compareResult)
         {
@@ -151,17 +166,25 @@ function Add-SqlDscTraceFlag
             if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
             {
                 # Copy $PSBoundParameters to keep it intact.
-                $setSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+                try
+                {
+                    $setSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $setSqlDscTraceFlagParameters.TraceFlag = $desiredTraceFlags
 
-                $originalErrorActionPreference = $ErrorActionPreference
-
-                $ErrorActionPreference = 'Stop'
-
-                Set-SqlDscTraceFlag @setSqlDscTraceFlagParameters -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $originalErrorActionPreference
+                try
+                {
+                    Set-SqlDscTraceFlag @setSqlDscTraceFlagParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
         }
     }

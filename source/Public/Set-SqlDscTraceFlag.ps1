@@ -75,7 +75,7 @@ function Set-SqlDscTraceFlag
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -107,13 +107,23 @@ function Set-SqlDscTraceFlag
             $InstanceName = $ServiceObject.Name -replace '^MSSQL\$'
         }
 
-        $verboseDescriptionMessage = $script:localizedData.TraceFlag_Set_ShouldProcessVerboseDescription -f $InstanceName, ($TraceFlag -join ', ')
-        $verboseWarningMessage = $script:localizedData.TraceFlag_Set_ShouldProcessVerboseWarning -f $InstanceName
+        $descriptionMessage = $script:localizedData.TraceFlag_Set_ShouldProcessVerboseDescription -f $InstanceName, ($TraceFlag -join ', ')
+        $confirmationMessage = $script:localizedData.TraceFlag_Set_ShouldProcessVerboseWarning -f $InstanceName
         $captionMessage = $script:localizedData.TraceFlag_Set_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            Set-SqlDscStartupParameter @PSBoundParameters
+            try
+            {
+                $startupParameters = @{} + $PSBoundParameters
+                $startupParameters.Remove('ErrorAction')
+
+                Set-SqlDscStartupParameter @startupParameters -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 }

@@ -119,10 +119,10 @@ function Get-SqlDscConfigurationOption
                             )
                         }
                     }
-                    catch
+                    catch [System.InvalidOperationException]
                     {
-                        # Return empty if there's an error accessing the server
-                        @()
+                        # A disconnected server cannot supply completion candidates.
+                        return
                     }
                 }
                 else
@@ -148,7 +148,14 @@ function Get-SqlDscConfigurationOption
         if ($Refresh.IsPresent)
         {
             # Make sure the configuration option values are up-to-date.
-            $ServerObject.Configuration.Refresh()
+            try
+            {
+                $ServerObject.Configuration.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         if ($PSBoundParameters.ContainsKey('Name'))

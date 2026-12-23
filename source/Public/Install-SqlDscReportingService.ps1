@@ -149,7 +149,17 @@ function Install-SqlDscReportingService
         $PassThru
     )
 
-    $exitCode = Invoke-ReportServerSetupAction -Install @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        $exitCode = Invoke-ReportServerSetupAction -Install @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($PassThru.IsPresent)
     {

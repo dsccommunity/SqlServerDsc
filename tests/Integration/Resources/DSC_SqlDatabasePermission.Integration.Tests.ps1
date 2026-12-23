@@ -1442,6 +1442,77 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             }
         }
 
+        BeforeDiscovery {
+            $missingPrerequisiteCases = foreach ($property in @('Permission', 'PermissionToInclude', 'PermissionToExclude'))
+            {
+                @{
+                    PermissionProperty = $property
+                    Missing            = 'database'
+                }
+                @{
+                    PermissionProperty = $property
+                    Missing            = 'user or role'
+                }
+            }
+        }
+
+        Context 'When the <Missing> is missing with <PermissionProperty>' -ForEach $missingPrerequisiteCases {
+            BeforeAll {
+                $resourceProperty = $mockDefaultInvokeDscResourceProperty.Clone()
+
+                if ($Missing -eq 'database')
+                {
+                    $resourceProperty.DatabaseName = 'MissingDatabase_{0}' -f [System.Guid]::NewGuid().ToString('N')
+                }
+                else
+                {
+                    $resourceProperty.Name = 'MissingPrincipal_{0}' -f [System.Guid]::NewGuid().ToString('N')
+                }
+
+                $permissions = @(
+                    New-CimInstance @mockDefaultNewCimInstanceParameters -ErrorAction 'Stop' -Property @{
+                        State      = 'Grant'
+                        Permission = [System.String[]] @('Update')
+                    }
+
+                    if ($PermissionProperty -eq 'Permission')
+                    {
+                        foreach ($state in @('GrantWithGrant', 'Deny'))
+                        {
+                            New-CimInstance @mockDefaultNewCimInstanceParameters -ErrorAction 'Stop' -Property @{
+                                State      = $state
+                                Permission = [System.String[]] @()
+                            }
+                        }
+                    }
+                )
+
+                $resourceProperty[$PermissionProperty] = [Microsoft.Management.Infrastructure.CimInstance[]] $permissions
+                $resourceParameters = $mockDefaultInvokeDscResourceParameters.Clone()
+                $resourceParameters.Property = $resourceProperty
+                $resourceParameters.ErrorAction = 'Stop'
+            }
+
+            It 'Should return no permissions' {
+                $currentState = Invoke-DscResource @resourceParameters -Method Get
+
+                $currentState.Name | Should-Be $resourceProperty.Name
+                $currentState.Permission | Should-BeFalsy
+                $currentState.PermissionToInclude | Should-BeFalsy
+                $currentState.PermissionToExclude | Should-BeFalsy
+            }
+
+            It 'Should report that the desired state has not been reached' {
+                $result = Invoke-DscResource @resourceParameters -Method Test
+
+                $result.InDesiredState | Should-BeFalse
+            }
+
+            It 'Should stop if the prerequisite is still missing at Set()' {
+                $null = { Invoke-DscResource @resourceParameters -Method Set } | Should-Throw
+            }
+        }
+
         <#
             The tests will leave Connect as granted permission for the principal.
 

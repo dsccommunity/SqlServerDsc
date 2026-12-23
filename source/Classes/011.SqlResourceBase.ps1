@@ -57,7 +57,7 @@ class SqlResourceBase : ResourceBase
 
     [DscProperty()]
     [System.String]
-    $ServerName = (Get-ComputerName)
+    $ServerName = (Get-ComputerName -ErrorAction 'Stop')
 
     [DscProperty()]
     [PSCredential]
@@ -127,7 +127,14 @@ class SqlResourceBase : ResourceBase
                 $connectSqlDscDatabaseEngineParameters.Port = $this.Port
             }
 
-            $this.SqlServerObject = Connect-SqlDscDatabaseEngine @connectSqlDscDatabaseEngineParameters
+            try
+            {
+                $this.SqlServerObject = Connect-SqlDscDatabaseEngine @connectSqlDscDatabaseEngineParameters
+            }
+            catch
+            {
+                throw
+            }
         }
 
         return $this.SqlServerObject

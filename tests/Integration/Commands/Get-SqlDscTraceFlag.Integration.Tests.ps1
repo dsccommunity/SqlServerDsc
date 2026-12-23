@@ -79,10 +79,9 @@ Describe 'Get-SqlDscTraceFlag' -Tag @('Integration_SQL2017', 'Integration_SQL201
                 Should-Throw
         }
 
-        It 'Should return empty result when specifying an invalid instance name with SilentlyContinue' {
-            $result = Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'SilentlyContinue'
-
-            $result | Should-BeFalsy
+        It 'Should stop on a missing instance even with ErrorAction SilentlyContinue' {
+            $null = { Get-SqlDscTraceFlag -InstanceName 'InvalidInstance' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -FullyQualifiedErrorId 'GSDSP0001,Get-SqlDscTraceFlag'
         }
     }
 

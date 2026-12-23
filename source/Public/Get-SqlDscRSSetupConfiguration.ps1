@@ -9,7 +9,8 @@
         instance name, installation folder, service name, error dump directory,
         customer feedback settings, error reporting settings, virtual root, configuration
         file path, and various version information of the installed Reporting Services
-        instance.
+        instance. By default, the command also queries the report server WMI
+        provider through CIM for edition and SharePoint integration information.
 
         When no InstanceName is specified, it returns configuration information for all
         installed Reporting Services instances.
@@ -18,6 +19,11 @@
         Specifies the instance name to return configuration information for.
         If not specified, configuration information for all Reporting Services
         and Power BI Report Server instances will be returned.
+
+    .PARAMETER RegistryOnly
+        Read only the registry to check an installation when the report server
+        WMI provider is unavailable. The command skips the CIM query and returns
+        `$null` for `EditionID`, `EditionName`, and `IsSharePointIntegrated`.
 
     .EXAMPLE
         Get-SqlDscRSSetupConfiguration
@@ -37,6 +43,16 @@
         Returns configuration information about the Power BI Report Server
         instance 'PBIRS'.
 
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -RegistryOnly
+
+        Get the registry settings for SSRS without querying the WMI provider.
+
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -RegistryOnly
+
+        Get the registry settings for all installed report server instances.
+
     .INPUTS
         None.
 
@@ -55,7 +71,11 @@ function Get-SqlDscRSSetupConfiguration
     (
         [Parameter()]
         [System.String]
-        $InstanceName
+        $InstanceName,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $RegistryOnly
     )
 
     $reportingServicesInstances = @()
@@ -76,109 +96,101 @@ function Get-SqlDscRSSetupConfiguration
         Write-Verbose -Message $script:localizedData.Get_SqlDscRSSetupConfiguration_GetAllInstances
     }
 
-    $instances = Get-SqlDscInstalledInstance @getInstalledInstanceParams
+    try
+    {
+        $instances = Get-SqlDscInstalledInstance @getInstalledInstanceParams -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+
+    $registryValues = [ordered] @{
+        Setup                        = @('InstallRootDirectory', 'SQLPath', 'ServiceName', 'RSVirtualRootServer', 'RsConfigFilePath')
+        CPE                          = @('ErrorDumpDir', 'CustomerFeedback', 'EnableErrorReporting')
+        'MSSQLServer\CurrentVersion' = @('CurrentVersion', 'ProductVersion')
+    }
 
     foreach ($instance in $instances)
     {
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSetupConfiguration_ProcessingInstance -f $instance.InstanceName)
-
-        $returnObject = [PSCustomObject]@{
-            InstanceName           = $instance.InstanceName
-            InstallFolder          = $null
-            ServiceName            = $null
-            ErrorDumpDirectory     = $null
-            CurrentVersion         = $null
-            CustomerFeedback       = $null
-            EnableErrorReporting   = $null
-            ProductVersion         = $null
-            VirtualRootServer      = $null
-            ConfigFilePath         = $null
-            EditionID              = $null
-            EditionName            = $null
-            IsSharePointIntegrated = $null
-            InstanceId             = $instance.InstanceId
-        }
-
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSetupConfiguration_FoundInstance -f $instance.InstanceName)
 
-        $getRegistryPropertyValueParameters = @{
-            ErrorAction = 'SilentlyContinue'
-        }
-
-        # Get values from SSRS\Setup registry key
-        $getRegistryPropertyValueParameters.Path = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\Setup' -f $returnObject.InstanceId
-
-        # InstallRootDirectory
-        $getRegistryPropertyValueParameters.Name = 'InstallRootDirectory'
-        $returnObject.InstallFolder = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-        # Fallback to SQLPath if InstallRootDirectory is not found. This is the case for SQL 2016 and earlier.
-        if ($null -eq $returnObject.InstallFolder)
+        try
         {
-            $getRegistryPropertyValueParameters.Name = 'SQLPath'
-            $returnObject.InstallFolder = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-            if (($null -ne $returnObject.InstallFolder) -and ($returnObject.InstallFolder -notmatch '^[A-Za-z]:\\?$'))
+            $settings = @{}
+            $instancePath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}' -f $instance.InstanceId
+
+            foreach ($subkey in $registryValues.Keys)
             {
-                $returnObject.InstallFolder = $returnObject.InstallFolder.TrimEnd('\')
+                $path = "$instancePath\$subkey"
+
+                foreach ($name in $registryValues[$subkey])
+                {
+                    # SQL Server 2016 and earlier use SQLPath instead of InstallRootDirectory.
+                    if ($name -eq 'SQLPath' -and $null -ne $settings['InstallRootDirectory'])
+                    {
+                        continue
+                    }
+
+                    $settings[$name] = Get-RegistryPropertyValue -Path $path -Name $name -AllowMissing -ErrorAction 'Stop'
+                }
+            }
+
+            $installFolder = $settings['InstallRootDirectory']
+
+            if ($null -eq $installFolder -and $null -ne $settings['SQLPath'])
+            {
+                $installFolder = $settings['SQLPath']
+
+                if ($installFolder -notmatch '^[A-Za-z]:\\?$')
+                {
+                    $installFolder = $installFolder.TrimEnd('\')
+                }
+            }
+
+            $returnObject = [PSCustomObject] @{
+                InstanceName           = $instance.InstanceName
+                InstallFolder          = $installFolder
+                ServiceName            = $settings['ServiceName']
+                ErrorDumpDirectory     = $settings['ErrorDumpDir']
+                CurrentVersion         = $settings['CurrentVersion']
+                CustomerFeedback       = $settings['CustomerFeedback']
+                EnableErrorReporting   = $settings['EnableErrorReporting']
+                ProductVersion         = $settings['ProductVersion']
+                VirtualRootServer      = $settings['RSVirtualRootServer']
+                ConfigFilePath         = $settings['RsConfigFilePath']
+                EditionID              = $null
+                EditionName            = $null
+                IsSharePointIntegrated = $null
+                InstanceId             = $instance.InstanceId
+            }
+
+            if (-not $RegistryOnly.IsPresent -and -not [System.String]::IsNullOrEmpty($returnObject.CurrentVersion))
+            {
+                $reportServerCurrentVersion = [System.Version] $returnObject.CurrentVersion
+
+                # Get values from MSReportServer_Instance
+                $getCimInstanceParameters = @{
+                    Filter = "InstanceId='{0}'" -f $returnObject.InstanceId
+                    Namespace = 'root\Microsoft\SqlServer\ReportServer\RS_{0}\v{1}' -f $instance.InstanceName, $reportServerCurrentVersion.Major
+                    ClassName = 'MSReportServer_Instance'
+                    ErrorAction = 'Stop'
+                }
+                $msReportServerInstance = Get-CimInstance @getCimInstanceParameters
+                if ($msReportServerInstance)
+                {
+                    $returnObject.EditionID = $msReportServerInstance.EditionID
+                    $returnObject.EditionName = $msReportServerInstance.EditionName
+                    $returnObject.IsSharePointIntegrated = $msReportServerInstance.IsSharePointIntegrated
+                    $returnObject.InstanceId = $msReportServerInstance.InstanceId
+                }
             }
         }
-
-        # ServiceName
-        $getRegistryPropertyValueParameters.Name = 'ServiceName'
-        $returnObject.ServiceName = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # RSVirtualRootServer
-        $getRegistryPropertyValueParameters.Name = 'RSVirtualRootServer'
-        $returnObject.VirtualRootServer = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # RsConfigFilePath
-        $getRegistryPropertyValueParameters.Name = 'RsConfigFilePath'
-        $returnObject.ConfigFilePath = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # Get values from SSRS\CPE registry key
-        $getRegistryPropertyValueParameters.Path = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\CPE' -f $returnObject.InstanceId
-
-        # ErrorDumpDir
-        $getRegistryPropertyValueParameters.Name = 'ErrorDumpDir'
-        $returnObject.ErrorDumpDirectory = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # CustomerFeedback
-        $getRegistryPropertyValueParameters.Name = 'CustomerFeedback'
-        $returnObject.CustomerFeedback = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # EnableErrorReporting
-        $getRegistryPropertyValueParameters.Name = 'EnableErrorReporting'
-        $returnObject.EnableErrorReporting = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # Get values from SSRS\MSSQLServer\CurrentVersion registry key
-        $getRegistryPropertyValueParameters.Path = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\{0}\MSSQLServer\CurrentVersion' -f $returnObject.InstanceId
-
-        # CurrentVersion from registry
-        $getRegistryPropertyValueParameters.Name = 'CurrentVersion'
-        $returnObject.CurrentVersion = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        # ProductVersion
-        $getRegistryPropertyValueParameters.Name = 'ProductVersion'
-        $returnObject.ProductVersion = Get-RegistryPropertyValue @getRegistryPropertyValueParameters
-
-        if (-not [System.String]::IsNullOrEmpty($returnObject.CurrentVersion))
+        catch
         {
-            $reportServerCurrentVersion = [System.Version] $returnObject.CurrentVersion
-
-            # Get values from MSReportServer_Instance
-            $getCimInstanceParameters = @{
-                Filter = "InstanceId='{0}'" -f $returnObject.InstanceId
-                Namespace = 'root\Microsoft\SqlServer\ReportServer\RS_{0}\v{1}' -f $instance.InstanceName, $reportServerCurrentVersion.Major
-                ClassName = 'MSReportServer_Instance'
-                ErrorAction = 'SilentlyContinue'
-            }
-            $msReportServerInstance = Get-CimInstance @getCimInstanceParameters
-            if ($msReportServerInstance)
-            {
-                $returnObject.EditionID = $msReportServerInstance.EditionID
-                $returnObject.EditionName = $msReportServerInstance.EditionName
-                $returnObject.IsSharePointIntegrated = $msReportServerInstance.IsSharePointIntegrated
-                $returnObject.InstanceId = $msReportServerInstance.InstanceId
-            }
+            $PSCmdlet.WriteError($_)
+            continue
         }
 
         $reportingServicesInstances += $returnObject

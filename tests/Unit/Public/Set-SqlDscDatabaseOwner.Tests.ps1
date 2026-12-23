@@ -10,6 +10,21 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
+    Context 'When refreshing the database after changing ownership fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabase -OwnerName 'sa' -Force -PassThru } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When setting database owner using ServerObject and Name' {
         BeforeAll {
             $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

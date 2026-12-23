@@ -10,6 +10,36 @@
 param ()
 
 Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
+    Context 'When Get-SqlDscDatabase fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Resume-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the supplied database cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockDatabase | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Resume-SqlDscDatabase -DatabaseObject $mockDatabase -PassThru -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When the command has proper parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

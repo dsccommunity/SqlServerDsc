@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Get-SqlDscRSSslCertificateBinding' {
+    Context 'When the operating system language lookup fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     BeforeAll {
         Mock -CommandName Get-OperatingSystem -MockWith {
             return [PSCustomObject] @{

@@ -75,7 +75,14 @@ function Get-SqlDscRSSslCertificateBinding
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
         {
-            $Lcid = (Get-OperatingSystem).OSLanguage
+            try
+            {
+                $Lcid = (Get-OperatingSystem -ErrorAction 'Stop').OSLanguage
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSSslCertificateBinding_Getting -f $instanceName)

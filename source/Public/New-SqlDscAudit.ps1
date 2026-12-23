@@ -165,7 +165,7 @@ function New-SqlDscAudit
         [Parameter(ParameterSetName = 'FileWithSizeAndMaxFiles', Mandatory = $true)]
         [Parameter(ParameterSetName = 'FileWithSizeAndMaxRolloverFiles', Mandatory = $true)]
         [ValidateScript({
-                if (-not (Test-Path -Path $_))
+                if (-not (Test-Path -Path $_ -ErrorAction 'Stop'))
                 {
                     throw ($script:localizedData.Audit_PathParameterValueInvalid -f $_)
                 }
@@ -219,23 +219,38 @@ function New-SqlDscAudit
             ErrorAction  = 'SilentlyContinue'
         }
 
-        $auditObject = Get-SqlDscAudit @getSqlDscAuditParameters
+        # A missing object is expected. The lookup terminates on other failures.
+        try
+        {
+            $auditObject = Get-SqlDscAudit @getSqlDscAuditParameters
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($auditObject.Count -gt 0)
         {
             $auditAlreadyPresentMessage = $script:localizedData.Audit_AlreadyPresent -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $auditAlreadyPresentMessage,
-                    'NSDA0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $DatabaseName
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message $auditAlreadyPresentMessage
+                ErrorId       = 'NSDA0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
-        $auditObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Audit' -ArgumentList @($ServerObject, $Name)
+        try
+        {
+            $auditObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Audit' -ArgumentList @($ServerObject, $Name) -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         $queryType = switch ($PSCmdlet.ParameterSetName)
         {
@@ -306,13 +321,20 @@ function New-SqlDscAudit
             $auditObject.Filter = $AuditFilter
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Audit_Add_ShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.Audit_Add_ShouldProcessVerboseWarning -f $Name
+        $descriptionMessage = $script:localizedData.Audit_Add_ShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
+        $confirmationMessage = $script:localizedData.Audit_Add_ShouldProcessVerboseWarning -f $Name
         $captionMessage = $script:localizedData.Audit_Add_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $auditObject.Create()
+            try
+            {
+                $auditObject.Create()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($PassThru.IsPresent)
             {

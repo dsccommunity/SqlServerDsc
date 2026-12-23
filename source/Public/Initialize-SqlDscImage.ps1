@@ -211,5 +211,15 @@ function Initialize-SqlDscImage
         $Force
     )
 
-    Invoke-SetupAction -PrepareImage @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -PrepareImage @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

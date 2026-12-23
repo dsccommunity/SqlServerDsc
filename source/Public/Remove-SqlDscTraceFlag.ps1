@@ -69,7 +69,7 @@ function Remove-SqlDscTraceFlag
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -101,7 +101,14 @@ function Remove-SqlDscTraceFlag
         }
 
         # Copy $PSBoundParameters to keep it intact.
-        $getSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+        try
+        {
+            $getSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Remove parameters that Get-SqlDscTraceFlag does not have/support.
         @('Force', 'TraceFlag') |
@@ -109,13 +116,14 @@ function Remove-SqlDscTraceFlag
                 $getSqlDscTraceFlagParameters.Remove($_)
             }
 
-        $originalErrorActionPreference = $ErrorActionPreference
-
-        $ErrorActionPreference = 'Stop'
-
-        $currentTraceFlags = Get-SqlDscTraceFlag @getSqlDscTraceFlagParameters -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
+        try
+        {
+            $currentTraceFlags = Get-SqlDscTraceFlag @getSqlDscTraceFlagParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($currentTraceFlags)
         {
@@ -132,30 +140,45 @@ function Remove-SqlDscTraceFlag
             )
 
             # Short-circuit if removal results in no effective change
-            if (-not (Compare-Object -ReferenceObject $currentTraceFlags -DifferenceObject $desiredTraceFlags))
+            try
             {
-                Write-Debug -Message $script:localizedData.TraceFlag_Remove_NoChange
-                return
+                if (-not (Compare-Object -ReferenceObject $currentTraceFlags -DifferenceObject $desiredTraceFlags -ErrorAction 'Stop'))
+                {
+                    Write-Debug -Message $script:localizedData.TraceFlag_Remove_NoChange
+                    return
+                }
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
             }
 
-            $verboseDescriptionMessage = $script:localizedData.TraceFlag_Remove_ShouldProcessVerboseDescription -f $InstanceName, ($TraceFlag -join ', ')
-            $verboseWarningMessage = $script:localizedData.TraceFlag_Remove_ShouldProcessVerboseWarning -f $InstanceName
+            $descriptionMessage = $script:localizedData.TraceFlag_Remove_ShouldProcessVerboseDescription -f $InstanceName, ($TraceFlag -join ', ')
+            $confirmationMessage = $script:localizedData.TraceFlag_Remove_ShouldProcessVerboseWarning -f $InstanceName
             $captionMessage = $script:localizedData.TraceFlag_Remove_ShouldProcessCaption
 
-            if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
             {
                 # Copy $PSBoundParameters to keep it intact.
-                $setSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+                try
+                {
+                    $setSqlDscTraceFlagParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $setSqlDscTraceFlagParameters.TraceFlag = $desiredTraceFlags
 
-                $originalErrorActionPreference = $ErrorActionPreference
-
-                $ErrorActionPreference = 'Stop'
-
-                Set-SqlDscTraceFlag @setSqlDscTraceFlagParameters -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $originalErrorActionPreference
+                try
+                {
+                    Set-SqlDscTraceFlag @setSqlDscTraceFlagParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
         }
         else

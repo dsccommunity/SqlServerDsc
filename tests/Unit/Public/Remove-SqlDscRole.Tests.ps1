@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Remove-SqlDscRole' -Tag 'Public' {
+    Context 'When the Roles collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Remove-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When removing a server role using ServerObject parameter set' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

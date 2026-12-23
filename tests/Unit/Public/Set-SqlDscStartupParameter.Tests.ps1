@@ -2,6 +2,33 @@
 param ()
 
 Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
+    Context 'When Assert-ElevatedUser fails' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When Get-SqlDscManagedComputerService fails' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Get-SqlDscManagedComputerService -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     BeforeAll {
         Mock -CommandName Get-StartupLogRegistry
     }

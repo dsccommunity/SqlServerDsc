@@ -573,6 +573,63 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
             Wait-ForIdleLcm
         }
 
+        BeforeDiscovery {
+            $missingPrincipalCases = @(
+                @{ PermissionProperty = 'Permission' }
+                @{ PermissionProperty = 'PermissionToInclude' }
+                @{ PermissionProperty = 'PermissionToExclude' }
+            )
+        }
+
+        Context 'When neither a login nor a server role exists with <PermissionProperty>' -ForEach $missingPrincipalCases {
+            BeforeAll {
+                $resourceProperty = $mockDefaultInvokeDscResourceProperty.Clone()
+                $resourceProperty.Name = 'MissingPrincipal_{0}' -f [System.Guid]::NewGuid().ToString('N')
+
+                $permissions = @(
+                    New-CimInstance @mockDefaultNewCimInstanceParameters -ErrorAction 'Stop' -Property @{
+                        State      = 'Grant'
+                        Permission = [System.String[]] @('ViewServerState')
+                    }
+
+                    if ($PermissionProperty -eq 'Permission')
+                    {
+                        foreach ($state in @('GrantWithGrant', 'Deny'))
+                        {
+                            New-CimInstance @mockDefaultNewCimInstanceParameters -ErrorAction 'Stop' -Property @{
+                                State      = $state
+                                Permission = [System.String[]] @()
+                            }
+                        }
+                    }
+                )
+
+                $resourceProperty[$PermissionProperty] = [Microsoft.Management.Infrastructure.CimInstance[]] $permissions
+                $resourceParameters = $mockDefaultInvokeDscResourceParameters.Clone()
+                $resourceParameters.Property = $resourceProperty
+                $resourceParameters.ErrorAction = 'Stop'
+            }
+
+            It 'Should return no permissions' {
+                $currentState = Invoke-DscResource @resourceParameters -Method Get
+
+                $currentState.Name | Should-Be $resourceProperty.Name
+                $currentState.Permission | Should-BeFalsy
+                $currentState.PermissionToInclude | Should-BeFalsy
+                $currentState.PermissionToExclude | Should-BeFalsy
+            }
+
+            It 'Should report that the desired state has not been reached' {
+                $result = Invoke-DscResource @resourceParameters -Method Test
+
+                $result.InDesiredState | Should-BeFalse
+            }
+
+            It 'Should stop if the principal is still missing at Set()' {
+                $null = { Invoke-DscResource @resourceParameters -Method Set } | Should-Throw
+            }
+        }
+
         <#
             The tests will leave ConnectSql as granted permission.
 

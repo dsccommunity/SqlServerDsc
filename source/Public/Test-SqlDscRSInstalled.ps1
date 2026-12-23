@@ -24,7 +24,6 @@
         Tests if a Power BI Report Server instance named 'PBIRS' is installed.
         Returns $true if the instance exists and $false if it does not.
 
-
     .INPUTS
         None.
 
@@ -46,7 +45,15 @@ function Test-SqlDscRSInstalled
 
     Write-Verbose -Message ($script:localizedData.Test_SqlDscRSInstalled_Checking -f $InstanceName)
 
-    $reportingServices = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+    try
+    {
+        $reportingServices = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.WriteError($_)
+        return $false
+    }
 
     if ($reportingServices)
     {

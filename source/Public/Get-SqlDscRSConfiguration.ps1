@@ -27,8 +27,8 @@
 
     .PARAMETER Version
         Specifies the major version number of the Reporting Services instance.
-        If not specified, the version is automatically detected using
-        `Get-SqlDscRSSetupConfiguration`.
+        If you omit this parameter, the command reads the version from the
+        registry before it queries `MSReportServer_ConfigurationSetting`.
 
     .PARAMETER RetryCount
         Specifies the number of retry attempts if the CIM instance is not found.
@@ -114,7 +114,14 @@ function Get-SqlDscRSConfiguration
     {
         Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfiguration_DetectingVersion -f $InstanceName)
 
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName
+        try
+        {
+            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if (-not $rsSetupConfiguration)
         {
@@ -195,7 +202,14 @@ function Get-SqlDscRSConfiguration
         {
             Write-Debug -Message ($script:localizedData.Get_SqlDscRSConfiguration_RetryingAfterDelay -f $InstanceName, $attempt, $maxAttempts, $RetryDelaySeconds)
 
-            Start-Sleep -Seconds $RetryDelaySeconds
+            try
+            {
+                Start-Sleep -Seconds $RetryDelaySeconds -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 

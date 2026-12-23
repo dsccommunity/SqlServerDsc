@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
+    Context 'When Get-SqlDscManagedComputer fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     BeforeAll {
         Mock -CommandName Get-SqlDscManagedComputer -MockWith {
             return New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer' |

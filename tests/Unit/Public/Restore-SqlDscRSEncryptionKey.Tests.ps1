@@ -2,6 +2,50 @@
 param ()
 
 Describe 'Restore-SqlDscRSEncryptionKey' {
+    Context 'When the key file on a network share cannot be resolved' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            $mockPassword = ConvertTo-SecureString -String 'TestKey' -AsPlainText -Force
+            $mockCredential = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+
+            Mock -CommandName Split-Path -ParameterFilter { $Parent } -MockWith {
+                return '\\server\keys'
+            }
+
+            Mock -CommandName Split-Path -ParameterFilter { $Leaf } -MockWith {
+                return 'key.snk'
+            }
+
+            Mock -CommandName New-PSDrive
+            Mock -CommandName Remove-PSDrive
+            Mock -CommandName Resolve-Path -MockWith {
+                throw 'Missing key file'
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+        }
+
+        It 'Should remove the temporary drive without restoring a key' {
+            $restoreParameters = @{
+                Configuration = $mockConfiguration
+                Path          = '\\server\keys\key.snk'
+                Password      = $mockPassword
+                Credential    = $mockCredential
+                DriveName     = 'TestKeyShare'
+                Confirm       = $false
+            }
+
+            $null = { Restore-SqlDscRSEncryptionKey @restoreParameters } |
+                Should-Throw -FullyQualifiedErrorId 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+
+            Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'TestKeyShare' -and $Force
+            }
+
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

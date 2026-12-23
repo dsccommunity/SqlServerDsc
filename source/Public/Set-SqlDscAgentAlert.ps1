@@ -129,30 +129,51 @@ function Set-SqlDscAgentAlert
         }
 
         # Validate that both Severity and MessageId are not specified
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId')
+        try
+        {
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId') -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($PSCmdlet.ParameterSetName -eq 'ServerObject')
         {
             if ($Refresh.IsPresent)
             {
                 Write-Verbose -Message ($script:localizedData.Set_SqlDscAgentAlert_RefreshingServerObject)
-                $ServerObject.JobServer.Alerts.Refresh()
+                try
+                {
+                    $ServerObject.JobServer.Alerts.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
-            $alertObjectToUpdate = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name
+            try
+            {
+                $alertObjectToUpdate = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($null -eq $alertObjectToUpdate)
             {
                 $errorMessage = $script:localizedData.Set_SqlDscAgentAlert_AlertNotFound -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.Management.Automation.ItemNotFoundException]::new($errorMessage),
-                        'SSAA0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = [System.Management.Automation.ItemNotFoundException]::new($errorMessage)
+                    ErrorId       = 'SSAA0002'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
         else
@@ -160,11 +181,11 @@ function Set-SqlDscAgentAlert
             $alertObjectToUpdate = $AlertObject
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateShouldProcessVerboseDescription -f $alertObjectToUpdate.Name, $alertObjectToUpdate.Parent.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateShouldProcessVerboseWarning -f $alertObjectToUpdate.Name
+        $descriptionMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateShouldProcessVerboseDescription -f $alertObjectToUpdate.Name, $alertObjectToUpdate.Parent.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateShouldProcessVerboseWarning -f $alertObjectToUpdate.Name
         $captionMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -221,14 +242,14 @@ function Set-SqlDscAgentAlert
             {
                 $errorMessage = $script:localizedData.Set_SqlDscAgentAlert_UpdateFailed -f $alertObjectToUpdate.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'SSAA0008', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $alertObjectToUpdate
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'SSAA0008'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $alertObjectToUpdate
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

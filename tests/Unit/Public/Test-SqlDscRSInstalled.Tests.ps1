@@ -2,6 +2,21 @@
 param ()
 
 Describe 'Test-SqlDscRSInstalled' {
+    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+        }
+    }
+
     Context 'When the instance is found' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {

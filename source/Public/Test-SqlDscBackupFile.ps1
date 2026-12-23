@@ -76,20 +76,28 @@ function Test-SqlDscBackupFile
     {
         Write-Debug -Message ($script:localizedData.Test_SqlDscBackupFile_Verifying -f $BackupFile)
 
-        # Create the restore object for verification
-        $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore'
-
-        # Create and add the backup device
-        $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File'
-        $restore.Devices.Add($backupDevice)
-
-        if ($PSBoundParameters.ContainsKey('FileNumber'))
+        try
         {
-            $restore.FileNumber = $FileNumber
+            # Create the restore object for verification
+            $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore' -ErrorAction 'Stop'
+
+            # Create and add the backup device
+            $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File' -ErrorAction 'Stop'
+            $restore.Devices.Add($backupDevice)
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
         }
 
         try
         {
+            if ($PSBoundParameters.ContainsKey('FileNumber'))
+            {
+                $restore.FileNumber = $FileNumber
+            }
+
             # Verify the backup with error message output
             $errorMessage = $null
             $result = $restore.SqlVerify($ServerObject, $LoadHistory.IsPresent, [ref] $errorMessage)
@@ -98,14 +106,15 @@ function Test-SqlDscBackupFile
         {
             $errorMessageText = $script:localizedData.Test_SqlDscBackupFile_Error -f $BackupFile
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessageText, $_.Exception),
-                    'TSBF0004', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $BackupFile
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessageText -ErrorRecord $_ -PassThru
+                ErrorId       = 'TSBF0004'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $BackupFile
+            }
+
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return $false
         }
 
         if ($result)
@@ -120,6 +129,6 @@ function Test-SqlDscBackupFile
             Write-Verbose -Message $verboseMessage
         }
 
-        return $result
+        return [System.Boolean] $result
     }
 }

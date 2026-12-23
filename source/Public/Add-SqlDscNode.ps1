@@ -255,5 +255,15 @@ function Add-SqlDscNode
         $Force
     )
 
-    Invoke-SetupAction -AddNode @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -AddNode @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

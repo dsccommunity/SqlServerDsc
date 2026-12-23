@@ -1123,10 +1123,15 @@ function Test-SqlDscDatabaseProperty
             {
                 Write-Verbose -Message ($script:localizedData.DatabaseProperty_TestingProperties -f $Name, $ServerObject.InstanceName)
 
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-                $sqlDatabaseObject = $ServerObject | Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject | Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.WriteError($_)
+                    return $false
+                }
             }
 
             'DatabaseObjectSet'
@@ -1140,7 +1145,14 @@ function Test-SqlDscDatabaseProperty
         $isInDesiredState = $true
 
         # Remove common parameters and function-specific parameters, leaving only database properties
-        $boundParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+        try
+        {
+            $boundParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Remove function-specific parameters
         foreach ($parameterToRemove in @('ServerObject', 'Name', 'DatabaseObject', 'Refresh'))
@@ -1154,6 +1166,7 @@ function Test-SqlDscDatabaseProperty
             if ($sqlDatabaseObject.PSObject.Properties.Name -notcontains $parameterName)
             {
                 Write-Error -Message ($script:localizedData.DatabaseProperty_PropertyNotFound -f $parameterName, $sqlDatabaseObject.Name) -Category 'InvalidArgument' -ErrorId 'TSDDP0001' -TargetObject $parameterName
+                $isInDesiredState = $false
                 continue
             }
 

@@ -887,15 +887,9 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsSystemObject = false;
         public bool IsVarDecimalStorageFormatEnabled = false;
         public bool IsVarDecimalStorageFormatSupported = true;
-        public bool LegacyCardinalityEstimation = false;
-        public bool LegacyCardinalityEstimationForSecondary = false;
         public bool LocalCursorsDefault = false;
         public bool NestedTriggersEnabled = true;
         public bool NumericRoundAbortEnabled = false;
-        public bool ParameterSniffing = true;
-        public bool ParameterSniffingForSecondary = true;
-        public bool QueryOptimizerHotfixes = false;
-        public bool QueryOptimizerHotfixesForSecondary = false;
         public bool QuotedIdentifiersEnabled = true;
         public bool ReadOnly = false;
         public bool RecursiveTriggersEnabled = false;
@@ -957,6 +951,12 @@ namespace Microsoft.SqlServer.Management.Smo
         public Microsoft.SqlServer.Management.Common.DatabaseEngineType DatabaseEngineType = Microsoft.SqlServer.Management.Common.DatabaseEngineType.Standalone;
         public ContainmentType ContainmentType = ContainmentType.None;
         public FilestreamNonTransactedAccessType FilestreamNonTransactedAccess = FilestreamNonTransactedAccessType.Off;
+        public DatabaseScopedConfigurationOnOff LegacyCardinalityEstimation = DatabaseScopedConfigurationOnOff.Off;
+        public DatabaseScopedConfigurationOnOff LegacyCardinalityEstimationForSecondary = DatabaseScopedConfigurationOnOff.Off;
+        public DatabaseScopedConfigurationOnOff ParameterSniffing = DatabaseScopedConfigurationOnOff.On;
+        public DatabaseScopedConfigurationOnOff ParameterSniffingForSecondary = DatabaseScopedConfigurationOnOff.On;
+        public DatabaseScopedConfigurationOnOff QueryOptimizerHotfixes = DatabaseScopedConfigurationOnOff.Off;
+        public DatabaseScopedConfigurationOnOff QueryOptimizerHotfixesForSecondary = DatabaseScopedConfigurationOnOff.Off;
         public LogReuseWaitStatus LogReuseWaitStatus = LogReuseWaitStatus.Nothing;
         public MirroringSafetyLevel MirroringSafetyLevel = MirroringSafetyLevel.Full;
         public MirroringStatus MirroringStatus = MirroringStatus.None;
@@ -1160,6 +1160,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public string StoredDefault;
         public string StoredDefaultAfterFirstRefresh;
         public int FailOnRefreshCall;
+        public Exception RefreshException;
         public int RefreshChildObjectsCalls { get; private set; }
 
         public FullTextCatalog this[string name]
@@ -1174,7 +1175,7 @@ namespace Microsoft.SqlServer.Management.Smo
                 RefreshChildObjectsCalls++;
                 if (RefreshChildObjectsCalls == FailOnRefreshCall)
                 {
-                    throw new InvalidOperationException("Catalog refresh failed.");
+                    throw RefreshException ?? new InvalidOperationException("Catalog refresh failed.");
                 }
 
                 foreach (var catalog in this)

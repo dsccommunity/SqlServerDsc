@@ -56,7 +56,7 @@ function Get-StartupLogRegistry
     if (-not $serverName -or (-not $isLocal -and $computer.ConnectionSettings.Username))
     {
         Write-Warning -Message ($script:localizedData.StartupParameter_RegistryUnavailable -f $serverName)
-        return $null
+        return
     }
 
     $hive = $null
@@ -80,10 +80,12 @@ function Get-StartupLogRegistry
             $hive.Dispose()
         }
 
-        if (-not $isLocal)
+        # Only an unavailable remote registry permits an update without verification.
+        if (-not $isLocal -and -not $hive -and
+            $_.Exception.GetBaseException() -is [System.IO.IOException])
         {
             Write-Warning -Message ($script:localizedData.StartupParameter_RegistryUnavailable -f $serverName)
-            return $null
+            return
         }
 
         $message = $script:localizedData.StartupParameter_RegistryOpenFailed -f $instanceName, $serverName

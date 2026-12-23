@@ -45,13 +45,14 @@ function Test-SqlDscIsRole
 
     process
     {
-        $principalExist = $false
-
-        if ($ServerObject.Roles[$Name])
+        try
         {
-            $principalExist = $true
+            return $null -ne $ServerObject.Roles[$Name]
         }
-
-        return $principalExist
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
     }
 }

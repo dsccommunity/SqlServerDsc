@@ -6,6 +6,10 @@
         This command gets one or more databases from a SQL Server Database Engine instance.
         If no name is specified, all databases are returned.
 
+        If the named database is missing, the command reports a non-terminating
+        error and returns no object. Use -ErrorAction SilentlyContinue when absence is
+        expected. A failed lookup still terminates the command.
+
     .PARAMETER ServerObject
         Specifies current server connection object.
 
@@ -84,14 +88,28 @@ function Get-SqlDscDatabase
         if ($Refresh.IsPresent)
         {
             # Refresh the server object's databases collection
-            $ServerObject.Databases.Refresh()
+            try
+            {
+                $ServerObject.Databases.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Database_Get -f $ServerObject.InstanceName)
 
         if ($PSBoundParameters.ContainsKey('Name'))
         {
-            $databaseObject = $ServerObject.Databases[$Name]
+            try
+            {
+                $databaseObject = $ServerObject.Databases[$Name]
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $databaseObject)
             {
@@ -121,27 +139,34 @@ function Get-SqlDscDatabase
 
         if ($Refresh.IsPresent)
         {
-            foreach ($database in $databaseObject)
+            try
             {
-                $database.Refresh()
-
-                # Database.Refresh() leaves cached properties of child objects unchanged.
-                if ($database.IsAccessible)
+                foreach ($database in $databaseObject)
                 {
-                    $database.FileGroups.Refresh($true)
+                    $database.Refresh()
 
-                    # A catalog read failure must not block other database operations.
-                    try
+                    # Database.Refresh() leaves cached properties of child objects unchanged.
+                    if ($database.IsAccessible)
                     {
-                        $database.FullTextCatalogs.Refresh($true)
-                    }
-                    catch
-                    {
-                        Write-Warning -Message (
-                            $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
-                        )
+                        $database.FileGroups.Refresh($true)
+
+                        # A catalog read failure must not block other database operations.
+                        try
+                        {
+                            $database.FullTextCatalogs.Refresh($true)
+                        }
+                        catch
+                        {
+                            Write-Warning -Message (
+                                $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
+                            )
+                        }
                     }
                 }
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
             }
         }
 

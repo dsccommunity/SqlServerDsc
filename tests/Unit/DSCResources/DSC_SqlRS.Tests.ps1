@@ -7,6 +7,22 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $incompleteInstallations = @(
+        @{
+            MockRegistryState = 'the instance is not registered'
+            MockSetup         = $null
+        }
+        @{
+            MockRegistryState = 'the instance is registered without CurrentVersion'
+            MockSetup         = [PSCustomObject] @{
+                InstanceName   = 'SSRS'
+                CurrentVersion = $null
+            }
+        }
+    )
+}
+
 BeforeAll {
     $dscResourceName = 'DSC_SqlRS'
     $moduleBase = (Get-Module -Name 'SqlServerDsc').ModuleBase
@@ -154,6 +170,10 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
                 $resultGetTargetResource.DatabaseName | Should-Be 'ReportServer_Custom'
                 $resultGetTargetResource.Encrypt | Should-Be 'Optional'
                 $resultGetTargetResource | Should-HaveType ([System.Collections.Hashtable])
+            }
+
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                $RegistryOnly
             }
         }
 
@@ -307,18 +327,73 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         }
     }
 
-    Context 'When there is no Reporting Services instance' {
+    Context 'When the registry cannot supply the version for the web portal' -Tag 'RegistryOnly' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
-                return $null
+                return [PSCustomObject] @{
+                    DatabaseServerName = 'SERVER'
+                    IsInitialized      = $true
+                }
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Registry unavailable'
+            }
+
+            Mock -CommandName Get-SqlDscRSWebPortalApplicationName
+        }
+
+        It 'Should stop before selecting the web portal application' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Get-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Registry unavailable*'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSWebPortalApplicationName
+        }
+    }
+
+    Context 'When <MockRegistryState>' -Tag 'RegistryOnly' -ForEach $incompleteInstallations {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { $mockSetup }
+            Mock -CommandName Get-SqlDscRSConfiguration
+            Mock -CommandName Get-SqlDscRSVersion
+        }
+
+        It 'Should return the uninitialized state without querying CIM' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $currentState = Get-TargetResource @mockDefaultParameters
+
+                $currentState.InstanceName | Should-Be $mockDefaultParameters.InstanceName
+                $currentState.IsInitialized | Should-BeFalse
+                $currentState.DatabaseName | Should-BeNull
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
+        }
+    }
+
+    Context 'When the installed instance cannot supply its configuration' -Tag 'RegistryOnly' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return @{ CurrentVersion = '16.0.0.0' }
+            }
+
+            Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                throw 'Configuration unavailable'
             }
         }
 
-        It 'Should throw the correct error message' {
+        It 'Should propagate the configuration error' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
+                $null = { Get-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage '*Configuration unavailable*'
+            }
 
-                $null = { Get-TargetResource @mockDefaultParameters } | Should-Throw -ExceptionMessage ('*' + ($script:localizedData.ReportingServicesNotFound -f $mockDefaultParameters.InstanceName))
+            Should-Invoke -CommandName Get-SqlDscRSConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Version -eq 16
             }
         }
     }
@@ -496,6 +571,28 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         }
     }
 
+    Context 'When the registry cannot supply the version for setup' -Tag 'RegistryOnly' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                return [PSCustomObject] @{ InstanceName = 'SSRS' }
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Registry unavailable'
+            }
+        }
+
+        It 'Should stop before configuring the report server' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Set-TargetResource -InstanceName 'SSRS' -DatabaseServerName 'SERVER' -DatabaseInstanceName 'MSSQLSERVER' } |
+                    Should-Throw -ExceptionMessage '*Registry unavailable*'
+            }
+
+            Should-NotInvoke -CommandName Set-SqlDscRSDatabaseConnection
+        }
+    }
+
     Context "When the system is not in the desired state (<TestCaseVersionName>)" -ForEach $sqlVersions {
         Context "When configuring a named instance that are not initialized (<TestCaseVersionName>)" {
             BeforeAll {
@@ -543,6 +640,10 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     }
 
                     $null = Set-TargetResource @mockDefaultParameters
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $RegistryOnly
                 }
 
                 Should-Invoke -CommandName Enable-SqlDscRsSecureConnection -Exactly -Scope It -Times 1
@@ -1828,10 +1929,77 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
     BeforeAll {
         Mock -CommandName Import-SqlDscPreferredModule
-        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { @{ InstanceName = 'INSTANCE' } }
+        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            return @{
+                InstanceName   = 'INSTANCE'
+                CurrentVersion = '15.0.0.0'
+            }
+        }
         Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
         Mock -CommandName Invoke-SqlDscQuery -MockWith {
             @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
+        }
+    }
+
+    Context 'When <MockRegistryState>' -Tag 'RegistryOnly' -ForEach $incompleteInstallations {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { $mockSetup }
+            Mock -CommandName Get-SqlDscRSConfiguration
+        }
+
+        It 'Should return false before deriving the default catalog name' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Test-TargetResource -InstanceName 'SSRS' -DatabaseServerName 'SERVER' -DatabaseInstanceName 'MSSQLSERVER' |
+                    Should-BeFalse
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
+        }
+
+        It 'Should return false without checking an explicit catalog' {
+            InModuleScope -ScriptBlock {
+                $testParameters = @{
+                    InstanceName         = 'SSRS'
+                    DatabaseServerName   = 'SERVER'
+                    DatabaseInstanceName = 'MSSQLSERVER'
+                    DatabaseName         = 'CustomCatalog'
+                }
+
+                Set-StrictMode -Version 1.0
+                Test-TargetResource @testParameters | Should-BeFalse
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
+        }
+    }
+
+    Context 'When the registry cannot supply the version for the default catalog name' -Tag 'RegistryOnly' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith {
+                return @{
+                    DatabaseServerName   = 'SERVER'
+                    DatabaseInstanceName = 'MSSQLSERVER'
+                    IsInitialized        = $false
+                }
+            }
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Registry unavailable'
+            }
+        }
+
+        It 'Should stop before checking the catalog' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Test-TargetResource -InstanceName 'SSRS' -DatabaseServerName 'SERVER' -DatabaseInstanceName 'MSSQLSERVER' } |
+                    Should-Throw -ExceptionMessage '*Registry unavailable*'
+            }
+
+            Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }
     }
 
@@ -1862,6 +2030,10 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                     $resultTestTargetResource = Test-TargetResource @testParameters
 
                     $resultTestTargetResource | Should-BeFalse
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $RegistryOnly
                 }
             }
         }
@@ -2388,7 +2560,12 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
 Describe 'SqlRS catalog convergence' {
     BeforeAll {
         Mock -CommandName Get-SqlDscRSConfiguration -MockWith { $script:statefulRsConfiguration }
-        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { @{ InstanceName = 'SSRS' } }
+        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            return @{
+                InstanceName   = 'SSRS'
+                CurrentVersion = '15.0.0.0'
+            }
+        }
         Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
         Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith { 'ReportServerWebApp' }
         Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {

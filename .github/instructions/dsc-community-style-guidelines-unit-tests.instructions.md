@@ -28,6 +28,18 @@ BeforeAll {}
 AfterAll {}
 ```
 
+### Class unit tests
+
+Use the same structure for all PowerShell classes, including class-based
+DSC resources.
+
+- Put constructor and property tests in `Describe 'ClassName'`.
+- Give each method under test one `Describe` block named and tagged like
+  `Describe 'ClassName\MethodName()' -Tag 'MethodName'`. Add new scenarios
+  as `Context` blocks inside the existing method block.
+- If a scenario covers several methods, put each method's checks in its
+  own block. Share case data in a file-level `BeforeDiscovery` block and
+  common setup in a file-level `BeforeAll` block.
 
 ### MOF resource unit tests
 

@@ -92,7 +92,14 @@ function Request-SqlDscRSDatabaseScript
         $rsInstanceName = $Configuration.InstanceName
         $serviceName = $Configuration.ServiceName
 
-        $service = Get-Service -Name $serviceName -ErrorAction 'SilentlyContinue'
+        try
+        {
+            $service = Get-Service -Name $serviceName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if (-not $service -or $service.Status -ne 'Running')
         {
@@ -107,7 +114,14 @@ function Request-SqlDscRSDatabaseScript
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
         {
-            $Lcid = (Get-OperatingSystem).OSLanguage
+            try
+            {
+                $Lcid = (Get-OperatingSystem -ErrorAction 'Stop').OSLanguage
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Request_SqlDscRSDatabaseScript_Generating -f $DatabaseName, $rsInstanceName)

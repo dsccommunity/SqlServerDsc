@@ -2,6 +2,31 @@
 param ()
 
 Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
+    Context 'When creating a backup device fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+            Mock -CommandName New-Object -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                throw 'Device creation failed'
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
+            }
+        }
+
+        It 'Should report the failure and return false' {
+            $result = Test-SqlDscBackupFile -ServerObject $mockServer -BackupFile 'Sales.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable mockErrors
+
+            $result | Should-BeFalse
+            $mockErrors[-1].Exception.Message | Should-Be 'Device creation failed'
+        }
+    }
+
     Context 'When verifying a valid backup file' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
@@ -100,8 +125,17 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
             }
         }
 
-        It 'Should throw a localized error' {
-            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' } | Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
+        It 'Should report the verification failure and return false' {
+            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable verificationErrors
+
+            $result | Should-BeFalse
+            $verificationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $verificationErrors[-1].TargetObject | Should-Be 'C:\Backups\CorruptBackup.bak'
+        }
+
+        It 'Should throw the verification error with ErrorAction Stop' {
+            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
         }
     }
 

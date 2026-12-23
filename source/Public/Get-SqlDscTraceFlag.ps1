@@ -62,7 +62,7 @@ function Get-SqlDscTraceFlag
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -74,7 +74,17 @@ function Get-SqlDscTraceFlag
         $script:localizedData.TraceFlag_Get_ReturnTraceFlags -f $InstanceName, $ServerName
     )
 
-    $startupParameter = Get-SqlDscStartupParameter @PSBoundParameters
+    try
+    {
+        $startupParameters = @{} + $PSBoundParameters
+        $startupParameters.Remove('ErrorAction')
+
+        $startupParameter = Get-SqlDscStartupParameter @startupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $traceFlags = [System.UInt32[]] @()
 

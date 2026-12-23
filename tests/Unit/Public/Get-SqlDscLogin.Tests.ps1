@@ -2,6 +2,32 @@
 param ()
 
 Describe 'Get-SqlDscLogin' -Tag 'Public' {
+    Context 'When the principal collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Logins = $null
+        }
+
+        It 'Should propagate the lookup error' {
+            $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' } |
+                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
+        }
+    }
+
+    Context 'When the Logins collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Logins | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Refresh } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = '__AllParameterSets'

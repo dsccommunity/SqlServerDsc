@@ -2,6 +2,27 @@
 param ()
 
 Describe 'Get-SqlDscBackupFileList' -Tag 'Public' {
+    Context 'When ReadFileList fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+            Mock -CommandName New-Object -MockWith {
+                $mockOperation = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+                $mockOperation.MockShouldThrowOnReadFileList = $true
+                return $mockOperation
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+
+        It 'Should report the failed file list lookup' {
+            $null = { Get-SqlDscBackupFileList -ServerObject $mockServer -BackupFile 'Sales.bak' } |
+                Should-Throw -FullyQualifiedErrorId 'GSBFL0002,Get-SqlDscBackupFileList'
+        }
+    }
+
     Context 'When reading file list from a backup file' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

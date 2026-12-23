@@ -100,7 +100,14 @@ function Remove-SqlDscRole
             if ($Refresh.IsPresent)
             {
                 # Refresh the server object's roles collection
-                $ServerObject.Roles.Refresh()
+                try
+                {
+                    $ServerObject.Roles.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             Write-Verbose -Message ($script:localizedData.Role_Remove -f $Name, $ServerObject.InstanceName)
@@ -112,14 +119,14 @@ function Remove-SqlDscRole
             {
                 $errorMessage = $script:localizedData.Remove_SqlDscRole_NotFound -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.Management.Automation.ItemNotFoundException]::new($errorMessage),
-                        'RSDR0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = [System.Management.Automation.ItemNotFoundException]::new($errorMessage)
+                    ErrorId       = 'RSDR0001'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
         else
@@ -133,14 +140,14 @@ function Remove-SqlDscRole
         {
             $errorMessage = $script:localizedData.Role_CannotRemoveBuiltIn -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'RSDR0002', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $RoleObject
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'RSDR0002'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $RoleObject
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         $descriptionMessage = $script:localizedData.Role_Remove_ShouldProcessDescription -f $Name, $RoleObject.Parent.InstanceName
@@ -157,14 +164,14 @@ function Remove-SqlDscRole
             {
                 $errorMessage = $script:localizedData.Role_RemoveFailed -f $Name, $RoleObject.Parent.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSDR0003', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $RoleObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSDR0003'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $RoleObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

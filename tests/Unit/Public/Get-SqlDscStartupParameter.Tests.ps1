@@ -2,6 +2,33 @@
 param ()
 
 Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
+    Context 'When Assert-ElevatedUser fails' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscStartupParameter -InstanceName 'Named' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When Get-SqlDscManagedComputerService fails' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Get-SqlDscManagedComputerService -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscStartupParameter -InstanceName 'Named' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ByServiceObject'

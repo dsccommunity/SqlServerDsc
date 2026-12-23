@@ -128,7 +128,14 @@ function Remove-SqlDscRSUrlReservation
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
         {
-            $Lcid = (Get-OperatingSystem).OSLanguage
+            try
+            {
+                $Lcid = (Get-OperatingSystem -ErrorAction 'Stop').OSLanguage
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Remove_SqlDscRSUrlReservation_Removing -f $UrlString, $Application, $instanceName)
@@ -151,7 +158,7 @@ function Remove-SqlDscRSUrlReservation
 
             try
             {
-                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters
+                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
             }
             catch
             {

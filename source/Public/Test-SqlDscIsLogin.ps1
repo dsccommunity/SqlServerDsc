@@ -45,13 +45,14 @@ function Test-SqlDscIsLogin
 
     process
     {
-        $loginExist = $false
-
-        if ($ServerObject.Logins[$Name])
+        try
         {
-            $loginExist = $true
+            return $null -ne $ServerObject.Logins[$Name]
         }
-
-        return $loginExist
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
     }
 }

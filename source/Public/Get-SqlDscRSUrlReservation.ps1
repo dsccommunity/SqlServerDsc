@@ -73,15 +73,15 @@ function Get-SqlDscRSUrlReservation
 
         try
         {
-            $result = Invoke-RsCimMethod @invokeRsCimMethodParameters
+            $result = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
         }
         catch
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSUrlReservation_FailedToGet -f $instanceName
 
-            Write-Error -Message $errorMessage -Category 'InvalidOperation' -ErrorId 'GSRUR0001' -TargetObject $Configuration -Exception $_.Exception
-
-            return
+            $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRUR0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
         return $result

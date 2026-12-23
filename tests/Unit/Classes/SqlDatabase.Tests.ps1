@@ -7,6 +7,69 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $stateCases = @(
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Present'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Present'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{ RecoveryModel = 'Simple' }
+            Scenario     = 'RecoveryModel'
+        }
+    )
+}
+
+BeforeAll {
+    $initializeMockResource = {
+        $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+        if ($CurrentState -eq 'Present')
+        {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'TestDatabase')
+            $mockDatabase.RecoveryModel = 'Simple'
+            $mockServer.Databases.Add($mockDatabase)
+        }
+
+        $mockProperties = @{
+            Name         = 'TestDatabase'
+            InstanceName = 'NamedInstance'
+            Ensure       = $DesiredState
+        }
+
+        $script:mockResource = [SqlDatabase] ($mockProperties + $Options)
+        $script:mockResource.SqlServerObject = $mockServer
+    }
+}
+
 Describe 'SqlDatabase' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -175,6 +238,22 @@ Describe 'SqlDatabase\Get()' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should report <CurrentState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Get()
+
+                $result.Name | Should-Be 'TestDatabase'
+                $result.Ensure | Should-Be $CurrentState
+            }
+        }
+    }
 }
 
 Describe 'SqlDatabase\Set()' -Tag 'Set' {
@@ -254,6 +333,69 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
             }
         }
     }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+
+            InModuleScope -ScriptBlock {
+                $script:mockChanges = @()
+                $script:mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockChanges += $args[0]
+                }
+            }
+        }
+
+        It 'Should call Modify only for a change in Ensure' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockResource.Set()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $script:mockChanges.Count | Should-Be 0
+                }
+                else
+                {
+                    $script:mockChanges.Count | Should-Be 1
+                    $script:mockChanges[0].Ensure | Should-Be $DesiredState
+
+                    if ($DesiredState -eq 'Absent')
+                    {
+                        $script:mockChanges[0].Count | Should-Be 1
+                    }
+                }
+            }
+        }
+    }
+
+    Context 'When the database collection is unavailable' -Tag 'Lifecycle' {
+        It 'Should stop Set before Modify' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer.Databases = $null
+                $mockResource = [SqlDatabase] @{
+                    Name          = 'TestDatabase'
+                    InstanceName  = 'NamedInstance'
+                    Ensure        = 'Present'
+                    RecoveryModel = 'Simple'
+                }
+
+                $mockResource.SqlServerObject = $mockServer
+                $script:mockModifyCalls = 0
+                $mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockModifyCalls += 1
+                }
+
+                $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'TestDatabase', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $script:mockModifyCalls | Should-Be 0
+            }
+        }
+    }
 }
 
 Describe 'SqlDatabase\Test()' -Tag 'Test' {
@@ -322,6 +464,28 @@ Describe 'SqlDatabase\Test()' -Tag 'Test' {
         It 'Should return $false' {
             InModuleScope -ScriptBlock {
                 $script:mockSqlDatabaseInstance.Test() | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should compare the current state with <DesiredState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Test()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $result | Should-BeTrue
+                }
+                else
+                {
+                    $result | Should-BeFalse
+                }
             }
         }
     }
@@ -444,6 +608,70 @@ Describe 'SqlDatabase\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlDatabase\Modify()' -Tag 'Modify' {
+    Context 'When the newly created database cannot be read' {
+        BeforeAll {
+            Mock -CommandName New-SqlDscDatabase
+            Mock -CommandName Enable-SqlDscDatabaseSnapshotIsolation
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should stop before enabling snapshot isolation' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
+                    Name              = 'Sales'
+                    InstanceName      = 'MSSQLSERVER'
+                    Ensure            = 'Present'
+                    SnapshotIsolation = $true
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ Ensure = 'Present' }) } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+
+            Should-NotInvoke -CommandName Enable-SqlDscDatabaseSnapshotIsolation
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-DscProperty'
+                Changes    = @{ Ensure = 'Present' }
+            }
+            @{
+                Dependency = 'Get-SqlDscDatabase'
+                Changes    = @{ RecoveryModel = 'Simple' }
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = 'Present'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify($Changes) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the system is not in the desired state' {
         Context 'When database is present but should be absent' {
             BeforeAll {
@@ -848,6 +1076,57 @@ Describe 'SqlDatabase\Modify()' -Tag 'Modify' {
 }
 
 Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
+    Context 'When the server cannot enumerate collations' {
+        It 'Should preserve the enumeration error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{ Name = 'Sales' }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockResource.SqlServerObject | Add-Member -MemberType ScriptMethod -Name EnumCollations -Force -Value {
+                    throw 'Collations unavailable'
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.AssertProperties(@{ Collation = 'Latin1_General_CI_AS' }) } |
+                    Should-Throw -ExceptionMessage '*Collations unavailable*'
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Get-SqlDscDatabase'
+                Changes    = @{ IsLedger = $true }
+            }
+            @{
+                Dependency = 'Get-SqlDscCompatibilityLevel'
+                Changes    = @{ CompatibilityLevel = 150 }
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.AssertProperties($Changes) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When trying to change CatalogCollation on existing database' {
         BeforeAll {
             InModuleScope -ScriptBlock {

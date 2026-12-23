@@ -111,7 +111,7 @@ function Set-SqlDscStartupParameter
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
@@ -135,13 +135,14 @@ function Set-SqlDscStartupParameter
 
     begin
     {
-        $originalErrorActionPreference = $ErrorActionPreference
-
-        $ErrorActionPreference = 'Stop'
-
-        Assert-ElevatedUser -ErrorAction 'Stop'
-
-        $ErrorActionPreference = $originalErrorActionPreference
+        try
+        {
+            Assert-ElevatedUser -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($Force.IsPresent -and -not $Confirm)
         {
@@ -153,7 +154,14 @@ function Set-SqlDscStartupParameter
     {
         if ($PSCmdlet.ParameterSetName -eq 'ByServiceObject')
         {
-            $ServiceObject | Assert-ManagedServiceType -ServiceType 'DatabaseEngine'
+            try
+            {
+                $ServiceObject | Assert-ManagedServiceType -ServiceType 'DatabaseEngine' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             $InstanceName = $ServiceObject.Name -replace '^MSSQL\$'
         }
@@ -164,10 +172,17 @@ function Set-SqlDscStartupParameter
                 ServerName   = $ServerName
                 InstanceName = $InstanceName
                 ServiceType  = 'DatabaseEngine'
-                ErrorAction  = 'SilentlyContinue'
+                ErrorAction  = 'Stop'
             }
 
-            $ServiceObject = Get-SqlDscManagedComputerService @getSqlDscManagedComputerServiceParameters
+            try
+            {
+                $ServiceObject = Get-SqlDscManagedComputerService @getSqlDscManagedComputerServiceParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $ServiceObject)
             {
@@ -175,24 +190,30 @@ function Set-SqlDscStartupParameter
                     Message      = $script:localizedData.StartupParameter_Set_FailedToFindServiceObject
                     Category     = 'InvalidOperation'
                     ErrorId      = 'SSDSP0002' # CSpell: disable-line
-                    TargetObject = $ServiceObject
+                    TargetObject = $InstanceName
                 }
 
                 Write-Error @writeErrorParameters
+                return
             }
         }
 
         if ($ServiceObject)
         {
-            $verboseDescriptionMessage = $script:localizedData.StartupParameter_Set_ShouldProcessVerboseDescription -f $InstanceName
-            $verboseWarningMessage = $script:localizedData.StartupParameter_Set_ShouldProcessVerboseWarning -f $InstanceName
+            $descriptionMessage = $script:localizedData.StartupParameter_Set_ShouldProcessVerboseDescription -f $InstanceName
+            $confirmationMessage = $script:localizedData.StartupParameter_Set_ShouldProcessVerboseWarning -f $InstanceName
             $captionMessage = $script:localizedData.StartupParameter_Set_ShouldProcessCaption
 
-            if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
             {
-                $ErrorActionPreference = 'Stop'
-                $registry = Get-StartupLogRegistry -ServiceObject $ServiceObject -ErrorAction 'Stop'
-                $ErrorActionPreference = $originalErrorActionPreference
+                try
+                {
+                    $registry = Get-StartupLogRegistry -ServiceObject $ServiceObject -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 try
                 {
@@ -204,7 +225,7 @@ function Set-SqlDscStartupParameter
                         {
                             $exception = New-Exception -Message $script:localizedData.StartupParameter_Set_InvalidLog
                             $PSCmdlet.ThrowTerminatingError(
-                                (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData')
+                                (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData' -TargetObject $ServiceObject)
                             )
                         }
                     }
@@ -215,7 +236,7 @@ function Set-SqlDscStartupParameter
                     {
                         $exception = New-Exception -Message $script:localizedData.StartupParameter_Set_InvalidLog
                         $PSCmdlet.ThrowTerminatingError(
-                            (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData')
+                            (New-ErrorRecord -Exception $exception -ErrorId 'SSDSP0003' -ErrorCategory 'InvalidData' -TargetObject $ServiceObject)
                         )
                     }
 
@@ -259,10 +280,14 @@ function Set-SqlDscStartupParameter
                         if ($verificationError)
                         {
                             $PSCmdlet.ThrowTerminatingError(
-                                (New-ErrorRecord -Exception $verificationError -ErrorId 'SSDSP0004' -ErrorCategory 'InvalidData')
+                                (New-ErrorRecord -Exception $verificationError -ErrorId 'SSDSP0004' -ErrorCategory 'InvalidData' -TargetObject $ServiceObject)
                             )
                         }
                     }
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
                 finally
                 {

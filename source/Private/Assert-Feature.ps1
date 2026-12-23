@@ -28,6 +28,7 @@
 function Assert-Feature
 {
     [CmdletBinding()]
+    [OutputType()]
     param
     (
         [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
@@ -43,16 +44,25 @@ function Assert-Feature
     {
         foreach ($currentFeature in $Feature)
         {
-            if (-not ($currentFeature | Test-SqlDscIsSupportedFeature -ProductVersion $ProductVersion))
+            try
             {
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        ($script:localizedData.Feature_Assert_NotSupportedFeature -f $currentFeature, $ProductVersion),
-                        'AF0001', # cSpell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $currentFeature
-                    )
-                )
+                $isFeatureSupported = Test-SqlDscIsSupportedFeature -Feature $currentFeature -ProductVersion $ProductVersion -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            if (-not $isFeatureSupported)
+            {
+                $errorParameters = @{
+                    Exception     = New-Exception -Message ($script:localizedData.Feature_Assert_NotSupportedFeature -f $currentFeature, $ProductVersion)
+                    ErrorId       = 'AF0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $currentFeature
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

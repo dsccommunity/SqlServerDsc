@@ -2,12 +2,37 @@
 param ()
 
 Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
+    Context 'When Test-SqlDscIsDatabasePrincipal fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the database collection is unavailable' {
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServerObject.Databases = $null
+        }
+
+        It 'Should propagate the lookup failure even with ErrorAction Ignore' {
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Ignore' } |
+                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscDatabasePermission'
+        }
+    }
+
     Context 'When no databases exist' {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                    return $null
-                } -PassThru -Force
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
         }
 
         Context 'When specifying to throw on error' {
@@ -18,8 +43,13 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
 
             It 'Should throw the correct error' {
-                $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
+                $failure = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
+
+                $failure.Exception.GetType().Name | Should-Be 'SqlDatabaseNotFoundException'
+                $failure.FullyQualifiedErrorId | Should-Be 'GSDDP0002,Get-SqlDscDatabasePermission'
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $failure.TargetObject | Should-Be 'MissingDatabase'
             }
         }
 

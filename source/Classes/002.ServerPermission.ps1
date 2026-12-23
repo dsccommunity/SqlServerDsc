@@ -117,9 +117,16 @@ class ServerPermission : IComparable, System.IEquatable[Object]
         {
             if ($this.State -eq $object.State)
             {
-                if (-not (Compare-Object -ReferenceObject $this.Permission -DifferenceObject $object.Permission))
+                try
                 {
-                    $isEqual = $true
+                    if (-not (Compare-Object -ReferenceObject $this.Permission -DifferenceObject $object.Permission -ErrorAction 'Stop'))
+                    {
+                        $isEqual = $true
+                    }
+                }
+                catch
+                {
+                    throw
                 }
             }
         }

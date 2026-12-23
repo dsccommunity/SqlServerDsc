@@ -87,17 +87,21 @@ function Enable-SqlDscAgentOperator
 
         if ($PSCmdlet.ParameterSetName -eq 'ServerObject')
         {
-            $originalErrorActionPreference = $ErrorActionPreference
-            $ErrorActionPreference = 'Stop'
-            $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-            $ErrorActionPreference = $originalErrorActionPreference
+            try
+            {
+                $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Enable_SqlDscAgentOperator_ShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Enable_SqlDscAgentOperator_ShouldProcessVerboseWarning -f $OperatorObject.Name
+        $descriptionMessage = $script:localizedData.Enable_SqlDscAgentOperator_ShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Enable_SqlDscAgentOperator_ShouldProcessVerboseWarning -f $OperatorObject.Name
         $captionMessage = $script:localizedData.Enable_SqlDscAgentOperator_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -108,14 +112,14 @@ function Enable-SqlDscAgentOperator
             {
                 $errorMessage = $script:localizedData.Enable_SqlDscAgentOperator_EnableFailed -f $OperatorObject.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'ESAO0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $OperatorObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'ESAO0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $OperatorObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

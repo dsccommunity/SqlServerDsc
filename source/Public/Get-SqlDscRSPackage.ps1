@@ -66,7 +66,14 @@ function Get-SqlDscRSPackage
 
     Write-Debug -Message ($script:localizedData.Get_SqlDscRSPackage_GettingVersionFromFile -f $FilePath)
 
-    $versionInfo = Get-FileVersion -Path $FilePath
+    try
+    {
+        $versionInfo = Get-FileVersion -Path $FilePath -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if (-not $Force.IsPresent)
     {

@@ -160,21 +160,28 @@ function Set-SqlDscRSUrlReservation
         # Determine ShouldProcess messages based on parameter set
         if ($PSCmdlet.ParameterSetName -eq 'Recreate')
         {
-            $verboseDescriptionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseDescription -f $instanceName
-            $verboseWarningMessage = $script:localizedData.Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseWarning -f $instanceName
+            $descriptionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseDescription -f $instanceName
+            $confirmationMessage = $script:localizedData.Set_SqlDscRSUrlReservation_Recreate_ShouldProcessVerboseWarning -f $instanceName
             $captionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_Recreate_ShouldProcessCaption
         }
         else
         {
-            $verboseDescriptionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_ShouldProcessVerboseDescription -f $Application, $instanceName
-            $verboseWarningMessage = $script:localizedData.Set_SqlDscRSUrlReservation_ShouldProcessVerboseWarning -f $Application, $instanceName
+            $descriptionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_ShouldProcessVerboseDescription -f $Application, $instanceName
+            $confirmationMessage = $script:localizedData.Set_SqlDscRSUrlReservation_ShouldProcessVerboseWarning -f $Application, $instanceName
             $captionMessage = $script:localizedData.Set_SqlDscRSUrlReservation_ShouldProcessCaption
         }
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Get current URL reservations
-            $currentReservations = $Configuration | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+            try
+            {
+                $currentReservations = $Configuration | Get-SqlDscRSUrlReservation -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($PSCmdlet.ParameterSetName -eq 'Recreate')
             {
@@ -208,8 +215,15 @@ function Set-SqlDscRSUrlReservation
 
                         Write-Verbose -Message ($script:localizedData.Set_SqlDscRSUrlReservation_RecreatingUrl -f $currentUrl, $currentApplication, $instanceName)
 
-                        $Configuration | Remove-SqlDscRSUrlReservation @commonParams -Application $currentApplication -UrlString $currentUrl
-                        $Configuration | Add-SqlDscRSUrlReservation @commonParams -Application $currentApplication -UrlString $currentUrl
+                        try
+                        {
+                            $Configuration | Remove-SqlDscRSUrlReservation @commonParams -Application $currentApplication -UrlString $currentUrl
+                            $Configuration | Add-SqlDscRSUrlReservation @commonParams -Application $currentApplication -UrlString $currentUrl
+                        }
+                        catch
+                        {
+                            $PSCmdlet.ThrowTerminatingError($_)
+                        }
                     }
                 }
             }
@@ -255,7 +269,14 @@ function Set-SqlDscRSUrlReservation
                 {
                     Write-Verbose -Message ($script:localizedData.Set_SqlDscRSUrlReservation_RemovingUrl -f $urlToRemove, $Application, $instanceName)
 
-                    $Configuration | Remove-SqlDscRSUrlReservation @commonParams -UrlString $urlToRemove
+                    try
+                    {
+                        $Configuration | Remove-SqlDscRSUrlReservation @commonParams -UrlString $urlToRemove
+                    }
+                    catch
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
                 }
 
                 # Add URLs that should exist
@@ -263,7 +284,14 @@ function Set-SqlDscRSUrlReservation
                 {
                     Write-Verbose -Message ($script:localizedData.Set_SqlDscRSUrlReservation_AddingUrl -f $urlToAdd, $Application, $instanceName)
 
-                    $Configuration | Add-SqlDscRSUrlReservation @commonParams -UrlString $urlToAdd
+                    try
+                    {
+                        $Configuration | Add-SqlDscRSUrlReservation @commonParams -UrlString $urlToAdd
+                    }
+                    catch
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
                 }
             }
         }

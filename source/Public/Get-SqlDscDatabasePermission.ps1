@@ -47,19 +47,14 @@
         collections are refreshed before testing if the principal exists.
 
     .NOTES
-        This command excludes fixed roles like _db_datareader_ by default, and will
-        always return `$null` if a fixed role is specified as **Name**.
-
-        If specifying `-ErrorAction 'SilentlyContinue'` then the command will silently
-        ignore if the database (parameter **DatabaseName**) is not present or the
-        database principal is not present. In such case the command will return `$null`.
-        If specifying `-ErrorAction 'Stop'` the command will throw an error if the
-        database or database principal is missing.
+        A missing database or principal produces a non-terminating error and no
+        output. Fixed database roles such as _db_datareader_ are excluded and
+        treated as missing principals. Use -ErrorAction Stop to catch these errors.
+        Failures while reading permissions terminate the command.
 #>
 function Get-SqlDscDatabasePermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding()]
     [OutputType([Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]])]
     param
@@ -86,11 +81,13 @@ function Get-SqlDscDatabasePermission
     {
         $getSqlDscDatabasePermissionResult = $null
 
-        $sqlDatabaseObject = $null
-
-        if ($ServerObject.Databases)
+        try
         {
             $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
         }
 
         if ($sqlDatabaseObject)
@@ -107,24 +104,48 @@ function Get-SqlDscDatabasePermission
                 $testSqlDscIsDatabasePrincipalParameters.Refresh = $true
             }
 
-            $isDatabasePrincipal = Test-SqlDscIsDatabasePrincipal @testSqlDscIsDatabasePrincipalParameters
+            try
+            {
+                $isDatabasePrincipal = Test-SqlDscIsDatabasePrincipal @testSqlDscIsDatabasePrincipalParameters -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($isDatabasePrincipal)
             {
-                $getSqlDscDatabasePermissionResult = $sqlDatabaseObject.EnumDatabasePermissions($Name)
+                try
+                {
+                    $getSqlDscDatabasePermissionResult = $sqlDatabaseObject.EnumDatabasePermissions($Name)
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
             else
             {
                 $missingPrincipalMessage = $script:localizedData.DatabasePermission_MissingPrincipal -f $Name, $DatabaseName
 
                 Write-Error -Message $missingPrincipalMessage -Category 'InvalidOperation' -ErrorId 'GSDDP0001' -TargetObject $Name
+                return
             }
         }
         else
         {
             $missingDatabaseMessage = $script:localizedData.DatabasePermission_MissingDatabase -f $DatabaseName
+            Write-Verbose -Message $missingDatabaseMessage
 
-            Write-Error -Message $missingDatabaseMessage -Category 'InvalidOperation' -ErrorId 'GSDDP0002' -TargetObject $DatabaseName
+            $errorParameters = @{
+                Exception     = [SqlDatabaseNotFoundException]::new($missingDatabaseMessage)
+                ErrorId       = 'GSDDP0002'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $DatabaseName
+            }
+
+            Write-Error -ErrorRecord (New-ErrorRecord @errorParameters)
+            return
         }
 
         return [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]] $getSqlDscDatabasePermissionResult

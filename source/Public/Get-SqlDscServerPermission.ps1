@@ -34,7 +34,6 @@
         Specifies the ServerRole object for which the permissions are returned.
         This parameter accepts pipeline input.
 
-
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
 
@@ -100,10 +99,9 @@
         Get the permissions for all logins from the pipeline.
 
     .NOTES
-        If specifying `-ErrorAction 'SilentlyContinue'` then the command will silently
-        ignore if the principal (parameter **Name**) is not present. In such case the
-        command will return `$null`. If specifying `-ErrorAction 'Stop'` the command
-        will throw an error if the principal is missing.
+        A missing principal produces a non-terminating error and no output.
+        Use -ErrorAction Stop to catch this error. Failures while reading
+        permissions terminate the command.
 
         The Login or ServerRole object must come from the same SQL Server instance
         where the permissions will be retrieved.
@@ -111,7 +109,6 @@
 function Get-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding(DefaultParameterSetName = 'ByName')]
     [OutputType([Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]])]
     param
@@ -182,7 +179,14 @@ function Get-SqlDscServerPermission
             # Perform the appropriate checks
             $isLogin = if ($checkLogin)
             {
-                Test-SqlDscIsLogin @testSqlDscIsPrincipalParameters
+                try
+                {
+                    Test-SqlDscIsLogin @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
             else
             {
@@ -191,7 +195,14 @@ function Get-SqlDscServerPermission
 
             $isRole = if ($checkRole)
             {
-                Test-SqlDscIsRole @testSqlDscIsPrincipalParameters
+                try
+                {
+                    Test-SqlDscIsRole @testSqlDscIsPrincipalParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
             else
             {
@@ -201,13 +212,21 @@ function Get-SqlDscServerPermission
 
         if ($isLogin -or $isRole)
         {
-            $getSqlDscServerPermissionResult = $serverObject.EnumServerPermissions($principalName)
+            try
+            {
+                $getSqlDscServerPermissionResult = $serverObject.EnumServerPermissions($principalName)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
         else
         {
             $missingPrincipalMessage = $script:localizedData.ServerPermission_MissingPrincipal -f $principalName, $serverObject.InstanceName
 
             Write-Error -Message $missingPrincipalMessage -Category 'InvalidOperation' -ErrorId 'GSDSP0001' -TargetObject $principalName
+            return
         }
 
         return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]] $getSqlDscServerPermissionResult

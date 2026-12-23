@@ -1,4 +1,22 @@
 Describe 'Get-CommandParameter' -Tag 'Private' {
+    Context 'When common parameters cannot be removed' {
+        BeforeAll {
+            Mock -CommandName Remove-CommonParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                $mockCommand = Get-Command -Name Get-SqlDscDatabase
+
+                Set-StrictMode -Version 1.0
+                $null = { Get-CommandParameter -Command $mockCommand } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When getting command parameters' {
         It 'Should return all parameters excluding common parameters when no exclude list is provided' {
             InModuleScope -ScriptBlock {

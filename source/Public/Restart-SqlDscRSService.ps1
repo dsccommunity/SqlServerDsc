@@ -128,13 +128,15 @@ function Restart-SqlDscRSService
 
         try
         {
-            $reportingServicesService = Get-Service -Name $targetServiceName -ErrorAction Stop
+            $reportingServicesService = Get-Service -Name $targetServiceName -ErrorAction 'Stop'
         }
         catch
         {
             $errorMessage = $script:localizedData.Restart_SqlDscRSService_ServiceNotFound -f $targetServiceName
 
-            Write-Error -Message $errorMessage -Category ObjectNotFound -ErrorId 'RSRSRS0001' -TargetObject $targetServiceName -Exception $_.Exception
+            $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSRSRS0001' -ErrorCategory 'ObjectNotFound' -TargetObject $targetServiceName
+            $PSCmdlet.WriteError($errorRecord)
 
             return
         }
@@ -154,22 +156,29 @@ function Restart-SqlDscRSService
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $reportingServicesService | Stop-Service -Force
-
-            if ($WaitTime -ne 0)
+            try
             {
-                Write-Debug -Message ($script:localizedData.Restart_SqlDscRSService_WaitingBeforeStart -f $WaitTime, $reportingServicesService.DisplayName)
+                $reportingServicesService | Stop-Service -Force -ErrorAction 'Stop'
 
-                Start-Sleep -Seconds $WaitTime
+                if ($WaitTime -ne 0)
+                {
+                    Write-Debug -Message ($script:localizedData.Restart_SqlDscRSService_WaitingBeforeStart -f $WaitTime, $reportingServicesService.DisplayName)
+
+                    Start-Sleep -Seconds $WaitTime -ErrorAction 'Stop'
+                }
+
+                $reportingServicesService | Start-Service -ErrorAction 'Stop'
+
+                # Start dependent services
+                $dependentService | ForEach-Object -Process {
+                    Write-Debug -Message ($script:localizedData.Restart_SqlDscRSService_StartingDependentService -f $_.DisplayName)
+
+                    $_ | Start-Service -ErrorAction 'Stop'
+                }
             }
-
-            $reportingServicesService | Start-Service
-
-            # Start dependent services
-            $dependentService | ForEach-Object -Process {
-                Write-Debug -Message ($script:localizedData.Restart_SqlDscRSService_StartingDependentService -f $_.DisplayName)
-
-                $_ | Start-Service
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
             }
         }
 

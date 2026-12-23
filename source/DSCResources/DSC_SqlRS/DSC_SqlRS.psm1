@@ -73,7 +73,37 @@ function Get-TargetResource
         Encrypt                      = $Encrypt
     }
 
-    $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+    try
+    {
+        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+    }
+    catch
+    {
+        New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+    }
+
+    if ($null -eq $rsSetupConfiguration)
+    {
+        # Another resource can install the instance before Set-TargetResource runs.
+        Write-Verbose -Message ($script:localizedData.ReportingServicesNotFound -f $InstanceName)
+        return $getTargetResourceResult
+    }
+
+    if ($null -eq $rsSetupConfiguration.CurrentVersion)
+    {
+        Write-Verbose -Message ($script:localizedData.ReportingServicesVersionNotFound -f $InstanceName)
+        return $getTargetResourceResult
+    }
+
+    try
+    {
+        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -Version $sqlVersion.Major -ErrorAction 'Stop'
+    }
+    catch
+    {
+        New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+    }
 
     if ($null -ne $rsConfiguration)
     {
@@ -113,8 +143,14 @@ function Get-TargetResource
             $reportServerReservedUrl = @()
             $reportsReservedUrl = @()
 
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
-            $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'SilentlyContinue'
+            try
+            {
+                $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+            }
 
             for ($i = 0; $i -lt $reservedUrls.Application.Count; ++$i)
             {
@@ -308,9 +344,16 @@ function Set-TargetResource
 
     if ($null -ne $rsConfiguration)
     {
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
-        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'SilentlyContinue'
-        $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'SilentlyContinue'
+        try
+        {
+            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+            $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+        }
 
         if ($sqlVersion.Major -ge 14)
         {
@@ -968,6 +1011,21 @@ function Test-TargetResource
 
     if (-not $currentConfig.IsInitialized)
     {
+        # An installed instance still needs catalog checks before initialization.
+        try
+        {
+            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+        }
+
+        if ($null -eq $rsSetupConfiguration -or $null -eq $rsSetupConfiguration.CurrentVersion)
+        {
+            return $false
+        }
+
         Write-Verbose -Message "Reporting services $DatabaseServerName\$DatabaseInstanceName are not initialized."
         $result = $false
     }
@@ -980,8 +1038,15 @@ function Test-TargetResource
     }
     elseif (-not $PSBoundParameters.ContainsKey('DatabaseName'))
     {
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
-        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        try
+        {
+            $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+        }
+
         $reportingServicesDatabaseName = if ($sqlVersion.Major -ge 14 -or $InstanceName -ieq 'MSSQLSERVER')
         {
             'ReportServer'

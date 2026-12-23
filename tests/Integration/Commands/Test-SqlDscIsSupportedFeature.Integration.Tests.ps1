@@ -51,24 +51,23 @@ Describe 'Test-SqlDscIsSupportedFeature' -Tag @('Integration_SQL2016', 'Integrat
     }
 
     Context 'When using pipeline input' {
-        It 'Should accept feature names from pipeline and return single result based on last processed item' {
-            # The current implementation has a limitation where pipeline input only returns one result
-            # This test validates the current behavior
+        It 'Should return true for each supported feature' {
             $features = @('SQLENGINE', 'AS', 'IS')
 
             $result = $features | Test-SqlDscIsSupportedFeature -ProductVersion '15' -ErrorAction 'Stop'
 
-            $result | Should-HaveType 'System.Boolean'
-            $result | Should-BeTrue -Because "The last feature processed should be supported in SQL Server 2015"
+            $result | Should-BeCollection -Count $features.Count
+            $result | Should-All -FilterScript { $_ | Should-BeTrue }
         }
 
-        It 'Should return false when last feature in pipeline is unsupported' {
-            # Test with a mix where the last feature is unsupported
-            $features = @('SQLENGINE', 'RS')  # RS is not supported in version 14
+        It 'Should return one Boolean per feature in input order' {
+            $features = @('SQLENGINE', 'RS')
 
             $result = $features | Test-SqlDscIsSupportedFeature -ProductVersion '14' -ErrorAction 'Stop'
 
-            $result | Should-BeFalse -Because "RS (the last feature) is not supported in SQL Server 2014"
+            $result | Should-BeCollection -Count $features.Count
+            $result[0] | Should-BeTrue
+            $result[1] | Should-BeFalse
         }
     }
 

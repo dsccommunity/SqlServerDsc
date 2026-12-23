@@ -2,6 +2,31 @@
 param ()
 
 Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
+    Context 'When the named instance does not exist' {
+        BeforeAll {
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Get-SqlDscManagedComputerService
+        }
+
+        It 'Should stop even if the caller suppresses non-terminating errors' {
+            $null = { Get-SqlDscTraceFlag -InstanceName 'Missing' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -FullyQualifiedErrorId 'GSDSP0001,Get-SqlDscTraceFlag'
+        }
+    }
+
+    Context 'When Get-SqlDscStartupParameter fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscStartupParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscTraceFlag -InstanceName 'Missing' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ByServiceObject'

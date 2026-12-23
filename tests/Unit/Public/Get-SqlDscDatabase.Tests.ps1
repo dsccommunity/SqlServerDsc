@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Get-SqlDscDatabase' -Tag 'Public' {
+    Context 'When the Databases collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Get-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     BeforeEach {
         $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
         $mockServerObject.InstanceName = 'TestInstance'
@@ -97,8 +111,25 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the full-text catalog refresh fails' {
         Context 'When getting a named database' {
-            It 'Should warn and return the named database with refreshed filegroups even with ErrorAction Stop' {
+            BeforeDiscovery {
+                $catalogRefreshFailures = @(
+                    @{
+                        ExceptionType    = 'InvalidOperationException'
+                        RefreshException = [System.InvalidOperationException]::new('Catalog refresh failed.')
+                    }
+                    @{
+                        ExceptionType    = 'FailedOperationException'
+                        RefreshException = [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new(
+                            'SMO refresh failed.',
+                            [Microsoft.SqlServer.Management.Smo.SmoException]::new('Catalog refresh failed.')
+                        )
+                    }
+                )
+            }
+
+            It 'Should warn and return the database for <ExceptionType> with ErrorAction Stop' -ForEach $catalogRefreshFailures {
                 $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 1
+                $mockDatabase.FullTextCatalogs.RefreshException = $RefreshException
                 $expected = InModuleScope -ScriptBlock { $script:localizedData.Database_FullTextCatalogRefreshFailed }
                 $parameters = @{
                     ServerObject    = $mockServerObject

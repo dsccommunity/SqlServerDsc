@@ -3,6 +3,32 @@ param ()
 
 # cSpell:ignore MSRS NTLM
 Describe 'Get-SqlDscRSConfigFile' {
+    Context 'When Test-Path fails' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSConfigFile -Path 'rsreportserver.config' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSConfigFile -InstanceName 'SSRS' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When parameter validation' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

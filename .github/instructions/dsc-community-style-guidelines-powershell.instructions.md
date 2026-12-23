@@ -85,6 +85,13 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Never use backtick as line continuation in production code.
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
+### Test commands
+
+Return exactly one Boolean value per input item from a `Test-*` command.
+Return `$true` if the condition is met and `$false` otherwise.
+When testing whether an object exists, return `$false` without an error
+if the lookup confirms that the object is missing.
+
 ## Output streams
 
 - Never output sensitive data/secrets
@@ -197,6 +204,11 @@ function Get-Something
 
 - Use named parameters in function calls
 - Use splatting for long parameter lists
+- Treat `$PSBoundParameters` as read-only. To change the forwarded parameters,
+  copy them with `$parameters = @{} + $PSBoundParameters` and edit the copy.
+- To override a forwarded parameter, remove it from the copy and pass it
+  explicitly after the splat. PowerShell versions before 7.1 reject
+  duplicate parameters.
 - Limit piping to one pipe per line
 - Assign function results to variables rather than inline calls
 - Return a single, consistent object type per function

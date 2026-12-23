@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Get-SqlDscRSSetupConfiguration`
+  - Use **RegistryOnly** to read the installation settings without querying
+    the report server WMI provider. The command returns `$null` for
+    `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
@@ -29,10 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
+    to another command.
+  - Added guidance for matching SQL object names at runtime when target
+    instances or databases use different collations.
   - Clarified how to discard unused test output. The style checker now
     flags uncaptured `Should-Throw` results.
-  - Added shared error handling instructions for public commands, private
-    functions, and class-based DSC resources.
+  - Clarified which work must stop after an error, what `Test-*` commands
+    return, and how they report failed checks. Added guidance for DSC resources
+    that must distinguish a missing object from a failed lookup.
+    Clarified how to verify the exception type with the caller's typed
+    `catch` when PowerShell wraps a .NET method exception.
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
@@ -73,6 +85,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- _SqlAgentAlert_ and _SQL Server Agent_ alert commands
+  - **Check alert names before you apply existing configurations.** If
+    `msdb` uses a case-sensitive collation, match the case of **Name** in
+    your configurations and scripts to the alert name in _SQL Server Agent_.
+    Previously, a search for `MyAlert` could also return `myalert`. The
+    resource and commands now follow the collation of `msdb`. We consider
+    this a non-breaking bug fix.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Test-SqlDscServerPermission`
+  - Report unexpected permission lookup errors and return `$false` by
+    default. Use `-ErrorAction Stop` to catch the lookup error.
+- `Test-SqlDscDatabaseProperty`
+  - Report a terminating error if `Remove-CommonParameter` fails while
+    preparing the list of database properties to compare.
+- `New-SqlDscLogin`
+  - Stop before creation if the login lookup fails. Report `NSDL0001`
+    only if the login already exists.
+- `New-SqlDscDatabase` and `Set-SqlDscDatabaseProperty`
+  - Report a failed collation lookup separately from an unsupported collation.
+- `New-SqlDscAgentOperator`
+  - Stop before creation if the operator lookup fails. Report `NSAO0001`
+    only if the operator already exists.
+- `Backup-SqlDscRSEncryptionKey`
+  - Release the password buffer after the key export. Allow new backup files
+    on network shares and remove the temporary drive if the write fails.
+- `Assert-SqlDscLogin`
+  - Report the original lookup error if the login check fails. Report
+    `ASDL0001` only if the check confirms that the login is missing.
+- `Get-SqlDscRSSetupConfiguration`
+  - Allow missing registry keys and values across Reporting Services versions.
+    Report read failures and skip the affected instance.
+- `Get-SqlDscRSConfiguration`
+  - Read the version from the registry. The command can now read
+    `MSReportServer_ConfigurationSetting` even if the query for
+    `MSReportServer_Instance` would fail.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- SqlRSSetup
+  - The resource now reads the installation and product version from the
+    registry. If the WMI provider cannot report the edition, you can still
+    repair, uninstall, or upgrade the version of SQL Server Reporting
+    Services or Power BI Report Server. **EditionUpgrade** still requires
+    a valid `EditionID`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - Pass the pending setup action to `Modify()` for an installed instance.
+    This prevents an empty comparison result from causing an error during
+    uninstall, repair, or upgrade.
 - `Get-SqlDscDatabase`
   - **Refresh** now updates filegroup and full-text catalog properties for
     each accessible database in the result. This includes changes to the
@@ -84,13 +142,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     prevents extra characters in **LogFilePath** on subsequent reads.
     ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
+  - If the registry has no entry for the Report Server instance or its
+    `CurrentVersion` value is missing, `Get` reports `IsInitialized = $false`
+    and `Test` returns `$false`. Another resource can complete the installation
+    before `Set` configures the instance.
+  - Read the version from the registry to determine the web portal name
+    and the default catalog name. These checks no longer require access
+    to `MSReportServer_Instance`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
     URL reservation parameters are omitted.
   - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
   - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
   - Clarify marker-table checks and metadata permissions for existing catalogs.
-  - Verify SQL connectivity and catalog existence on every desired-state test.
+  - Verify SQL connectivity and catalog existence on each desired-state test
+    after the Report Server instance is installed.
   - Preserve initialized catalog names when `DatabaseName` is omitted, while
     continuing to check connectivity and catalog existence.
   - Detect SQL server and instance changes even when the catalog name is unchanged.
@@ -103,7 +170,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2504](https://github.com/dsccommunity/SqlServerDsc/issues/2504))
   - Fixed `Get-TargetResource` and `Test-TargetResource` errors in strict mode
     when distribution is absent.
+- _SqlDatabasePermission_ and _SqlPermission_
+  - **Potential breaking change.** If the database, user, login, or role
+    is missing, `Get()` now returns no permissions and `Test()` returns
+    `$false`. Previously, `Test()` could return `$true` for
+    **PermissionToExclude** or for **Permission** with all three permission
+    lists empty. Use `-Verbose` to see what is missing. Another resource can
+    create the object before `Set()` checks again. If the object is still
+    missing, `Set()` fails. A read error still stops the resource.
+    These resources require an existing user, login, or role. We consider
+    this a bug fix that does not require a major version increase.
+    To remove a database user, remove its permission configuration and set
+    **Ensure** to `Absent` in _SqlDatabaseUser_. Use _SqlLogin_ for a login,
+    _SqlDatabaseRole_ for a user-defined database role, or _SqlRole_ for
+    a user-defined server role.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - _SqlDatabasePermission_ does not support fixed database roles such as
+    `db_datareader`. If **Name** specifies a fixed database role, `Get()`,
+    `Test()`, and `Set()` now throw an `ObjectNotFound` error for
+    **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Test-SqlDscIsDatabasePrincipal` and `Get-SqlDscDatabasePermission`
+  - Both commands now use `SqlDatabaseNotFoundException` to distinguish a
+    missing database from a read failure. The error IDs stay the same.
+    With `-Verbose`, both commands report a missing database.
+    `Test-SqlDscIsDatabasePrincipal` also reports when no user or role
+    matches the search.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
+  - Commands now stop dependent work when a prerequisite fails. A failed
+    lookup stops the affected DSC resource from changing an object whose
+    state is unknown. A confirmed missing object can still be created.
+    Expected missing audits, databases, and Agent operators no longer cause
+    a preference error in _Windows PowerShell 5.1_.
+    _SqlPermission_ uses `SilentlyContinue` for missing logins and server
+    roles so it can check for a role if no login matches.
+    _SqlAudit_ omits the creation-only **LogType** parameter during updates.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
+    `$false` by default. **Detailed** continues to return site records.
   - Unit and integration tests now discard unused `Should-Throw` results.
     This keeps the error records out of the test results so that export
     does not try to access resources after cleanup.
@@ -254,6 +359,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Clarified how to group unit tests by method for all PowerShell classes,
+    including class-based DSC resources.
+  - Setup, connection, and trace flag commands now preserve the caller's
+    bound parameters when they pass **ErrorAction** `Stop` to another command.
+  - Re-enabled the `AvoidWriteErrorStop` rule in _PSScriptAnalyzer_ to flag
+    `Write-Error -ErrorAction Stop`. Added `Measure-BareRethrow` to flag
+    bare `throw` statements in public commands and private functions.
+  - Added tests for creation, removal, and failed lookups through the
+    `Get()`, `Test()`, and `Set()` methods of _SqlAgentAlert_, _SqlAudit_,
+    _SqlDatabase_, and _SqlRSSetup_.
+    Expanded error handling tests and verified that
+    `Test-SqlDscIsSupportedFeature` returns one Boolean per piped feature.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Updated `CONTRIBUTING.md` to show how public commands, private functions,
     and DSC classes handle errors. The examples show when to skip a pipeline
     item, stop a command, or handle a failed prerequisite in the caller.

@@ -51,7 +51,14 @@ function Get-SqlDscRSWebPortalApplicationName
     {
         Write-Debug -Message $script:localizedData.Get_SqlDscRSWebPortalApplicationName_GettingApplicationName
 
-        $sqlVersion = $SetupConfiguration | Get-SqlDscRSVersion
+        try
+        {
+            $sqlVersion = $SetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if (-not $sqlVersion)
         {

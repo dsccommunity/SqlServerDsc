@@ -2,6 +2,22 @@
 param ()
 
 Describe 'Assert-Feature' -Tag 'Private' {
+    Context 'When the supported feature check fails' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsSupportedFeature -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Assert-Feature -Feature 'SQLENGINE' -ProductVersion '15' } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When feature is supported' {
         BeforeAll {
             Mock -CommandName Test-SqlDscIsSupportedFeature -MockWith {

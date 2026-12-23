@@ -38,6 +38,26 @@ Describe 'SqlResourceBase' {
 }
 
 Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
+    Context 'When the connection fails' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                throw 'Connection failed'
+            }
+        }
+
+        It 'Should propagate the error without caching a connection' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlResourceBase] @{ InstanceName = 'MSSQLSERVER' }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.GetServerObject() } |
+                    Should-Throw -ExceptionMessage '*Connection failed*'
+
+                $mockResource.SqlServerObject | Should-BeFalsy
+            }
+        }
+    }
+
     Context 'When a server object does not exist' {
         BeforeAll {
             $mockSqlResourceBaseInstance = InModuleScope -ScriptBlock {

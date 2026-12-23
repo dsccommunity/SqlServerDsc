@@ -2,6 +2,20 @@
 param ()
 
 Describe 'New-SqlDscRole' -Tag 'Public' {
+    Context 'When the Roles collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { New-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     BeforeAll {
         InModuleScope -ScriptBlock {
             # Default parameters that are used for the It-blocks.

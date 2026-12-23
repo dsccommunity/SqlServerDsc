@@ -2,6 +2,34 @@
 param ()
 
 Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
+    Context 'When Test-SqlDscIsLogin fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Test-SqlDscIsLogin -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Login' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When Test-SqlDscIsRole fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Test-SqlDscIsRole -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Role' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When the principal does not exist' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

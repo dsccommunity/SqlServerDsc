@@ -282,10 +282,36 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
                 $script:mockSecurePassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
             }
 
-            It 'Should throw an error when login already exists' {
-                $null = { New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'ExistingLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Confirm:$false } | Should-Throw -ExceptionMessage '*already exists*'
+            It 'Should report the existing login' {
+                $expectedMessage = InModuleScope -ScriptBlock { $script:localizedData.Login_Add_LoginAlreadyExists }
 
+                $loginError = {
+                    New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'ExistingLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Confirm:$false
+                } | Should-Throw -ExceptionMessage ($expectedMessage -f 'ExistingLogin', $script:mockServerObject.InstanceName)
+
+                $loginError.FullyQualifiedErrorId | Should-Be 'NSDL0001,New-SqlDscLogin'
+                $loginError.CategoryInfo.Category | Should-Be 'ResourceExists'
+                $loginError.TargetObject | Should-Be 'ExistingLogin'
                 Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Scope It -Times 1
+            }
+        }
+
+        Context 'When the login lookup fails' {
+            BeforeAll {
+                Mock -CommandName Test-SqlDscIsLogin -MockWith {
+                    throw [System.UnauthorizedAccessException]::new('Access denied')
+                }
+            }
+
+            It 'Should propagate the lookup error' {
+                $lookupError = {
+                    New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'DOMAIN\TestUser' -WindowsUser -Confirm:$false
+                } | Should-Throw -ExceptionMessage 'Access denied'
+
+                $lookupError.Exception | Should-HaveType ([System.UnauthorizedAccessException])
+                Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $ErrorAction -eq 'Stop'
+                }
             }
         }
 
@@ -294,7 +320,7 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
                 $script:mockSecurePassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
             }
 
-            It 'Should return the login object when PassThru is specified' {
+            It 'Should return the login object with PassThru' {
                 $result = New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'TestLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -PassThru -Confirm:$false
 
                 $result | Should-BeTruthy
@@ -303,7 +329,7 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
                 Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Scope It -Times 1
             }
 
-            It 'Should not return a login object when PassThru is not specified' {
+            It 'Should return no login object by default' {
                 $result = New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'TestLogin2' -SqlLogin -SecurePassword $script:mockSecurePassword -Confirm:$false
                 $result | Should-BeFalsy
 
@@ -349,7 +375,7 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
                 $script:mockSecurePassword = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
             }
 
-            It 'Should create when Force is used' {
+            It 'Should create the login with Force' {
                 $null = New-SqlDscLogin -ServerObject $script:mockServerObject -Name 'ForceLogin' -SqlLogin -SecurePassword $script:mockSecurePassword -Force
 
                 Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Scope It -Times 1

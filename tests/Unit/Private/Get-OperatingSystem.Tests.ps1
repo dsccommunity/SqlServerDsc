@@ -40,6 +40,22 @@ AfterAll {
 }
 
 Describe 'Get-OperatingSystem' -Tag 'Private' {
+    Context 'When the CIM query fails' {
+        BeforeAll {
+            Mock -CommandName Get-CimInstance -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Get-OperatingSystem } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When getting the operating system successfully' {
         BeforeAll {
             Mock -CommandName Get-CimInstance -MockWith {

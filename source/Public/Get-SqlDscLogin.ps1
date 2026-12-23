@@ -25,13 +25,12 @@
 
         Get the login named **MyLogin**.
 
-
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
 
         Accepts input via the pipeline.
 
-.OUTPUTS
+    .OUTPUTS
         `Microsoft.SqlServer.Management.Smo.Login`
 
         Returns a single Login object when the Name parameter is specified and a
@@ -70,7 +69,14 @@ function Get-SqlDscLogin
             Write-Verbose -Message ($script:localizedData.Login_Get_RefreshingLogins -f $ServerObject.InstanceName)
 
             # Make sure the logins are up-to-date to get any newly created logins.
-            $ServerObject.Logins.Refresh()
+            try
+            {
+                $ServerObject.Logins.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         $loginObject = @()
@@ -79,7 +85,14 @@ function Get-SqlDscLogin
         {
             Write-Verbose -Message ($script:localizedData.Login_Get_RetrievingByName -f $Name, $ServerObject.InstanceName)
 
-            $loginObject = $ServerObject.Logins[$Name]
+            try
+            {
+                $loginObject = $ServerObject.Logins[$Name]
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if (-not $loginObject)
             {
@@ -93,6 +106,7 @@ function Get-SqlDscLogin
                 }
 
                 Write-Error @writeErrorParameters
+                return
             }
         }
         else

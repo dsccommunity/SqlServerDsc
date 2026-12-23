@@ -2,6 +2,55 @@
 param ()
 
 Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
+    Context 'When reading current permissions fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            Mock -CommandName Get-SqlDscServerPermission -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When converting permissions fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            Mock -CommandName Get-SqlDscServerPermission -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
+            }
+            Mock -CommandName ConvertTo-SqlDscServerPermission -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When denying a permission fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            Mock -CommandName Get-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

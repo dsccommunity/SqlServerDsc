@@ -28,7 +28,7 @@
 
     .PARAMETER ServerName
         Specifies the server name to use when constructing URLs from the
-        configuration. Defaults to `$env:COMPUTERNAME`.
+        configuration. Defaults to the local computer name.
 
     .PARAMETER ReportServerUri
         Specifies the explicit URI for the ReportServer web service to test.
@@ -131,6 +131,7 @@ function Test-SqlDscRSAccessible
         $TimeoutSeconds = 120,
 
         [Parameter()]
+        [ValidateRange(1, 2147483647)]
         [System.Int32]
         $RetryIntervalSeconds = 5,
 
@@ -141,43 +142,40 @@ function Test-SqlDscRSAccessible
 
     dynamicparam
     {
-        if ($PSBoundParameters.ContainsKey('Configuration'))
+        $hasConfiguration = $PSBoundParameters.ContainsKey('Configuration')
+        $reservationError = $null
+
+        if ($hasConfiguration)
         {
             $paramDictionary = [System.Management.Automation.RuntimeDefinedParameterDictionary]::new()
+            $attributeCollection = [System.Collections.ObjectModel.Collection[System.Attribute]]::new()
+            $siteAttribute = [System.Management.Automation.ParameterAttribute]::new()
+            $siteAttribute.ParameterSetName = 'Configuration'
+            $attributeCollection.Add($siteAttribute)
 
-            # Get URL reservations to populate ValidateSet
-            $urlReservations = Get-SqlDscRSUrlReservation -Configuration $PSBoundParameters['Configuration'] -ErrorAction 'SilentlyContinue'
-
-            if ($urlReservations -and $urlReservations.Application)
+            try
             {
-                $availableSites = $urlReservations.Application | Select-Object -Unique
+                $urlReservations = Get-SqlDscRSUrlReservation -Configuration $PSBoundParameters['Configuration'] -ErrorAction 'Stop'
+
+                if ($urlReservations -and $urlReservations.Application)
+                {
+                    $availableSites = $urlReservations.Application | Select-Object -Unique -ErrorAction 'Stop'
+                    $attributeCollection.Add([System.Management.Automation.ValidateSetAttribute]::new($availableSites))
+                }
             }
-            else
+            catch
             {
-                $availableSites = @()
-            }
-
-            if ($availableSites.Count -gt 0)
-            {
-                $siteAttribute = [System.Management.Automation.ParameterAttribute]::new()
-                $siteAttribute.ParameterSetName = 'Configuration'
-                $siteAttribute.Mandatory = $false
-
-                $validateSetAttribute = [System.Management.Automation.ValidateSetAttribute]::new($availableSites)
-
-                $attributeCollection = [System.Collections.ObjectModel.Collection[System.Attribute]]::new()
-                $attributeCollection.Add($siteAttribute)
-                $attributeCollection.Add($validateSetAttribute)
-
-                $siteParameter = [System.Management.Automation.RuntimeDefinedParameter]::new(
-                    'Site',
-                    [System.String[]],
-                    $attributeCollection
-                )
-
-                $paramDictionary.Add('Site', $siteParameter)
+                # Report the lookup failure in process where the command can return a Boolean.
+                $reservationError = $_
             }
 
+            $siteParameter = [System.Management.Automation.RuntimeDefinedParameter]::new(
+                'Site',
+                [System.String[]],
+                $attributeCollection
+            )
+
+            $paramDictionary.Add('Site', $siteParameter)
             return $paramDictionary
         }
     }
@@ -188,18 +186,45 @@ function Test-SqlDscRSAccessible
 
         if ($PSCmdlet.ParameterSetName -eq 'Configuration')
         {
-            # Use Get-ComputerName for cross-platform compatibility if ServerName not specified
-            if (-not $PSBoundParameters.ContainsKey('ServerName'))
-            {
-                $ServerName = Get-ComputerName
-            }
-
             $instanceName = $Configuration.InstanceName
 
             Write-Verbose -Message ($script:localizedData.Test_SqlDscRSAccessible_Testing -f $instanceName)
 
-            # Get URL reservations
-            $urlReservations = Get-SqlDscRSUrlReservation -Configuration $Configuration -ErrorAction 'Stop'
+            try
+            {
+                # Pipeline input is unavailable during dynamic parameter binding.
+                if (-not $hasConfiguration)
+                {
+                    $reservationError = $null
+                    $urlReservations = Get-SqlDscRSUrlReservation -Configuration $Configuration -ErrorAction 'Stop'
+
+                    if ($urlReservations -and $urlReservations.Application)
+                    {
+                        $availableSites = $urlReservations.Application | Select-Object -Unique -ErrorAction 'Stop'
+                    }
+                }
+
+                if (-not $reservationError -and $urlReservations -and $urlReservations.Application -and -not $PSBoundParameters.ContainsKey('ServerName'))
+                {
+                    $ServerName = Get-ComputerName -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $reservationError = $_
+            }
+
+            if ($reservationError)
+            {
+                $PSCmdlet.WriteError($reservationError)
+
+                if ($Detailed.IsPresent)
+                {
+                    return
+                }
+
+                return $false
+            }
 
             if (-not $urlReservations -or -not $urlReservations.Application)
             {
@@ -209,7 +234,14 @@ function Test-SqlDscRSAccessible
 
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'TSRSA0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
 
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $PSCmdlet.WriteError($errorRecord)
+
+                if ($Detailed.IsPresent)
+                {
+                    return
+                }
+
+                return $false
             }
 
             # Determine which sites to test
@@ -219,7 +251,7 @@ function Test-SqlDscRSAccessible
             }
             else
             {
-                $urlReservations.Application | Select-Object -Unique
+                $availableSites
             }
 
             # Build URIs for each site
@@ -227,7 +259,8 @@ function Test-SqlDscRSAccessible
             {
                 $siteIndex = [System.Array]::IndexOf($urlReservations.Application, $site)
 
-                if ($siteIndex -lt 0)
+                if ($siteIndex -lt 0 -or $siteIndex -ge $urlReservations.UrlString.Count -or
+                    $urlReservations.UrlString[$siteIndex] -notmatch '^(https?)://[^:]+:(\d+)')
                 {
                     $errorMessage = $script:localizedData.Test_SqlDscRSAccessible_SiteNotConfigured -f $site, $instanceName
 
@@ -235,10 +268,18 @@ function Test-SqlDscRSAccessible
 
                     $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'TSRSA0002' -ErrorCategory 'InvalidArgument' -TargetObject $site
 
-                    $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    $PSCmdlet.WriteError($errorRecord)
+
+                    if ($Detailed.IsPresent)
+                    {
+                        return
+                    }
+
+                    return $false
                 }
 
-                $urlPattern = $urlReservations.UrlString[$siteIndex]
+                $protocol = $Matches[1]
+                $port = $Matches[2]
 
                 # Determine virtual directory based on site type
                 $virtualDirectory = switch -Regex ($site)
@@ -259,26 +300,13 @@ function Test-SqlDscRSAccessible
                     }
                 }
 
-                # Parse URL pattern (e.g., 'http://+:80') to construct full URL
-                if ($urlPattern -match '^(https?):\/\/[^:]+:(\d+)')
+                if (($port -eq '80' -and $protocol -eq 'http') -or ($port -eq '443' -and $protocol -eq 'https'))
                 {
-                    $protocol = $Matches[1]
-                    $port = $Matches[2]
-
-                    if ($port -eq '80' -and $protocol -eq 'http')
-                    {
-                        $uri = '{0}://{1}/{2}' -f $protocol, $ServerName, $virtualDirectory
-                    }
-                    elseif ($port -eq '443' -and $protocol -eq 'https')
-                    {
-                        $uri = '{0}://{1}/{2}' -f $protocol, $ServerName, $virtualDirectory
-                    }
-                    else
-                    {
-                        $uri = '{0}://{1}:{2}/{3}' -f $protocol, $ServerName, $port, $virtualDirectory
-                    }
-
-                    $urisToTest[$site] = $uri
+                    $urisToTest[$site] = '{0}://{1}/{2}' -f $protocol, $ServerName, $virtualDirectory
+                }
+                else
+                {
+                    $urisToTest[$site] = '{0}://{1}:{2}/{3}' -f $protocol, $ServerName, $port, $virtualDirectory
                 }
             }
         }
@@ -303,9 +331,16 @@ function Test-SqlDscRSAccessible
 
                 $exception = New-Exception -Message $errorMessage
 
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'TSRSA0003' -ErrorCategory 'InvalidArgument' -TargetObject $null
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'TSRSA0003' -ErrorCategory 'InvalidArgument' -TargetObject $urisToTest
 
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $PSCmdlet.WriteError($errorRecord)
+
+                if ($Detailed.IsPresent)
+                {
+                    return
+                }
+
+                return $false
             }
         }
 
@@ -340,8 +375,26 @@ function Test-SqlDscRSAccessible
                 }
                 catch
                 {
-                    $webRequestResponse = $_.Exception.Response
-                    $statusCode = $webRequestResponse.StatusCode -as [System.Int32]
+                    # Only network failures and HTTP responses describe site availability.
+                    if ($_.Exception -isnot [System.Net.WebException] -and
+                        $_.Exception -isnot [System.Net.Http.HttpRequestException] -and
+                        $_.Exception -isnot [System.Threading.Tasks.TaskCanceledException])
+                    {
+                        $PSCmdlet.WriteError($_)
+
+                        if ($Detailed.IsPresent)
+                        {
+                            return
+                        }
+
+                        return $false
+                    }
+
+                    $statusCode = 0
+                    if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response)
+                    {
+                        $statusCode = [System.Int32] $_.Exception.Response.StatusCode
+                    }
 
                     # Retry on connection errors (status code 0) or server errors (5xx)
                     # Server errors like 503 (Service Unavailable) are transient and
@@ -352,7 +405,21 @@ function Test-SqlDscRSAccessible
                     {
                         Write-Verbose -Message ($script:localizedData.Test_SqlDscRSAccessible_RetryingAccess -f $siteName, $attempt, $maxRetries, $RetryIntervalSeconds)
 
-                        Start-Sleep -Seconds $RetryIntervalSeconds
+                        try
+                        {
+                            Start-Sleep -Seconds $RetryIntervalSeconds -ErrorAction 'Stop'
+                        }
+                        catch
+                        {
+                            $PSCmdlet.WriteError($_)
+
+                            if ($Detailed.IsPresent)
+                            {
+                                return
+                            }
+
+                            return $false
+                        }
                     }
                     elseif ($statusCode -ne 0)
                     {

@@ -705,7 +705,14 @@ function New-SqlDscDatabase
         if ($Refresh.IsPresent)
         {
             # Refresh the server object's databases collection
-            $ServerObject.Databases.Refresh()
+            try
+            {
+                $ServerObject.Databases.Refresh()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message ($script:localizedData.Database_Create -f $Name, $ServerObject.InstanceName)
@@ -715,14 +722,14 @@ function New-SqlDscDatabase
         {
             $errorMessage = $script:localizedData.Database_AlreadyExists -f $Name, $ServerObject.InstanceName
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'NSD0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'NSD0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         # Validate compatibility level if specified
@@ -745,32 +752,41 @@ function New-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_InvalidCompatibilityLevel -f $CompatibilityLevel, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.ArgumentException]::new($errorMessage),
-                        'NSD0003', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                        $CompatibilityLevel
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'CompatibilityLevel' -PassThru
+                    ErrorId       = 'NSD0003'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $CompatibilityLevel
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
         # Validate collation if specified
         if ($PSBoundParameters.ContainsKey('Collation'))
         {
-            if ($Collation -notin $ServerObject.EnumCollations().Name)
+            try
+            {
+                $supportedCollations = $ServerObject.EnumCollations().Name
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            if ($Collation -notin $supportedCollations)
             {
                 $errorMessage = $script:localizedData.Database_InvalidCollation -f $Collation, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.ArgumentException]::new($errorMessage),
-                        'NSD0004', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                        $Collation
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'Collation' -PassThru
+                    ErrorId       = 'NSD0004'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $Collation
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
@@ -781,14 +797,14 @@ function New-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_CatalogCollationNotSupported -f $ServerObject.InstanceName, $ServerObject.VersionMajor
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage),
-                        'NSD0005', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $CatalogCollation
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'NSD0005'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $CatalogCollation
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
@@ -799,14 +815,14 @@ function New-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_IsLedgerNotSupported -f $ServerObject.InstanceName, $ServerObject.VersionMajor
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage),
-                        'NSD0007', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $IsLedger
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'NSD0007'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $IsLedger
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
@@ -817,26 +833,26 @@ function New-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_SnapshotSourceDatabaseNotFound -f $DatabaseSnapshotBaseName, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage),
-                        'NSD0006', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $DatabaseSnapshotBaseName
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'NSD0006'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $DatabaseSnapshotBaseName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Database_Create_ShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.Database_Create_ShouldProcessVerboseWarning -f $Name
+        $descriptionMessage = $script:localizedData.Database_Create_ShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
+        $confirmationMessage = $script:localizedData.Database_Create_ShouldProcessVerboseWarning -f $Name
         $captionMessage = $script:localizedData.Database_Create_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
-                $sqlDatabaseObjectToCreate = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList $ServerObject, $Name
+                $sqlDatabaseObjectToCreate = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database' -ArgumentList $ServerObject, $Name -ErrorAction 'Stop'
 
                 # Handle database snapshot creation
                 if ($PSCmdlet.ParameterSetName -eq 'Snapshot')
@@ -1240,10 +1256,10 @@ function New-SqlDscDatabase
                     foreach ($fileGroupSpec in $FileGroup)
                     {
                         # Create FileGroup using New-SqlDscFileGroup with spec object
-                        $smoFileGroup = New-SqlDscFileGroup -Database $sqlDatabaseObjectToCreate -FileGroupSpec $fileGroupSpec -Force
+                        $smoFileGroup = New-SqlDscFileGroup -Database $sqlDatabaseObjectToCreate -FileGroupSpec $fileGroupSpec -Force -ErrorAction 'Stop'
 
                         # Add the file group to the database
-                        Add-SqlDscFileGroup -Database $sqlDatabaseObjectToCreate -FileGroup $smoFileGroup -Force
+                        Add-SqlDscFileGroup -Database $sqlDatabaseObjectToCreate -FileGroup $smoFileGroup -Force -ErrorAction 'Stop'
                     }
                 }
 
@@ -1270,14 +1286,14 @@ function New-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_CreateFailed -f $Name, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'NSD0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'NSD0002'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

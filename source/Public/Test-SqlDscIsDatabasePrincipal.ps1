@@ -127,76 +127,98 @@ function Test-SqlDscIsDatabasePrincipal
 
     process
     {
-        $principalExist = $false
-
-        if ($Refresh.IsPresent)
+        try
         {
-            # Refresh the server's databases collection to ensure we have current data
-            $ServerObject.Databases.Refresh()
+            if ($Refresh.IsPresent)
+            {
+                $ServerObject.Databases.Refresh()
+            }
+
+            $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
         }
-
-        $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
-
-        if ($Refresh.IsPresent -and $sqlDatabaseObject)
+        catch
         {
-            # Refresh the database object's collections to ensure we have current data
-            # Only refresh collections that will be used based on exclude parameters
-            if (-not $ExcludeRoles.IsPresent)
-            {
-                $sqlDatabaseObject.Roles.Refresh()
-            }
-
-            if (-not $ExcludeUsers.IsPresent)
-            {
-                $sqlDatabaseObject.Users.Refresh()
-            }
-
-            if (-not $ExcludeApplicationRoles.IsPresent)
-            {
-                $sqlDatabaseObject.ApplicationRoles.Refresh()
-            }
+            $PSCmdlet.WriteError($_)
+            return $false
         }
 
         if (-not $sqlDatabaseObject)
         {
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    ($script:localizedData.IsDatabasePrincipal_DatabaseMissing -f $DatabaseName),
-                    'TSDISO0001', # cSpell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $DatabaseName
-                )
-            )
+            $missingDatabaseMessage = $script:localizedData.IsDatabasePrincipal_DatabaseMissing -f $DatabaseName
+            Write-Verbose -Message $missingDatabaseMessage
+
+            $errorParameters = @{
+                Exception     = [SqlDatabaseNotFoundException]::new($missingDatabaseMessage)
+                ErrorId       = 'TSDISO0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $DatabaseName
+            }
+
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return $false
         }
 
-        if (-not $ExcludeUsers.IsPresent -and $sqlDatabaseObject.Users[$Name])
+        try
         {
-            $principalExist = $true
-        }
-
-        if (-not $ExcludeRoles.IsPresent)
-        {
-            $userDefinedRole = if ($ExcludeFixedRoles.IsPresent)
+            if ($Refresh.IsPresent)
             {
-                # Skip fixed roles like db_datareader.
-                $sqlDatabaseObject.Roles | Where-Object -FilterScript {
-                    -not $_.IsFixedRole -and $_.Name -eq $Name
+                if (-not $ExcludeRoles.IsPresent)
+                {
+                    $sqlDatabaseObject.Roles.Refresh()
+                }
+
+                if (-not $ExcludeUsers.IsPresent)
+                {
+                    $sqlDatabaseObject.Users.Refresh()
+                }
+
+                if (-not $ExcludeApplicationRoles.IsPresent)
+                {
+                    $sqlDatabaseObject.ApplicationRoles.Refresh()
                 }
             }
-            else
+
+            $principalExist = $false
+
+            if (-not $ExcludeUsers.IsPresent -and $sqlDatabaseObject.Users[$Name])
             {
-                $sqlDatabaseObject.Roles[$Name]
+                $principalExist = $true
             }
 
-            if ($userDefinedRole)
+            if (-not $ExcludeRoles.IsPresent)
+            {
+                $userDefinedRole = if ($ExcludeFixedRoles.IsPresent)
+                {
+                    # Skip fixed roles like db_datareader.
+                    $sqlDatabaseObject.Roles | Where-Object -ErrorAction 'Stop' -FilterScript {
+                        -not $_.IsFixedRole -and $_.Name -eq $Name
+                    }
+                }
+                else
+                {
+                    $sqlDatabaseObject.Roles[$Name]
+                }
+
+                if ($userDefinedRole)
+                {
+                    $principalExist = $true
+                }
+            }
+
+            if (-not $ExcludeApplicationRoles.IsPresent -and $sqlDatabaseObject.ApplicationRoles[$Name])
             {
                 $principalExist = $true
             }
         }
-
-        if (-not $ExcludeApplicationRoles.IsPresent -and $sqlDatabaseObject.ApplicationRoles[$Name])
+        catch
         {
-            $principalExist = $true
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
+
+        if (-not $principalExist)
+        {
+            Write-Verbose -Message ($script:localizedData.Test_IsDatabasePrincipal_NoMatch -f $Name, $DatabaseName)
         }
 
         return $principalExist

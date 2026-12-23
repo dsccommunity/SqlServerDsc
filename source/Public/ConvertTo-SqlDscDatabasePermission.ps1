@@ -84,13 +84,19 @@ function ConvertTo-SqlDscDatabasePermission
             foreach ($currentPermission in $filteredDatabasePermission)
             {
                 # Get the permission names that is set to $true
-                $permissionProperty = $currentPermission.PermissionType |
-                    Get-Member -MemberType 'Property' |
-                    Select-Object -ExpandProperty 'Name' -Unique |
-                    Where-Object -FilterScript {
-                        $currentPermission.PermissionType.$_
-                    }
-
+                try
+                {
+                    $permissionProperty = $currentPermission.PermissionType |
+                        Get-Member -MemberType 'Property' -ErrorAction 'Stop' |
+                        Select-Object -ExpandProperty 'Name' -Unique |
+                        Where-Object -FilterScript {
+                            $currentPermission.PermissionType.$_
+                        }
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 foreach ($currentPermissionProperty in $permissionProperty)
                 {

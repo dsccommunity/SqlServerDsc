@@ -126,13 +126,15 @@ function Resume-SqlDscDatabase
         {
             'ServerObjectSet'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -154,7 +156,14 @@ function Resume-SqlDscDatabase
             #>
             if ($PSCmdlet.ParameterSetName -eq 'DatabaseObjectSet' -and $Refresh.IsPresent)
             {
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             # Check if database has a status other than offline (idempotence)
@@ -174,14 +183,14 @@ function Resume-SqlDscDatabase
                 {
                     $errorMessage = $script:localizedData.Database_ResumeFailed -f $sqlDatabaseObject.Name
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'RSDD0001', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'RSDD0001'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $sqlDatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
 
                 Write-Debug -Message ($script:localizedData.Database_BroughtOnline -f $sqlDatabaseObject.Name)
@@ -190,7 +199,14 @@ function Resume-SqlDscDatabase
             if ($PassThru.IsPresent)
             {
                 # Refresh the database object to get the updated Status property
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $sqlDatabaseObject
             }

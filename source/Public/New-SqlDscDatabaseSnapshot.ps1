@@ -182,14 +182,14 @@ function New-SqlDscDatabaseSnapshot
             {
                 $errorMessage = $script:localizedData.DatabaseSnapshot_EditionNotSupported -f $ServerObject.InstanceName, $editionName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage),
-                        'NSDS0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $ServerObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'NSDS0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $ServerObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
@@ -210,7 +210,14 @@ function New-SqlDscDatabaseSnapshot
                 $getSqlDscDatabaseParameters['Refresh'] = $true
             }
 
-            $sourceDatabase = Get-SqlDscDatabase @getSqlDscDatabaseParameters
+            try
+            {
+                $sourceDatabase = Get-SqlDscDatabase @getSqlDscDatabaseParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Get the default data directory for sparse files
             $defaultDataDirectory = $ServerObject.Settings.DefaultFile
@@ -220,29 +227,36 @@ function New-SqlDscDatabaseSnapshot
                 $defaultDataDirectory = $ServerObject.Information.MasterDBPath
             }
 
-            # Create file group specifications for all file groups in the source database
-            $generatedFileGroups = [System.Collections.Generic.List[DatabaseFileGroupSpec]]::new()
-
-            foreach ($sourceFileGroup in $sourceDatabase.FileGroups)
+            try
             {
-                $fileSpecs = [System.Collections.Generic.List[DatabaseFileSpec]]::new()
+                # Create file group specifications for all file groups in the source database
+                $generatedFileGroups = [System.Collections.Generic.List[DatabaseFileGroupSpec]]::new()
 
-                foreach ($sourceFile in $sourceFileGroup.Files)
+                foreach ($sourceFileGroup in $sourceDatabase.FileGroups)
                 {
-                    # Use the same physical filename as the source file, but with .ss extension
-                    $sourceFileName = [System.IO.Path]::GetFileNameWithoutExtension($sourceFile.FileName)
-                    $sparseFileName = '{0}.ss' -f $sourceFileName
-                    $sparseFilePath = Join-Path -Path $defaultDataDirectory -ChildPath $sparseFileName
+                    $fileSpecs = [System.Collections.Generic.List[DatabaseFileSpec]]::new()
 
-                    # Create a file spec using the same logical name as the source database file
-                    $fileSpecs.Add((New-SqlDscDataFile -Name $sourceFile.Name -FileName $sparseFilePath -AsSpec))
+                    foreach ($sourceFile in $sourceFileGroup.Files)
+                    {
+                        # Use the same physical filename as the source file, but with .ss extension
+                        $sourceFileName = [System.IO.Path]::GetFileNameWithoutExtension($sourceFile.FileName)
+                        $sparseFileName = '{0}.ss' -f $sourceFileName
+                        $sparseFilePath = Join-Path -Path $defaultDataDirectory -ChildPath $sparseFileName -ErrorAction 'Stop'
+
+                        # Create a file spec using the same logical name as the source database file
+                        $fileSpecs.Add((New-SqlDscDataFile -Name $sourceFile.Name -FileName $sparseFilePath -AsSpec -ErrorAction 'Stop'))
+                    }
+
+                    # Create file group spec
+                    $generatedFileGroups.Add((New-SqlDscFileGroup -Name $sourceFileGroup.Name -Files $fileSpecs.ToArray() -AsSpec -ErrorAction 'Stop'))
                 }
 
-                # Create file group spec
-                $generatedFileGroups.Add((New-SqlDscFileGroup -Name $sourceFileGroup.Name -Files $fileSpecs.ToArray() -AsSpec))
+                $FileGroup = $generatedFileGroups.ToArray()
             }
-
-            $FileGroup = $generatedFileGroups.ToArray()
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         # Create the snapshot using New-SqlDscDatabase
@@ -260,7 +274,14 @@ function New-SqlDscDatabaseSnapshot
             $newSqlDscDatabaseParameters['Refresh'] = $true
         }
 
-        $snapshotDatabaseObject = New-SqlDscDatabase @newSqlDscDatabaseParameters
+        try
+        {
+            $snapshotDatabaseObject = New-SqlDscDatabase @newSqlDscDatabaseParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         return $snapshotDatabaseObject
     }

@@ -67,7 +67,16 @@ function Test-SqlDscIsDatabase
         Write-Verbose -Message ($script:localizedData.IsDatabase_Test -f $Name, $ServerObject.InstanceName)
 
         # Check if database exists using Get-SqlDscDatabase
-        $sqlDatabaseObject = Get-SqlDscDatabase -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'SilentlyContinue'
+        # A missing object is expected. The lookup terminates on other failures.
+        try
+        {
+            $sqlDatabaseObject = Get-SqlDscDatabase -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'SilentlyContinue'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
 
         if ($sqlDatabaseObject)
         {
