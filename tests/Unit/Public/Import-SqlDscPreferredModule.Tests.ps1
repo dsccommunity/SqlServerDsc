@@ -20,7 +20,100 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             }
         }
 
-        Context 'When the loaded modules cannot be queried' {
+        BeforeDiscovery {
+            $mockForceFailureCases = @(
+                @{
+                    MockFailedCommand = 'Get-SqlDscPreferredModule'
+                    MockSkippedCommand = 'Get-Module'
+                    ExpectedErrorId = 'ISDPM0001'
+                }
+                @{
+                    MockFailedCommand = 'Get-Module'
+                    MockSkippedCommand = 'Remove-Module'
+                    ExpectedErrorId = 'MockModuleError'
+                }
+                @{
+                    MockFailedCommand = 'Remove-Module'
+                    MockSkippedCommand = 'Push-Location'
+                    ExpectedErrorId = 'MockModuleError'
+                }
+            )
+        }
+
+        Context 'When <MockFailedCommand> fails during a force reload' -ForEach $mockForceFailureCases {
+            BeforeAll {
+                Mock -CommandName Get-Module -MockWith {
+                    return $mockModule
+                }
+
+                $mockModuleError = [System.Management.Automation.ErrorRecord]::new(
+                    [System.InvalidOperationException]::new('Module operation failed'),
+                    'MockModuleError',
+                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                    'SqlServer'
+                )
+
+                $expectedMessage = $mockModuleError.Exception.Message
+
+                if ($ExpectedErrorId -eq 'ISDPM0001')
+                {
+                    $expectedMessage = InModuleScope -ScriptBlock {
+                        $script:localizedData.PreferredModule_FailedFinding
+                    }
+                }
+
+                Mock -CommandName $MockFailedCommand -MockWith {
+                    # Preserve the common parameter when simulating a cmdlet error.
+                    $mockErrorParameters = @{ ErrorRecord = $mockModuleError }
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $mockErrorParameters.ErrorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error @mockErrorParameters
+                }
+            }
+
+            It 'Should report the failure without importing and let the caller continue by default' {
+                $result = Invoke-DefaultErrorAction -ScriptBlock { Import-SqlDscPreferredModule -Force }
+
+                $result.Output.Count | Should-Be 0
+                $result.Errors.Count | Should-Be 1
+                ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
+                $result.Errors[0].Exception.Message | Should-Be $expectedMessage
+                $result.Errors[0].Exception.GetBaseException() | Should-Be $mockModuleError.Exception
+                $result.Continued | Should-BeTrue
+
+                Should-NotInvoke -CommandName $MockSkippedCommand
+                Should-NotInvoke -CommandName Import-Module
+            }
+
+            It 'Should transfer control to catch without importing with ErrorAction Stop' {
+                $result = @(
+                    try
+                    {
+                        Import-SqlDscPreferredModule -Force -ErrorAction 'Stop'
+                        'Unexpected continuation'
+                    }
+                    catch
+                    {
+                        $_
+                    }
+                )
+
+                $result.Count | Should-Be 1
+                $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                ($result[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
+                $result[0].Exception.Message | Should-Be $expectedMessage
+                $result[0].Exception.GetBaseException() | Should-Be $mockModuleError.Exception
+
+                Should-NotInvoke -CommandName $MockSkippedCommand
+                Should-NotInvoke -CommandName Import-Module
+            }
+        }
+
+        Context 'When the loaded modules cannot be queried without Force' {
             BeforeAll {
                 Mock -CommandName Get-Module -MockWith {
                     throw 'Module lookup failed'
@@ -28,7 +121,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should stop before importing' {
-                $null = { Import-SqlDscPreferredModule } |
+                $null = { Import-SqlDscPreferredModule -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage 'Module lookup failed'
 
                 Should-NotInvoke -CommandName Import-Module
@@ -52,16 +145,56 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
         Context 'When the import fails' {
             BeforeAll {
+                Mock -CommandName Push-Location -MockWith {
+                    Microsoft.PowerShell.Management\Push-Location
+                }
+
+                Mock -CommandName Pop-Location -MockWith {
+                    Microsoft.PowerShell.Management\Pop-Location
+                }
+
                 Mock -CommandName Import-Module -MockWith {
-                    throw 'Import failed'
+                    Set-Location -LiteralPath $TestDrive
+                    throw [System.InvalidOperationException]::new('Import failed')
                 }
             }
 
-            It 'Should restore the location' {
-                $null = { Import-SqlDscPreferredModule } |
-                    Should-Throw -ExceptionMessage 'Import failed'
+            BeforeEach {
+                $previousLocation = (Get-Location).Path
+            }
 
-                Should-Invoke -CommandName Pop-Location -Exactly -Times 1 -Scope It
+            AfterEach {
+                Set-Location -LiteralPath $previousLocation
+            }
+
+            It 'Should restore the location and let the caller continue by default' {
+                $result = Invoke-DefaultErrorAction -ScriptBlock { Import-SqlDscPreferredModule }
+
+                $result.Output.Count | Should-Be 0
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].Exception | Should-HaveType ([System.InvalidOperationException])
+                $result.Errors[0].Exception.Message | Should-Be 'Import failed'
+                $result.Continued | Should-BeTrue
+                (Get-Location).Path | Should-Be $previousLocation
+            }
+
+            It 'Should restore the location and transfer control to a typed catch with ErrorAction Stop' {
+                $result = @(
+                    try
+                    {
+                        Import-SqlDscPreferredModule -ErrorAction 'Stop'
+                        'Unexpected continuation'
+                    }
+                    catch [System.InvalidOperationException]
+                    {
+                        $_
+                    }
+                )
+
+                $result.Count | Should-Be 1
+                $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $result[0].Exception.Message | Should-Be 'Import failed'
+                (Get-Location).Path | Should-Be $previousLocation
             }
         }
 
@@ -166,6 +299,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
         Mock -CommandName Push-Location
         Mock -CommandName Pop-Location
+        Mock -CommandName Remove-Module
     }
 
     Context 'When module SqlServer is already loaded into the session' {
@@ -180,16 +314,17 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             Mock -CommandName Get-SqlDscPreferredModule -MockWith {
                 return $sqlServerModule
             }
-        }
 
-        It 'Should use the already loaded module and not call Import-Module' {
             Mock -CommandName Get-Module -MockWith {
                 return $sqlServerModule
             }
+        }
 
+        It 'Should use the already loaded module' {
             $null = Import-SqlDscPreferredModule
 
-            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Remove-Module
+            Should-NotInvoke -CommandName Import-Module
         }
     }
 
@@ -211,10 +346,11 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             }
         }
 
-        It 'Should use the already loaded module and not call Import-Module' {
+        It 'Should use the already loaded module' {
             $null = Import-SqlDscPreferredModule
 
-            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Remove-Module
+            Should-NotInvoke -CommandName Import-Module
         }
     }
 
@@ -274,7 +410,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
     Context 'When only module SQLPS exists, but not loaded into the session, and using -Force' {
         BeforeAll {
             Mock -CommandName Import-Module -MockWith $mockImportModule
-            Mock -CommandName Remove-Module
+            Mock -CommandName Get-Module
 
             $sqlpsModule = New-MockObject -Type 'PSModuleInfo' -Properties @{
                 Name = 'SQLPS'
@@ -297,41 +433,26 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
             Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
-            Should-Invoke -CommandName Remove-Module -Exactly -Scope It -Times 1
+            Should-NotInvoke -CommandName Remove-Module
             Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
         }
     }
 
-    Context 'When neither SqlServer or SQLPS exists' {
-        BeforeAll {
-            Mock -CommandName Import-Module
-            Mock -CommandName Get-Module
-            Mock -CommandName Get-SqlDscPreferredModule { throw "Could not find the module" }
-        }
-
-        It 'Should throw the correct error message' {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $script:localizedData.PreferredModule_FailedFinding
-            }
-
-            $null = { Import-SqlDscPreferredModule } | Should-Throw -ExceptionMessage $mockErrorMessage
-
-            Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 0
-            Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
-            Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 0
-            Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 0
-            Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 0
-        }
-    }
-
-    Context 'When forcibly importing a specific preferred module but only SQLPS is available' {
+    Context 'When forcing a reload of SQLPS after the requested module is unavailable' {
         BeforeAll {
             Mock -CommandName Import-Module -MockWith $mockImportModule
-            Mock -CommandName Get-Module
-            Mock -CommandName Remove-Module
 
             $sqlpsModule = New-MockObject -Type 'PSModuleInfo' -Properties @{
                 Name = 'SQLPS'
+            }
+
+            $mockLoadedSqlPsModule = New-MockObject -Type 'PSModuleInfo' -Properties @{
+                Name = 'SQLPS'
+                Version = [System.Version]::new(1, 0)
+            }
+
+            Mock -CommandName Get-Module -MockWith {
+                return $mockLoadedSqlPsModule
             }
 
             Mock -CommandName Get-SqlDscPreferredModule -MockWith {
@@ -341,12 +462,17 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             $mockExpectedModuleNameToImport = 'SQLPS'
         }
 
-        It 'Should import the SQLPD module without throwing' {
-            $null = Import-SqlDscPreferredModule -Name 'OtherModule' -Force
+        It 'Should remove the loaded SQLPS module and import the preferred version' {
+            $result = @(Import-SqlDscPreferredModule -Name 'OtherModule' -Force)
 
+            $result.Count | Should-Be 0
             Should-Invoke -CommandName Get-SqlDscPreferredModule -Exactly -Scope It -Times 1
-            Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 1
-            Should-Invoke -CommandName Remove-Module -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-Module -Exactly -Scope It -Times 1 -ParameterFilter {
+                $Name -contains 'SQLPS' -and $Name -contains 'OtherModule' -and $Name -contains 'SQLASCmdlets'
+            }
+            Should-Invoke -CommandName Remove-Module -Exactly -Scope It -Times 1 -ParameterFilter {
+                $ModuleInfo.Count -eq 1 -and $ModuleInfo[0] -eq $mockLoadedSqlPsModule
+            }
             Should-Invoke -CommandName Push-Location -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Pop-Location -Exactly -Scope It -Times 1
             Should-Invoke -CommandName Import-Module -Exactly -Scope It -Times 1
