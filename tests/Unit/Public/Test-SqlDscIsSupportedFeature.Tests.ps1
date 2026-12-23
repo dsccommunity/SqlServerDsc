@@ -2,6 +2,17 @@
 param ()
 
 Describe 'Test-SqlDscIsSupportedFeature' -Tag 'Public' {
+    Context 'When the pipeline contains supported and unsupported features' {
+        It 'Should return one Boolean per feature in input order' {
+            $result = 'SQLENGINE', 'RS', 'PolyBaseCore' | Test-SqlDscIsSupportedFeature -ProductVersion 15
+
+            $result.Count | Should-Be 3
+            $result[0] | Should-BeTrue
+            $result[1] | Should-BeFalse
+            $result[2] | Should-BeTrue
+        }
+    }
+
     Context 'When testing a feature that is not specified as neither added or removed' {
         It 'Should return $true for major version <_>' -ForEach @(6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 999) {
             Test-SqlDscIsSupportedFeature -Feature 'SQLENGINE' -ProductVersion $_ | Should-BeTrue

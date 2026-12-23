@@ -106,10 +106,10 @@ function Test-SqlDscConfigurationOption
                             )
                         }
                     }
-                    catch
+                    catch [System.InvalidOperationException]
                     {
-                        # Return empty if there's an error accessing the server
-                        @()
+                        # A disconnected server cannot supply completion candidates.
+                        return
                     }
                 }
                 else
@@ -220,10 +220,10 @@ function Test-SqlDscConfigurationOption
                             }
                         }
                     }
-                    catch
+                    catch [System.InvalidOperationException]
                     {
-                        # Return empty if there's an error
-                        @()
+                        # A disconnected server cannot supply completion candidates.
+                        return
                     }
                 }
                 else
@@ -239,10 +239,18 @@ function Test-SqlDscConfigurationOption
     process
     {
         # Find the configuration option by name
-        $configurationOption = $ServerObject.Configuration.Properties |
-            Where-Object {
-                $_.DisplayName -eq $Name
-            }
+        try
+        {
+            $configurationOption = $ServerObject.Configuration.Properties |
+                Where-Object -ErrorAction 'Stop' -FilterScript {
+                    $_.DisplayName -eq $Name
+                }
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
 
         if (-not $configurationOption)
         {
@@ -265,6 +273,6 @@ function Test-SqlDscConfigurationOption
 
         Write-Verbose -Message ($script:localizedData.ConfigurationOption_Test_Result -f $Name, $currentValue, $Value, $isMatch, $ServerObject.Name)
 
-        return $isMatch
+        return [System.Boolean] $isMatch
     }
 }

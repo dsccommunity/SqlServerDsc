@@ -56,7 +56,6 @@
     .PARAMETER PassThru
         Specifies whether the command will return the setup process exit code.
 
-
     .INPUTS
         None.
 
@@ -149,7 +148,17 @@ function Install-SqlDscPowerBIReportServer
         $PassThru
     )
 
-    $exitCode = Invoke-ReportServerSetupAction -Install @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        $exitCode = Invoke-ReportServerSetupAction -Install @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($PassThru.IsPresent)
     {

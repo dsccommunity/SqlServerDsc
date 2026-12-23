@@ -84,9 +84,8 @@
 
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
-        where the permissions will be set. If specifying `-ErrorAction 'SilentlyContinue'`
-        then the command will silently continue if any errors occur. If specifying
-        `-ErrorAction 'Stop'` the command will throw an error on any failure.
+        where the permissions will be set.
+        The command stops if the permission change fails.
 
         > [!IMPORTANT]
         > This command only modifies permission categories that are explicitly specified.
@@ -100,7 +99,6 @@
 function Set-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType()]
     param
@@ -154,18 +152,25 @@ function Set-SqlDscServerPermission
             $serverObject = $ServerRole.Parent
         }
 
-        $verboseDescriptionMessage = $script:localizedData.ServerPermission_Set_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.ServerPermission_Set_ShouldProcessVerboseWarning -f $principalName
+        $descriptionMessage = $script:localizedData.ServerPermission_Set_ShouldProcessVerboseDescription -f $principalName, $serverObject.InstanceName
+        $confirmationMessage = $script:localizedData.ServerPermission_Set_ShouldProcessVerboseWarning -f $principalName
         $captionMessage = $script:localizedData.ServerPermission_Set_ShouldProcessCaption
 
-        if (-not $PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if (-not $PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Return without doing anything if the user did not want to continue processing.
             return
         }
 
         # Get current permissions for the principal
-        $currentPermissionInfo = $principalObject | Get-SqlDscServerPermission -ErrorAction 'SilentlyContinue'
+        try
+        {
+            $currentPermissionInfo = $principalObject | Get-SqlDscServerPermission -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Convert current permissions to categorized arrays
         $currentGrant = @()
@@ -174,7 +179,14 @@ function Set-SqlDscServerPermission
 
         if ($currentPermissionInfo)
         {
-            $currentServerPermission = $currentPermissionInfo | ConvertTo-SqlDscServerPermission
+            try
+            {
+                $currentServerPermission = $currentPermissionInfo | ConvertTo-SqlDscServerPermission -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             foreach ($permissionState in $currentServerPermission)
             {
@@ -228,61 +240,68 @@ function Set-SqlDscServerPermission
             $denyToAdd = $Deny | Where-Object -FilterScript { $_ -notin $currentDeny }
         }
 
-        # Revoke permissions that should no longer exist
-        if ($grantToRevoke -and $grantToRevoke.Count -gt 0)
+        try
         {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_RevokePermission -f ($grantToRevoke -join ', '), $principalName
-            )
+            # Revoke permissions that should no longer exist
+            if ($grantToRevoke -and $grantToRevoke.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_RevokePermission -f ($grantToRevoke -join ', '), $principalName
+                )
 
-            $principalObject | Revoke-SqlDscServerPermission -Permission $grantToRevoke -Force
+                $principalObject | Revoke-SqlDscServerPermission -Permission $grantToRevoke -Force -ErrorAction 'Stop'
+            }
+
+            if ($grantWithGrantToRevoke -and $grantWithGrantToRevoke.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_RevokePermission -f ($grantWithGrantToRevoke -join ', '), $principalName
+                )
+
+                $principalObject | Revoke-SqlDscServerPermission -Permission $grantWithGrantToRevoke -WithGrant -Force -ErrorAction 'Stop'
+            }
+
+            if ($denyToRevoke -and $denyToRevoke.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_RevokePermission -f ($denyToRevoke -join ', '), $principalName
+                )
+
+                $principalObject | Revoke-SqlDscServerPermission -Permission $denyToRevoke -Force -ErrorAction 'Stop'
+            }
+
+            # Grant permissions that should be added
+            if ($grantToAdd -and $grantToAdd.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_GrantPermission -f ($grantToAdd -join ', '), $principalName
+                )
+
+                $principalObject | Grant-SqlDscServerPermission -Permission $grantToAdd -Force -ErrorAction 'Stop'
+            }
+
+            if ($grantWithGrantToAdd -and $grantWithGrantToAdd.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_GrantPermission -f ($grantWithGrantToAdd -join ', '), $principalName
+                )
+
+                $principalObject | Grant-SqlDscServerPermission -Permission $grantWithGrantToAdd -WithGrant -Force -ErrorAction 'Stop'
+            }
+
+            # Deny permissions that should be added
+            if ($denyToAdd -and $denyToAdd.Count -gt 0)
+            {
+                Write-Verbose -Message (
+                    $script:localizedData.ServerPermission_DenyPermission -f ($denyToAdd -join ', '), $principalName
+                )
+
+                $principalObject | Deny-SqlDscServerPermission -Permission $denyToAdd -Force -ErrorAction 'Stop'
+            }
         }
-
-        if ($grantWithGrantToRevoke -and $grantWithGrantToRevoke.Count -gt 0)
+        catch
         {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_RevokePermission -f ($grantWithGrantToRevoke -join ', '), $principalName
-            )
-
-            $principalObject | Revoke-SqlDscServerPermission -Permission $grantWithGrantToRevoke -WithGrant -Force
-        }
-
-        if ($denyToRevoke -and $denyToRevoke.Count -gt 0)
-        {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_RevokePermission -f ($denyToRevoke -join ', '), $principalName
-            )
-
-            $principalObject | Revoke-SqlDscServerPermission -Permission $denyToRevoke -Force
-        }
-
-        # Grant permissions that should be added
-        if ($grantToAdd -and $grantToAdd.Count -gt 0)
-        {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_GrantPermission -f ($grantToAdd -join ', '), $principalName
-            )
-
-            $principalObject | Grant-SqlDscServerPermission -Permission $grantToAdd -Force
-        }
-
-        if ($grantWithGrantToAdd -and $grantWithGrantToAdd.Count -gt 0)
-        {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_GrantPermission -f ($grantWithGrantToAdd -join ', '), $principalName
-            )
-
-            $principalObject | Grant-SqlDscServerPermission -Permission $grantWithGrantToAdd -WithGrant -Force
-        }
-
-        # Deny permissions that should be added
-        if ($denyToAdd -and $denyToAdd.Count -gt 0)
-        {
-            Write-Verbose -Message (
-                $script:localizedData.ServerPermission_DenyPermission -f ($denyToAdd -join ', '), $principalName
-            )
-
-            $principalObject | Deny-SqlDscServerPermission -Permission $denyToAdd -Force
+            $PSCmdlet.ThrowTerminatingError($_)
         }
     }
 }

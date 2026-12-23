@@ -57,7 +57,8 @@ MyResourceName () : base ($PSScriptRoot)
 
 hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
 {
-    # Always return current state as hashtable, $properties contains key properties
+    # Use the key properties in $properties to look up the current state.
+    # Return the current state as a hashtable.
 }
 
 hidden [void] Modify([System.Collections.Hashtable] $properties)
@@ -65,6 +66,25 @@ hidden [void] Modify([System.Collections.Hashtable] $properties)
     # Always set desired state, $properties contain those that must change state
 }
 ```
+
+### When an object or prerequisite is missing
+
+DSC can call `Get()` and `Test()` before another resource creates a
+prerequisite. Check that the object exists before you read its settings.
+
+- If the lookup confirms absence, return a hashtable from `GetCurrentState()`
+  that lets `Get()` report the current state without throwing. Use
+  `Ensure = Absent` if the resource has **Ensure**.
+- If the desired state requires the missing object or prerequisite,
+  `Test()` returns `$false`. Skip checks that depend on it. If the managed
+  object is absent and `Ensure = Absent`, `Test()` returns `$true`.
+- In `Set()`, check the current state again. If the desired state is met,
+  skip `Modify()`. If a prerequisite that this resource cannot create is
+  still missing, call `New-ObjectNotFoundException` before making changes.
+  If this resource manages creation of the missing object, call `Modify()`
+  to create it.
+- If a read fails and leaves the state unknown, propagate the error.
+  Stop `Set()` before it calls `Modify()`.
 
 ## Optional Method Pattern
 

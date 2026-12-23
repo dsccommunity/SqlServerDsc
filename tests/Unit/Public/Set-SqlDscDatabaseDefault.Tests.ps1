@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
+    Context 'When Get-SqlDscDatabase fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseDefault -ServerObject $mockServer -Name 'Sales' -DefaultFileGroup 'Primary' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When command is called' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

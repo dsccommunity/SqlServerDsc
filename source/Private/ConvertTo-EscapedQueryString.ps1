@@ -65,7 +65,14 @@ function ConvertTo-EscapedQueryString
 
     foreach ($currentArgument in $Argument)
     {
-        $escapedArguments += ConvertTo-SqlString -Text $currentArgument
+        try
+        {
+            $escapedArguments += ConvertTo-SqlString -Text $currentArgument -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     $result = $Query -f $escapedArguments

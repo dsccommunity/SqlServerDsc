@@ -900,5 +900,15 @@ function Install-SqlDscServer
         $Force
     )
 
-    Invoke-SetupAction @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

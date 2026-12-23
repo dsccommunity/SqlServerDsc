@@ -152,15 +152,22 @@ function Set-SqlDscRSServiceAccount
 
             if (-not $UseBuiltInAccount.IsPresent)
             {
-                $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Credential.Password)
-
                 try
                 {
-                    $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($passwordBstr)
+                    $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Credential.Password)
+
+                    try
+                    {
+                        $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
+                    }
+                    finally
+                    {
+                        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr)
+                    }
                 }
-                finally
+                catch
                 {
-                    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr)
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
             }
 
@@ -189,7 +196,7 @@ function Set-SqlDscRSServiceAccount
                 {
                     Write-Verbose -Message ($script:localizedData.Set_SqlDscRSServiceAccount_RestartingService -f $serviceName)
 
-                    Restart-SqlDscRSService -ServiceName $serviceName -Force
+                    Restart-SqlDscRSService -ServiceName $serviceName -Force -ErrorAction 'Stop'
                 }
             }
             catch

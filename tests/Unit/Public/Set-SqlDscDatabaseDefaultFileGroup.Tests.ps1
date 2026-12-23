@@ -10,6 +10,48 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
+    Context 'When the filegroups cannot be refreshed after the change' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'Archive')
+            $mockDatabase.FileGroups.Add($mockGroup)
+            Mock -CommandName Get-DatabaseDefaultTarget -MockWith {
+                return $mockGroup
+            }
+
+            Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -DefaultFileGroup 'Archive' -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
+    Context 'When the updated database cannot be refreshed for PassThru' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'Archive')
+            $mockDatabase.FileGroups.Add($mockGroup)
+            Mock -CommandName Get-DatabaseDefaultTarget -MockWith {
+                return $mockGroup
+            }
+
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -DefaultFileGroup 'Archive' -Force -PassThru } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

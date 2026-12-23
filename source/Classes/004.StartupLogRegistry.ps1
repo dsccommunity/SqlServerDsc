@@ -22,11 +22,21 @@ class StartupLogRegistry : System.IDisposable
     {
         $this.Hive = $RegistryHive
         $root = 'SOFTWARE\Microsoft\Microsoft SQL Server'
-        $instances = $this.Hive.OpenSubKey("$root\Instance Names\SQL")
+        $instances = $null
         $instanceId = $null
+
         try
         {
-            $instanceId = $instances.GetValue($InstanceName)
+            $instances = $this.Hive.OpenSubKey("$root\Instance Names\SQL")
+
+            if ($instances)
+            {
+                $instanceId = $instances.GetValue($InstanceName)
+            }
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
         }
         finally
         {
@@ -45,13 +55,29 @@ class StartupLogRegistry : System.IDisposable
 
         # Check access while the caller can still handle an unavailable remote registry.
         # Read() validates the arguments after the reader has been created.
-        $parameters = $this.Hive.OpenSubKey($this.Path)
-        if ($null -eq $parameters)
+        $parameters = $this.OpenParameters($false)
+        $parameters.Dispose()
+    }
+
+    hidden [Microsoft.Win32.RegistryKey] OpenParameters([System.Boolean] $Writable)
+    {
+        $key = $null
+
+        try
+        {
+            $key = $this.Hive.OpenSubKey($this.Path, $Writable)
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
+        }
+
+        if ($null -eq $key)
         {
             New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable
         }
 
-        $parameters.Dispose()
+        return $key
     }
 
     [void] Dispose()
@@ -64,13 +90,20 @@ class StartupLogRegistry : System.IDisposable
         # A PowerShell registry string hides a missing terminator. Read the stored byte count (#2531).
         if (-not ('SqlServerDsc.StartupRegistryNative' -as [System.Type]))
         {
-            Add-Type -Namespace SqlServerDsc -Name StartupRegistryNative -ErrorAction 'Stop' -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode,
-    ExactSpelling = true)]
-public static extern int RegQueryValueExW(
-    Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, IntPtr reserved, out uint kind,
-    [System.Runtime.InteropServices.Out] byte[] bytes, ref uint length);
+            try
+            {
+                Add-Type -Namespace SqlServerDsc -Name StartupRegistryNative -ErrorAction 'Stop' -MemberDefinition @'
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode,
+        ExactSpelling = true)]
+    public static extern int RegQueryValueExW(
+        Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name, IntPtr reserved, out uint kind,
+        [System.Runtime.InteropServices.Out] byte[] bytes, ref uint length);
 '@
+            }
+            catch
+            {
+                New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
+            }
         }
 
         return 'SqlServerDsc.StartupRegistryNative' -as [System.Type]
@@ -117,9 +150,18 @@ public static extern int RegQueryValueExW(
         $native = [StartupLogRegistry]::GetNativeMethods()
         [System.UInt32] $length = $Buffer.Length
         [System.UInt32] $kind = 0
-        $status = $native::RegQueryValueExW(
-            $Key.Handle, $Name, [System.IntPtr]::Zero, [ref] $kind, $Buffer, [ref] $length
-        )
+        $status = $null
+
+        try
+        {
+            $status = $native::RegQueryValueExW(
+                $Key.Handle, $Name, [System.IntPtr]::Zero, [ref] $kind, $Buffer, [ref] $length
+            )
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
+        }
 
         if ($status -ne 0)
         {
@@ -137,7 +179,18 @@ public static extern int RegQueryValueExW(
     {
         $buffer = [System.Byte[]]::new(65536)
         $result = $null
-        foreach ($name in $Key.GetValueNames() -match '^SQLArg[0-9]+$')
+        $names = $null
+
+        try
+        {
+            $names = $Key.GetValueNames() -match '^SQLArg[0-9]+$'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
+        }
+
+        foreach ($name in $names)
         {
             $value = $this.QueryValue($Key, $name, $buffer)
             $argument = [StartupLogRegistry]::Inspect($name, $value.Kind, $buffer, $value.Length)
@@ -162,7 +215,7 @@ public static extern int RegQueryValueExW(
 
     [System.Collections.Hashtable] Read()
     {
-        $key = $this.Hive.OpenSubKey($this.Path)
+        $key = $this.OpenParameters($false)
         try
         {
             return $this.Read($key)
@@ -178,7 +231,7 @@ public static extern int RegQueryValueExW(
 
     [void] RestoreTerminator([System.String] $Expected)
     {
-        $key = $this.Hive.OpenSubKey($this.Path, $true)
+        $key = $this.OpenParameters($true)
         try
         {
             # Reject changes visible on the writable handle before the repair.
@@ -192,7 +245,14 @@ public static extern int RegQueryValueExW(
             {
                 # The read and SetValue() are separate operations. A write between them
                 # can be overwritten and cannot be detected by the final read (#2531).
-                $key.SetValue($current.Name, $Expected, [Microsoft.Win32.RegistryValueKind]::String)
+                try
+                {
+                    $key.SetValue($current.Name, $Expected, [Microsoft.Win32.RegistryValueKind]::String)
+                }
+                catch
+                {
+                    New-InvalidOperationException -Message $script:localizedData.StartupLogRegistry_ParametersUnavailable -ErrorRecord $_
+                }
             }
         }
         finally

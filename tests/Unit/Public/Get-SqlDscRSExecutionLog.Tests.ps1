@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSExecutionLog' {
+    Context 'When Get-SqlDscRSConfiguration fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When parameter validation' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

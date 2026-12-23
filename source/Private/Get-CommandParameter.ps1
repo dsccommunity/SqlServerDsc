@@ -47,7 +47,14 @@ function Get-CommandParameter
         $Exclude = @()
     )
 
-    $parametersWithoutCommon = Remove-CommonParameter -Hashtable $Command.Parameters
+    try
+    {
+        $parametersWithoutCommon = Remove-CommonParameter -Hashtable $Command.Parameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $settableProperties = $parametersWithoutCommon.Keys | Where-Object -FilterScript { $_ -notin $Exclude }
 

@@ -2,6 +2,22 @@
 param ()
 
 Describe 'Test-SqlDscIsAgentAlert' -Tag 'Public' {
+    Context 'When Get-AgentAlertObject fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-AgentAlertObject -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscIsAgentAlert -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+        }
+    }
+
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

@@ -88,7 +88,14 @@ function Get-DatabaseDefaultTarget
 
     if ($Refresh.IsPresent)
     {
-        $collection.Refresh($true)
+        try
+        {
+            $collection.Refresh($true)
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     $target = $collection[$name]

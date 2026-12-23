@@ -2,6 +2,21 @@
 param ()
 
 Describe 'Get-SqlDscManagedComputer' -Tag 'Public' {
+    Context 'When creating a managed computer fails' {
+        BeforeAll {
+            Mock -CommandName New-Object -MockWith {
+                throw 'Lookup failed'
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscManagedComputer -ServerName 'TestServer' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When getting the current managed computer' {
         BeforeAll {
             Mock -CommandName New-Object -ParameterFilter {

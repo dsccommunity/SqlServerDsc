@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Enable-SqlDscAudit' -Tag 'Public' {
+    Context 'When Get-SqlDscAudit fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Enable-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ServerObject'

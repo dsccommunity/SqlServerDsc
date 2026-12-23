@@ -7,6 +7,70 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+BeforeDiscovery {
+    $stateCases = @(
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Present'
+            Options      = @{ LogType = 'ApplicationLog' }
+            Scenario     = 'LogType'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{}
+            Scenario     = 'keys only'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Present'
+            Options      = @{ LogType = 'ApplicationLog' }
+            Scenario     = 'LogType'
+        }
+        @{
+            CurrentState = 'Absent'
+            DesiredState = 'Absent'
+            Options      = @{ LogType = 'ApplicationLog' }
+            Scenario     = 'LogType'
+        }
+        @{
+            CurrentState = 'Present'
+            DesiredState = 'Absent'
+            Options      = @{ LogType = 'ApplicationLog' }
+            Scenario     = 'LogType'
+        }
+    )
+}
+
+BeforeAll {
+    $initializeMockResource = {
+        $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+        $mockServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+
+        if ($CurrentState -eq 'Present')
+        {
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'TestAudit')
+            $mockAudit.DestinationType = 'ApplicationLog'
+            $mockServer.Audits[$mockAudit.Name] = $mockAudit
+        }
+
+        $mockProperties = @{
+            Name         = 'TestAudit'
+            InstanceName = 'NamedInstance'
+            Ensure       = $DesiredState
+        }
+
+        $script:mockResource = [SqlAudit] ($mockProperties + $Options)
+        $script:mockResource.SqlServerObject = $mockServer
+    }
+}
+
 Describe 'SqlAudit' {
     Context 'When class is instantiated' {
         It 'Should not throw an exception' {
@@ -202,6 +266,22 @@ Describe 'SqlAudit\Get()' -Tag 'Get' {
             }
         }
     }
+
+    Context 'When the audit is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should report <CurrentState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Get()
+
+                $result.Name | Should-Be 'TestAudit'
+                $result.Ensure | Should-Be $CurrentState
+            }
+        }
+    }
 }
 
 Describe 'SqlAudit\Set()' -Tag 'Set' {
@@ -289,6 +369,69 @@ Describe 'SqlAudit\Set()' -Tag 'Set' {
             }
         }
     }
+
+    Context 'When the audit is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+
+            InModuleScope -ScriptBlock {
+                $script:mockChanges = @()
+                $script:mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockChanges += $args[0]
+                }
+            }
+        }
+
+        It 'Should call Modify only for a change in Ensure' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = $script:mockResource.Set()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $script:mockChanges.Count | Should-Be 0
+                }
+                else
+                {
+                    $script:mockChanges.Count | Should-Be 1
+                    $script:mockChanges[0].Ensure | Should-Be $DesiredState
+
+                    if ($DesiredState -eq 'Absent')
+                    {
+                        $script:mockChanges[0].Count | Should-Be 1
+                    }
+                }
+            }
+        }
+    }
+
+    Context 'When the audit collection is unavailable' -Tag 'Lifecycle' {
+        It 'Should stop Set before Modify' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer | Add-Member -NotePropertyName Audits -NotePropertyValue $null
+                $mockResource = [SqlAudit] @{
+                    Name          = 'TestAudit'
+                    InstanceName  = 'NamedInstance'
+                    Ensure        = 'Present'
+                    LogType       = 'ApplicationLog'
+                }
+
+                $mockResource.SqlServerObject = $mockServer
+                $script:mockModifyCalls = 0
+                $mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
+                    $script:mockModifyCalls += 1
+                }
+
+                $expectedMessage = $mockResource.localizedData.EvaluateServerAudit -f 'TestAudit', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+
+                $script:mockModifyCalls | Should-Be 0
+            }
+        }
+    }
 }
 
 Describe 'SqlAudit\Test()' -Tag 'Test' {
@@ -364,6 +507,28 @@ Describe 'SqlAudit\Test()' -Tag 'Test' {
                 $script:mockSqlAuditInstance.Test() | Should-BeFalse
 
                 $script:mockMethodGetCallCount | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When the audit is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+        BeforeAll {
+            InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
+        }
+
+        It 'Should compare the current state with <DesiredState>' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $result = $script:mockResource.Test()
+
+                if ($CurrentState -eq $DesiredState)
+                {
+                    $result | Should-BeTrue
+                }
+                else
+                {
+                    $result | Should-BeFalse
+                }
             }
         }
     }
@@ -581,6 +746,148 @@ Describe 'SqlAudit\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlAudit\Modify()' -Tag 'Modify' {
+    Context 'When updating an existing application log audit' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                $mockAudit.DestinationType = 'ApplicationLog'
+                return $mockAudit
+            }
+
+            Mock -CommandName Set-SqlDscAudit
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        It 'Should update the queue delay without recreating the audit' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'MSSQLSERVER'
+                    LogType      = 'ApplicationLog'
+                    QueueDelay   = 2000
+                    Ensure       = 'Present'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $mockResource.Modify(@{ QueueDelay = 2000 })
+            }
+
+            Should-Invoke -CommandName Set-SqlDscAudit -Exactly -Times 1 -Scope It -ParameterFilter {
+                $QueueDelay -eq 2000
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+    }
+
+    Context 'When removing an incompatible audit fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                $mockAudit.DestinationType = 'File'
+                return $mockAudit
+            }
+
+            Mock -CommandName Remove-SqlDscAudit -MockWith {
+                throw 'Removal failed'
+            }
+
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        It 'Should stop before recreating the audit' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'MSSQLSERVER'
+                    Ensure       = 'Present'
+                    Force        = $true
+                    LogType      = 'ApplicationLog'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify(@{ LogType = 'ApplicationLog' }) } |
+                    Should-Throw -ExceptionMessage '*Removal failed*'
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
+            @{
+                Dependency = 'Remove-SqlDscAudit'
+                Changes    = @{ Ensure = 'Absent' }
+            }
+            @{
+                Dependency = 'Get-SqlDscAudit'
+                Changes    = @{ Enabled = $true }
+            }
+            @{
+                Dependency = 'Set-SqlDscAudit'
+                Changes    = @{ QueueDelay = 2000 }
+            }
+            @{
+                Dependency = 'Enable-SqlDscAudit'
+                Changes    = @{ Enabled = $true }
+            }
+            @{
+                Dependency = 'Disable-SqlDscAudit'
+                Changes    = @{ Enabled = $false }
+            }
+            @{
+                Dependency = 'New-SqlDscAudit'
+                Changes    = @{ Ensure = 'Present' }
+            }
+            @{
+                Dependency = 'Get-DscProperty'
+                Changes    = @{ Ensure = 'Present' }
+            }
+        )
+    }
+
+    Context 'When <Dependency> fails' -ForEach $failureCases {
+        BeforeAll {
+            if ($Dependency -ne 'Get-SqlDscAudit')
+            {
+                Mock -CommandName Get-SqlDscAudit -MockWith {
+                    $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+                    $mockAudit.DestinationType = 'ApplicationLog'
+                    return $mockAudit
+                }
+            }
+
+            if ($Dependency -ne 'Set-SqlDscAudit')
+            {
+                Mock -CommandName Set-SqlDscAudit
+            }
+
+            Mock -CommandName $Dependency -MockWith {
+                throw 'Operation failed'
+            }
+        }
+
+        It 'Should report the failed operation' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = 'Present'
+                    LogType      = 'ApplicationLog'
+                    QueueDelay   = 2000
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Modify($Changes) } |
+                    Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
     Context 'When the system is not in the desired state' {
         Context 'When audit is present but should be absent' {
             BeforeAll {
@@ -1289,6 +1596,24 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
 }
 
 Describe 'SqlAudit\AssertProperties()' -Tag 'AssertProperties' {
+    Context 'When the audit path cannot be checked' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                throw 'Access denied'
+            }
+        }
+
+        It 'Should preserve the path lookup error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{ Name = 'Sales' }
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.AssertProperties(@{ Path = $TestDrive }) } |
+                    Should-Throw -ExceptionMessage '*Access denied*'
+            }
+        }
+    }
+
     Context 'When the path does not exist' {
         BeforeAll {
             InModuleScope -ScriptBlock {

@@ -76,7 +76,14 @@ function Stop-SqlDscRSWindowsService
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $serviceStateArguments = Get-RSServiceState -Configuration $Configuration -DisableWindowsService
+            try
+            {
+                $serviceStateArguments = Get-RSServiceState -Configuration $Configuration -DisableWindowsService -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             $invokeRsCimMethodParameters = @{
                 CimInstance = $Configuration
@@ -86,7 +93,7 @@ function Stop-SqlDscRSWindowsService
 
             try
             {
-                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters
+                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
             }
             catch
             {

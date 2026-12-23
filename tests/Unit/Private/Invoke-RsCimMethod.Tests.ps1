@@ -47,6 +47,32 @@ AfterAll {
 }
 
 Describe 'Invoke-RsCimMethod' -Tag 'Private' {
+    Context 'When waiting for a retry fails' {
+        BeforeAll {
+            Mock -CommandName Invoke-CimMethod -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT = 1
+                    Error   = 'Failure'
+                }
+            }
+            Mock -CommandName Start-Sleep -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                $mockInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
+
+                Set-StrictMode -Version 1.0
+                $null = { Invoke-RsCimMethod -CimInstance $mockInstance -MethodName 'TestMethod' -RetryCount 1 } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It
+        }
+    }
+
     Context 'When invoking a CIM method successfully on first attempt' {
         BeforeAll {
             Mock -CommandName Invoke-CimMethod -MockWith {

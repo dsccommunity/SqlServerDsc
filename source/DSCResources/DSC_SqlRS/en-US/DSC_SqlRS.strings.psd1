@@ -3,6 +3,7 @@ ConvertFrom-StringData @'
     SuppressRestart = Suppressing restart of Reporting Services.
     TestFailedAfterSet = Test-TargetResource function returned false when Set-TargetResource function verified the desired state. This indicates that the Set-TargetResource did not correctly set the desired state, or that the function Test-TargetResource does not correctly evaluate the desired state.
     ReportingServicesNotFound = SQL Reporting Services instance '{0}' does not exist.
+    ReportingServicesVersionNotFound = The registry has no CurrentVersion value for Reporting Services instance '{0}'. The resource cannot check the configuration yet.
     GetConfiguration = Get the current reporting services configuration for the instance '{0}'.
     RestartToFinishInitialization = Restarting Reporting Services to finish initialization.
     WaitingForServiceReady = Waiting {0} seconds for Reporting Services to be fully ready after restart. (DSC_SQLRS0001)

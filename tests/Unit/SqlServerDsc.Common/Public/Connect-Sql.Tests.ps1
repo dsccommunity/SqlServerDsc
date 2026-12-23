@@ -177,6 +177,26 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
             $databaseEngineServerObject.ConnectionContext.DatabaseName | Should-BeFalsy
         }
 
+        It 'Should stop before connecting if the initial catalog cannot be set' {
+            Mock -CommandName New-Object -ParameterFilter $mockNewObject_MicrosoftServerConnection_ParameterFilter -MockWith {
+                $mockContext = [Microsoft.SqlServer.Management.Common.ServerConnection]::new()
+                $mockContext | Add-Member -MemberType ScriptProperty -Name DatabaseName -Value { return '' } -SecondValue {
+                    throw 'Cannot set initial catalog'
+                } -Force
+                return $mockContext
+            }
+
+            $mockParameters = @{
+                ServerName      = $mockExpectedDatabaseEngineServer
+                SetupCredential = $mockSqlCredential
+                LoginType       = 'SqlLogin'
+                DatabaseName    = 'master'
+            }
+
+            $null = { Connect-SQL @mockParameters } | Should-Throw -ExceptionMessage '*Cannot set initial catalog*'
+            Should-NotInvoke -CommandName New-Object -ParameterFilter $mockNewObject_MicrosoftDatabaseEngine_ParameterFilter
+        }
+
         It 'Should connect to the specified database when DatabaseName is specified' {
             $databaseEngineServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop'
 

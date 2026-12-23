@@ -47,7 +47,15 @@ function ConvertTo-SqlDscDataFile
     )
 
     # Create SMO DataFile object
-    $smoDataFile = [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroupObject, $DataFileSpec.Name)
+    try
+    {
+        $smoDataFile = [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroupObject, $DataFileSpec.Name)
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+
     $smoDataFile.FileName = $DataFileSpec.FileName
 
     # Set optional data file properties

@@ -2,6 +2,48 @@
 param ()
 
 Describe 'New-SqlDscDatabase' -Tag 'Public' {
+    Context 'When the server does not support catalog collation' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.VersionMajor = 14
+        }
+
+        It 'Should reject catalog collation before creating the database' {
+            $null = { New-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -CatalogCollation DatabaseDefault -Force } |
+                Should-Throw -FullyQualifiedErrorId 'NSD0005,New-SqlDscDatabase'
+        }
+    }
+
+    Context 'When SMO cannot create the database' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName New-Object -MockWith {
+                throw 'Cannot allocate data file'
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database'
+            }
+        }
+
+        It 'Should report the database creation failure' {
+            $null = { New-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Force } |
+                Should-Throw -FullyQualifiedErrorId 'NSD0002,New-SqlDscDatabase'
+        }
+    }
+
+    Context 'When the Databases collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { New-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When creating a new database' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

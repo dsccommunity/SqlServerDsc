@@ -2,6 +2,21 @@
 param ()
 
 Describe 'Get-SqlDscAudit' -Tag 'Public' {
+    Context 'When the Audits collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockServer.Audits | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Get-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -Refresh } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = '__AllParameterSets'

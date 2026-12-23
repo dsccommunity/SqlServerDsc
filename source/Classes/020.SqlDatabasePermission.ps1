@@ -224,13 +224,56 @@ class SqlDatabasePermission : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $databasePermissionInfo = $serverObject |
-            Get-SqlDscDatabasePermission -DatabaseName $this.DatabaseName -Name $this.Name -ErrorAction 'SilentlyContinue'
+        $principalParameters = @{
+            ServerObject = $serverObject
+            DatabaseName = $this.DatabaseName
+            Name         = $this.Name
+            ErrorAction  = 'Stop'
+        }
+
+        $databasePermissionInfo = $null
+
+        # Another resource can create the database or principal before Set().
+        # Return before evaluating exclusions so Test() reports a missing prerequisite.
+        try
+        {
+            $principalExists = Test-SqlDscIsDatabasePrincipal @principalParameters
+
+            if (-not $principalExists)
+            {
+                return $currentState
+            }
+
+            $databasePermissionInfo = Get-SqlDscDatabasePermission @principalParameters
+        }
+        catch [SqlDatabaseNotFoundException]
+        {
+            return $currentState
+        }
+        catch
+        {
+            if ($_.FullyQualifiedErrorId -eq 'GSDDP0001,Get-SqlDscDatabasePermission')
+            {
+                $message = $this.localizedData.NameIsMissing -f $this.Name, $this.DatabaseName, $this.InstanceName
+                New-ObjectNotFoundException -Message $message -ErrorRecord $_
+            }
+
+            $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         # If permissions was returned, build the current permission array of [DatabasePermission].
         if ($databasePermissionInfo)
         {
-            [DatabasePermission[]] $currentState.Permission = $databasePermissionInfo | ConvertTo-SqlDscDatabasePermission
+            try
+            {
+                [DatabasePermission[]] $currentState.Permission = $databasePermissionInfo | ConvertTo-SqlDscDatabasePermission -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
         }
 
         # Always return all State; 'Grant', 'GrantWithGrant', and 'Deny'.
@@ -245,7 +288,17 @@ class SqlDatabasePermission : SqlResourceBase
             }
         }
 
-        $isPropertyPermissionToIncludeAssigned = $this | Test-DscProperty -Name 'PermissionToInclude' -HasValue
+        $isPropertyPermissionToIncludeAssigned = $null
+
+        try
+        {
+            $isPropertyPermissionToIncludeAssigned = $this | Test-DscProperty -Name 'PermissionToInclude' -HasValue -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($isPropertyPermissionToIncludeAssigned)
         {
@@ -295,7 +348,17 @@ class SqlDatabasePermission : SqlResourceBase
             }
         }
 
-        $isPropertyPermissionToExcludeAssigned = $this | Test-DscProperty -Name 'PermissionToExclude' -HasValue
+        $isPropertyPermissionToExcludeAssigned = $null
+
+        try
+        {
+            $isPropertyPermissionToExcludeAssigned = $this | Test-DscProperty -Name 'PermissionToExclude' -HasValue -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($isPropertyPermissionToExcludeAssigned)
         {
@@ -366,7 +429,22 @@ class SqlDatabasePermission : SqlResourceBase
         }
 
         # This will test wether the database and the principal exist.
-        $isDatabasePrincipal = Test-SqlDscIsDatabasePrincipal @testSqlDscIsDatabasePrincipalParameters
+        $isDatabasePrincipal = $null
+
+        try
+        {
+            $isDatabasePrincipal = Test-SqlDscIsDatabasePrincipal @testSqlDscIsDatabasePrincipalParameters -ErrorAction 'Stop'
+        }
+        catch [SqlDatabaseNotFoundException]
+        {
+            $message = $this.localizedData.NameIsMissing -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-ObjectNotFoundException -Message $message -ErrorRecord $_
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluateDatabasePermissionForPrincipal -f $this.Name, $this.DatabaseName, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if (-not $isDatabasePrincipal)
         {
@@ -376,7 +454,7 @@ class SqlDatabasePermission : SqlResourceBase
                 $this.InstanceName
             )
 
-            New-InvalidOperationException -Message $missingPrincipalMessage
+            New-ObjectNotFoundException -Message $missingPrincipalMessage
         }
 
         # This holds each state and their permissions to be revoked.
@@ -385,7 +463,17 @@ class SqlDatabasePermission : SqlResourceBase
 
         if ($properties.ContainsKey('Permission'))
         {
-            $keyProperty = $this | Get-DscProperty -Attribute 'Key'
+            $keyProperty = $null
+
+            try
+            {
+                $keyProperty = $this | Get-DscProperty -Attribute 'Key' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.FailedToSetPermission -f $this.Name, $this.DatabaseName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             $currentState = $this.GetCurrentState($keyProperty)
 
@@ -459,7 +547,17 @@ class SqlDatabasePermission : SqlResourceBase
         {
             foreach ($currentStateToRevoke in $permissionsToRevoke)
             {
-                $revokePermissionSet = $currentStateToRevoke | ConvertFrom-SqlDscDatabasePermission
+                $revokePermissionSet = $null
+
+                try
+                {
+                    $revokePermissionSet = $currentStateToRevoke | ConvertFrom-SqlDscDatabasePermission -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $this.localizedData.FailedToSetPermission -f $this.Name, $this.DatabaseName
+                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                }
 
                 $setSqlDscDatabasePermissionParameters = @{
                     ServerObject = $serverObject
@@ -477,7 +575,7 @@ class SqlDatabasePermission : SqlResourceBase
 
                 try
                 {
-                    Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters
+                    Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters -ErrorAction 'Stop'
                 }
                 catch
                 {
@@ -498,7 +596,17 @@ class SqlDatabasePermission : SqlResourceBase
                 # If there is not an empty array, change permissions.
                 if (-not [System.String]::IsNullOrEmpty($currentDesiredPermissionState.Permission))
                 {
-                    $permissionSet = $currentDesiredPermissionState | ConvertFrom-SqlDscDatabasePermission
+                    $permissionSet = $null
+
+                    try
+                    {
+                        $permissionSet = $currentDesiredPermissionState | ConvertFrom-SqlDscDatabasePermission -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $message = $this.localizedData.FailedToSetPermission -f $this.Name, $this.DatabaseName
+                        New-InvalidOperationException -Message $message -ErrorRecord $_
+                    }
 
                     $setSqlDscDatabasePermissionParameters = @{
                         ServerObject = $serverObject
@@ -514,12 +622,12 @@ class SqlDatabasePermission : SqlResourceBase
                         {
                             'GrantWithGrant'
                             {
-                                Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters -State 'Grant' -WithGrant
+                                Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters -State 'Grant' -WithGrant -ErrorAction 'Stop'
                             }
 
                             default
                             {
-                                Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters -State $currentDesiredPermissionState.State
+                                Set-SqlDscDatabasePermission @setSqlDscDatabasePermissionParameters -State $currentDesiredPermissionState.State -ErrorAction 'Stop'
                             }
                         }
                     }
@@ -555,7 +663,14 @@ class SqlDatabasePermission : SqlResourceBase
             )
         }
 
-        Assert-BoundParameter @assertBoundParameterParameters
+        try
+        {
+            Assert-BoundParameter @assertBoundParameterParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            throw
+        }
 
         # Get all assigned permission properties.
         $assignedPermissionProperty = $properties.Keys.Where({

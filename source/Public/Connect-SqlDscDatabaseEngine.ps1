@@ -111,7 +111,7 @@ function Connect-SqlDscDatabaseEngine
         [Parameter(ParameterSetName = 'SqlServerWithCredential')]
         [ValidateNotNull()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'SqlServer')]
         [Parameter(ParameterSetName = 'SqlServerWithCredential')]
@@ -151,5 +151,15 @@ function Connect-SqlDscDatabaseEngine
     )
 
     # Call the private function.
-    return (Connect-Sql @PSBoundParameters)
+    try
+    {
+        $connectionParameters = @{} + $PSBoundParameters
+        $connectionParameters.Remove('ErrorAction')
+
+        return (Connect-Sql @connectionParameters -ErrorAction 'Stop')
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

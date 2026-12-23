@@ -2,6 +2,50 @@
 param ()
 
 Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
+    Context 'When Alter fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockDatabase | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                throw 'Database is locked'
+            }
+        }
+
+        It 'Should report the failure to drop connections' {
+            $null = { Remove-SqlDscDatabase -DatabaseObject $mockDatabase -Force -DropConnections } |
+                Should-Throw -FullyQualifiedErrorId 'RSDD0004,Remove-SqlDscDatabase'
+        }
+    }
+
+    Context 'When Drop fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockDatabase | Add-Member -MemberType ScriptMethod -Name Drop -Force -Value {
+                throw 'Database is locked'
+            }
+        }
+
+        It 'Should report the failure to drop the database' {
+            $null = { Remove-SqlDscDatabase -DatabaseObject $mockDatabase -Force } |
+                Should-Throw -FullyQualifiedErrorId 'RSDD0005,Remove-SqlDscDatabase'
+        }
+    }
+
+    Context 'When the Databases collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Remove-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When removing a database using ServerObject and Name' {
         BeforeAll {
             $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

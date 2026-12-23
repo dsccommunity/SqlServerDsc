@@ -2,6 +2,76 @@
 param ()
 
 Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
+    Context 'When Remove-CommonParameter fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
+                return @(4199, 3226)
+            }
+            Mock -CommandName Set-SqlDscTraceFlag
+            Mock -CommandName Remove-CommonParameter -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Set-SqlDscTraceFlag
+        }
+    }
+
+    Context 'When Get-SqlDscTraceFlag fails' {
+        BeforeAll {
+            Mock -CommandName Set-SqlDscTraceFlag
+            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Set-SqlDscTraceFlag
+        }
+    }
+
+    Context 'When Compare-Object fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
+                return @(4199, 3226)
+            }
+            Mock -CommandName Set-SqlDscTraceFlag
+            Mock -CommandName Compare-Object -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Set-SqlDscTraceFlag
+        }
+    }
+
+    Context 'When Set-SqlDscTraceFlag fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
+                return @(4199, 3226)
+            }
+            Mock -CommandName Set-SqlDscTraceFlag -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ByServiceObject'

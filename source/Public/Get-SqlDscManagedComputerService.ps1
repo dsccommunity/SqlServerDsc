@@ -45,20 +45,19 @@
 
         Returns all the managed computer service objects for instance SQL2022.
 
-
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer`
 
         Accepts input via the pipeline.
 
-.OUTPUTS
+    .OUTPUTS
         `Microsoft.SqlServer.Management.Smo.Wmi.Service[]`
 
         An array of managed computer service objects.
 #>
 function Get-SqlDscManagedComputerService
 {
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when the output type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]    [OutputType([Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer])]
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when the output type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
     [OutputType([Microsoft.SqlServer.Management.Smo.Wmi.Service[]])]
     [CmdletBinding(DefaultParameterSetName = 'ByServerName')]
     param
@@ -70,7 +69,7 @@ function Get-SqlDscManagedComputerService
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter()]
         [System.String[]]
@@ -86,7 +85,14 @@ function Get-SqlDscManagedComputerService
     {
         if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
         {
-            $ManagedComputerObject = Get-SqlDscManagedComputer -ServerName $ServerName
+            try
+            {
+                $ManagedComputerObject = Get-SqlDscManagedComputer -ServerName $ServerName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         Write-Verbose -Message (
@@ -117,8 +123,15 @@ function Get-SqlDscManagedComputerService
         {
             if ($PSBoundParameters.ContainsKey('ServiceType'))
             {
-                $managedServiceType = $ServiceType |
-                    ConvertTo-ManagedServiceType
+                try
+                {
+                    $managedServiceType = $ServiceType |
+                        ConvertTo-ManagedServiceType -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $serviceObject = $serviceObject |
                     Where-Object -FilterScript {

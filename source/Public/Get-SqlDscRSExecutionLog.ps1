@@ -168,7 +168,14 @@ function Get-SqlDscRSExecutionLog
 
     Write-Verbose -Message ($script:localizedData.Get_SqlDscRSExecutionLog_GettingConfiguration -f $InstanceName)
 
-    $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName
+    try
+    {
+        $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $databaseServerName = $rsConfiguration.DatabaseServerName
     $databaseName = $rsConfiguration.DatabaseName
@@ -254,11 +261,11 @@ ORDER BY TimeStart DESC
 
     Write-Verbose -Message ($script:localizedData.Get_SqlDscRSExecutionLog_ExecutingQuery -f $databaseName)
 
-    $verboseDescriptionMessage = $script:localizedData.Get_SqlDscRSExecutionLog_ShouldProcessDescription -f $databaseName, $databaseServerName
-    $verboseWarningMessage = $script:localizedData.Get_SqlDscRSExecutionLog_ShouldProcessConfirmation -f $databaseName
+    $descriptionMessage = $script:localizedData.Get_SqlDscRSExecutionLog_ShouldProcessDescription -f $databaseName, $databaseServerName
+    $confirmationMessage = $script:localizedData.Get_SqlDscRSExecutionLog_ShouldProcessConfirmation -f $databaseName
     $captionMessage = $script:localizedData.Get_SqlDscRSExecutionLog_ShouldProcessCaption
 
-    if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+    if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
     {
         $invokeSqlDscQueryParameters = @{
             ServerName       = $serverName
@@ -300,7 +307,9 @@ ORDER BY TimeStart DESC
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSExecutionLog_QueryFailed -f $InstanceName
 
-            Write-Error -Message $errorMessage -Category 'InvalidOperation' -ErrorId 'GSRSEL0001' -TargetObject $InstanceName -Exception $_.Exception
+            $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSEL0001' -ErrorCategory 'InvalidOperation' -TargetObject $InstanceName
+            $PSCmdlet.WriteError($errorRecord)
 
             return
         }

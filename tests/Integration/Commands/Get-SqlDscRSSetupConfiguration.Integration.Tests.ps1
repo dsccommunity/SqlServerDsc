@@ -2,6 +2,27 @@
 param ()
 
 Describe 'Get-SqlDscRSSetupConfiguration' {
+    Context 'When reading installation settings with RegistryOnly' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
+        It 'Should return the installation folder and leave the CIM properties empty' {
+            $instanceName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
+            {
+                'PBIRS'
+            }
+            else
+            {
+                'SSRS'
+            }
+
+            $result = Get-SqlDscRSSetupConfiguration -InstanceName $instanceName -RegistryOnly -ErrorAction 'Stop'
+
+            $result.InstanceName | Should-Be $instanceName
+            $result.InstallFolder | Should-Be (Join-Path -Path $env:ProgramFiles -ChildPath $instanceName)
+            $result.EditionID | Should-BeNull
+            $result.EditionName | Should-BeNull
+            $result.IsSharePointIntegrated | Should-BeNull
+        }
+    }
+
     Context 'When getting the configuration for SQL Server Reporting Services instance' -Tag @('Integration_SQL2017_RS') {
         It 'Should return the correct configuration for SSRS instance' {
             #Write-Verbose -Message ((reg query "HKLM\SOFTWARE\Microsoft\Microsoft SQL Server" /s) | Out-String) -Verbose

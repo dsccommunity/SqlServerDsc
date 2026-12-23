@@ -111,13 +111,17 @@ function Get-SqlDscServerProtocol
 
     process
     {
-        $previousErrorActionPreference = $ErrorActionPreference
-        $ErrorActionPreference = 'Stop'
-
         # Set default value for ServerName if not provided
         if (-not $PSBoundParameters.ContainsKey('ServerName'))
         {
-            $ServerName = Get-ComputerName -ErrorAction 'Stop'
+            try
+            {
+                $ServerName = Get-ComputerName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         if ($PSBoundParameters.ContainsKey('ProtocolName'))
@@ -133,43 +137,56 @@ function Get-SqlDscServerProtocol
             )
         }
 
-        switch ($PSCmdlet.ParameterSetName)
+        try
         {
-            'ByServerName'
+            switch ($PSCmdlet.ParameterSetName)
             {
-                $serverInstance = Get-SqlDscManagedComputerInstance -ServerName $ServerName -InstanceName $InstanceName -ErrorAction 'Stop'
-            }
+                'ByServerName'
+                {
+                    $serverInstance = Get-SqlDscManagedComputerInstance -ServerName $ServerName -InstanceName $InstanceName -ErrorAction 'Stop'
+                }
 
-            'ByManagedComputerObject'
-            {
-                $serverInstance = $ManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName $InstanceName -ErrorAction 'Stop'
-            }
+                'ByManagedComputerObject'
+                {
+                    $serverInstance = $ManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName $InstanceName -ErrorAction 'Stop'
+                }
 
-            'ByManagedComputerInstanceObject'
-            {
-                $serverInstance = $ManagedComputerInstanceObject
+                'ByManagedComputerInstanceObject'
+                {
+                    $serverInstance = $ManagedComputerInstanceObject
+                }
             }
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
         }
 
         if ($PSBoundParameters.ContainsKey('ProtocolName'))
         {
             # Get specific protocol
-            $protocolMapping = Get-SqlDscServerProtocolName -ProtocolName $ProtocolName -ErrorAction 'Stop'
+            try
+            {
+                $protocolMapping = Get-SqlDscServerProtocolName -ProtocolName $ProtocolName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             $serverProtocolObject = $serverInstance.ServerProtocols[$protocolMapping.ShortName]
-
-            $ErrorActionPreference = $previousErrorActionPreference
 
             if (-not $serverProtocolObject)
             {
                 $errorMessage = $script:localizedData.ServerProtocol_ProtocolNotFound -f $protocolMapping.DisplayName, $InstanceName, $serverInstance.Parent.Name
-                $errorRecord = [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'SqlServerProtocolNotFound',
-                    [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                    $ProtocolName
-                )
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'SqlServerProtocolNotFound'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $ProtocolName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
 
             return $serverProtocolObject
@@ -177,7 +194,15 @@ function Get-SqlDscServerProtocol
         else
         {
             # Get all protocols
-            $allProtocolMappings = Get-SqlDscServerProtocolName -All -ErrorAction 'Stop'
+            try
+            {
+                $allProtocolMappings = Get-SqlDscServerProtocolName -All -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
             $allServerProtocols = @()
 
             foreach ($protocolMapping in $allProtocolMappings)
@@ -190,11 +215,9 @@ function Get-SqlDscServerProtocol
                 }
             }
 
-            $ErrorActionPreference = $previousErrorActionPreference
-
             if ($allServerProtocols.Count -eq 0)
             {
-                return $null
+                return
             }
 
             return $allServerProtocols

@@ -2,6 +2,22 @@
 param ()
 
 Describe 'ConvertTo-EscapedQueryString' -Tag 'Private' {
+    Context 'When escaping an argument fails' {
+        BeforeAll {
+            Mock -CommandName ConvertTo-SqlString -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { ConvertTo-EscapedQueryString -Query 'SELECT {0}' -Argument 'Test' } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When escaping single quotes in query arguments' {
         It 'Should escape a single quote in an argument' {
             InModuleScope -ScriptBlock {

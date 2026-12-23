@@ -57,18 +57,27 @@ function Assert-SqlDscLogin
     {
         Write-Verbose -Message ($script:localizedData.Assert_Login_CheckingLogin -f $Name, $ServerObject.InstanceName)
 
-        if (-not (Test-SqlDscIsLogin -ServerObject $ServerObject -Name $Name))
+        try
+        {
+            $loginExists = Test-SqlDscIsLogin -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        if (-not $loginExists)
         {
             $missingLoginMessage = $script:localizedData.Assert_Login_LoginMissing -f $Name, $ServerObject.InstanceName
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    $missingLoginMessage,
-                    'ASDL0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message $missingLoginMessage
+                ErrorId       = 'ASDL0001'
+                ErrorCategory = 'ObjectNotFound'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         Write-Debug -Message ($script:localizedData.Assert_Login_LoginExists -f $Name)

@@ -3,6 +3,26 @@
 param ()
 
 Describe 'Get-AgentOperatorObject' -Tag 'Private' {
+    Context 'When refreshing the operators fails' {
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockOperators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
+                Add-Member -InputObject $mockOperators -MemberType ScriptMethod -Name Refresh -Force -Value {
+                    throw 'Lookup failed'
+                }
+
+                $mockServer | Add-Member -MemberType NoteProperty -Name JobServer -Force -Value @{
+                    Operators = $mockOperators
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Get-AgentOperatorObject -ServerObject $mockServer -Name 'Operator' -Refresh } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When operator exists' {
         BeforeAll {
             # Create a mock operator object

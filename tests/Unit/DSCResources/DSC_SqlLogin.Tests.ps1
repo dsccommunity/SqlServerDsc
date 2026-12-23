@@ -1985,6 +1985,19 @@ Describe 'SqlLogin\PasswordHash' {
         @{ Operation = 'Test-TargetResource' }
         @{ Operation = 'Set-TargetResource' }
     ) {
+        It 'Should stop before changing the login if validation returns no result' {
+            Mock -CommandName Test-SqlLoginCredential
+
+            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { & $Operation @Arguments } |
+                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
+            }
+
+            Should-NotInvoke -CommandName Update-SQLServerLogin
+            Should-NotInvoke -CommandName Set-SQLServerLoginPassword
+        }
+
         It 'Should request encryption and compare on the encrypted connection' {
             InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0

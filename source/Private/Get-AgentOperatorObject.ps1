@@ -59,10 +59,24 @@ function Get-AgentOperatorObject
     if ($Refresh)
     {
         Write-Verbose -Message $script:localizedData.Get_AgentOperatorObject_RefreshingOperators
-        $ServerObject.JobServer.Operators.Refresh()
+        try
+        {
+            $ServerObject.JobServer.Operators.Refresh()
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
-    $operatorObject = $ServerObject.JobServer.Operators[$Name]
+    try
+    {
+        $operatorObject = $ServerObject.JobServer.Operators[$Name]
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($null -eq $operatorObject)
     {
@@ -70,7 +84,7 @@ function Get-AgentOperatorObject
 
         Write-Error -Message $errorMessage -Category 'ObjectNotFound' -ErrorId 'GAOO0001' -TargetObject $Name
 
-        return $null
+        return
     }
 
     return $operatorObject

@@ -142,7 +142,14 @@ function Set-SqlDscRSSslCertificateBinding
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
         {
-            $Lcid = (Get-OperatingSystem).OSLanguage
+            try
+            {
+                $Lcid = (Get-OperatingSystem -ErrorAction 'Stop').OSLanguage
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         $descriptionMessage = $script:localizedData.Set_SqlDscRSSslCertificateBinding_ShouldProcessDescription -f $CertificateHash, $Application, $instanceName
@@ -152,7 +159,14 @@ function Set-SqlDscRSSslCertificateBinding
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Get current bindings
-            $currentBindings = $Configuration | Get-SqlDscRSSslCertificateBinding -Lcid $Lcid
+            try
+            {
+                $currentBindings = $Configuration | Get-SqlDscRSSslCertificateBinding -Lcid $Lcid -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Filter bindings for the specified application
             $applicationBindings = $currentBindings | Where-Object -FilterScript {
@@ -173,7 +187,14 @@ function Set-SqlDscRSSslCertificateBinding
                 {
                     Write-Verbose -Message ($script:localizedData.Set_SqlDscRSSslCertificateBinding_RemovingExisting -f $binding.CertificateHash, $Application, $instanceName)
 
-                    $Configuration | Remove-SqlDscRSSslCertificateBinding -Application $Application -CertificateHash $binding.CertificateHash -IPAddress $binding.IPAddress -Port $binding.Port -Lcid $Lcid -Force -ErrorAction 'Stop'
+                    try
+                    {
+                        $Configuration | Remove-SqlDscRSSslCertificateBinding -Application $Application -CertificateHash $binding.CertificateHash -IPAddress $binding.IPAddress -Port $binding.Port -Lcid $Lcid -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
                 }
             }
 
@@ -188,7 +209,14 @@ function Set-SqlDscRSSslCertificateBinding
             {
                 Write-Verbose -Message ($script:localizedData.Set_SqlDscRSSslCertificateBinding_Adding -f $CertificateHash, $Application, $instanceName)
 
-                $Configuration | Add-SqlDscRSSslCertificateBinding -Application $Application -CertificateHash $CertificateHash -IPAddress $IPAddress -Port $Port -Lcid $Lcid -Force -ErrorAction 'Stop'
+                try
+                {
+                    $Configuration | Add-SqlDscRSSslCertificateBinding -Application $Application -CertificateHash $CertificateHash -IPAddress $IPAddress -Port $Port -Lcid $Lcid -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
             else
             {

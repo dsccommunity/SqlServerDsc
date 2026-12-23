@@ -165,13 +165,15 @@ function Set-SqlDscDatabaseDefaultFileGroup
         {
             'ServerObjectSet*'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet*'
@@ -217,7 +219,7 @@ function Set-SqlDscDatabaseDefaultFileGroup
         # Validate previews too. With Refresh, Get-SqlDscDatabase already refreshed the collection.
         try
         {
-            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent)
+            $null = Get-DatabaseDefaultTarget @targetParameters -Refresh:(-not $Refresh.IsPresent) -ErrorAction 'Stop'
         }
         catch
         {
@@ -233,7 +235,7 @@ function Set-SqlDscDatabaseDefaultFileGroup
             # Another connection can change the default or replace the filegroup during confirmation.
             try
             {
-                $fileGroup = Get-DatabaseDefaultTarget @targetParameters -Refresh
+                $fileGroup = Get-DatabaseDefaultTarget @targetParameters -Refresh -ErrorAction 'Stop'
             }
             catch
             {
@@ -268,13 +270,28 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
 
                 # Refresh both the previous and the new default on the caller's object.
-                $sqlDatabaseObject.FileGroups.Refresh($true)
+                try
+                {
+                    $sqlDatabaseObject.FileGroups.Refresh($true)
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+
                 Write-Debug -Message ($updated -f $databaseName, $fileGroupName)
             }
 
             if ($PassThru.IsPresent)
             {
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $sqlDatabaseObject
             }

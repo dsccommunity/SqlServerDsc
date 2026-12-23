@@ -92,10 +92,16 @@ function Test-SqlDscAgentAlertProperty
     process
     {
         # Ensure at least one property parameter is specified
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList @('Severity', 'MessageId')
-
-        # Validate that both Severity and MessageId are not specified
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId')
+        try
+        {
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList @('Severity', 'MessageId') -ErrorAction 'Stop'
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId') -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return $false
+        }
 
         if ($PSCmdlet.ParameterSetName -eq 'ByAlertObject')
         {
@@ -103,7 +109,15 @@ function Test-SqlDscAgentAlertProperty
         }
         else
         {
-            $alertObject = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name
+            try
+            {
+                $alertObject = Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return $false
+            }
 
             if ($null -eq $alertObject)
             {

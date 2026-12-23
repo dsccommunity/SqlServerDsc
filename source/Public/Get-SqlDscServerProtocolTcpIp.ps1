@@ -109,12 +109,14 @@ function Get-SqlDscServerProtocolTcpIp
         # Set default value for ServerName if not provided
         if (-not $PSBoundParameters.ContainsKey('ServerName'))
         {
-            $previousErrorActionPreference = $ErrorActionPreference
-            $ErrorActionPreference = 'Stop'
-
-            $ServerName = Get-ComputerName
-
-            $ErrorActionPreference = $previousErrorActionPreference
+            try
+            {
+                $ServerName = Get-ComputerName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         switch ($PSCmdlet.ParameterSetName)
@@ -134,12 +136,14 @@ function Get-SqlDscServerProtocolTcpIp
                     )
                 }
 
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $serverProtocol = Get-SqlDscServerProtocol -ServerName $ServerName -InstanceName $InstanceName -ProtocolName 'TcpIp'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $serverProtocol = Get-SqlDscServerProtocol -ServerName $ServerName -InstanceName $InstanceName -ProtocolName 'TcpIp' -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'ByServerProtocolObject'

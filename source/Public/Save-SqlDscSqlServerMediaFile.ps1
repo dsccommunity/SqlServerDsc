@@ -10,8 +10,6 @@
         If the URL ends with ".exe", it is treated as an executable that downloads
         an ISO. If it doesn't, it is treated as a direct link to an ISO.
 
-        The function also prints the SHA1 hash of the downloaded file.
-
     .PARAMETER Url
         The URL of the SQL Server media to download.
 
@@ -84,7 +82,7 @@ function Save-SqlDscSqlServerMediaFile
 
         [Parameter(Mandatory = $true)]
         [System.IO.FileInfo]
-        [ValidateScript({ Test-Path $_ -PathType 'Container' })]
+        [ValidateScript({ Test-Path -Path $_ -PathType 'Container' -ErrorAction 'Stop' })]
         $DestinationPath,
 
         [Parameter()]
@@ -115,26 +113,46 @@ function Save-SqlDscSqlServerMediaFile
         $ConfirmPreference = 'None'
     }
 
-    $destinationFilePath = Join-Path -Path $DestinationPath -ChildPath $FileName
-
-    # Handle target file if it exists - Force parameter controls overwrite behavior
-    if ((Test-Path -Path $destinationFilePath))
+    try
     {
-        $verboseDescriptionMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessVerboseDescription -f $destinationFilePath
-        $verboseWarningMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessVerboseWarning -f $destinationFilePath
-        $captionMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessCaption
-
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
-        {
-            Remove-Item -Path $destinationFilePath -Force
-        }
-        else
-        {
-            return
-        }
+        $destinationFilePath = Join-Path -Path $DestinationPath -ChildPath $FileName -ErrorAction 'Stop'
+        $destinationExists = Test-Path -Path $destinationFilePath -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
     }
 
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    if ($destinationExists)
+    {
+        $descriptionMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessVerboseDescription -f $destinationFilePath
+        $confirmationMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessVerboseWarning -f $destinationFilePath
+        $captionMessage = $script:localizedData.SqlServerMediaFile_Save_ShouldProcessCaption
+    }
+    else
+    {
+        # Use PowerShell's localized confirmation prompt for a new download.
+        $descriptionMessage = $script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url
+        $confirmationMessage = [System.String]::Empty
+        $captionMessage = [System.String]::Empty
+    }
+
+    if (-not $PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+    {
+        return
+    }
+
+    if ($destinationExists)
+    {
+        try
+        {
+            Remove-Item -Path $destinationFilePath -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+    }
 
     $isExecutable = $false
 
@@ -154,24 +172,24 @@ function Save-SqlDscSqlServerMediaFile
 
     if ($Quiet.IsPresent)
     {
-        <#
-            By switching to 'SilentlyContinue' it removes the progress bar of
-            Invoke-WebRequest and should also theoretically increase the download
-            speed.
-        #>
-        $previousProgressPreference = $ProgressPreference
         $ProgressPreference = 'SilentlyContinue'
     }
 
     Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url)
 
-    # Download the URL content.
-    Invoke-WebRequest -Uri $Url -OutFile $downloadedFilePath -UseBasicParsing | Out-Null
-
-    if ($Quiet.IsPresent)
+    $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
+    try
     {
-        # Revert the progress preference back to the previous value.
-        $ProgressPreference = $previousProgressPreference
+        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+        $null = Invoke-WebRequest -Uri $Url -OutFile $downloadedFilePath -UseBasicParsing -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+    finally
+    {
+        [System.Net.ServicePointManager]::SecurityProtocol = $previousProtocol
     }
 
     if ($isExecutable -and -not $SkipExecution)
@@ -205,15 +223,51 @@ function Save-SqlDscSqlServerMediaFile
         $startProcessArgumentList = $executableArguments -join ' '
 
         # Download ISO media using the downloaded executable.
-        Start-Process -FilePath $destinationExecutableFilePath -ArgumentList $startProcessArgumentList -Wait
+        try
+        {
+            $downloadProcess = Start-Process -FilePath $destinationExecutableFilePath -ArgumentList $startProcessArgumentList -Wait -PassThru -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        if ($null -eq $downloadProcess -or $downloadProcess.ExitCode -ne 0)
+        {
+            $message = $script:localizedData.SetupAction_SetupExitMessage -f $downloadProcess.ExitCode
+            $exception = New-Exception -Message $message
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0003' -ErrorCategory 'InvalidResult' -TargetObject $destinationExecutableFilePath
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
+        }
 
         Write-Verbose -Message $script:localizedData.SqlServerMediaFile_Save_RemovingExecutable
 
         # Remove the downloaded executable.
-        Remove-Item -Path $destinationExecutableFilePath -Force
+        try
+        {
+            Remove-Item -Path $destinationExecutableFilePath -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Get all the iso files in the destination path and if there are more than one throw an error.
-        $isoFile = Get-Item -Path "$DestinationPath/*.iso" -Force
+        try
+        {
+            $isoFile = Get-Item -Path "$DestinationPath/*.iso" -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        if (-not $isoFile)
+        {
+            $exception = [System.IO.FileNotFoundException]::new($null, "$DestinationPath/*.iso")
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0004' -ErrorCategory 'ObjectNotFound' -TargetObject $DestinationPath
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
+        }
 
         if ($isoFile.Count -gt 1)
         {
@@ -231,8 +285,24 @@ function Save-SqlDscSqlServerMediaFile
         Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
 
         # Rename the iso file in the destination path.
-        Rename-Item -Path $isoFile.FullName -NewName $FileName -Force
+        try
+        {
+            Rename-Item -LiteralPath $isoFile.FullName -NewName $FileName -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        $downloadedFilePath = $destinationFilePath
     }
 
-    return (Get-Item -Path $destinationFilePath)
+    try
+    {
+        return (Get-Item -LiteralPath $downloadedFilePath -ErrorAction 'Stop')
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

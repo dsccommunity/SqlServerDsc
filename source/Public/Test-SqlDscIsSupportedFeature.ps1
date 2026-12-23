@@ -25,7 +25,7 @@
     .OUTPUTS
         `System.Boolean`
 
-        Returns the output object.
+        Returns whether each input feature is supported.
 #>
 function Test-SqlDscIsSupportedFeature
 {
@@ -87,21 +87,10 @@ function Test-SqlDscIsSupportedFeature
             ForEach-Object -Process {
                 $addedFeaturesPerMajorVersion.$_
             }
-
-        $supported = $true
     }
 
     process
     {
-        # This does case-insensitive match against the list of unsupported features.
-        if ($targetUnsupportedFeatures -and $Feature -in $targetUnsupportedFeatures)
-        {
-            $supported = $false
-        }
-    }
-
-    end
-    {
-        return $supported
+        return $Feature -notin $targetUnsupportedFeatures
     }
 }

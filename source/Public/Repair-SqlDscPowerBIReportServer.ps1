@@ -55,7 +55,6 @@
     .PARAMETER PassThru
         If specified the command will return the setup process exit code.
 
-
     .INPUTS
         None.
 
@@ -140,7 +139,17 @@ function Repair-SqlDscPowerBIReportServer
         $PassThru
     )
 
-    $exitCode = Invoke-ReportServerSetupAction -Repair @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        $exitCode = Invoke-ReportServerSetupAction -Repair @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($PassThru.IsPresent)
     {

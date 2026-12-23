@@ -3,6 +3,160 @@
 param ()
 
 Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
+    Context 'When the existing destination file cannot be removed' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            } -ParameterFilter {
+                $Path -like '*.iso'
+            }
+
+            Mock -CommandName Remove-Item -MockWith {
+                throw 'File in use'
+            }
+        }
+
+        It 'Should stop before downloading the media' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.iso' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'File in use'
+
+            Should-NotInvoke -CommandName Invoke-WebRequest
+        }
+    }
+
+    Context 'When the downloaded file cannot be retrieved' {
+        BeforeAll {
+            Mock -CommandName Get-Item -MockWith {
+                throw 'File unavailable'
+            } -ParameterFilter {
+                $LiteralPath -like '*.iso'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.iso' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'File unavailable'
+        }
+    }
+
+    Context 'When the downloader returns a nonzero exit code' {
+        BeforeAll {
+            Mock -CommandName Start-Process -MockWith {
+                return [PSCustomObject] @{ ExitCode = 1 }
+            }
+        }
+
+        It 'Should report the failed download before renaming any file' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -FullyQualifiedErrorId 'SSDSSM0003,Save-SqlDscSqlServerMediaFile'
+
+            Should-NotInvoke -CommandName Rename-Item
+        }
+    }
+
+    Context 'When the downloader produces no ISO file' {
+        BeforeAll {
+            Mock -CommandName Get-Item
+        }
+
+        It 'Should report the missing ISO file' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -FullyQualifiedErrorId 'SSDSSM0004,Save-SqlDscSqlServerMediaFile'
+
+            Should-NotInvoke -CommandName Rename-Item
+        }
+    }
+
+    Context 'When the web request fails' {
+        BeforeAll {
+            Mock -CommandName Invoke-WebRequest -MockWith {
+                throw 'Media operation failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+
+            Should-NotInvoke -CommandName Start-Process
+        }
+    }
+
+    Context 'When starting the downloader fails' {
+        BeforeAll {
+            Mock -CommandName Start-Process -MockWith {
+                throw 'Media operation failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+
+            Should-NotInvoke -CommandName Rename-Item
+        }
+    }
+
+    Context 'When removing the downloader fails' {
+        BeforeAll {
+            Mock -CommandName Remove-Item -MockWith {
+                throw 'Media operation failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+
+            Should-NotInvoke -CommandName Rename-Item
+        }
+    }
+
+    Context 'When renaming the ISO file fails' {
+        BeforeAll {
+            Mock -CommandName Rename-Item -MockWith {
+                throw 'Media operation failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+        }
+    }
+
+    Context 'When listing downloaded ISO files fails' {
+        BeforeAll {
+            Mock -CommandName Get-Item -MockWith {
+                throw 'Media operation failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+
+            Should-NotInvoke -CommandName Rename-Item
+        }
+    }
+
+    Context 'When checking the destination fails' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                throw 'Media operation failed'
+            } -ParameterFilter {
+                $Path -like '*.iso'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Force } |
+                Should-Throw -ExceptionMessage 'Media operation failed'
+
+            Should-NotInvoke -CommandName Invoke-WebRequest
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = '__AllParameterSets'
@@ -41,7 +195,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         Mock -CommandName Invoke-WebRequest
 
         # Mock the Start-Process cmdlet to prevent actual process execution during testing
-        Mock -CommandName  Start-Process
+        Mock -CommandName Start-Process -MockWith {
+            return [PSCustomObject] @{ ExitCode = 0 }
+        }
 
         # Mock the Remove-Item cmdlet to prevent actual file deletion during testing
         Mock -CommandName  Remove-Item
@@ -153,7 +309,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
     Context 'When the Language parameter is used' {
         It 'Should download the media file in the specified language' {
             Mock -CommandName Invoke-WebRequest
-            Mock -CommandName Start-Process
 
             Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.exe' -DestinationPath $TestDrive -Language 'fr-FR'  -Confirm:$false
 
@@ -215,7 +370,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             }
 
             Mock -CommandName Invoke-WebRequest
-            Mock -CommandName Start-Process
             Mock -CommandName Remove-Item
             Mock -CommandName Rename-Item
         }

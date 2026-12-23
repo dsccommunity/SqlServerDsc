@@ -2,6 +2,44 @@
 param ()
 
 Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
+    Context 'When finding the setup summary fails' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            }
+            Mock -CommandName Get-ChildItem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When reading the setup summary fails' {
+        BeforeAll {
+            Mock -CommandName Test-Path -MockWith {
+                return $true
+            }
+            Mock -CommandName Get-ChildItem -MockWith {
+                return [PSCustomObject] @{
+                    FullName      = 'C:\SQL\Setup Bootstrap\Log\Summary.txt'
+                    LastWriteTime = [System.DateTime]::Now
+                }
+            }
+            Mock -CommandName Get-Content -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When the setup log file exists' {
         BeforeAll {
             Mock -CommandName Test-Path -MockWith {

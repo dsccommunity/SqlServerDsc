@@ -55,6 +55,19 @@ Describe 'Uninstall-SqlDscServer' -Tag 'Public' {
                 }
             }
 
+            Context 'When setup cannot start' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith {
+                        throw 'Setup failed to start'
+                    } -RemoveParameterValidation 'FilePath'
+                }
+
+                It 'Should propagate the launch failure' {
+                    $null = { Uninstall-SqlDscServer -Force @mockDefaultParameters } |
+                        Should-Throw -ExceptionMessage 'Setup failed to start'
+                }
+            }
+
             Context 'When using parameter Confirm with value $false' {
                 It 'Should call the mock with the correct argument string' {
                     Uninstall-SqlDscServer -Confirm:$false @mockDefaultParameters

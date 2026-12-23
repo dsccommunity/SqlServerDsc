@@ -7,6 +7,20 @@ BeforeAll {
 }
 
 Describe 'Disable-SqlDscLogin' -Tag 'Public' {
+    Context 'When Get-SqlDscLogin fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscLogin -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Disable-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
         @{
             ExpectedParameterSetName = 'ServerObject'

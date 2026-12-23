@@ -541,7 +541,7 @@ function Invoke-SetupAction
 
         [Parameter(ParameterSetName = 'UsingConfigurationFile', Mandatory = $true)]
         [ValidateScript({
-                if (-not (Test-Path -Path $_))
+                if (-not (Test-Path -Path $_ -ErrorAction 'Stop'))
                 {
                     throw $script:localizedData.Invoke_SetupAction_ConfigurationFileNotFound
                 }
@@ -580,7 +580,7 @@ function Invoke-SetupAction
 
         [Parameter(Mandatory = $true)]
         [ValidateScript({
-                if (-not (Test-Path -Path (Join-Path -Path $_ -ChildPath 'setup.exe')))
+                if (-not (Test-Path -Path (Join-Path -Path $_ -ChildPath 'setup.exe' -ErrorAction 'Stop') -ErrorAction 'Stop'))
                 {
                     throw $script:localizedData.Invoke_SetupAction_MediaPathNotFound
                 }
@@ -1391,16 +1391,19 @@ function Invoke-SetupAction
         $Force
     )
 
-    $originalErrorActionPreference = $ErrorActionPreference
-
-    $ErrorActionPreference = 'Stop'
-
     if ($Force.IsPresent -and -not $Confirm)
     {
         $ConfirmPreference = 'None'
     }
 
-    Assert-ElevatedUser -ErrorAction 'Stop'
+    try
+    {
+        Assert-ElevatedUser -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     switch ($PSCmdlet.ParameterSetName)
     {
@@ -1432,9 +1435,14 @@ function Invoke-SetupAction
         }
     }
 
-    Assert-SetupActionProperties -Property $PSBoundParameters -SetupAction $setupAction -ErrorAction 'Stop'
-
-    $ErrorActionPreference = $originalErrorActionPreference
+    try
+    {
+        Assert-SetupActionProperties -Property $PSBoundParameters -SetupAction $setupAction -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     $quietSimpleSetupActions = @(
         'Install'
@@ -1645,7 +1653,16 @@ function Invoke-SetupAction
                 Must be handled differently because it is an numeric value and does not need to
                 be surrounded by double-quote.
             #>
-            { $PSBoundParameters.$parameterName | Test-IsNumericType }
+            {
+                try
+                {
+                    $PSBoundParameters.$parameterName | Test-IsNumericType -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+            }
             {
                 $setupArgument += '={0}' -f ($PSBoundParameters.$parameterName -join '" "')
 
@@ -1667,15 +1684,29 @@ function Invoke-SetupAction
             {
                 $secureString = $PSBoundParameters.$parameterName
 
-                if ($PSVersionTable.PSVersion -ge '6.0')
+                try
                 {
-                    $passwordClearText = $secureString | ConvertFrom-SecureString -AsPlainText
+                    if ($PSVersionTable.PSVersion -ge '6.0')
+                    {
+                        $passwordClearText = $secureString | ConvertFrom-SecureString -AsPlainText -ErrorAction 'Stop'
+                    }
+                    else
+                    {
+                        # Workaround to convert SecureString to plain text in Windows PowerShell.
+                        $binaryStringPointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureString)
+                        try
+                        {
+                            $passwordClearText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($binaryStringPointer)
+                        }
+                        finally
+                        {
+                            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($binaryStringPointer)
+                        }
+                    }
                 }
-                else
+                catch
                 {
-                    # Workaround to convert SecureString to plain text in Windows PowerShell.
-                    $binaryStringPointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureString)
-                    $passwordClearText = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($binaryStringPointer)
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
 
                 $sensitiveValue += $passwordClearText
@@ -1723,25 +1754,32 @@ function Invoke-SetupAction
 
     Write-Verbose -Message ($script:localizedData.Invoke_SetupAction_SetupArguments -f $verboseSetupArgument)
 
-    $verboseDescriptionMessage = $script:localizedData.Invoke_SetupAction_ShouldProcessVerboseDescription -f $PSCmdlet.ParameterSetName
-    $verboseWarningMessage = $script:localizedData.Invoke_SetupAction_ShouldProcessVerboseWarning -f $PSCmdlet.ParameterSetName
+    $descriptionMessage = $script:localizedData.Invoke_SetupAction_ShouldProcessVerboseDescription -f $PSCmdlet.ParameterSetName
+    $confirmationMessage = $script:localizedData.Invoke_SetupAction_ShouldProcessVerboseWarning -f $PSCmdlet.ParameterSetName
     $captionMessage = $script:localizedData.Invoke_SetupAction_ShouldProcessCaption
 
-    if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+    if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
     {
-        $expandedMediaPath = [System.Environment]::ExpandEnvironmentVariables($MediaPath)
+        try
+        {
+            $expandedMediaPath = [System.Environment]::ExpandEnvironmentVariables($MediaPath)
 
-        $startProcessParameters = @{
-            FilePath     = Join-Path -Path $expandedMediaPath -ChildPath 'setup.exe'
-            ArgumentList = $setupArgument
-            Timeout      = $Timeout
+            $startProcessParameters = @{
+                FilePath     = Join-Path -Path $expandedMediaPath -ChildPath 'setup.exe' -ErrorAction 'Stop'
+                ArgumentList = $setupArgument
+                Timeout      = $Timeout
+            }
+
+            # Clear setupArgument to remove any sensitive values.
+            $setupArgument = $null
+
+            # Run setup executable.
+            $processExitCode = Start-SqlSetupProcess @startProcessParameters -ErrorAction 'Stop'
         }
-
-        # Clear setupArgument to remove any sensitive values.
-        $setupArgument = $null
-
-        # Run setup executable.
-        $processExitCode = Start-SqlSetupProcess @startProcessParameters
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         $setupExitMessage = ($script:localizedData.SetupAction_SetupExitMessage -f $processExitCode)
 
@@ -1753,14 +1791,14 @@ function Invoke-SetupAction
         }
         elseif ($processExitCode -ne 0)
         {
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    ('{0} {1}' -f $setupExitMessage, $script:localizedData.Invoke_SetupAction_SetupFailed),
-                    'ISA0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $InstanceName
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message ('{0} {1}' -f $setupExitMessage, $script:localizedData.Invoke_SetupAction_SetupFailed)
+                ErrorId       = 'ISA0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $InstanceName
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
         else
         {

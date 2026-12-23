@@ -90,19 +90,33 @@ function Disable-SqlDscAudit
             }
 
             # If this command does not find the audit it will throw an exception.
-            $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            try
+            {
+                $auditObjectArray = Get-SqlDscAudit @getSqlDscAuditParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             # Pick the only object in the array.
             $AuditObject = $auditObjectArray | Select-Object -First 1
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Audit_Disable_ShouldProcessVerboseDescription -f $AuditObject.Name, $AuditObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Audit_Disable_ShouldProcessVerboseWarning -f $AuditObject.Name
+        $descriptionMessage = $script:localizedData.Audit_Disable_ShouldProcessVerboseDescription -f $AuditObject.Name, $AuditObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Audit_Disable_ShouldProcessVerboseWarning -f $AuditObject.Name
         $captionMessage = $script:localizedData.Audit_Disable_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $AuditObject.Disable()
+            try
+            {
+                $AuditObject.Disable()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 }

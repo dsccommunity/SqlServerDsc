@@ -125,7 +125,14 @@ function Request-SqlDscRSDatabaseRightsScript
             {
                 $errorMessage = $script:localizedData.Request_SqlDscRSDatabaseRightsScript_InvalidUserNameFormat -f $UserName
 
-                New-ArgumentException -ArgumentName 'UserName' -Message $errorMessage
+                $errorParameters = @{
+                    Exception     = New-ArgumentException -ArgumentName 'UserName' -Message $errorMessage -PassThru
+                    ErrorId       = 'UserName'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $UserName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 

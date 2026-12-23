@@ -34,13 +34,20 @@ function Get-OperatingSystem
 
     Write-Verbose -Message $script:localizedData.Get_OperatingSystem_Getting
 
-    $operatingSystem = Get-CimInstance -ClassName 'Win32_OperatingSystem' -Namespace 'root/cimv2' -ErrorAction 'SilentlyContinue'
+    try
+    {
+        $operatingSystem = Get-CimInstance -ClassName 'Win32_OperatingSystem' -Namespace 'root/cimv2' -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($null -eq $operatingSystem)
     {
-        Write-Error -Message $script:localizedData.Get_OperatingSystem_FailedToGet -Category 'ObjectNotFound' -ErrorId 'GOS0001' -TargetObject $null
-
-        return
+        $exception = New-Exception -Message $script:localizedData.Get_OperatingSystem_FailedToGet
+        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GOS0001' -ErrorCategory 'ObjectNotFound' -TargetObject 'Win32_OperatingSystem'
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
     }
 
     return $operatingSystem

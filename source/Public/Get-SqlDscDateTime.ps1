@@ -110,15 +110,9 @@ function Get-SqlDscDateTime
         }
         catch
         {
-            $writeErrorParameters = @{
-                Message      = $script:localizedData.Get_SqlDscDateTime_FailedToRetrieve -f $DateTimeFunction, $_.Exception.Message
-                Category     = 'InvalidOperation'
-                ErrorId      = 'GSDD0001' # cSpell: disable-line
-                TargetObject = $DateTimeFunction
-                Exception    = $_.Exception
-            }
-
-            Write-Error @writeErrorParameters
+            $exception = New-Exception -Message ($script:localizedData.Get_SqlDscDateTime_FailedToRetrieve -f $DateTimeFunction, $_.Exception.Message) -ErrorRecord $_
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSDD0001' -ErrorCategory 'InvalidOperation' -TargetObject $DateTimeFunction
+            $PSCmdlet.WriteError($errorRecord)
 
             return
         }

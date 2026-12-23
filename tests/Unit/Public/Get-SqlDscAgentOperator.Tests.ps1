@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Get-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When Get-AgentOperatorObject fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscAgentOperator -ServerObject $mockServer -Name 'Sales' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When command has correct parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

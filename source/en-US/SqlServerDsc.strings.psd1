@@ -23,6 +23,7 @@ ConvertFrom-StringData @'
 
     ## Test-SqlDscIsDatabasePrincipal
     IsDatabasePrincipal_DatabaseMissing = The database '{0}' cannot be found.
+    Test_IsDatabasePrincipal_NoMatch = No user, database role, or application role named '{0}' matched the search in database '{1}'. (TSDIDP0001)
 
     ## Get-SqlDscServerPermission, Set-SqlDscServerPermission
     ServerPermission_MissingPrincipal = The principal '{0}' is not a login nor role on the instance '{1}'.

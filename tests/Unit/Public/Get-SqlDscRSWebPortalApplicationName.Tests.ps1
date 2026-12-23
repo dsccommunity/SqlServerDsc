@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSWebPortalApplicationName' {
+    Context 'When the version lookup fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSWebPortalApplicationName -SetupConfiguration @{ InstanceName = 'SSRS' } } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

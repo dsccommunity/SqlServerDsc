@@ -76,7 +76,14 @@ function Start-SqlDscRSWindowsService
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            $serviceStateArguments = Get-RSServiceState -Configuration $Configuration -EnableWindowsService
+            try
+            {
+                $serviceStateArguments = Get-RSServiceState -Configuration $Configuration -EnableWindowsService -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             $invokeRsCimMethodParameters = @{
                 CimInstance = $Configuration
@@ -86,7 +93,7 @@ function Start-SqlDscRSWindowsService
 
             try
             {
-                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters
+                $null = Invoke-RsCimMethod @invokeRsCimMethodParameters -ErrorAction 'Stop'
             }
             catch
             {

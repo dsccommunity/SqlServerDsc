@@ -84,7 +84,14 @@ function Add-SqlDscFileGroup
 
             if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
             {
-                $Database.FileGroups.Add($fileGroupObject)
+                try
+                {
+                    $Database.FileGroups.Add($fileGroupObject)
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 if ($PassThru.IsPresent)
                 {

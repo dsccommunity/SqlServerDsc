@@ -46,7 +46,14 @@ function ConvertTo-SqlDscFileGroup
     )
 
     # Create SMO FileGroup object
-    $smoFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($DatabaseObject, $FileGroupSpec.Name)
+    try
+    {
+        $smoFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($DatabaseObject, $FileGroupSpec.Name)
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     # Set file group properties
     if ($null -ne $FileGroupSpec.ReadOnly)
@@ -64,8 +71,15 @@ function ConvertTo-SqlDscFileGroup
     {
         foreach ($fileSpec in $FileGroupSpec.Files)
         {
-            $smoDataFile = ConvertTo-SqlDscDataFile -FileGroupObject $smoFileGroup -DataFileSpec $fileSpec
-            $smoFileGroup.Files.Add($smoDataFile)
+            try
+            {
+                $smoDataFile = ConvertTo-SqlDscDataFile -FileGroupObject $smoFileGroup -DataFileSpec $fileSpec -ErrorAction 'Stop'
+                $smoFileGroup.Files.Add($smoDataFile)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 

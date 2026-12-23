@@ -2,6 +2,32 @@
 param ()
 
 Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
+    Context 'When Get-ComputerName fails' {
+        BeforeAll {
+            Mock -CommandName Get-ComputerName -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When Get-SqlDscServerProtocol fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscServerProtocol -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting specific IP address group' {
             InModuleScope -ScriptBlock {

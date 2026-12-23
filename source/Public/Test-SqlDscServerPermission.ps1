@@ -77,14 +77,13 @@
 
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
-        where the permissions will be tested. If specifying `-ErrorAction 'SilentlyContinue'`
-        then the command will silently continue if any errors occur. If specifying
-        `-ErrorAction 'Stop'` the command will throw an error on any failure.
+        where the permissions will be tested.
+        The command returns false if the principal is missing or permissions
+        cannot be verified. Use -ErrorAction Stop to catch lookup failures.
 #>
 function Test-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('AvoidThrowOutsideOfTry', '', Justification = 'Because the code throws based on an prior expression')]
     [CmdletBinding()]
     [OutputType([System.Boolean])]
     param
@@ -165,10 +164,6 @@ function Test-SqlDscServerPermission
                 $evaluateState = 'GrantWithGrant'
             }
 
-            $originalErrorActionPreference = $ErrorActionPreference
-
-            $ErrorActionPreference = 'Stop'
-
             # Get current permissions for the principal
             $getSqlDscServerPermissionParameters = @{
                 ServerObject = $serverObject
@@ -177,8 +172,6 @@ function Test-SqlDscServerPermission
             }
 
             $serverPermissionInfo = Get-SqlDscServerPermission @getSqlDscServerPermissionParameters
-
-            $ErrorActionPreference = $originalErrorActionPreference
 
             if (-not $serverPermissionInfo)
             {
@@ -198,10 +191,10 @@ function Test-SqlDscServerPermission
             }
 
             # Convert current permissions to ServerPermission objects
-            $currentPermissions = $serverPermissionInfo | ConvertTo-SqlDscServerPermission
+            $currentPermissions = $serverPermissionInfo | ConvertTo-SqlDscServerPermission -ErrorAction 'Stop'
 
             # Output verbose information about current permissions as compressed JSON
-            $currentPermissionsJson = $currentPermissions | ConvertTo-Json -Compress
+            $currentPermissionsJson = $currentPermissions | ConvertTo-Json -Compress -ErrorAction 'Stop'
 
             Write-Debug -Message (
                 $script:localizedData.ServerPermission_Test_CurrentPermissions -f $principalName, $currentPermissionsJson
@@ -262,7 +255,13 @@ function Test-SqlDscServerPermission
         }
         catch
         {
-            # If the principal doesn't exist or there's another error, return false
+            # A missing principal cannot have the requested permissions.
+            if ($_.FullyQualifiedErrorId -ne 'GSDSP0001,Get-SqlDscServerPermission')
+            {
+                # Report failed checks to the caller before returning false.
+                $PSCmdlet.WriteError($_)
+            }
+
             Write-Verbose -Message (
                 $script:localizedData.ServerPermission_Test_TestFailed -f $principalName, $_.Exception.Message
             )

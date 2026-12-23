@@ -76,5 +76,15 @@ function Remove-SqlDscNode
         $Force
     )
 
-    Invoke-SetupAction -RemoveNode @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -RemoveNode @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

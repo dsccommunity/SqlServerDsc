@@ -12,11 +12,10 @@
         Specifies the service type to filter instances by. Valid values are
         'DatabaseEngine', 'AnalysisServices', and 'ReportingServices'.
 
-
     .INPUTS
         None.
 
-.OUTPUTS
+    .OUTPUTS
         `System.Object[]`
 
     .EXAMPLE
@@ -47,56 +46,75 @@ function Get-SqlDscInstalledInstance
 
     $instances = @()
 
-    $installedServiceType = Get-ChildItem -Path 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names' -ErrorAction 'SilentlyContinue'
-
-    foreach ($currentServiceType in $installedServiceType)
+    try
     {
-        $serviceTypeName = switch ($currentServiceType.PSChildName)
-        {
-            'OLAP'
-            {
-                'AnalysisServices'
+        $installedServiceType = Get-ChildItem -Path 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names' -ErrorAction 'Stop'
+    }
+    catch [System.Management.Automation.ItemNotFoundException]
+    {
+        # SQL Server creates the Instance Names key on the first installation.
+        return
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
-                break
+    try
+    {
+        foreach ($currentServiceType in $installedServiceType)
+        {
+            $serviceTypeName = switch ($currentServiceType.PSChildName)
+            {
+                'OLAP'
+                {
+                    'AnalysisServices'
+
+                    break
+                }
+
+                'SQL'
+                {
+                    'DatabaseEngine'
+
+                    break
+                }
+
+               'RS'
+                {
+                    'ReportingServices'
+
+                    break
+                }
             }
 
-            'SQL'
-            {
-                'DatabaseEngine'
-
-                break
-            }
-
-           'RS'
-            {
-                'ReportingServices'
-
-                break
-            }
-        }
-
-        if ($PSBoundParameters.ContainsKey('ServiceType') -and $serviceTypeName -notin $ServiceType)
-        {
-            continue
-        }
-
-        $instanceNames = $currentServiceType.GetValueNames()
-
-        foreach ($currentInstanceName in $instanceNames)
-        {
-            if ($PSBoundParameters.ContainsKey('InstanceName') -and $currentInstanceName -ne $InstanceName)
+            if ($PSBoundParameters.ContainsKey('ServiceType') -and $serviceTypeName -notin $ServiceType)
             {
                 continue
             }
 
-            $foundInstance = [PSCustomObject] @{
-                ServiceType = $serviceTypeName
-                InstanceName = $currentInstanceName
-                InstanceId = $currentServiceType.GetValue($currentInstanceName)
-            }
+            $instanceNames = $currentServiceType.GetValueNames()
 
-            $instances += $foundInstance
+            foreach ($currentInstanceName in $instanceNames)
+            {
+                if ($PSBoundParameters.ContainsKey('InstanceName') -and $currentInstanceName -ne $InstanceName)
+                {
+                    continue
+                }
+
+                $foundInstance = [PSCustomObject] @{
+                    ServiceType = $serviceTypeName
+                    InstanceName = $currentInstanceName
+                    InstanceId = $currentServiceType.GetValue($currentInstanceName)
+                }
+
+                $instances += $foundInstance
+            }
         }
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
     }
 
     return $instances

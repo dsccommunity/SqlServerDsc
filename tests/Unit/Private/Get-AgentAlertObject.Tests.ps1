@@ -44,6 +44,36 @@ Describe 'Get-AgentAlertObject' -Tag 'Private' {
         }
     }
 
+    Context 'When the alert collection is case-sensitive' {
+        It 'Should return null if the case does not match' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockServer.JobServer, 'MyAlert')
+                $mockServer.JobServer.Alerts.Add($mockAlert)
+
+                Set-StrictMode -Version 1.0
+                $result = Get-AgentAlertObject -ServerObject $mockServer -Name 'myalert'
+
+                $result | Should-BeNull
+            }
+        }
+
+        It 'Should return only the requested alert if two names differ only in case' {
+            InModuleScope -ScriptBlock {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockServer.JobServer, 'MyAlert')
+                $mockMatch = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockServer.JobServer, 'myalert')
+                $mockServer.JobServer.Alerts.Add($mockAlert)
+                $mockServer.JobServer.Alerts.Add($mockMatch)
+
+                Set-StrictMode -Version 1.0
+                $result = Get-AgentAlertObject -ServerObject $mockServer -Name 'myalert'
+
+                $result | Should-BeSame $mockMatch
+            }
+        }
+    }
+
     Context 'When server object has no alerts' {
         BeforeAll {
             InModuleScope -ScriptBlock {

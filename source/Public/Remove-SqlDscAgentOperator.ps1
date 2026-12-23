@@ -97,7 +97,15 @@ function Remove-SqlDscAgentOperator
         if ($PSCmdlet.ParameterSetName -eq 'ByName')
         {
             # Get the operator by name, throws when ErrorAction preference is Stop.
-            $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction $ErrorActionPreference
+            try
+            {
+                $OperatorObject = Get-AgentOperatorObject -ServerObject $ServerObject -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return
+            }
 
             if (-not $OperatorObject)
             {
@@ -107,11 +115,11 @@ function Remove-SqlDscAgentOperator
             }
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveShouldProcessVerboseWarning -f $OperatorObject.Name
+        $descriptionMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveShouldProcessVerboseDescription -f $OperatorObject.Name, $OperatorObject.Parent.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveShouldProcessVerboseWarning -f $OperatorObject.Name
         $captionMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -121,14 +129,14 @@ function Remove-SqlDscAgentOperator
             {
                 $errorMessage = $script:localizedData.Remove_SqlDscAgentOperator_RemoveFailed -f $OperatorObject.Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSAO0001', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $OperatorObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSAO0001'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $OperatorObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSConfiguration' {
+    Context 'When Get-SqlDscRSSetupConfiguration fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{
@@ -146,6 +159,52 @@ Describe 'Get-SqlDscRSConfiguration' {
                 $ClassName -eq 'MSReportServer_ConfigurationSetting' -and
                 $Namespace -eq 'root\Microsoft\SQLServer\ReportServer\RS_SSRS\v15\Admin'
             } -Times 1
+        }
+    }
+
+    Context 'When the registry has the version but the edition provider is unavailable' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{
+                    InstanceName = 'SSRS'
+                    InstanceId   = 'SSRS'
+                }
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                if ($Name -eq 'CurrentVersion')
+                {
+                    return '16.0.1.0'
+                }
+            }
+
+            Mock -CommandName Get-CimInstance -MockWith {
+                throw 'Edition provider unavailable'
+            } -ParameterFilter {
+                $ClassName -eq 'MSReportServer_Instance'
+            }
+
+            Mock -CommandName Get-CimInstance -MockWith {
+                return [PSCustomObject] @{
+                    InstanceName = 'SSRS'
+                    DatabaseName = 'ReportServer'
+                }
+            } -ParameterFilter {
+                $ClassName -eq 'MSReportServer_ConfigurationSetting' -and
+                $Namespace -eq 'root\Microsoft\SQLServer\ReportServer\RS_SSRS\v16\Admin'
+            }
+        }
+
+        It 'Should return the configuration from the detected namespace without querying the edition' {
+            $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry -ErrorAction 'Stop'
+
+            $result.DatabaseName | Should-Be 'ReportServer'
+            Should-NotInvoke -CommandName Get-CimInstance -ParameterFilter {
+                $ClassName -eq 'MSReportServer_Instance'
+            }
+            Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ClassName -eq 'MSReportServer_ConfigurationSetting'
+            }
         }
     }
 

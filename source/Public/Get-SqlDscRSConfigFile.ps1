@@ -133,7 +133,14 @@ function Get-SqlDscRSConfigFile
             {
                 Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfigFile_GettingConfigFile -f $InstanceName)
 
-                $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName
+                try
+                {
+                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 if (-not $setupConfiguration)
                 {
@@ -182,15 +189,22 @@ function Get-SqlDscRSConfigFile
             {
                 Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfigFile_ReadingFromPath -f $Path)
 
-                if (-not (Test-Path -Path $Path -PathType 'Leaf'))
+                try
                 {
-                    $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_FileNotFound -f $Path
+                    if (-not (Test-Path -Path $Path -PathType 'Leaf' -ErrorAction 'Stop'))
+                    {
+                        $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_FileNotFound -f $Path
 
-                    $exception = New-Exception -Message $errorMessage
+                        $exception = New-Exception -Message $errorMessage
 
-                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCF0004' -ErrorCategory 'ObjectNotFound' -TargetObject $Path
+                        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCF0004' -ErrorCategory 'ObjectNotFound' -TargetObject $Path
 
-                    $PSCmdlet.ThrowTerminatingError($errorRecord)
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    }
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
                 }
 
                 $configFilePath = $Path
@@ -201,7 +215,8 @@ function Get-SqlDscRSConfigFile
 
         try
         {
-            [xml] $configXml = Get-Content -Path $configFilePath -Raw -Force -ErrorAction 'Stop'
+            $configContent = Get-Content -LiteralPath $configFilePath -Force -ErrorAction 'Stop'
+            [System.Xml.XmlDocument] $configXml = $configContent -join [System.Environment]::NewLine
         }
         catch
         {

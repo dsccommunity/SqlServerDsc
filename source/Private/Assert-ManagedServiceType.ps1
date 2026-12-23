@@ -51,18 +51,25 @@ function Assert-ManagedServiceType
 
     process
     {
-        $normalizedServiceType = ConvertFrom-ManagedServiceType -ServiceType $ServiceObject.Type
+        try
+        {
+            $normalizedServiceType = ConvertFrom-ManagedServiceType -ServiceType $ServiceObject.Type -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($normalizedServiceType -ne $ServiceType)
         {
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    ($script:localizedData.ManagedServiceType_Assert_WrongServiceType -f $ServiceType, $normalizedServiceType),
-                    'AMST0001', # cSpell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $ServiceObject
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-Exception -Message ($script:localizedData.ManagedServiceType_Assert_WrongServiceType -f $ServiceType, $normalizedServiceType)
+                ErrorId       = 'AMST0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $ServiceObject
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
     }
 }

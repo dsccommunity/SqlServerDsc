@@ -50,7 +50,15 @@ function Get-SqlDscRSVersion
             return
         }
 
-        $version = [System.Version] $Configuration.CurrentVersion
+        try
+        {
+            $version = [System.Version] $Configuration.CurrentVersion
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
         return $version
     }

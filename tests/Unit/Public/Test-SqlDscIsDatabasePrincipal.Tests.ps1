@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
+    Context 'When the principal collection is unavailable' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Databases = $null
+        }
+
+        It 'Should report the lookup failure and return false' {
+            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+
+            $result | Should-BeFalse
+            $lookupErrors[-1].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+        }
+    }
+
     Context 'When database does not exist' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
@@ -18,9 +32,21 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             }
         }
 
-        It 'Should throw the correct error' {
-            $null = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' } |
+        It 'Should report a missing prerequisite and return false' {
+            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'SilentlyContinue' -ErrorVariable databaseErrors
+
+            $result | Should-BeFalse
+            $databaseErrors[-1].FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+        }
+
+        It 'Should throw the database error with ErrorAction Stop' {
+            $failure = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage ($mockErrorMessage -f 'MissingDatabase')
+
+            $failure.Exception.GetType().Name | Should-Be 'SqlDatabaseNotFoundException'
+            $failure.FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+            $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $failure.TargetObject | Should-Be 'MissingDatabase'
         }
     }
 

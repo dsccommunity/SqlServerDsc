@@ -85,7 +85,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath          = $TestDrive
                         $MockParameterName = 'Value'
                     } -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -131,7 +131,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                     $MockParameters.Role = 'SPI_AS_NewFarm'
 
                     Assert-SetupActionProperties -Property $MockParameters -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -144,7 +144,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath    = $TestDrive
                         SecurityMode = 'SQL'
                     } -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -172,7 +172,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath       = $TestDrive
                         FileStreamLevel = $MockFileStreamLevel
                     } -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -210,7 +210,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath          = $TestDrive
                         $MockParameterName = 'AccountName'
                     } -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -378,7 +378,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                     )
 
                     Assert-SetupActionProperties -Property $MockParameters -SetupAction 'NotUsed'
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }
@@ -508,7 +508,7 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
                         MediaPath = $TestDrive
                         Features = $MockFeature
                     } -SetupAction $MockSetupAction
-                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-RequiredCommandParameter' # cSpell: disable-line
+                } | Should-Throw -FullyQualifiedErrorId 'ARCP0001,Assert-SetupActionProperties' # cSpell: disable-line
             }
         }
     }

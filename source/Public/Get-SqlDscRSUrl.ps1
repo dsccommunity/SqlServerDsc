@@ -144,7 +144,7 @@ function Get-SqlDscRSUrl
         # Check if any URLs were returned
         if (-not $result.ApplicationName -or $result.ApplicationName.Count -eq 0)
         {
-            return $null
+            return
         }
 
         # Build the result array

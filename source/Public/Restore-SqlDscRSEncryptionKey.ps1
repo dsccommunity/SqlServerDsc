@@ -140,32 +140,39 @@ function Restore-SqlDscRSEncryptionKey
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Convert SecureString to plain text for the WMI method
-            $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
+            try
+            {
+                $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             try
             {
-                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($passwordBstr)
+                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
 
                 # Handle UNC path with credentials
                 $psDriveCreated = $false
                 $sourcePath = $Path
 
-                if ($PSBoundParameters.ContainsKey('Credential'))
-                {
-                    $parentPath = Split-Path -Path $Path -Parent
-
-                    if ($parentPath -match '^\\\\')
-                    {
-                        New-PSDrive -Name $DriveName -PSProvider 'FileSystem' -Root $parentPath -Credential $Credential -ErrorAction 'Stop' | Out-Null
-
-                        $psDriveCreated = $true
-                        $fileName = Split-Path -Path $Path -Leaf
-                        $sourcePath = (Resolve-Path -LiteralPath "${DriveName}:\$fileName").ProviderPath
-                    }
-                }
-
                 try
                 {
+                    if ($PSBoundParameters.ContainsKey('Credential'))
+                    {
+                        $parentPath = Split-Path -Path $Path -Parent -ErrorAction 'Stop'
+
+                        if ($parentPath -match '^\\\\')
+                        {
+                            New-PSDrive -Name $DriveName -PSProvider 'FileSystem' -Root $parentPath -Credential $Credential -ErrorAction 'Stop' | Out-Null
+
+                            $psDriveCreated = $true
+                            $fileName = Split-Path -Path $Path -Leaf -ErrorAction 'Stop'
+                            $sourcePath = (Resolve-Path -LiteralPath "${DriveName}:\$fileName" -ErrorAction 'Stop').ProviderPath
+                        }
+                    }
+
                     # Read the key data from file
                     $keyData = [System.IO.File]::ReadAllBytes($sourcePath)
                 }
@@ -173,7 +180,7 @@ function Restore-SqlDscRSEncryptionKey
                 {
                     if ($psDriveCreated)
                     {
-                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'SilentlyContinue'
+                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
                     }
                 }
 

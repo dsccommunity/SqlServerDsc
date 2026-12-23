@@ -138,13 +138,15 @@ function Set-SqlDscDatabaseOwner
         {
             'ServerObjectSet'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -153,11 +155,11 @@ function Set-SqlDscDatabaseOwner
             }
         }
 
-        $verboseDescriptionMessage = $script:localizedData.DatabaseOwner_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $OwnerName, $sqlDatabaseObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.DatabaseOwner_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $OwnerName
+        $descriptionMessage = $script:localizedData.DatabaseOwner_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $OwnerName, $sqlDatabaseObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.DatabaseOwner_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name, $OwnerName
         $captionMessage = $script:localizedData.DatabaseOwner_Set_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             # Check if the owner is already correct (idempotence)
             if ($sqlDatabaseObject.Owner -eq $OwnerName)
@@ -183,14 +185,14 @@ function Set-SqlDscDatabaseOwner
                 {
                     $errorMessage = $script:localizedData.DatabaseOwner_SetFailed -f $sqlDatabaseObject.Name, $OwnerName
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'SSDDO0004', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'SSDDO0004'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $sqlDatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
 
                 Write-Debug -Message ($script:localizedData.DatabaseOwner_Updated -f $sqlDatabaseObject.Name, $OwnerName)
@@ -205,7 +207,14 @@ function Set-SqlDscDatabaseOwner
             #>
             if ($PassThru.IsPresent -or $PSCmdlet.ParameterSetName -eq 'DatabaseObjectSet')
             {
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             if ($PassThru.IsPresent)

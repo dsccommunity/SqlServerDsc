@@ -294,14 +294,14 @@ function Restore-SqlDscDatabase
         {
             $errorMessage = $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.ArgumentException]::new($errorMessage),
-                    'RSDD0006', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                    $null
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'Standby' -PassThru
+                ErrorId       = 'RSDD0006'
+                ErrorCategory = 'InvalidArgument'
+                TargetObject  = $Standby
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         if ($PSCmdlet.ParameterSetName -eq 'ServerObject')
@@ -309,7 +309,14 @@ function Restore-SqlDscDatabase
             if ($Refresh.IsPresent)
             {
                 # Refresh the server object's databases collection
-                $ServerObject.Databases.Refresh()
+                try
+                {
+                    $ServerObject.Databases.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
         }
         else
@@ -323,20 +330,27 @@ function Restore-SqlDscDatabase
             For full restores, require explicit ReplaceDatabase to avoid accidental overwrite.
             Differential, log, and file restores require an existing database in a restoring state.
         #>
-        $existingDatabase = $ServerObject.Databases[$Name]
+        try
+        {
+            $existingDatabase = $ServerObject.Databases[$Name]
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($existingDatabase -and $RestoreType -eq 'Full' -and -not $ReplaceDatabase.IsPresent)
         {
             $errorMessage = $script:localizedData.Restore_SqlDscDatabase_DatabaseExists -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'RSDD0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'RSDD0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         # Get the localized restore type description for messages
@@ -360,42 +374,45 @@ function Restore-SqlDscDatabase
             }
         }
 
-        # Validate that point-in-time and mark parameters are not used with non-log restore types
-        if ($RestoreType -in @('Full', 'Differential', 'Files'))
+        try
         {
-            $assertBoundParameterParameters = @{
-                BoundParameterList = $PSBoundParameters
-                NotAllowedList = @(
-                    'ToPointInTime'
-                    'StopAtMarkName'
-                    'StopAtMarkAfterDate'
-                    'StopBeforeMarkName'
-                    'StopBeforeMarkAfterDate'
-                )
-                IfParameterPresent = @{
-                    RestoreType = $RestoreType
+            if ($RestoreType -ne 'Log')
+            {
+                # Point-in-time and mark parameters require a log restore.
+                $assertParameters = @{
+                    BoundParameterList = $PSBoundParameters
+                    NotAllowedList     = @(
+                        'ToPointInTime'
+                        'StopAtMarkName'
+                        'StopAtMarkAfterDate'
+                        'StopBeforeMarkName'
+                        'StopBeforeMarkAfterDate'
+                    )
+                    ErrorAction        = 'Stop'
+                }
+
+                Assert-BoundParameter @assertParameters
+            }
+            else
+            {
+                # Each AfterDate parameter requires its corresponding mark name.
+                foreach ($mark in @('StopAtMark', 'StopBeforeMark'))
+                {
+                    $assertParameters = @{
+                        BoundParameterList = $PSBoundParameters
+                        RequiredParameter  = '{0}Name' -f $mark
+                        IfParameterPresent = @('{0}AfterDate' -f $mark)
+                        ErrorAction        = 'Stop'
+                    }
+
+                    Assert-BoundParameter @assertParameters
                 }
             }
-
-            Assert-BoundParameter @assertBoundParameterParameters
         }
-
-        # Validate that AfterDate parameters are only used with their corresponding mark name parameters
-        $assertBoundParameterParameters = @{
-            BoundParameterList = $PSBoundParameters
-            RequiredParameter = @('StopAtMarkName')
-            IfParameterPresent = @('StopAtMarkAfterDate')
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
         }
-
-        Assert-BoundParameter @assertBoundParameterParameters
-
-        $assertBoundParameterParameters = @{
-            BoundParameterList = $PSBoundParameters
-            RequiredParameter = @('StopBeforeMarkName')
-            IfParameterPresent = @('StopBeforeMarkAfterDate')
-        }
-
-        Assert-BoundParameter @assertBoundParameterParameters
 
         $descriptionMessage = $script:localizedData.Restore_SqlDscDatabase_ShouldProcessVerboseDescription -f $restoreTypeDescription, $Name, $BackupFile, $ServerObject.InstanceName
         $confirmationMessage = $script:localizedData.Restore_SqlDscDatabase_ShouldProcessVerboseWarning -f $restoreTypeDescription, $Name
@@ -408,7 +425,7 @@ function Restore-SqlDscDatabase
             try
             {
                 # Create the restore object
-                $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore'
+                $restore = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Restore' -ErrorAction 'Stop'
 
                 # Set the database name
                 $restore.Database = $Name
@@ -438,7 +455,7 @@ function Restore-SqlDscDatabase
                 }
 
                 # Create and add the backup device
-                $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File'
+                $backupDevice = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem' -ArgumentList $BackupFile, 'File' -ErrorAction 'Stop'
                 $restore.Devices.Add($backupDevice)
 
                 # Set recovery options
@@ -550,14 +567,14 @@ function Restore-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Restore_SqlDscDatabase_Failed -f $restoreTypeDescription, $Name, $ServerObject.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSDD0003', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSDD0003'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

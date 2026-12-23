@@ -2,6 +2,23 @@
 param ()
 
 Describe 'Stop-SqlDscRSWebService' {
+    Context 'When the service state cannot be determined' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-RSServiceState -MockWith {
+                throw 'Lookup failed'
+            }
+            Mock -CommandName Invoke-RsCimMethod
+        }
+
+        It 'Should stop before changing the service state' {
+            $null = { Stop-SqlDscRSWebService -Configuration $mockConfiguration -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

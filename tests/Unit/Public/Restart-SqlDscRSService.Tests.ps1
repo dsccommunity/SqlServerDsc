@@ -46,6 +46,22 @@ BeforeAll {
 }
 
 Describe 'Restart-SqlDscRSService' {
+    Context 'When the service is missing' {
+        BeforeAll {
+            Mock -CommandName Get-Service -MockWith {
+                throw 'Lookup failed'
+            }
+            Mock -CommandName Stop-Service
+        }
+
+        It 'Should report the missing service without attempting a restart' {
+            $null = { Restart-SqlDscRSService -ServiceName 'ReportServer' -ErrorAction 'Stop' -Confirm:$false } |
+                Should-Throw -FullyQualifiedErrorId 'RSRSRS0001,Restart-SqlDscRSService'
+
+            Should-NotInvoke -CommandName Stop-Service
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

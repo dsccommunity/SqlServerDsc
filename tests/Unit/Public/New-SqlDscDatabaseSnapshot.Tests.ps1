@@ -16,6 +16,22 @@ BeforeAll {
 }
 
 Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
+    Context 'When Get-SqlDscDatabase fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Enterprise' -Force
+            $mockServer | Add-Member -NotePropertyName Edition -NotePropertyValue 'Enterprise Edition' -Force
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { New-SqlDscDatabaseSnapshot -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Source' -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When creating a database snapshot using ServerObject parameter set' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

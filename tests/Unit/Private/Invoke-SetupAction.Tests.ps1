@@ -181,6 +181,92 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 }
             }
 
+            Context 'When setup cannot start' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith {
+                        throw 'Setup failed to start'
+                    } -RemoveParameterValidation 'FilePath'
+                }
+
+                It 'Should propagate the launch failure' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -ExceptionMessage 'Setup failed to start'
+                    }
+                }
+            }
+
+            Context 'When setup returns exit code 1603' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith {
+                        return 1603
+                    } -RemoveParameterValidation 'FilePath'
+                }
+
+                It 'Should report the failed installation' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -FullyQualifiedErrorId 'ISA0001,Invoke-SetupAction'
+                    }
+                }
+            }
+
+            Context 'When Assert-ElevatedUser fails' {
+                BeforeAll {
+                    Mock -CommandName Assert-ElevatedUser -MockWith {
+                        throw 'Invalid setup environment'
+                    }
+                }
+
+                It 'Should stop before launching setup' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                    }
+
+                    Should-NotInvoke -CommandName Start-SqlSetupProcess
+                }
+            }
+
+            Context 'When Assert-SetupActionProperties fails' {
+                BeforeAll {
+                    Mock -CommandName Assert-SetupActionProperties -MockWith {
+                        throw 'Invalid setup environment'
+                    }
+                }
+
+                It 'Should stop before launching setup' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                    }
+
+                    Should-NotInvoke -CommandName Start-SqlSetupProcess
+                }
+            }
+
+            Context 'When Test-IsNumericType fails' {
+                BeforeAll {
+                    Mock -CommandName Test-IsNumericType -MockWith {
+                        throw 'Invalid setup environment'
+                    }
+                }
+
+                It 'Should stop before launching setup' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
+                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                    }
+
+                    Should-NotInvoke -CommandName Start-SqlSetupProcess
+                }
+            }
+
             Context 'When using parameter Confirm with value $false' {
                 It 'Should call the mock with the correct argument string' {
                     InModuleScope -ScriptBlock {

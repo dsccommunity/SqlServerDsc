@@ -118,7 +118,6 @@
     .PARAMETER DefaultLanguage
         Specifies the ID of the default language for the database.
 
-
     .PARAMETER DelayedDurability
         Specifies the delayed durability setting for the database (DISABLED, ALLOWED, FORCED).
 
@@ -687,15 +686,17 @@ function Set-SqlDscDatabaseProperty
             {
                 Write-Verbose -Message ($script:localizedData.Database_Set -f $Name, $ServerObject.InstanceName)
 
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
                 $serverInstance = $ServerObject
 
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -711,43 +712,66 @@ function Set-SqlDscDatabaseProperty
         # Validate compatibility level if specified
         if ($PSBoundParameters.ContainsKey('CompatibilityLevel'))
         {
-            $supportedCompatibilityLevels = $serverInstance | Get-SqlDscCompatibilityLevel
+            try
+            {
+                $supportedCompatibilityLevels = $serverInstance | Get-SqlDscCompatibilityLevel -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
             if ($CompatibilityLevel -notin $supportedCompatibilityLevels)
             {
                 $errorMessage = $script:localizedData.Set_SqlDscDatabaseProperty_InvalidCompatibilityLevel -f $CompatibilityLevel, $serverInstance.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.ArgumentException]::new($errorMessage),
-                        'SSDD0002', # SQL Server Database - Invalid compatibility level
-                        [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                        $CompatibilityLevel
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'CompatibilityLevel' -PassThru
+                    ErrorId       = 'SSDD0002'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $CompatibilityLevel
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
         # Validate collation if specified
         if ($PSBoundParameters.ContainsKey('Collation'))
         {
-            if ($Collation -notin $serverInstance.EnumCollations().Name)
+            try
+            {
+                $supportedCollations = $serverInstance.EnumCollations().Name
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            if ($Collation -notin $supportedCollations)
             {
                 $errorMessage = $script:localizedData.Set_SqlDscDatabaseProperty_InvalidCollation -f $Collation, $serverInstance.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.ArgumentException]::new($errorMessage),
-                        'SSDD0003', # SQL Server Database - Invalid collation
-                        [System.Management.Automation.ErrorCategory]::InvalidArgument,
-                        $Collation
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'Collation' -PassThru
+                    ErrorId       = 'SSDD0003'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $Collation
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
 
         # Remove common parameters and function-specific parameters, leaving only database properties
-        $boundParameters = Remove-CommonParameter -Hashtable $PSBoundParameters
+        try
+        {
+            $boundParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Remove function-specific parameters
         foreach ($parameterToRemove in @('ServerObject', 'Name', 'DatabaseObject', 'Refresh', 'Force', 'PassThru'))
@@ -755,24 +779,28 @@ function Set-SqlDscDatabaseProperty
             $boundParameters.Remove($parameterToRemove)
         }
 
-        $verboseDescriptionMessage = $script:localizedData.Database_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $sqlDatabaseObject.Parent.InstanceName
-        $verboseWarningMessage = $script:localizedData.Database_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name
+        $descriptionMessage = $script:localizedData.Database_Set_ShouldProcessVerboseDescription -f $sqlDatabaseObject.Name, $sqlDatabaseObject.Parent.InstanceName
+        $confirmationMessage = $script:localizedData.Database_Set_ShouldProcessVerboseWarning -f $sqlDatabaseObject.Name
         $captionMessage = $script:localizedData.Database_Set_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             $wasUpdated = $false
 
-            # Set each specified property
+            # Validate the full request before changing any SMO properties.
             foreach ($parameterName in $boundParameters.Keys)
             {
                 # Check if property exists on the database object
                 if ($sqlDatabaseObject.PSObject.Properties.Name -notcontains $parameterName)
                 {
                     Write-Error -Message ($script:localizedData.Set_SqlDscDatabaseProperty_PropertyNotFound -f $parameterName, $sqlDatabaseObject.Name) -Category ([System.Management.Automation.ErrorCategory]::InvalidArgument) -ErrorId 'SSDDP0010' -TargetObject $sqlDatabaseObject
-                    continue
+                    return
                 }
+            }
 
+            # Set each specified property
+            foreach ($parameterName in $boundParameters.Keys)
+            {
                 $currentValue = $sqlDatabaseObject.$parameterName
                 $newValue = $boundParameters.$parameterName
 
@@ -786,7 +814,15 @@ function Set-SqlDscDatabaseProperty
                 if ($currentValue -ne $newValue)
                 {
                     Write-Debug -Message ($script:localizedData.Database_UpdatingProperty -f $parameterName, $newValue)
-                    $sqlDatabaseObject.$parameterName = $newValue
+                    try
+                    {
+                        $sqlDatabaseObject.$parameterName = $newValue
+                    }
+                    catch
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
+
                     $wasUpdated = $true
                 }
                 else
@@ -808,14 +844,14 @@ function Set-SqlDscDatabaseProperty
                 {
                     $errorMessage = $script:localizedData.Database_SetFailed -f $sqlDatabaseObject.Name, $sqlDatabaseObject.Parent.InstanceName
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'SSDD0004', # SQL Server Database - Set failed
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'SSDD0004'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $sqlDatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
                 Write-Debug -Message ($script:localizedData.Database_Updated -f $sqlDatabaseObject.Name)
             }

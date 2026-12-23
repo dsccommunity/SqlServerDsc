@@ -2,6 +2,75 @@
 param ()
 
 Describe 'Set-SqlDscAudit' -Tag 'Public' {
+    Context 'When refreshing the audit fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
+    BeforeDiscovery {
+        $alterCases = @(
+            @{
+                Change      = 'queue delay'
+                Current     = @{}
+                Desired     = @{ QueueDelay = 2000 }
+            }
+            @{
+                Change      = 'maximum files'
+                Current     = @{ MaximumRolloverFiles = 5 }
+                Desired     = @{ MaximumFiles = 10 }
+            }
+            @{
+                Change      = 'maximum rollover files'
+                Current     = @{ MaximumFiles = 10 }
+                Desired     = @{ MaximumRolloverFiles = 5 }
+            }
+        )
+    }
+
+    Context 'When changing <Change> fails' -ForEach $alterCases {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            foreach ($property in $Current.Keys)
+            {
+                $mockAudit.$property = $Current[$property]
+            }
+
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                throw 'Audit update failed'
+            }
+        }
+
+        It 'Should propagate the update failure' {
+            $null = { Set-SqlDscAudit -AuditObject $mockAudit @Desired -Force } |
+                Should-Throw -ExceptionMessage '*Audit update failed*'
+        }
+    }
+
+    Context 'When Get-SqlDscAudit fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -QueueDelay 1000 -Force } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName   = 'ServerObject'

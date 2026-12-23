@@ -100,5 +100,15 @@ function Update-SqlDscServerEdition
         $Force
     )
 
-    Invoke-SetupAction -EditionUpgrade @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        Invoke-SetupAction -EditionUpgrade @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 }

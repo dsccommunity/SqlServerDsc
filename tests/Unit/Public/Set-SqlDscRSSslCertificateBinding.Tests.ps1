@@ -2,6 +2,79 @@
 param ()
 
 Describe 'Set-SqlDscRSSslCertificateBinding' {
+    Context 'When the operating system language lookup fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the current configuration cannot be read' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSSslCertificateBinding -MockWith {
+                throw 'Lookup failed'
+            }
+            Mock -CommandName Add-SqlDscRSSslCertificateBinding
+            Mock -CommandName Remove-SqlDscRSSslCertificateBinding
+        }
+
+        It 'Should stop before making changes' {
+            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-NotInvoke -CommandName Remove-SqlDscRSSslCertificateBinding
+            Should-NotInvoke -CommandName Add-SqlDscRSSslCertificateBinding
+        }
+    }
+
+    Context 'When removing an existing binding fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSSslCertificateBinding -MockWith {
+                return [PSCustomObject] @{
+                    Application     = 'ReportServerWebService'
+                    CertificateHash = '11223344'
+                    IPAddress       = '0.0.0.0'
+                    Port            = 443
+                }
+            }
+            Mock -CommandName Remove-SqlDscRSSslCertificateBinding -MockWith {
+                throw 'Removal failed'
+            }
+            Mock -CommandName Add-SqlDscRSSslCertificateBinding
+        }
+
+        It 'Should stop before adding a replacement' {
+            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
+                Should-Throw -ExceptionMessage 'Removal failed'
+
+            Should-NotInvoke -CommandName Add-SqlDscRSSslCertificateBinding
+        }
+    }
+
+    Context 'When adding the new binding fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-SqlDscRSSslCertificateBinding
+            Mock -CommandName Add-SqlDscRSSslCertificateBinding -MockWith {
+                throw 'Add failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
+                Should-Throw -ExceptionMessage 'Add failed'
+        }
+    }
+
     BeforeAll {
         Mock -CommandName Get-OperatingSystem -MockWith {
             return [PSCustomObject] @{

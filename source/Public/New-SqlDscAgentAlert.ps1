@@ -108,30 +108,44 @@ function New-SqlDscAgentAlert
     process
     {
         # Validate that both Severity and MessageId are not specified
-        Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId')
+        try
+        {
+            Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId') -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         # Check if alert already exists
-        $alertExists = Test-SqlDscIsAgentAlert -ServerObject $ServerObject -Name $Name
+        try
+        {
+            $alertExists = Test-SqlDscIsAgentAlert -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
 
         if ($alertExists)
         {
             $errorMessage = $script:localizedData.New_SqlDscAgentAlert_AlertAlreadyExists -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'NSAA0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::ResourceExists,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'NSAA0001'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
-        $verboseDescriptionMessage = $script:localizedData.New_SqlDscAgentAlert_CreateShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
-        $verboseWarningMessage = $script:localizedData.New_SqlDscAgentAlert_CreateShouldProcessVerboseWarning -f $Name
+        $descriptionMessage = $script:localizedData.New_SqlDscAgentAlert_CreateShouldProcessVerboseDescription -f $Name, $ServerObject.InstanceName
+        $confirmationMessage = $script:localizedData.New_SqlDscAgentAlert_CreateShouldProcessVerboseWarning -f $Name
         $captionMessage = $script:localizedData.New_SqlDscAgentAlert_CreateShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             try
             {
@@ -165,14 +179,14 @@ function New-SqlDscAgentAlert
             {
                 $errorMessage = $script:localizedData.New_SqlDscAgentAlert_CreateFailed -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'NSAA0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'NSAA0002'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

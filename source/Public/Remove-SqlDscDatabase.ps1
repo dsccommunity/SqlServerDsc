@@ -119,7 +119,14 @@ function Remove-SqlDscDatabase
             if ($Refresh.IsPresent)
             {
                 # Refresh the server object's databases collection
-                $ServerObject.Databases.Refresh()
+                try
+                {
+                    $ServerObject.Databases.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             # Get the database object
@@ -129,14 +136,14 @@ function Remove-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Remove_SqlDscDatabase_NotFound -f $Name
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.Management.Automation.ItemNotFoundException]::new($errorMessage),
-                        'RSDD0002', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $Name
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = [System.Management.Automation.ItemNotFoundException]::new($errorMessage)
+                    ErrorId       = 'RSDD0002'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
         else
@@ -149,14 +156,14 @@ function Remove-SqlDscDatabase
         {
             $errorMessage = $script:localizedData.Database_CannotRemoveSystem -f $Name
 
-            $PSCmdlet.ThrowTerminatingError(
-                [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'RSDD0001', # cspell: disable-line
-                    [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                    $Name
-                )
-            )
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'RSDD0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
         }
 
         $descriptionMessage = $script:localizedData.Database_Remove_ShouldProcessDescription -f $Name, $DatabaseObject.Parent.InstanceName
@@ -179,14 +186,14 @@ function Remove-SqlDscDatabase
                 {
                     $errorMessage = $script:localizedData.Database_DropConnectionsFailed -f $Name
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'RSDD0004', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $DatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'RSDD0004'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $DatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
             }
 
@@ -198,14 +205,14 @@ function Remove-SqlDscDatabase
             {
                 $errorMessage = $script:localizedData.Database_RemoveFailed -f $Name, $DatabaseObject.Parent.InstanceName
 
-                $PSCmdlet.ThrowTerminatingError(
-                    [System.Management.Automation.ErrorRecord]::new(
-                        [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                        'RSDD0005', # cspell: disable-line
-                        [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                        $DatabaseObject
-                    )
-                )
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                    ErrorId       = 'RSDD0005'
+                    ErrorCategory = 'InvalidOperation'
+                    TargetObject  = $DatabaseObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
         }
     }

@@ -114,10 +114,10 @@ function Set-SqlDscConfigurationOption
                             )
                         }
                     }
-                    catch
+                    catch [System.InvalidOperationException]
                     {
-                        # Return empty if there's an error accessing the server
-                        @()
+                        # A disconnected server cannot supply completion candidates.
+                        return
                     }
                 }
                 else
@@ -228,10 +228,10 @@ function Set-SqlDscConfigurationOption
                             }
                         }
                     }
-                    catch
+                    catch [System.InvalidOperationException]
                     {
-                        # Return empty if there's an error
-                        @()
+                        # A disconnected server cannot supply completion candidates.
+                        return
                     }
                 }
                 else
@@ -316,15 +316,8 @@ function Set-SqlDscConfigurationOption
             {
                 $setConfigurationOptionFailedMessage = $script:localizedData.ConfigurationOption_Set_Failed -f $Name, $Value, $_.Exception.Message
 
-                $writeErrorParameters = @{
-                    Message      = $setConfigurationOptionFailedMessage
-                    Category     = 'InvalidOperation'
-                    ErrorId      = 'SSDCO0003' # cspell: disable-line
-                    TargetObject = $Name
-                    Exception    = $_.Exception
-                }
-
-                Write-Error @writeErrorParameters
+                $exception = New-Exception -Message $setConfigurationOptionFailedMessage -ErrorRecord $_
+                Write-Error -Exception $exception -ErrorId 'SSDCO0003' -Category 'InvalidOperation' -TargetObject $Name
                 return
             }
         }

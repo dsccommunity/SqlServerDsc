@@ -3,6 +3,25 @@
 param ()
 
 Describe 'Assert-ManagedServiceType' -Tag 'Private' {
+    Context 'When the service type cannot be converted' {
+        BeforeAll {
+            Mock -CommandName ConvertFrom-ManagedServiceType -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            InModuleScope -ScriptBlock {
+                $mockService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+                $mockService.Type = 'SqlServer'
+
+                Set-StrictMode -Version 1.0
+                $null = { Assert-ManagedServiceType -ServiceObject $mockService -ServiceType 'DatabaseEngine' } |
+                    Should-Throw -ExceptionMessage '*Lookup failed*'
+            }
+        }
+    }
+
     Context 'When types match' {
         BeforeAll {
             $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()

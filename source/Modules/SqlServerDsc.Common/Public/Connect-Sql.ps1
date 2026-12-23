@@ -150,7 +150,15 @@ function Connect-Sql
 
     if ($PSBoundParameters.ContainsKey('DatabaseName'))
     {
-        $sqlConnectionContext.DatabaseName = $DatabaseName
+        try
+        {
+            $sqlConnectionContext.DatabaseName = $DatabaseName
+        }
+        catch
+        {
+            # Do not attempt the connection against a different database.
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
 
     if ($PSCmdlet.ParameterSetName -eq 'SqlServer')

@@ -216,7 +216,14 @@ function Set-TargetResource
         ErrorAction  = 'Stop'
     }
 
-    $serverObject = Connect-SQL @connectionParameters
+    try
+    {
+        $serverObject = Connect-SQL @connectionParameters
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     switch ( $Ensure )
     {
@@ -252,7 +259,21 @@ function Set-TargetResource
                             ServerObject = $serverObject
                         }
 
-                        $changePassword = -not (Test-SqlLoginCredential @validationParameters)
+                        try
+                        {
+                            $credentialMatches = Test-SqlLoginCredential @validationParameters -ErrorAction 'Stop'
+                        }
+                        catch
+                        {
+                            $PSCmdlet.ThrowTerminatingError($_)
+                        }
+
+                        if ($credentialMatches -isnot [System.Boolean])
+                        {
+                            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                        }
+
+                        $changePassword = -not $credentialMatches
                     }
 
                     if ( ( $PSBoundParameters.ContainsKey('LoginPasswordPolicyEnforced') -and $login.PasswordPolicyEnforced -ne $LoginPasswordPolicyEnforced ) -or
@@ -686,7 +707,19 @@ function Test-TargetResource
                     Disabled     = $Disabled
                 }
 
-                $testPassed = Test-SqlLoginCredential @validationParameters
+                try
+                {
+                    $testPassed = Test-SqlLoginCredential @validationParameters -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+
+                if ($testPassed -isnot [System.Boolean])
+                {
+                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                }
             }
         }
     }
@@ -855,6 +888,7 @@ function Test-SqlLoginCredential
     $target = @{
         ServerName   = $ServerName
         InstanceName = $InstanceName
+        ErrorAction  = 'Stop'
     }
 
     if ($Method -eq 'PasswordHash')
@@ -866,7 +900,7 @@ function Test-SqlLoginCredential
                 $ServerObject = Connect-SQL @target -Encrypt
             }
 
-            $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential
+            $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential -ErrorAction 'Stop'
         }
         catch
         {
@@ -900,7 +934,7 @@ function Test-SqlLoginCredential
 
         try
         {
-            $null = Connect-SQL @parameters -ErrorAction 'Stop'
+            $null = Connect-SQL @parameters
             return $true
         }
         catch
@@ -958,7 +992,14 @@ function Test-SqlLoginCredential
             {
                 if (-not $ServerObject)
                 {
-                    $ServerObject = Connect-SQL @target
+                    try
+                    {
+                        $ServerObject = Connect-SQL @target
+                    }
+                    catch
+                    {
+                        New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+                    }
                 }
 
                 $login = $ServerObject.Logins[$Name]

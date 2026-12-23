@@ -145,7 +145,17 @@ function Repair-SqlDscReportingService
         $PassThru
     )
 
-    $exitCode = Invoke-ReportServerSetupAction -Repair @PSBoundParameters
+    try
+    {
+        $setupParameters = @{} + $PSBoundParameters
+        $setupParameters.Remove('ErrorAction')
+
+        $exitCode = Invoke-ReportServerSetupAction -Repair @setupParameters -ErrorAction 'Stop'
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     if ($PassThru.IsPresent)
     {

@@ -2,6 +2,53 @@
 param ()
 
 Describe 'Remove-SqlDscLogin' -Tag 'Public' {
+    Context 'When listing active sessions fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            Add-Member -InputObject $mockServer -MemberType ScriptMethod -Name EnumProcesses -Force -Value {
+                throw 'Cannot list sessions'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Remove-SqlDscLogin -LoginObject $mockLogin -KillActiveSessions -Force } |
+                Should-Throw -ExceptionMessage '*Cannot list sessions*'
+        }
+    }
+
+    Context 'When the server refuses to end a session' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            Add-Member -InputObject $mockServer -MemberType ScriptMethod -Name EnumProcesses -Force -Value {
+                return @{ Rows = @(@{ Spid = 75 }) }
+            }
+            Add-Member -InputObject $mockServer -MemberType ScriptMethod -Name KillProcess -Force -Value {
+                throw 'Cannot end session'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Remove-SqlDscLogin -LoginObject $mockLogin -KillActiveSessions -Force } |
+                Should-Throw -ExceptionMessage '*Cannot end session*'
+        }
+    }
+
+    Context 'When the Logins collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Logins | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Remove-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockParameterSetName = 'ServerObject'

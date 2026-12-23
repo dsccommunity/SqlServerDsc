@@ -63,7 +63,7 @@ function Get-SqlDscManagedComputerInstance
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [Parameter(ParameterSetName = 'ByManagedComputerObject')]
@@ -84,7 +84,14 @@ function Get-SqlDscManagedComputerInstance
                 $script:localizedData.ManagedComputerInstance_GetFromServer -f $ServerName
             )
 
-            $ManagedComputerObject = Get-SqlDscManagedComputer -ServerName $ServerName
+            try
+            {
+                $ManagedComputerObject = Get-SqlDscManagedComputer -ServerName $ServerName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
         else
         {
@@ -104,13 +111,14 @@ function Get-SqlDscManagedComputerInstance
             if (-not $serverInstance)
             {
                 $errorMessage = $script:localizedData.ManagedComputerInstance_InstanceNotFound -f $InstanceName, $ManagedComputerObject.Name
-                $errorRecord = [System.Management.Automation.ErrorRecord]::new(
-                    [System.InvalidOperationException]::new($errorMessage),
-                    'SqlServerInstanceNotFound',
-                    [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                    $InstanceName
-                )
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                    ErrorId       = 'SqlServerInstanceNotFound'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $InstanceName
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
             }
 
             return $serverInstance

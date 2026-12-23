@@ -75,4 +75,71 @@ function Measure-CommandsNeededToLoadSMO
     }
 }
 
+<#
+    .SYNOPSIS
+        Detects bare rethrows in public commands and private functions.
+
+    .DESCRIPTION
+        A bare rethrow can stop the calling script. Report the throw statement
+        so the function can stop its pipeline and let the caller handle the error.
+
+    .PARAMETER ThrowStatementAst
+        The throw statement that PSScriptAnalyzer passes to the rule.
+
+    .EXAMPLE
+        Measure-BareRethrow -ThrowStatementAst $throwStatement
+
+        Checks the function that contains the throw statement.
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        Microsoft.Windows.PowerShell.ScriptAnalyzer.Generic.DiagnosticRecord
+
+        Returns a diagnostic for a bare rethrow in a function.
+#>
+function Measure-BareRethrow
+{
+    [CmdletBinding()]
+    [OutputType([Microsoft.Windows.PowerShell.ScriptAnalyzer.Generic.DiagnosticRecord])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.Language.ThrowStatementAst]
+        $ThrowStatementAst
+    )
+
+    if ($ThrowStatementAst.Pipeline)
+    {
+        return
+    }
+
+    # Also check the built module and in-memory script definitions.
+    $file = $ThrowStatementAst.Extent.File -replace '\\', '/'
+    if ($file -and $file -notmatch '(^|/)(source/(Public|Private)/.+\.ps1|SqlServerDsc\.psm1)$')
+    {
+        return
+    }
+
+    $parent = $ThrowStatementAst.Parent
+    while ($parent -and $parent -isnot [System.Management.Automation.Language.FunctionDefinitionAst])
+    {
+        $parent = $parent.Parent
+    }
+
+    # Class methods can rethrow localized errors.
+    if (-not $parent -or $parent.Parent -is [System.Management.Automation.Language.FunctionMemberAst])
+    {
+        return
+    }
+
+    return [Microsoft.Windows.PowerShell.ScriptAnalyzer.Generic.DiagnosticRecord] @{
+        Message  = 'Use $PSCmdlet.ThrowTerminatingError($_) in catch to stop the pipeline and let the caller decide whether to continue.'
+        Extent   = $ThrowStatementAst.Extent
+        RuleName = $PSCmdlet.MyInvocation.InvocationName
+        Severity = 'Warning'
+    }
+}
+
 Export-ModuleMember -Function 'Measure-*'

@@ -228,7 +228,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
         }
     }
 
-    Context 'When testing fails with an exception' {
+    Context 'When the server permission lookup fails' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
             $mockServerObject.InstanceName = 'MockInstance'
@@ -240,14 +240,16 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             }
         }
 
-        It 'Should return false when an exception occurs' {
-            InModuleScope -Parameters @{
-                mockLogin = $mockLogin
-            } -ScriptBlock {
-                $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql
+        It 'Should report the lookup error and return false' {
+            $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql -ErrorAction 'SilentlyContinue' -ErrorVariable permissionErrors
 
-                $result | Should-BeFalse
-            }
+            $result | Should-BeFalse
+            $permissionErrors[-1].Exception.Message | Should-Be 'Mock error'
+        }
+
+        It 'Should throw the lookup error with ErrorAction Stop' {
+            $null = { Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'Mock error'
         }
     }
 

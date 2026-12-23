@@ -2,6 +2,44 @@
 param ()
 
 Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
+    Context 'When SqlBackup fails' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockDatabase.Status = 'Normal'
+            $mockServer.Databases.Add($mockDatabase)
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+            Mock -CommandName New-Object -MockWith {
+                $mockOperation = [Microsoft.SqlServer.Management.Smo.Backup]::new()
+                $mockOperation.MockShouldThrowOnSqlBackup = $true
+                return $mockOperation
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Backup'
+            }
+        }
+
+        It 'Should report the failed backup' {
+            $null = { Backup-SqlDscDatabase -ServerObject $mockServer -BackupFile 'Sales.bak' -Name 'Sales' -Force } |
+                Should-Throw -FullyQualifiedErrorId 'BSDD0004,Backup-SqlDscDatabase'
+        }
+    }
+
+    Context 'When the Databases collection cannot refresh' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+        }
+
+        It 'Should stop before using stale metadata' {
+            $null = { Backup-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -Force } |
+                Should-Throw -ExceptionMessage '*Refresh failed*'
+        }
+    }
+
     Context 'When backing up a database using ServerObject and Name' {
         BeforeAll {
             $mockDatabaseObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

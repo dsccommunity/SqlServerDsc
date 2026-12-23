@@ -129,13 +129,15 @@ function Suspend-SqlDscDatabase
         {
             'ServerObjectSet'
             {
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Stop'
-
-                $sqlDatabaseObject = $ServerObject |
-                    Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
-
-                $ErrorActionPreference = $previousErrorActionPreference
+                try
+                {
+                    $sqlDatabaseObject = $ServerObject |
+                        Get-SqlDscDatabase -Name $Name -Refresh:$Refresh -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'DatabaseObjectSet'
@@ -157,7 +159,14 @@ function Suspend-SqlDscDatabase
             #>
             if ($PSCmdlet.ParameterSetName -eq 'DatabaseObjectSet' -and $Refresh.IsPresent)
             {
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             # Check if database is already offline (idempotence)
@@ -182,14 +191,14 @@ function Suspend-SqlDscDatabase
                     {
                         $errorMessage = $script:localizedData.Database_KillProcessesFailed -f $sqlDatabaseObject.Name
 
-                        $PSCmdlet.ThrowTerminatingError(
-                            [System.Management.Automation.ErrorRecord]::new(
-                                [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                                'SSDD0002', # cspell: disable-line
-                                [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                                $sqlDatabaseObject
-                            )
-                        )
+                        $errorParameters = @{
+                            Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                            ErrorId       = 'SSDD0002'
+                            ErrorCategory = 'InvalidOperation'
+                            TargetObject  = $sqlDatabaseObject
+                        }
+
+                        $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                     }
                 }
                 else
@@ -205,14 +214,14 @@ function Suspend-SqlDscDatabase
                 {
                     $errorMessage = $script:localizedData.Database_SuspendFailed -f $sqlDatabaseObject.Name
 
-                    $PSCmdlet.ThrowTerminatingError(
-                        [System.Management.Automation.ErrorRecord]::new(
-                            [System.InvalidOperationException]::new($errorMessage, $_.Exception),
-                            'SSDD0001', # cspell: disable-line
-                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
-                            $sqlDatabaseObject
-                        )
-                    )
+                    $errorParameters = @{
+                        Exception     = New-InvalidOperationException -Message $errorMessage -ErrorRecord $_ -PassThru
+                        ErrorId       = 'SSDD0001'
+                        ErrorCategory = 'InvalidOperation'
+                        TargetObject  = $sqlDatabaseObject
+                    }
+
+                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
                 }
 
                 Write-Debug -Message ($script:localizedData.Database_TakenOffline -f $sqlDatabaseObject.Name)
@@ -221,7 +230,14 @@ function Suspend-SqlDscDatabase
             if ($PassThru.IsPresent)
             {
                 # Refresh the database object to get the updated Status property
-                $sqlDatabaseObject.Refresh()
+                try
+                {
+                    $sqlDatabaseObject.Refresh()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
 
                 $sqlDatabaseObject
             }

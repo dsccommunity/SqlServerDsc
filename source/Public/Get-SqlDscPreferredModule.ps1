@@ -90,21 +90,35 @@ function Get-SqlDscPreferredModule
                 contains all paths.
             #>
 
-            $modulePath = Get-PSModulePath -FromTarget 'Session', 'User', 'Machine'
+            try
+            {
+                $modulePath = Get-PSModulePath -FromTarget 'Session', 'User', 'Machine' -ErrorAction 'Stop'
 
-            Set-PSModulePath -Path $modulePath
+                Set-PSModulePath -Path $modulePath -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 
     $availableModule = $null
 
-    $availableModules = Get-Module -Name $Name -ListAvailable |
-        ForEach-Object -Process {
-            @{
-                PSModuleInfo      = $_
-                CalculatedVersion = $_ | Get-SMOModuleCalculatedVersion
+    try
+    {
+        $availableModules = Get-Module -Name $Name -ListAvailable -ErrorAction 'Stop' |
+            ForEach-Object -Process {
+                @{
+                    PSModuleInfo      = $_
+                    CalculatedVersion = $_ | Get-SMOModuleCalculatedVersion -ErrorAction 'Stop'
+                }
             }
-        }
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
     foreach ($preferredModuleName in $Name)
     {
@@ -149,6 +163,7 @@ function Get-SqlDscPreferredModule
 
         # cSpell: disable-next
         Write-Error -Message $errorMessage -Category 'ObjectNotFound' -ErrorId 'GSDPM0001' -TargetObject ($Name -join ', ')
+        return
     }
 
     return $availableModule.PSModuleInfo

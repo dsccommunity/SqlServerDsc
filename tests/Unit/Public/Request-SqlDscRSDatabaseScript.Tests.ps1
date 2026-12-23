@@ -27,6 +27,43 @@ BeforeAll {
 }
 
 Describe 'Request-SqlDscRSDatabaseScript' {
+    Context 'When the service lookup fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{
+                InstanceName = 'SSRS'
+                ServiceName  = 'ReportServer'
+            }
+            Mock -CommandName Get-Service -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Request-SqlDscRSDatabaseScript -Configuration $mockConfiguration -DatabaseName 'ReportServer' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the operating system language lookup fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{
+                InstanceName = 'SSRS'
+                ServiceName  = 'ReportServer'
+            }
+            Mock -CommandName Get-Service -MockWith {
+                return [PSCustomObject] @{ Status = 'Running' }
+            }
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Request-SqlDscRSDatabaseScript -Configuration $mockConfiguration -DatabaseName 'ReportServer' } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     Context 'When validating parameter sets' {
         It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
             @{

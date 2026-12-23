@@ -48,13 +48,12 @@
     .PARAMETER Force
         Specifies that the query should be executed without any confirmation.
 
-
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
 
         Accepts input via the pipeline.
 
-.OUTPUTS
+    .OUTPUTS
         `System.Data.DataSet`
 
         When passing parameter **PassThru**.
@@ -109,7 +108,7 @@ function Invoke-SqlDscQuery
         [Parameter(ParameterSetName = 'ByServerName')]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $ServerName = (Get-ComputerName),
+        $ServerName = (Get-ComputerName -ErrorAction 'Stop'),
 
         [Parameter(ParameterSetName = 'ByServerName')]
         [System.String]
@@ -190,19 +189,28 @@ function Invoke-SqlDscQuery
                 $connectSqlDscDatabaseEngineParameters.Credential = $Credential
             }
 
-            $ServerObject = Connect-SqlDscDatabaseEngine @connectSqlDscDatabaseEngineParameters
-        }
-
-        if ($PSCmdlet.ParameterSetName -eq 'ByServerObject')
-        {
-            $InstanceName = $ServerObject.InstanceName
+            try
+            {
+                $ServerObject = Connect-SqlDscDatabaseEngine @connectSqlDscDatabaseEngineParameters
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
         $redactedQuery = $Query
 
         if ($PSBoundParameters.ContainsKey('RedactText'))
         {
-            $redactedQuery = ConvertTo-RedactedText -Text $Query -RedactPhrase $RedactText
+            try
+            {
+                $redactedQuery = ConvertTo-RedactedText -Text $Query -RedactPhrase $RedactText -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
     }
 
@@ -210,27 +218,27 @@ function Invoke-SqlDscQuery
     {
         $result = $null
 
-        $verboseDescriptionMessage = $script:localizedData.Query_Invoke_ShouldProcessVerboseDescription -f $InstanceName
-        $verboseWarningMessage = $script:localizedData.Query_Invoke_ShouldProcessVerboseWarning -f $InstanceName
+        if ($PSCmdlet.ParameterSetName -eq 'ByServerObject')
+        {
+            $InstanceName = $ServerObject.InstanceName
+        }
+
+        $descriptionMessage = $script:localizedData.Query_Invoke_ShouldProcessVerboseDescription -f $InstanceName
+        $confirmationMessage = $script:localizedData.Query_Invoke_ShouldProcessVerboseWarning -f $InstanceName
         $captionMessage = $script:localizedData.Query_Invoke_ShouldProcessCaption
 
-        if ($PSCmdlet.ShouldProcess($verboseDescriptionMessage, $verboseWarningMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
             $previousStatementTimeout = $null
 
-            if ($PSCmdlet.ParameterSetName -eq 'ByServerObject')
-            {
-                if ($PSBoundParameters.ContainsKey('StatementTimeout'))
-                {
-                    # Make sure we can return the StatementTimeout before exiting.
-                    $previousStatementTimeout = $ServerObject.ConnectionContext.StatementTimeout
-
-                    $ServerObject.ConnectionContext.StatementTimeout = $StatementTimeout
-                }
-            }
-
             try
             {
+                if ($PSCmdlet.ParameterSetName -eq 'ByServerObject' -and $PSBoundParameters.ContainsKey('StatementTimeout'))
+                {
+                    $previousStatementTimeout = $ServerObject.ConnectionContext.StatementTimeout
+                    $ServerObject.ConnectionContext.StatementTimeout = $StatementTimeout
+                }
+
                 if ($PassThru)
                 {
                     Write-Verbose -Message (
@@ -238,8 +246,6 @@ function Invoke-SqlDscQuery
                     )
 
                     $result = $ServerObject.Databases[$DatabaseName].ExecuteWithResults($Query)
-
-                    return $result
                 }
                 else
                 {
@@ -252,21 +258,28 @@ function Invoke-SqlDscQuery
             }
             catch
             {
-                $writeErrorParameters = @{
-                    Message      = $_.Exception.ToString()
-                    Category     = 'InvalidOperation'
-                    ErrorId      = 'ISDQ0001' # cSpell: disable-line
-                    TargetObject = $DatabaseName
-                }
-
-                Write-Error @writeErrorParameters
+                $errorRecord = New-ErrorRecord -Exception $_.Exception -ErrorId 'ISDQ0001' -ErrorCategory 'InvalidOperation' -TargetObject $DatabaseName
+                $PSCmdlet.WriteError($errorRecord)
+                return
             }
             finally
             {
-                if ($previousStatementTimeout)
+                if ($null -ne $previousStatementTimeout)
                 {
-                    $ServerObject.ConnectionContext.StatementTimeout = $previousStatementTimeout
+                    try
+                    {
+                        $ServerObject.ConnectionContext.StatementTimeout = $previousStatementTimeout
+                    }
+                    catch
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
                 }
+            }
+
+            if ($PassThru)
+            {
+                return $result
             }
         }
     }

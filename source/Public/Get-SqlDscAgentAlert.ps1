@@ -76,7 +76,14 @@ function Get-SqlDscAgentAlert
         {
             'ByName'
             {
-                return Get-AgentAlertObject -ServerObject $ServerObject -Name $Name
+                try
+                {
+                    return Get-AgentAlertObject -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
 
             'All'

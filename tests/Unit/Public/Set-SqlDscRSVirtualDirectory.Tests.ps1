@@ -2,6 +2,20 @@
 param ()
 
 Describe 'Set-SqlDscRSVirtualDirectory' {
+    Context 'When the operating system language lookup fails' {
+        BeforeAll {
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                throw 'Lookup failed'
+            }
+        }
+
+        It 'Should propagate the failure' {
+            $null = { Set-SqlDscRSVirtualDirectory -Configuration $mockConfiguration -Application 'ReportServerWebService' -VirtualDirectory 'ReportServer' -Confirm:$false } |
+                Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
     BeforeAll {
         Mock -CommandName Get-OperatingSystem -MockWith {
             return [PSCustomObject] @{
