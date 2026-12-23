@@ -11,8 +11,20 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
+        It 'Should report the refresh failure and leave the audit unchanged by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockAudit.QueueDelay | Should-BeNull
+        }
+
         It 'Should propagate the failure' {
-            $null = { Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force } |
+            $null = { Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage '*Refresh failed*'
         }
     }
@@ -38,22 +50,105 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
     }
 
     Context 'When changing <Change> fails' -ForEach $alterCases {
-        BeforeAll {
+        BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudit.UserData = 0
+            $mockNextAudit.UserData = 0
+
             foreach ($property in $Current.Keys)
             {
                 $mockAudit.$property = $Current[$property]
             }
 
             $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
-                throw 'Audit update failed'
+                $this.UserData += 1
+                throw [System.InvalidOperationException]::new('Audit update failed')
+            }
+            $mockNextAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.UserData += 1
             }
         }
 
-        It 'Should propagate the update failure' {
-            $null = { Set-SqlDscAudit -AuditObject $mockAudit @Desired -Force } |
-                Should-Throw -ExceptionMessage '*Audit update failed*'
+        It 'Should report the failure and only return the next audit by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0].Name | Should-Be 'Inventory'
+            $result.Continued | Should-BeTrue
+            $mockAudit.UserData | Should-Be 1
+            $mockNextAudit.UserData | Should-Be 1
+        }
+
+        It 'Should stop at the failed alteration with ErrorAction Stop' {
+            $failure = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $continued = $false
+
+            try
+            {
+                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $continued = $true
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $output.Count | Should-Be 0
+            $continued | Should-BeFalse
+            $mockAudit.UserData | Should-Be 1
+            $mockNextAudit.UserData | Should-Be 0
+        }
+    }
+
+    Context 'When an SMO property assignment fails' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockAudit.UserData = 0
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData += 1 }
+        }
+
+        It 'Should report the failed assignment without altering or returning the audit by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockAudit.UserData | Should-Be 0
+        }
+
+        It 'Should propagate the property assignment error with ErrorAction Stop' {
+            $failure = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $continued = $false
+
+            try
+            {
+                Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $continued = $true
+            }
+            catch [System.Management.Automation.SetValueInvocationException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
+            $output.Count | Should-Be 0
+            $continued | Should-BeFalse
+            $mockAudit.UserData | Should-Be 0
         }
     }
 
@@ -66,8 +161,37 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         }
 
         It 'Should propagate the failure' {
-            $null = { Set-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -QueueDelay 1000 -Force } |
+            $null = { Set-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -QueueDelay 1000 -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the named audit is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServerWithoutAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
+            $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value {}
+
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        It 'Should report the missing audit and update the second server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $result.Errors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockAudit
+            $mockAudit.QueueDelay | Should-Be 2000
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName New-SqlDscAudit
         }
     }
 
@@ -606,12 +730,14 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $script:mockMethodAlterCallCount = 0
         }
 
-        It 'Should recreate the audit with the new GUID when AllowAuditGuidChange is specified' {
+        It 'Should recreate the audit with the new GUID without a follow-up alteration' {
             $result = Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -AllowAuditGuidChange -PassThru @mockDefaultParameters
 
             $result | Should-BeTruthy -Because 'PassThru should return the audit object'
             $result.Name | Should-Be 'Log1' -Because 'The audit name should match'
             $result.Guid | Should-Be 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -Because 'The GUID should be set to the new value'
+
+            $mockMethodAlterCallCount | Should-Be 0
 
             # Verify the helper function was called with correct GUID
             Should-Invoke -CommandName ConvertTo-AuditNewParameterSet -Exactly -ParameterFilter {
@@ -674,7 +800,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                     $script:localizedData.Audit_AuditGuidChangeRequiresAllowParameter -f 'Log1'
                 }
 
-                $null = { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters } |
+                $null = { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -900,6 +1026,8 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                     $script:mockMethodAlterCallCount += 1
                 } -PassThru -Force
 
+            $mockNextAuditObject = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerObject, 'Log2')
+
             # Set a different initial GUID
             $script:mockAuditObject.Guid = 'a1111111-1111-1111-1111-111111111111'
 
@@ -913,9 +1041,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
 
             Mock -CommandName Remove-SqlDscAudit
-
-            # Track recursive call to Set-SqlDscAudit
-            $script:setAuditRecursiveCallCount = 0
 
             Mock -CommandName New-SqlDscAudit -MockWith {
                 $newAudit = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Audit' -ArgumentList @(
@@ -938,40 +1063,154 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                 return $newAudit
             }
 
-            $mockDefaultParameters = @{
-                AuditObject = $mockAuditObject
-                Force       = $true
-            }
         }
 
         BeforeEach {
             $script:mockMethodAlterCallCount = 0
-            $script:setAuditRecursiveCallCount = 0
         }
 
-        It 'Should recreate the audit with new GUID and apply other property changes' {
-            $result = Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -AllowAuditGuidChange -QueueDelay 1000 -PassThru @mockDefaultParameters
+        It 'Should recreate both audits with the requested GUID and apply other property changes' {
+            $guid = 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
+            $result = @($mockAuditObject, $mockNextAuditObject) |
+                Set-SqlDscAudit -AuditGuid $guid -AllowAuditGuidChange -QueueDelay 1000 -Force -PassThru
 
             # Verify the helper function was called with correct GUID
             Should-Invoke -CommandName ConvertTo-AuditNewParameterSet -Exactly -ParameterFilter {
                 $AuditGuid -eq 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
-            } -Scope It -Times 1
+            } -Scope It -Times 2
 
             # Verify the audit was removed
-            Should-Invoke -CommandName Remove-SqlDscAudit -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Remove-SqlDscAudit -Exactly -Scope It -Times 2
 
             # Verify the audit was recreated with PassThru and the correct GUID
             Should-Invoke -CommandName New-SqlDscAudit -Exactly -ParameterFilter {
                 $PassThru.IsPresent -and $AuditGuid -eq 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
-            } -Scope It -Times 1
+            } -Scope It -Times 2
 
-            # The result should not be null
-            $result | Should-BeTruthy
-            $result.Name | Should-Be 'Log1'
+            $result.Count | Should-Be 2
+            $result[0].Name | Should-Be 'Log1'
+            $result[1].Name | Should-Be 'Log2'
+            $result[0].QueueDelay | Should-Be 1000
+            $result[1].QueueDelay | Should-Be 1000
+            $result[0].Guid | Should-Be $guid
+            $result[1].Guid | Should-Be $guid
+            $mockMethodAlterCallCount | Should-Be 2
+        }
+    }
 
-            # The QueueDelay should be set (via recursive call to Set-SqlDscAudit)
-            $result.QueueDelay | Should-Be 1000
-            $result.Guid | Should-Be 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -Because 'The GUID should be set to the new value'
+    BeforeDiscovery {
+        $replacementFailures = @(
+            @{ FailureStage = 'conversion'; ExpectedRemovalCalls = 0; ExpectedCreationCalls = 1 }
+            @{ FailureStage = 'removal'; ExpectedRemovalCalls = 1; ExpectedCreationCalls = 1 }
+            @{ FailureStage = 'creation'; ExpectedRemovalCalls = 1; ExpectedCreationCalls = 2 }
+        )
+    }
+
+    Context 'When GUID replacement fails during <FailureStage>' -ForEach $replacementFailures {
+        BeforeAll {
+            Mock -CommandName ConvertTo-AuditNewParameterSet -MockWith {
+                if ($AuditObject.UserData.FailureStage -eq 'conversion')
+                {
+                    throw [System.InvalidOperationException]::new('Audit conversion failed')
+                }
+
+                return @{
+                    ServerObject = $AuditObject.Parent
+                    Name         = $AuditObject.Name
+                    LogType      = 'ApplicationLog'
+                    AuditGuid    = $AuditGuid
+                }
+            }
+
+            Mock -CommandName New-SqlDscAudit -MockWith {
+                if ($ServerObject.FailCreation -and $Name -eq 'Sales')
+                {
+                    throw [System.InvalidOperationException]::new('Audit creation failed')
+                }
+
+                $createdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($ServerObject, $Name)
+                $createdAudit.Guid = $AuditGuid
+                $createdAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value {}
+                return $createdAudit
+            }
+        }
+
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer | Add-Member -NotePropertyName FailCreation -NotePropertyValue ($FailureStage -eq 'creation')
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudit.UserData = @{ FailureStage = $FailureStage; RemovalCalls = 0 }
+            $mockNextAudit.UserData = @{ FailureStage = ''; RemovalCalls = 0 }
+
+            foreach ($audit in @($mockAudit, $mockNextAudit))
+            {
+                $audit | Add-Member -MemberType ScriptMethod -Name DropIfExists -Value {
+                    $this.UserData.RemovalCalls += 1
+
+                    if ($this.UserData.FailureStage -eq 'removal')
+                    {
+                        throw [System.InvalidOperationException]::new('Audit removal failed')
+                    }
+                }
+            }
+
+            $replacementParameters = @{
+                AuditGuid            = 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
+                AllowAuditGuidChange = $true
+                QueueDelay           = 2000
+                Force                = $true
+                PassThru             = $true
+            }
+        }
+
+        It 'Should report the failure and only return the next replacement by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
+            $result.Output.Count | Should-Be 1
+            $result.Output[0].Name | Should-Be 'Inventory'
+            $result.Output[0].QueueDelay | Should-Be 2000
+            $result.Continued | Should-BeTrue
+            $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
+            $mockNextAudit.UserData.RemovalCalls | Should-Be 1
+            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $ExpectedCreationCalls -Scope It
+        }
+
+        It 'Should stop replacement at the failed operation with ErrorAction Stop' {
+            $failure = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $continued = $false
+
+            try
+            {
+                @($mockAudit, $mockNextAudit) |
+                    Set-SqlDscAudit @replacementParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $continued = $true
+            }
+            catch [System.InvalidOperationException], [System.Management.Automation.MethodInvocationException]
+            {
+                $failure = $_
+            }
+
+            $failure.Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
+            $output.Count | Should-Be 0
+            $continued | Should-BeFalse
+            $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
+            $mockNextAudit.UserData.RemovalCalls | Should-Be 0
+
+            if ($FailureStage -eq 'creation')
+            {
+                Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName New-SqlDscAudit
+            }
         }
     }
 

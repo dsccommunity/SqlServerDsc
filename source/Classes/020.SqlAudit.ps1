@@ -359,13 +359,16 @@ class SqlAudit : SqlResourceBase
 
         try
         {
-            # A missing audit leaves Name unset so the base class reports Absent.
             $auditObject = $serverObject |
-                Get-SqlDscAudit -Name $properties.Name -ErrorAction 'SilentlyContinue'
+                Get-SqlDscAudit -Name $properties.Name -ErrorAction 'Stop'
         }
         catch
         {
-            New-InvalidOperationException -Message $evaluationMessage -ErrorRecord $_
+            # A confirmed missing audit leaves Name unset so the base class reports Absent.
+            if ($_.FullyQualifiedErrorId -ne 'GSDA0001,Get-SqlDscAudit')
+            {
+                New-InvalidOperationException -Message $evaluationMessage -ErrorRecord $_
+            }
         }
 
         if ($auditObject)

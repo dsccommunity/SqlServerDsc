@@ -535,6 +535,34 @@ Describe 'SqlAudit\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlAudit\GetCurrentState()' -Tag 'GetCurrentState' {
+    Context 'When discovery reports a non-terminating read error' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                # Pester does not apply the mocked command's error action to Write-Error.
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Audit discovery failed' -ErrorId 'AuditDiscoveryFailed' -Category 'ReadError'
+            }
+        }
+
+        It 'Should report the localized discovery error with its cause' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAudit] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $expectedMessage = $mockResource.localizedData.EvaluateServerAudit -f 'Sales', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales'; InstanceName = 'NamedInstance' }) } |
+                    Should-Throw -ExceptionMessage ('*{0}*Audit discovery failed*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
+            }
+        }
+    }
+
     Context 'When audit is missing in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -821,30 +849,42 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
             @{
                 Dependency = 'Remove-SqlDscAudit'
                 Changes    = @{ Ensure = 'Absent' }
+                MessageKey = 'Audit_Remove_ShouldProcessVerboseDescription'
             }
             @{
                 Dependency = 'Get-SqlDscAudit'
                 Changes    = @{ Enabled = $true }
+                MessageKey = 'EvaluateServerAudit'
             }
             @{
                 Dependency = 'Set-SqlDscAudit'
-                Changes    = @{ QueueDelay = 2000 }
+                Changes    = @{ QueueDelay = 2000; Enabled = $true }
+                MessageKey = 'Audit_Update_ShouldProcessVerboseDescription'
+            }
+            @{
+                Dependency = 'Set-SqlDscAudit'
+                Changes    = @{ QueueDelay = 2000; Enabled = $false }
+                MessageKey = 'Audit_Update_ShouldProcessVerboseDescription'
             }
             @{
                 Dependency = 'Enable-SqlDscAudit'
                 Changes    = @{ Enabled = $true }
+                MessageKey = 'Audit_Enable_ShouldProcessVerboseDescription'
             }
             @{
                 Dependency = 'Disable-SqlDscAudit'
                 Changes    = @{ Enabled = $false }
+                MessageKey = 'Audit_Disable_ShouldProcessVerboseDescription'
             }
             @{
                 Dependency = 'New-SqlDscAudit'
-                Changes    = @{ Ensure = 'Present' }
+                Changes    = @{ Ensure = 'Present'; Enabled = $true }
+                MessageKey = 'Audit_Add_ShouldProcessVerboseDescription'
             }
             @{
                 Dependency = 'Get-DscProperty'
-                Changes    = @{ Ensure = 'Present' }
+                Changes    = @{ Ensure = 'Present'; Enabled = $true }
+                MessageKey = 'EvaluateServerAudit'
             }
         )
     }
@@ -865,8 +905,12 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
                 Mock -CommandName Set-SqlDscAudit
             }
 
+            Mock -CommandName Enable-SqlDscAudit
+            Mock -CommandName Disable-SqlDscAudit
             Mock -CommandName $Dependency -MockWith {
-                throw 'Operation failed'
+                # Pester does not apply the mocked command's error action to Write-Error.
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Operation failed' -ErrorId 'AuditOperationFailed'
             }
         }
 
@@ -881,9 +925,33 @@ Describe 'SqlAudit\Modify()' -Tag 'Modify' {
                 }
                 $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
+                if ($MessageKey -eq 'EvaluateServerAudit')
+                {
+                    $messageTemplate = $mockResource.localizedData[$MessageKey]
+                }
+                else
+                {
+                    $messageTemplate = $script:localizedData[$MessageKey]
+                }
+
+                $expectedMessage = $messageTemplate -f 'Sales', 'NamedInstance'
+
                 Set-StrictMode -Version 1.0
-                $null = { $mockResource.Modify($Changes) } |
-                    Should-Throw -ExceptionMessage '*Operation failed*'
+                $failure = { $mockResource.Modify($Changes) } |
+                    Should-Throw -ExceptionMessage ('*{0}*Operation failed*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
+            }
+
+            if ($Dependency -ne 'Enable-SqlDscAudit')
+            {
+                Should-NotInvoke -CommandName Enable-SqlDscAudit
+            }
+
+            if ($Dependency -ne 'Disable-SqlDscAudit')
+            {
+                Should-NotInvoke -CommandName Disable-SqlDscAudit
             }
         }
     }
