@@ -99,7 +99,9 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
 
         It 'Should report the localized collection error' {
             $mockComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
-            $expectedError = InModuleScope -ScriptBlock { $script:localizedData.ManagedComputerInstance_InstancesUnavailable }
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.Get_SqlDscManagedComputerInstance_InstancesUnavailable
+            }
 
             $records = @($mockComputer | Get-SqlDscManagedComputerInstance -InstanceName 'MSSQLSERVER' -ErrorAction 'Continue' 2>&1)
 

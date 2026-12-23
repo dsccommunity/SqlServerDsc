@@ -129,8 +129,9 @@ function Get-SqlDscManagedComputerInstance
 
             if ($null -eq $serverInstances)
             {
+                $message = $script:localizedData.Get_SqlDscManagedComputerInstance_InstancesUnavailable
                 $errorParameters = @{
-                    Exception     = New-InvalidOperationException -Message $script:localizedData.ManagedComputerInstance_InstancesUnavailable -PassThru
+                    Exception     = New-InvalidOperationException -Message $message -PassThru
                     ErrorId       = 'GSDMCI0001'
                     ErrorCategory = 'InvalidResult'
                     TargetObject  = $ManagedComputerObject

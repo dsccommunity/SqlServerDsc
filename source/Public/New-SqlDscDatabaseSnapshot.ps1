@@ -252,7 +252,8 @@ function New-SqlDscDatabaseSnapshot
 
                     if ($null -eq $sourceFiles)
                     {
-                        $errorMessage = $script:localizedData.DatabaseSnapshot_SourceFilesMissing -f $DatabaseName, $sourceFileGroupName
+                        $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFilesMissing -f
+                            $DatabaseName, $sourceFileGroupName
                         $errorParameters = @{
                             Exception     = New-Exception -Message $errorMessage
                             ErrorId       = 'NSDS0004'
@@ -274,7 +275,8 @@ function New-SqlDscDatabaseSnapshot
 
                         if ([System.String]::IsNullOrEmpty($sourceFileName))
                         {
-                            $errorMessage = $script:localizedData.DatabaseSnapshot_SourceFileNameMissing -f $DatabaseName, $sourceFileLogicalName
+                            $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFileNameMissing -f
+                                $DatabaseName, $sourceFileLogicalName
                             $errorParameters = @{
                                 Exception     = New-Exception -Message $errorMessage
                                 ErrorId       = 'NSDS0005'
@@ -315,7 +317,7 @@ function New-SqlDscDatabaseSnapshot
 
             if ($generatedFileGroups.Count -eq 0)
             {
-                $errorMessage = $script:localizedData.DatabaseSnapshot_SourceFileGroupsMissing -f $DatabaseName
+                $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFileGroupsMissing -f $DatabaseName
                 $errorParameters = @{
                     Exception     = New-Exception -Message $errorMessage
                     ErrorId       = 'NSDS0003'

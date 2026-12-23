@@ -236,7 +236,7 @@ function Save-SqlDscSqlServerMediaFile
 
             if ($null -eq $exitCode -or $exitCode -ne 0)
             {
-                $message = $script:localizedData.SetupAction_SetupExitMessage -f $exitCode
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_DownloaderExitFailed -f $exitCode
                 $exception = New-Exception -Message $message
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0003' -ErrorCategory 'InvalidResult' -TargetObject $downloadPath
                 $PSCmdlet.ThrowTerminatingError($errorRecord)
@@ -249,7 +249,8 @@ function Save-SqlDscSqlServerMediaFile
 
             if ($isoFiles.Count -eq 0)
             {
-                $message = $script:localizedData.SqlServerMediaFile_Save_NoIsoFoundAfterDownload -f $stagingDirectory.FullName
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload -f
+                    $stagingDirectory.FullName
                 $exception = [System.IO.FileNotFoundException]::new($message, "$($stagingDirectory.FullName)/*.iso")
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0004' -ErrorCategory 'ObjectNotFound' -TargetObject $DestinationPath
                 $PSCmdlet.ThrowTerminatingError($errorRecord)
@@ -295,7 +296,7 @@ function Save-SqlDscSqlServerMediaFile
                 }
                 else
                 {
-                    $message = $script:localizedData.SqlServerMediaFile_Save_CleanupFailed -f
+                    $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_CleanupFailed -f
                         $operationError, $stagingDirectory.FullName, $_
                     $details = [System.Management.Automation.ErrorDetails]::new($message)
 

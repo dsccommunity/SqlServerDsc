@@ -195,7 +195,7 @@ function Restore-SqlDscRSEncryptionKey
                         }
                         else
                         {
-                            $errorMessage = $script:localizedData.RSEncryptionKey_TemporaryDriveRemovalFailed -f
+                            $errorMessage = $script:localizedData.Remove_RSEncryptionKeyTemporaryDrive_Failed -f
                                 $errorMessage, $operationError, $DriveName, $_
                         }
                     }

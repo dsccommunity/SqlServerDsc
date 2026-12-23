@@ -153,6 +153,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                 MockFailure = 'ExitCode'
                 Cleanup     = $true
                 ErrorId     = 'SSDSSM0003'
+                ExitCode    = 1
                 Skipped     = @('Get-ChildItem', 'Move-Item', 'Get-Item')
             }
             @{
@@ -160,6 +161,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                 MockFailure = 'MissingProcess'
                 Cleanup     = $true
                 ErrorId     = 'SSDSSM0003'
+                ExitCode    = $null
                 Skipped     = @('Get-ChildItem', 'Move-Item', 'Get-Item')
             }
             @{
@@ -246,9 +248,22 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             {
                 $mediaError.FullyQualifiedErrorId | Should-Be "$ErrorId,Save-SqlDscSqlServerMediaFile"
 
-                if ($ErrorId -eq 'SSDSSM0004')
+                if ($ErrorId -eq 'SSDSSM0003')
                 {
-                    $message = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_NoIsoFoundAfterDownload }
+                    $message = InModuleScope -ScriptBlock {
+                        $script:localizedData.Save_SqlDscSqlServerMediaFile_DownloaderExitFailed
+                    }
+                    [System.String]::IsNullOrEmpty($message) | Should-BeFalse
+                    $mediaError.Exception.Message | Should-Be ($message -f $ExitCode)
+                    $mediaError.CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
+                    $mediaError.TargetObject | Should-Be $mockDownloader
+                    Should-Invoke -CommandName Start-Process -Exactly -Times 1 -Scope It
+                }
+                elseif ($ErrorId -eq 'SSDSSM0004')
+                {
+                    $message = InModuleScope -ScriptBlock {
+                        $script:localizedData.Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload
+                    }
                     $mediaError.Exception | Should-HaveType ([System.IO.FileNotFoundException])
                     [System.String]::IsNullOrEmpty($message) | Should-BeFalse
                     $mediaError.Exception.Message | Should-Be ($message -f $mockStagingPath)
@@ -262,7 +277,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
 
             if ($MockFailure -eq 'DownloadAndCleanup')
             {
-                $cleanupMessage = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_CleanupFailed }
+                $cleanupMessage = InModuleScope -ScriptBlock {
+                    $script:localizedData.Save_SqlDscSqlServerMediaFile_CleanupFailed
+                }
                 $mediaError.ErrorDetails.Message | Should-Be ($cleanupMessage -f $mockMediaError.Message, $mockStagingPath, $mockCleanupError.Message)
             }
 
@@ -306,7 +323,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
 
             if ($CleanupFails)
             {
-                $cleanupMessage = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_CleanupFailed }
+                $cleanupMessage = InModuleScope -ScriptBlock {
+                    $script:localizedData.Save_SqlDscSqlServerMediaFile_CleanupFailed
+                }
                 $result[0].ErrorDetails.Message | Should-Be ($cleanupMessage -f $message, $mockStagingPath, $mockCleanupError.Message)
             }
 

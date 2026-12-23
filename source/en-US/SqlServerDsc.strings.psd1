@@ -177,7 +177,7 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetSpecificInstance = Getting specific server instance '{0}'.
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
-    ManagedComputerInstance_InstancesUnavailable = Could not get the server instance collection from the managed computer. (GSDMCI0001)
+    Get_SqlDscManagedComputerInstance_InstancesUnavailable = Could not get the server instance collection from the managed computer. (GSDMCI0001)
 
     ## StartupLogRegistry
     StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
@@ -286,11 +286,12 @@ ConvertFrom-StringData @'
     SqlServerMediaFile_Save_ShouldProcessVerboseWarning = Are you sure you want to replace existing file '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     SqlServerMediaFile_Save_ShouldProcessCaption = Replace existing file
-    SqlServerMediaFile_Save_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
+    Save_SqlDscSqlServerMediaFile_DownloaderExitFailed = The SQL Server media downloader did not complete successfully. Exit code: '{0}'. (SSDSSM0003)
+    Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
     SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use.
     SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media from '{0}'.
     SqlServerMediaFile_Save_IsExecutable = Downloaded an executable file. Using the executable to download the media file.
-    SqlServerMediaFile_Save_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2}
+    Save_SqlDscSqlServerMediaFile_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2} (SSDSSM0005)
     SqlServerMediaFile_Save_RenamingFile = Renaming the downloaded file from '{0}' to '{1}'.
 
     ## Get-SqlDscInstalledInstance
@@ -529,9 +530,9 @@ ConvertFrom-StringData @'
     ## New-SqlDscDatabaseSnapshot
     DatabaseSnapshot_Create = Creating database snapshot '{0}' from source database '{1}' on instance '{2}'. (NSDS0002)
     DatabaseSnapshot_EditionNotSupported = Database snapshots are not supported on SQL Server instance '{0}' with edition '{1}'. Snapshots are only supported in Enterprise, Developer, and Evaluation editions. (NSDS0001)
-    DatabaseSnapshot_SourceFileGroupsMissing = No file groups were returned for source database '{0}'. (NSDS0003)
-    DatabaseSnapshot_SourceFilesMissing = No file collection was returned for file group '{1}' in source database '{0}'. (NSDS0004)
-    DatabaseSnapshot_SourceFileNameMissing = The physical file name for data file '{1}' in source database '{0}' is missing. (NSDS0005)
+    New_SqlDscDatabaseSnapshot_SourceFileGroupsMissing = No file groups were returned for source database '{0}'. (NSDS0003)
+    New_SqlDscDatabaseSnapshot_SourceFilesMissing = No file collection was returned for file group '{1}' in source database '{0}'. (NSDS0004)
+    New_SqlDscDatabaseSnapshot_SourceFileNameMissing = The physical file name for data file '{1}' in source database '{0}' is missing. (NSDS0005)
 
     ## New-SqlDscFileGroup
     FileGroup_Create_ShouldProcessDescription = Creating the filegroup '{0}' for database '{1}' on instance '{2}'. (NSDFG0001)
@@ -951,7 +952,7 @@ ConvertFrom-StringData @'
     Set_SqlDscRSSslCertificateBinding_AlreadyExists = SSL certificate binding '{0}' for application '{1}' already exists on Reporting Services instance '{2}'.
 
     ## Reporting Services encryption key commands
-    RSEncryptionKey_TemporaryDriveRemovalFailed = {0} {1} Removal of temporary drive '{2}' also failed. {3}
+    Remove_RSEncryptionKeyTemporaryDrive_Failed = {0} {1} Removal of temporary drive '{2}' also failed. {3} (RRSEKTD0001)
 
     ## Backup-SqlDscRSEncryptionKey
     Backup_SqlDscRSEncryptionKey_BackingUp = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
