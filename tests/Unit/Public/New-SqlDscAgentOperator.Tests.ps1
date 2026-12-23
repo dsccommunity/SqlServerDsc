@@ -2,17 +2,56 @@
 param ()
 
 Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
-    Context 'When Assert-BoundParameter fails' {
+    Context 'When no settable property is specified' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Mock -CommandName Assert-BoundParameter -MockWith {
-                throw 'Lookup failed'
+            $mockServer.JobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
+            $operatorParameters = @{
+                Name     = 'Sales'
+                Force    = $true
+                PassThru = $true
+                Refresh  = $true
             }
+
+            Mock -CommandName Get-AgentOperatorObject
         }
 
-        It 'Should propagate the failure' {
-            $null = { New-SqlDscAgentOperator -ServerObject $mockServer -Name 'Sales' -EmailAddress 'alerts@example.com' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should reject the pipeline before looking up or creating an operator' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockServer, $mockServer) | New-SqlDscAgentOperator @operatorParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
+            $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0052)*'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Get-AgentOperatorObject
+            $mockServer.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
+        }
+
+        It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
+            $operatorError = $null
+            $operatorOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                @($mockServer, $mockServer) | New-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $operatorOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.ArgumentException]
+            {
+                $operatorError = $_
+            }
+
+            $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
+            $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
+            $operatorOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+            Should-NotInvoke -CommandName Get-AgentOperatorObject
+            $mockServer.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
         }
     }
 
@@ -157,8 +196,8 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
                 }
                 @{
                     PropertyName = 'SaturdayPagerStartTime'
-                    PropertyValue = [System.TimeSpan]::new(8, 0, 0)
-                    Parameters = @{ SaturdayPagerStartTime = [System.TimeSpan]::new(8, 0, 0) }
+                    PropertyValue = [System.TimeSpan]::Zero
+                    Parameters = @{ SaturdayPagerStartTime = [System.TimeSpan]::Zero }
                 }
                 @{
                     PropertyName = 'SundayPagerEndTime'

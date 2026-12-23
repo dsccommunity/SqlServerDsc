@@ -16,17 +16,68 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
         }
     }
 
-    Context 'When Assert-BoundParameter fails' {
+    Context 'When Severity and MessageId are both specified' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Mock -CommandName Assert-BoundParameter -MockWith {
-                throw 'Lookup failed'
+            $mockServer.JobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
+            $alertParameters = @{
+                Name      = 'Sales'
+                Severity  = 12
+                MessageId = 50001
+                Force     = $true
+                PassThru  = $true
             }
+
+            Mock -CommandName Get-AgentAlertObject
         }
 
-        It 'Should propagate the failure' {
-            $null = { New-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Severity 16 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should reject the pipeline before looking up or creating an alert' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockServer, $mockServer) | New-SqlDscAgentAlert @alertParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
+            $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0010)*'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Get-AgentAlertObject
+            $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
+        }
+
+        It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
+            $alertError = $null
+            $alertOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                @($mockServer, $mockServer) | New-SqlDscAgentAlert @alertParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $alertOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.ArgumentException]
+            {
+                $alertError = $_
+            }
+
+            $alertError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
+            $alertError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
+            $alertOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+            Should-NotInvoke -CommandName Get-AgentAlertObject
+            $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
+        }
+
+        It 'Should reject invalid arguments before receiving pipeline input' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { @() | New-SqlDscAgentAlert @alertParameters }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Get-AgentAlertObject
+            $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
         }
     }
 
@@ -111,22 +162,19 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
 
             # Mock the private functions
             Mock -CommandName 'Test-SqlDscIsAgentAlert' -MockWith { return $false }
-            Mock -CommandName 'Assert-BoundParameter'
         }
 
         Context 'When using basic parameters' {
             It 'Should create alert with severity successfully' {
                 $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16
 
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1
+                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1 -Scope It
             }
 
             It 'Should create alert with message ID successfully' {
                 $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert' -MessageId 50001
 
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1
+                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1 -Scope It
             }
         }
 
@@ -147,31 +195,25 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             }
         }
 
+        BeforeDiscovery {
+            $alertBoundaryValues = @(
+                @{ PropertyName = 'Severity'; PropertyValue = 0 }
+                @{ PropertyName = 'Severity'; PropertyValue = 25 }
+                @{ PropertyName = 'MessageId'; PropertyValue = 0 }
+                @{ PropertyName = 'MessageId'; PropertyValue = 2147483647 }
+            )
+        }
+
         Context 'When using boundary values' {
-            It 'Should create alert with boundary severity values' {
-                # Test minimum value (0) - should complete without errors
-                $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert1' -Severity 0
+            It 'Should create one alert with <PropertyName> set to <PropertyValue>' -ForEach $alertBoundaryValues {
+                $script:mockJobServer.MockAlertMethodCreateCalled = 0
+                $alertProperties = @{ $PropertyName = $PropertyValue }
 
-                # Test maximum value (25) - should complete without errors
-                $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert2' -Severity 25
+                $result = @($script:mockServerObject | New-SqlDscAgentAlert -Name 'Sales' @alertProperties -Force -PassThru)
 
-                # Verify that Test-SqlDscIsAgentAlert was called for each alert creation to check existence
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 2
-                # Verify that Assert-BoundParameter was called for each alert creation
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 2
-            }
-
-            It 'Should create alert with boundary message ID values' {
-                # Test minimum value (0) - should complete without errors
-                $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert3' -MessageId 0
-
-                # Test maximum value (2147483647) - should complete without errors
-                $null = New-SqlDscAgentAlert -ServerObject $script:mockServerObject -Name 'TestAlert4' -MessageId 2147483647
-
-                # Verify that Test-SqlDscIsAgentAlert was called for each alert creation to check existence
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 2
-                # Verify that Assert-BoundParameter was called for each alert creation
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 2
+                $result.Count | Should-Be 1
+                $result[0].$PropertyName | Should-Be $PropertyValue
+                $script:mockJobServer.MockAlertMethodCreateCalled | Should-Be 1
             }
         }
 
@@ -180,16 +222,14 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
                 $result = $script:mockServerObject | New-SqlDscAgentAlert -Name 'PipelineAlert1' -Severity 16
 
                 $result | Should-BeFalsy
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1
+                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1 -Scope It
             }
 
             It 'Should create alert with message ID using pipeline input' {
                 $result = $script:mockServerObject | New-SqlDscAgentAlert -Name 'PipelineAlert2' -MessageId 50001
 
                 $result | Should-BeFalsy
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1
+                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1 -Scope It
             }
 
             It 'Should create alert with PassThru using pipeline input' {
@@ -205,8 +245,7 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
                 $result = $script:mockServerObject | New-SqlDscAgentAlert -Name 'PipelineAlert4' -Severity 16 -Force
 
                 $result | Should-BeFalsy
-                Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1
-                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1
+                Should-Invoke -CommandName 'Test-SqlDscIsAgentAlert' -Exactly -Times 1 -Scope It
             }
 
             It 'Should create alert with Force and PassThru using pipeline input' {
@@ -238,7 +277,6 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             $script:mockServerObject.JobServer = $script:mockJobServer
 
             Mock -CommandName 'Test-SqlDscIsAgentAlert' -MockWith { return $true }
-            Mock -CommandName 'Assert-BoundParameter'
         }
 
         It 'Should throw error' {
@@ -264,7 +302,6 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             $script:mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::CreateTypeInstance()
 
             Mock -CommandName 'Test-SqlDscIsAgentAlert' -MockWith { return $false }
-            Mock -CommandName 'Assert-BoundParameter'
         }
 
         It 'Should not create alert' {

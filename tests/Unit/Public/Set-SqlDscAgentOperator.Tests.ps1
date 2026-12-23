@@ -54,41 +54,87 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         }
     }
 
-    Context 'When parameter validation is performed' {
-        It 'Should throw when no settable parameters are provided' {
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    BeforeDiscovery {
+        $operatorInputs = @(
+            @{ InputDescription = 'operator name'; FindByName = $true }
+            @{ InputDescription = 'operator object'; FindByName = $false }
+        )
+    }
 
-            $null = { Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -Force } | Should-Throw -ExceptionMessage '*At least one*'
+    Context 'When validating operator updates by <InputDescription>' -ForEach $operatorInputs {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockJobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
+            $mockServer.JobServer = $mockJobServer
+            $mockJobServer.Parent = $mockServer
+            $mockJobServer.Operators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
+            $mockOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockJobServer, 'Sales')
+
+            $operatorParameters = @{ Force = $true }
+
+            if ($FindByName)
+            {
+                $inputObject = $mockServer
+                $operatorParameters.Name = 'Sales'
+            }
+            else
+            {
+                $inputObject = $mockOperator
+            }
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith { return $mockOperator }
         }
 
-        It 'Should successfully execute when at least one settable parameter is provided' {
-            # Create proper mock structure
-            $mockOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::CreateTypeInstance()
-            $mockOperator.Name = 'TestOperator'
-            $mockOperator.EmailAddress = 'old@contoso.com'
+        Context 'When no settable property is specified' {
+            It 'Should reject the pipeline before looking up or altering an operator' {
+                $result = Invoke-DefaultErrorAction -ScriptBlock {
+                    @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters
+                }
 
-            $mockOperatorCollection = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
-            $mockOperatorCollection.Add($mockOperator)
-            $mockOperatorCollection | Add-Member -MemberType ScriptMethod -Name 'Refresh' -Value { } -Force
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
+                $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0052)*'
+                $result.Output.Count | Should-Be 0
+                $result.Continued | Should-BeTrue
+                Should-NotInvoke -CommandName Get-AgentOperatorObject
+                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            }
 
-            $mockJobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
-            $mockJobServer.Operators = $mockOperatorCollection
+            It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
+                $operatorError = $null
+                $operatorOutput = [System.Collections.Generic.List[object]]::new()
+                $callerContinued = $false
 
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServerObject.JobServer = $mockJobServer
-            $mockServerObject.InstanceName = 'TestInstance'
+                try
+                {
+                    @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $operatorOutput.Add($_) }
+                    $callerContinued = $true
+                }
+                catch [System.ArgumentException]
+                {
+                    $operatorError = $_
+                }
 
-            $mockMethodAlterCallCount = 0
-            $mockOperator | Add-Member -MemberType ScriptMethod -Name 'Alter' -Value {
-                $mockMethodAlterCallCount++
-            } -Force
+                $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
+                $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
+                $operatorOutput.Count | Should-Be 0
+                $callerContinued | Should-BeFalse
+                Should-NotInvoke -CommandName Get-AgentOperatorObject
+                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            }
+        }
 
-            Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -EmailAddress 'test@contoso.com' -WhatIf
+        Context 'When the only settable property has a zero value' {
+            It 'Should apply a zero start time and alter the operator once' {
+                $mockOperator.WeekdayPagerStartTime = [System.TimeSpan]::FromHours(9)
 
-            # Verify that WhatIf prevents Alter from being called
-            $mockMethodAlterCallCount | Should-Be 0
-            # Verify that the operator object is found and accessible
-            $mockOperator.Name | Should-Be 'TestOperator'
+                $result = @($inputObject | Set-SqlDscAgentOperator @operatorParameters -WeekdayPagerStartTime ([System.TimeSpan]::Zero))
+
+                $result.Count | Should-Be 0
+                $mockOperator.WeekdayPagerStartTime | Should-Be ([System.TimeSpan]::Zero)
+                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            }
         }
     }
 

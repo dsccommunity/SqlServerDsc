@@ -2651,6 +2651,8 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Microsoft.SqlServer.Management.Smo.Server Parent { get; set; }
 
         // Mock property counters for tracking method calls
+        public System.Int32 MockAlertMethodCreateCalled { get; set; }
+        public System.Int32 MockAlertMethodAlterCalled { get; set; }
         public System.Int32 MockOperatorMethodCreateCalled { get; set; }
         public System.Int32 MockOperatorMethodDropCalled { get; set; }
         public System.Int32 MockOperatorMethodAlterCalled { get; set; }
@@ -2716,6 +2718,7 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Alert() { }
         public Alert(Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer, System.String name)
         {
+            this.Parent = jobServer;
             this.Name = name;
         }
 
@@ -2742,9 +2745,21 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Microsoft.SqlServer.Management.Smo.Agent.JobServer Parent { get; set; }
 
         // Method
-        public void Create() { }
+        public void Create()
+        {
+            if (this.Parent != null)
+            {
+                this.Parent.MockAlertMethodCreateCalled++;
+            }
+        }
         public void Drop() { }
-        public void Alter() { }
+        public void Alter()
+        {
+            if (this.Parent != null)
+            {
+                this.Parent.MockAlertMethodAlterCalled++;
+            }
+        }
 
         // Fabricated constructor
         private Alert(Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer, System.String name, System.Boolean dummyParam) { }
