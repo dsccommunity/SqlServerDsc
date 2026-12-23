@@ -42,8 +42,17 @@ function Invoke-DefaultErrorAction
         $wrapper = {
             param ($CommandToTest, $CallerState)
 
-            $ErrorActionPreference = 'Continue'
-            & $CommandToTest
+            # A script-terminating failure must also stop the wrapper.
+            $ErrorActionPreference = 'Stop'
+
+            # The script block can belong to a different session state. Set
+            # the preference in its local scope, even if the CI host uses Stop.
+            $preference = [System.Management.Automation.PSVariable]::new(
+                'ErrorActionPreference',
+                [System.Management.Automation.ActionPreference]::Continue
+            )
+
+            $CommandToTest.InvokeWithContext(@{}, @($preference))
             $CallerState.Continued = $true
         }
 
