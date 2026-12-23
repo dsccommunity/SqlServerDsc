@@ -15,6 +15,83 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
         }
     }
 
+    BeforeDiscovery {
+        $lookupCases = @(
+            @{
+                Lookup = 'collection getter'
+                InstanceParameters = @{ InstanceName = 'MSSQLSERVER' }
+                ExpectedFailedLookups = 0
+            }
+            @{ Lookup = 'collection getter for all instances'; InstanceParameters = @{}; ExpectedFailedLookups = 0 }
+            @{
+                Lookup = 'collection indexer'
+                InstanceParameters = @{ InstanceName = 'MSSQLSERVER' }
+                ExpectedFailedLookups = 1
+            }
+        )
+    }
+
+    Context 'When the <Lookup> fails' -ForEach $lookupCases {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer -MockWith { return $mockFailingComputer }
+        }
+
+        BeforeEach {
+            $mockException = [System.InvalidOperationException]::new('Server instance lookup failed.')
+            $mockFailingCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockFailingComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockFailingComputer.ServerInstances = $mockFailingCollection
+
+            if ($ExpectedFailedLookups -eq 1)
+            {
+                $mockFailingCollection.LookupException = $mockException
+            }
+            else
+            {
+                $mockFailingComputer.ServerInstancesException = $mockException
+            }
+
+            $mockHealthyInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockHealthyComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockHealthyComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockHealthyComputer.ServerInstances['MSSQLSERVER'] = $mockHealthyInstance
+        }
+
+        It 'Should report the original error once and return the instance for the next computer' {
+            $mockComputers = @($mockFailingComputer, $mockHealthyComputer)
+
+            $records = @($mockComputers | Get-SqlDscManagedComputerInstance @InstanceParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockHealthyInstance
+            $commandErrors.Count | Should-Be 1
+            [System.Object]::ReferenceEquals($commandErrors[0].Exception.InnerException, $mockException) |
+                Should-BeTrue
+            $mockFailingCollection.LookupCount | Should-Be $ExpectedFailedLookups
+            $mockHealthyComputer.ServerInstances.LookupCount | Should-Be $InstanceParameters.Count
+        }
+
+        It 'Should preserve the underlying exception for a guarded server name lookup' {
+            $caughtError = $null
+            $result = $null
+
+            try
+            {
+                $result = Get-SqlDscManagedComputerInstance -ServerName 'TestServer' @InstanceParameters -ErrorAction 'Stop'
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            $result | Should-BeNull
+            [System.Object]::ReferenceEquals($caughtError.Exception.InnerException, $mockException) | Should-BeTrue
+            $mockFailingCollection.LookupCount | Should-Be $ExpectedFailedLookups
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting instance from server' {
             InModuleScope -ScriptBlock {
@@ -138,8 +215,11 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
             $result | Should-BeTruthy
         }
 
-        It 'Should throw terminating error when instance does not exist using pipeline' {
-            $null = { $mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' } | Should-Throw -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
+        It 'Should report a missing instance error for a managed computer' {
+            $records = @($mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' -ErrorAction 'Continue' 2>&1)
+
+            $records.Count | Should-Be 1
+            $records[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
         }
     }
 

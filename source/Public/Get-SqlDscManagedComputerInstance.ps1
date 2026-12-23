@@ -100,36 +100,87 @@ function Get-SqlDscManagedComputerInstance
             )
         }
 
-        if ($PSBoundParameters.ContainsKey('InstanceName'))
+        $hasInstanceName = $PSBoundParameters.ContainsKey('InstanceName')
+
+        if ($hasInstanceName)
         {
             Write-Verbose -Message (
                 $script:localizedData.ManagedComputerInstance_GetSpecificInstance -f $InstanceName
             )
-
-            $serverInstance = $ManagedComputerObject.ServerInstances[$InstanceName]
-
-            if (-not $serverInstance)
-            {
-                $errorMessage = $script:localizedData.ManagedComputerInstance_InstanceNotFound -f $InstanceName, $ManagedComputerObject.Name
-                $errorParameters = @{
-                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
-                    ErrorId       = 'SqlServerInstanceNotFound'
-                    ErrorCategory = 'ObjectNotFound'
-                    TargetObject  = $InstanceName
-                }
-
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
-            }
-
-            return $serverInstance
         }
         else
         {
             Write-Verbose -Message (
                 $script:localizedData.ManagedComputerInstance_GetAllInstances
             )
-
-            return $ManagedComputerObject.ServerInstances
         }
+
+        $lookupError = $null
+
+        # Call SMO accessors directly so that PowerShell preserves their exceptions.
+        try
+        {
+            $serverInstances = $null
+
+            if ($null -ne $ManagedComputerObject)
+            {
+                $serverInstances = $ManagedComputerObject.get_ServerInstances()
+            }
+
+            if ($null -eq $serverInstances)
+            {
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $script:localizedData.ManagedComputerInstance_InstancesUnavailable -PassThru
+                    ErrorId       = 'SqlServerInstanceCollectionUnavailable'
+                    ErrorCategory = 'InvalidResult'
+                    TargetObject  = $ManagedComputerObject
+                }
+
+                $lookupError = New-ErrorRecord @errorParameters
+            }
+            elseif ($hasInstanceName)
+            {
+                $instanceResults = $serverInstances.get_Item($InstanceName)
+            }
+            else
+            {
+                $instanceResults = @(
+                    foreach ($serverInstance in $serverInstances)
+                    {
+                        $serverInstance
+                    }
+                )
+            }
+        }
+        catch
+        {
+            $lookupError = $_
+        }
+
+        if ($null -eq $lookupError -and $hasInstanceName -and $null -eq $instanceResults)
+        {
+            $errorMessage = $script:localizedData.ManagedComputerInstance_InstanceNotFound -f $InstanceName, $ManagedComputerObject.Name
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'SqlServerInstanceNotFound'
+                ErrorCategory = 'ObjectNotFound'
+                TargetObject  = $InstanceName
+            }
+
+            $lookupError = New-ErrorRecord @errorParameters
+        }
+
+        if ($null -ne $lookupError)
+        {
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($lookupError)
+            }
+
+            $PSCmdlet.WriteError($lookupError)
+            return
+        }
+
+        return $instanceResults
     }
 }

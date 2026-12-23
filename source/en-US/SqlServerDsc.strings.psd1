@@ -177,6 +177,7 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetSpecificInstance = Getting specific server instance '{0}'.
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
+    ManagedComputerInstance_InstancesUnavailable = Could not get the server instance collection from the managed computer. (GSDMCI0001)
 
     ## StartupLogRegistry
     StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)

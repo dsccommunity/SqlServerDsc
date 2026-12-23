@@ -2523,6 +2523,8 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return instances.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
 
         // Collection of instances
         private System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance> instances = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance>(System.StringComparer.OrdinalIgnoreCase);
@@ -2532,6 +2534,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null)
+                {
+                    throw LookupException;
+                }
+
                 if (instances.ContainsKey(name))
                 {
                     return instances[name];
@@ -2615,7 +2623,21 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public Microsoft.SqlServer.Management.Smo.Wmi.WmiConnectionInfo ConnectionSettings { get; set; }
         public Microsoft.SqlServer.Management.Smo.Wmi.ServiceCollection Services { get; set; }
         public Microsoft.SqlServer.Management.Smo.Wmi.ClientProtocolCollection ClientProtocols { get; set; }
-        public Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection ServerInstances { get; set; }
+        private Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection serverInstances;
+        public System.Exception ServerInstancesException { get; set; }
+        public Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection ServerInstances
+        {
+            get
+            {
+                if (ServerInstancesException != null)
+                {
+                    throw ServerInstancesException;
+                }
+
+                return serverInstances;
+            }
+            set { serverInstances = value; }
+        }
         public Microsoft.SqlServer.Management.Smo.Wmi.ServerAliasCollection ServerAliases { get; set; }
         public Microsoft.SqlServer.Management.Sdk.Sfc.Urn Urn { get; set; }
         public System.String Name { get; set; }
