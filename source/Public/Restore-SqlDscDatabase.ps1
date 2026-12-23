@@ -315,7 +315,8 @@ function Restore-SqlDscDatabase
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
         }
@@ -336,7 +337,8 @@ function Restore-SqlDscDatabase
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         if ($existingDatabase -and $RestoreType -eq 'Full' -and -not $ReplaceDatabase.IsPresent)
@@ -350,7 +352,8 @@ function Restore-SqlDscDatabase
                 TargetObject  = $Name
             }
 
-            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return
         }
 
         # Get the localized restore type description for messages
@@ -574,7 +577,7 @@ function Restore-SqlDscDatabase
                     TargetObject  = $Name
                 }
 
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
             }
         }
     }
