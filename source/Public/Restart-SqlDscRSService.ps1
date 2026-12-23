@@ -178,7 +178,9 @@ function Restart-SqlDscRSService
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
         }
 

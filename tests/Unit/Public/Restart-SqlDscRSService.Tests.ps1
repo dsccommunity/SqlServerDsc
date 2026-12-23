@@ -262,6 +262,138 @@ Describe 'Restart-SqlDscRSService' {
         }
     }
 
+    BeforeDiscovery {
+        $restartFailures = @(
+            @{
+                FailedOperation = 'Stop-Service'
+                ExpectedFailedOperations = 'Stop SQLServerReportingServices'
+            }
+            @{
+                FailedOperation = 'Start-Service'
+                ExpectedFailedOperations = 'Stop SQLServerReportingServices, Wait 30, Start SQLServerReportingServices'
+            }
+        )
+    }
+
+    Context 'When <FailedOperation> fails for the main service' -ForEach $restartFailures {
+        BeforeAll {
+            $mockFailedConfiguration = [PSCustomObject] @{ ServiceName = 'SQLServerReportingServices' }
+            $mockHealthyConfiguration = [PSCustomObject] @{ ServiceName = 'PowerBIReportServer' }
+            $mockConfigurations = @($mockFailedConfiguration, $mockHealthyConfiguration)
+            $mockRestartException = [System.InvalidOperationException]::new('Service operation failed')
+            $restartParameters = @{
+                Force    = $true
+                PassThru = $true
+                WaitTime = 30
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return [PSCustomObject] @{
+                    Name              = $Name
+                    DisplayName       = $Name
+                    Status            = 'Running'
+                    DependentServices = @(
+                        [PSCustomObject] @{
+                            Name        = "$Name-RunningDependent"
+                            DisplayName = 'Running dependent service'
+                            Status      = 'Running'
+                        }
+                        [PSCustomObject] @{
+                            Name        = "$Name-StoppedDependent"
+                            DisplayName = 'Stopped dependent service'
+                            Status      = 'Stopped'
+                        }
+                    )
+                }
+            }
+
+            Mock -CommandName Stop-Service -MockWith {
+                $mockOperations.Add("Stop $($InputObject.Name)")
+
+                if ($FailedOperation -eq 'Stop-Service' -and $InputObject.Name -eq $mockFailedConfiguration.ServiceName)
+                {
+                    # The mock body must honor the service command's common parameter.
+                    $errorAction = 'Continue'
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $errorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error -Exception $mockRestartException -ErrorId 'ServiceCommandFailed' -ErrorAction $errorAction
+
+                    return
+                }
+
+                $InputObject.DependentServices[0].Status = 'Stopped'
+            }
+
+            Mock -CommandName Start-Sleep -MockWith {
+                $mockOperations.Add("Wait $Seconds")
+            }
+
+            Mock -CommandName Start-Service -MockWith {
+                $mockOperations.Add("Start $($InputObject.Name)")
+
+                if ($FailedOperation -eq 'Start-Service' -and $InputObject.Name -eq $mockFailedConfiguration.ServiceName)
+                {
+                    $errorAction = 'Continue'
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $errorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error -Exception $mockRestartException -ErrorId 'ServiceCommandFailed' -ErrorAction $errorAction
+                }
+            }
+        }
+
+        BeforeEach {
+            $mockOperations = [System.Collections.Generic.List[string]]::new()
+        }
+
+        It 'Should report the failure and restart the next configuration in the pipeline' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockConfigurations | Restart-SqlDscRSService @restartParameters
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-Be $mockRestartException
+            $result.Errors[0].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-Be $mockHealthyConfiguration
+            $result.Continued | Should-BeTrue
+
+            $expectedOperations = "$ExpectedFailedOperations, Stop PowerBIReportServer, Wait 30, " +
+                'Start PowerBIReportServer, Start PowerBIReportServer-RunningDependent'
+            $mockOperations -join ', ' | Should-Be $expectedOperations
+        }
+
+        It 'Should let a typed catch handle the failure and stop the pipeline with ErrorAction Stop' {
+            $errorRecord = $null
+            $restartOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockConfigurations | Restart-SqlDscRSService @restartParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $restartOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.InvalidOperationException]
+            {
+                $errorRecord = $_
+            }
+
+            $errorRecord.Exception | Should-Be $mockRestartException
+            $errorRecord.FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $restartOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+            $mockOperations -join ', ' | Should-Be $ExpectedFailedOperations
+        }
+    }
+
     Context 'When dependent service is not running' {
         BeforeAll {
             $mockServiceName = 'SQLServerReportingServices'
