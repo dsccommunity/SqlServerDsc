@@ -202,7 +202,7 @@ function Get-SqlDscServerProtocol
             {
                 $errorParameters = @{
                     Exception     = New-InvalidOperationException -Message $script:localizedData.Get_SqlDscServerProtocol_ProtocolsUnavailable -PassThru
-                    ErrorId       = 'SqlServerProtocolCollectionUnavailable'
+                    ErrorId       = 'GSDSP0001'
                     ErrorCategory = 'InvalidResult'
                     TargetObject  = $serverInstance
                 }

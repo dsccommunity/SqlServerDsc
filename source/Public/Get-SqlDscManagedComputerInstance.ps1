@@ -131,7 +131,7 @@ function Get-SqlDscManagedComputerInstance
             {
                 $errorParameters = @{
                     Exception     = New-InvalidOperationException -Message $script:localizedData.ManagedComputerInstance_InstancesUnavailable -PassThru
-                    ErrorId       = 'SqlServerInstanceCollectionUnavailable'
+                    ErrorId       = 'GSDMCI0001'
                     ErrorCategory = 'InvalidResult'
                     TargetObject  = $ManagedComputerObject
                 }

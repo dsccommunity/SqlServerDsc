@@ -92,6 +92,25 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
         }
     }
 
+    Context 'When the server instance collection is unavailable' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer
+        }
+
+        It 'Should report the localized collection error' {
+            $mockComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $expectedError = InModuleScope -ScriptBlock { $script:localizedData.ManagedComputerInstance_InstancesUnavailable }
+
+            $records = @($mockComputer | Get-SqlDscManagedComputerInstance -InstanceName 'MSSQLSERVER' -ErrorAction 'Continue' 2>&1)
+
+            $records.Count | Should-Be 1
+            $records[0].FullyQualifiedErrorId | Should-Be 'GSDMCI0001,Get-SqlDscManagedComputerInstance'
+            $records[0].Exception.Message | Should-Be $expectedError
+            $records[0].TargetObject | Should-Be $mockComputer
+            Should-NotInvoke -CommandName Get-SqlDscManagedComputer
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting instance from server' {
             InModuleScope -ScriptBlock {

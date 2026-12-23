@@ -196,7 +196,7 @@ function Get-SqlDscServerProtocolTcpIp
             {
                 $writeErrorParameters = @{
                     Exception     = New-InvalidOperationException -Message $script:localizedData.Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable -PassThru
-                    ErrorId       = 'IpAddressCollectionUnavailable'
+                    ErrorId       = 'GSDSPTI0001'
                     ErrorCategory = 'InvalidResult'
                     TargetObject  = $serverProtocol
                 }

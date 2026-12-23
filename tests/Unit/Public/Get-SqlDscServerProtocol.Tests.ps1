@@ -162,7 +162,7 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $result.Count | Should-Be 1
             $result[0] | Should-Be $mockProtocol
             $commandErrors.Count | Should-Be $expectedLookupErrors
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolCollectionUnavailable,Get-SqlDscServerProtocol'
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDSP0001,Get-SqlDscServerProtocol'
             $commandErrors[0].Exception.Message | Should-Be $expectedError
             $commandErrors[0].TargetObject | Should-Be $mockMissingInstance
             [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |

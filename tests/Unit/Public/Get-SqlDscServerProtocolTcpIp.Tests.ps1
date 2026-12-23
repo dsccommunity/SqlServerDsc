@@ -101,7 +101,7 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             $result.Count | Should-Be 1
             $result[0] | Should-Be $mockAddress
             $commandErrors.Count | Should-Be 3
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'IpAddressCollectionUnavailable,Get-SqlDscServerProtocolTcpIp'
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDSPTI0001,Get-SqlDscServerProtocolTcpIp'
             $commandErrors[0].Exception.Message | Should-Be $expectedError
             $commandErrors[0].TargetObject | Should-Be $mockMissingProtocol
             [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
@@ -122,7 +122,7 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             $result.Count | Should-Be 1
             $result[0] | Should-Be $mockAddress
             $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'IpAddressCollectionUnavailable,Get-SqlDscServerProtocolTcpIp'
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDSPTI0001,Get-SqlDscServerProtocolTcpIp'
             $mockHealthyAddresses.LookupCount | Should-Be 0
         }
 
