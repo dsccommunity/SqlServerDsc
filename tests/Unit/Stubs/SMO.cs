@@ -1824,6 +1824,21 @@ namespace Microsoft.SqlServer.Management.Smo
     public class BackupDeviceList : Collection<BackupDeviceItem>
     {
         public BackupDeviceList() { }
+
+        public int MockInsertItemCalled { get; set; }
+        public bool MockShouldThrowOnInsertItem { get; set; }
+
+        protected override void InsertItem(int index, BackupDeviceItem device)
+        {
+            MockInsertItemCalled++;
+
+            if (MockShouldThrowOnInsertItem)
+            {
+                throw new System.InvalidOperationException("Simulated backup device insertion failure.");
+            }
+
+            base.InsertItem(index, device);
+        }
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.Backup
@@ -1946,6 +1961,10 @@ namespace Microsoft.SqlServer.Management.Smo
         public int MockSqlVerifyCalled { get; set; }
         public bool MockSqlVerifyResult { get; set; }
         public bool MockShouldThrowOnSqlVerify { get; set; }
+        public Server MockSqlVerifyServer { get; set; }
+        public bool MockSqlVerifyLoadHistory { get; set; }
+        public int MockSqlVerifyFileNumber { get; set; }
+        public BackupDeviceItem MockSqlVerifyDevice { get; set; }
         public int MockReadFileListCalled { get; set; }
         public System.Data.DataTable MockReadFileListResult { get; set; }
         public bool MockShouldThrowOnReadFileList { get; set; }
@@ -1976,6 +1995,10 @@ namespace Microsoft.SqlServer.Management.Smo
         public System.Boolean SqlVerify(Server serverObject, bool loadHistory, ref string errorMessage)
         {
             MockSqlVerifyCalled++;
+            MockSqlVerifyServer = serverObject;
+            MockSqlVerifyLoadHistory = loadHistory;
+            MockSqlVerifyFileNumber = FileNumber;
+            MockSqlVerifyDevice = Devices.Count == 1 ? Devices[0] : null;
 
             if (MockShouldThrowOnSqlVerify)
             {
