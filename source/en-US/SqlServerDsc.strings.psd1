@@ -288,7 +288,7 @@ ConvertFrom-StringData @'
     SqlServerMediaFile_Save_ShouldProcessCaption = Replace existing file
     Save_SqlDscSqlServerMediaFile_DownloaderExitFailed = The SQL Server media downloader did not complete successfully. Exit code: '{0}'. (SSDSSM0003)
     Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
-    SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use.
+    Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use. (SSDSSM0002)
     SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media from '{0}'.
     SqlServerMediaFile_Save_IsExecutable = Downloaded an executable file. Using the executable to download the media file.
     Save_SqlDscSqlServerMediaFile_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2} (SSDSSM0005)

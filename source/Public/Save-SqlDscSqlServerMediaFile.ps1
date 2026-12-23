@@ -258,7 +258,7 @@ function Save-SqlDscSqlServerMediaFile
 
             if ($isoFiles.Count -gt 1)
             {
-                $message = $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload
                 $exception = [Microsoft.PowerShell.Commands.WriteErrorException]::new($message)
                 $operationError = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0002' -ErrorCategory 'InvalidOperation' -TargetObject $DestinationPath
             }

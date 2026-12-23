@@ -312,7 +312,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         It 'Should report the extraction failure and attempt staging cleanup' {
             $result = @(Save-SqlDscSqlServerMediaFile @mediaParameters -ErrorAction 'Continue' 2>&1)
 
-            $message = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload }
+            $message = InModuleScope -ScriptBlock {
+                $script:localizedData.Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload
+            }
             $result.Count | Should-Be 1
             $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
             $result[0].FullyQualifiedErrorId | Should-Be 'SSDSSM0002,Save-SqlDscSqlServerMediaFile'
