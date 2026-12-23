@@ -59,23 +59,41 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
 
             $mockJobServer | Add-Member -MemberType NoteProperty -Name 'Operators' -Value $mockOperators -Force
             $mockServerObject | Add-Member -MemberType NoteProperty -Name 'JobServer' -Value $mockJobServer -Force
-        }
 
-        It 'Should return null when operator not found and ErrorAction is SilentlyContinue' {
-            InModuleScope -Parameters @{ mockServerObject = $mockServerObject } -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
-                $result = Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'SilentlyContinue'
-                $result | Should-BeFalsy
+            $mockLookupParameters = @{
+                ServerObject = $mockServerObject
+                Name         = 'NonExistentOperator'
             }
         }
 
-        It 'Should throw a terminating error when operator not found and ErrorAction is Stop' {
-            InModuleScope -Parameters @{ mockServerObject = $mockServerObject } -ScriptBlock {
+        It 'Should emit zero objects and report the missing operator with ErrorAction SilentlyContinue' {
+            InModuleScope -Parameters @{ mockLookupParameters = $mockLookupParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $null = { Get-AgentOperatorObject -ServerObject $mockServerObject -Name 'NonExistentOperator' -ErrorAction 'Stop' } |
-                    Should-Throw -ExceptionMessage "*NonExistentOperator*not found*"
+                $result = @(
+                    Get-AgentOperatorObject @mockLookupParameters -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+                )
+
+                $result.Count | Should-Be 0
+                $lookupErrors.Count | Should-Be 1
+                $lookupErrors[0].FullyQualifiedErrorId | Should-Be 'GAOO0001,Get-AgentOperatorObject'
+                $lookupErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $lookupErrors[0].TargetObject | Should-Be 'NonExistentOperator'
+            }
+        }
+
+        It 'Should throw the missing operator error with ErrorAction Stop' {
+            InModuleScope -Parameters @{ mockLookupParameters = $mockLookupParameters } -ScriptBlock {
+                $mockErrorMessage = $script:localizedData.AgentOperator_NotFound -f 'NonExistentOperator'
+
+                Set-StrictMode -Version 1.0
+
+                $caughtError = { Get-AgentOperatorObject @mockLookupParameters -ErrorAction 'Stop' } |
+                    Should-Throw -ExceptionMessage $mockErrorMessage
+
+                $caughtError.FullyQualifiedErrorId | Should-Be 'GAOO0001,Get-AgentOperatorObject'
+                $caughtError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $caughtError.TargetObject | Should-Be 'NonExistentOperator'
             }
         }
     }

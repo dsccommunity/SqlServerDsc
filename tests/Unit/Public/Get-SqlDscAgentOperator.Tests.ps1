@@ -10,9 +10,12 @@ Describe 'Get-SqlDscAgentOperator' -Tag 'Public' {
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscAgentOperator -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should propagate the lookup failure and skip later inputs' {
+            $null = {
+                @($mockServer, $mockServer) | Get-SqlDscAgentOperator -Name 'Sales' -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 1 -Scope It
         }
     }
 
@@ -118,10 +121,58 @@ Describe 'Get-SqlDscAgentOperator' -Tag 'Public' {
             $result.EmailAddress | Should-Be 'test@contoso.com'
         }
 
-        It 'Should return null when operator does not exist' {
-            $result = Get-SqlDscAgentOperator -ServerObject $script:mockServerObject -Name 'NonExistentOperator'
+        Context 'When the named operator is missing' {
+            BeforeDiscovery {
+                $missingOperatorCases = @(
+                    @{
+                        Caller          = 'default'
+                        ErrorParameters = @{}
+                    }
+                    @{
+                        Caller          = 'silent'
+                        ErrorParameters = @{ ErrorAction = 'SilentlyContinue' }
+                    }
+                    @{
+                        Caller          = 'guarded'
+                        ErrorParameters = @{ ErrorAction = 'Stop' }
+                    }
+                )
+            }
 
-            $result | Should-BeFalsy
+            BeforeAll {
+                $mockMissingOperatorParameters = @{
+                    ServerObject = $script:mockServerObject
+                    Name         = 'NonExistentOperator'
+                }
+            }
+
+            It 'Should emit zero objects or errors for a <Caller> caller' -ForEach $missingOperatorCases {
+                $result = @(Get-SqlDscAgentOperator @mockMissingOperatorParameters @ErrorParameters 2>&1)
+
+                $result.Count | Should-Be 0
+            }
+        }
+
+        Context 'When the pipeline contains a missing operator followed by an existing operator' {
+            BeforeAll {
+                $mockEmptyJobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
+                $mockEmptyJobServer.Operators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
+
+                $mockEmptyServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockEmptyServer.JobServer = $mockEmptyJobServer
+            }
+
+            It 'Should send only the existing operator to the downstream command' {
+                $result = @(
+                    @($mockEmptyServer, $script:mockServerObject) |
+                        Get-SqlDscAgentOperator -Name 'TestOperator' |
+                        ForEach-Object -Process { [PSCustomObject] @{ InputObject = $_ } }
+                )
+
+                $result.Count | Should-Be 1
+                $result[0].InputObject | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Agent.Operator'
+                $result[0].InputObject.Name | Should-Be 'TestOperator'
+            }
         }
     }
 
@@ -139,9 +190,10 @@ Describe 'Get-SqlDscAgentOperator' -Tag 'Public' {
             $script:mockServerObject.JobServer = $script:mockJobServer
         }
 
-        It 'Should accept server object from pipeline' {
-            $result = $script:mockServerObject | Get-SqlDscAgentOperator
-            $result | Should-BeFalsy
+        It 'Should emit zero objects from an empty collection over the pipeline' {
+            $result = @($script:mockServerObject | Get-SqlDscAgentOperator)
+
+            $result.Count | Should-Be 0
         }
     }
 }

@@ -110,37 +110,38 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
         $cmd.Parameters['Refresh'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
     }
 
-    Context 'When no login exists' {
+    Context 'When the named login is missing' {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                Add-Member -MemberType 'ScriptProperty' -Name 'Logins' -Value {
-                    return @{}
-                } -PassThru -Force
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
 
             $mockDefaultParameters = @{
                 ServerObject = $mockServerObject
-                Name = 'TestLogin'
+                Name         = 'TestLogin'
+            }
+            $mockErrorMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.Login_Get_Missing
             }
         }
 
-        Context 'When specifying to throw on error' {
-            BeforeAll {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.Login_Get_Missing
-                }
-            }
+        It 'Should emit zero objects and report the missing login with ErrorAction SilentlyContinue' {
+            $result = @(
+                Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            )
 
-            It 'Should throw the correct error' {
-                $null = { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
-                    Should-Throw -ExceptionMessage ($mockErrorMessage -f 'TestLogin')
-            }
+            $result.Count | Should-Be 0
+            $lookupErrors.Count | Should-Be 1
+            $lookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
+            $lookupErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $lookupErrors[0].TargetObject | Should-Be 'TestLogin'
         }
 
-        Context 'When ignoring the error' {
-            It 'Should not throw an exception and return $null' {
-                Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'SilentlyContinue' |
-                    Should-BeFalsy
-            }
+        It 'Should throw the missing login error with ErrorAction Stop' {
+            $caughtError = { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'TestLogin')
+
+            $caughtError.FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
+            $caughtError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $caughtError.TargetObject | Should-Be 'TestLogin'
         }
     }
 
@@ -172,12 +173,23 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
             $result.Name | Should-Be 'TestLogin'
         }
 
-        Context 'When passing parameter ServerObject over the pipeline' {
-            It 'Should return the correct values' {
-                $result = $mockServerObject | Get-SqlDscLogin -Name 'TestLogin'
+        Context 'When the pipeline contains a missing login followed by an existing login' {
+            BeforeAll {
+                $mockEmptyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            }
 
-                $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Login'
-                $result.Name | Should-Be 'TestLogin'
+            It 'Should send only the existing login to the downstream command' {
+                $result = @(
+                    @($mockEmptyServer, $mockServerObject) |
+                        Get-SqlDscLogin -Name 'TestLogin' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors |
+                        ForEach-Object -Process { [PSCustomObject] @{ InputObject = $_ } }
+                )
+
+                $result.Count | Should-Be 1
+                $result[0].InputObject | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Login'
+                $result[0].InputObject.Name | Should-Be 'TestLogin'
+                $lookupErrors.Count | Should-Be 1
+                $lookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
             }
         }
     }
