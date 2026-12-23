@@ -121,6 +121,68 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
     }
 
+    Context 'When the collection lookup for <MockQuery> fails' -ForEach $mockMappingCases {
+        BeforeEach {
+            $mockProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockProtocol.Name = 'Tcp'
+            $mockMissingInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockFailingInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockFailingCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+            $mockFailingCollection['Tcp'] = $mockProtocol
+            $mockLookupException = [System.InvalidOperationException]::new('Server protocol collection lookup failed.')
+            $mockFailingCollection.LookupException = $mockLookupException
+            $mockFailingCollection.FailingLookupName = if ($MockProtocolParameters.Count) { 'Tcp' } else { 'Np' }
+            $mockFailingInstance.ServerProtocols = $mockFailingCollection
+
+            $mockHealthyInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockHealthyCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+            $mockHealthyCollection['Tcp'] = $mockProtocol
+            $mockHealthyInstance.ServerProtocols = $mockHealthyCollection
+            $expectedFailingLookups = if ($MockProtocolParameters.Count) { 1 } else { 2 }
+            $expectedHealthyLookups = if ($MockProtocolParameters.Count) { 1 } else { 3 }
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.Get_SqlDscServerProtocol_ProtocolsUnavailable
+            }
+        }
+
+        It 'Should report each lookup failure once and return only the healthy instance protocol' {
+            $mockInstances = @($mockMissingInstance, $mockFailingInstance, $mockHealthyInstance)
+            $parameters = $MockProtocolParameters
+            $records = @($mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockProtocol
+            $commandErrors.Count | Should-Be 2
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolCollectionUnavailable,Get-SqlDscServerProtocol'
+            $commandErrors[0].Exception.Message | Should-Be $expectedError
+            $commandErrors[0].TargetObject | Should-Be $mockMissingInstance
+            [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
+                Should-BeTrue
+            $mockFailingCollection.LookupCount | Should-Be $expectedFailingLookups
+            $mockHealthyCollection.LookupCount | Should-Be $expectedHealthyLookups
+        }
+
+        It 'Should preserve the underlying collection error with ErrorAction Stop' {
+            $caughtError = $null
+            $mockInstances = @($mockFailingInstance, $mockHealthyInstance)
+            $parameters = $MockProtocolParameters
+
+            try
+            {
+                $null = $mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop'
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            [System.Object]::ReferenceEquals($caughtError.Exception, $mockLookupException) | Should-BeTrue
+            $mockFailingCollection.LookupCount | Should-Be $expectedFailingLookups
+            $mockHealthyCollection.LookupCount | Should-Be 0
+        }
+    }
+
     Context 'When Get-ComputerName fails' {
         BeforeAll {
             Mock -CommandName Get-ComputerName -MockWith {
@@ -158,31 +220,22 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         BeforeAll {
             # Mock the Get-SqlDscManagedComputerInstance command
             Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
-                $mockServerInstance = [PSCustomObject]@{
-                    ServerProtocols = @{
-                        'Tcp' = [PSCustomObject]@{
-                            Name = 'Tcp'
-                            DisplayName = 'TCP/IP'
-                            IsEnabled = $true
-                            ProtocolProperties = @{
-                                ListenOnAllIPs = $true
-                                KeepAlive = 30000
-                            }
-                        }
-                        'Np' = [PSCustomObject]@{
-                            Name = 'Np'
-                            DisplayName = 'Named Pipes'
-                            IsEnabled = $false
-                        }
-                        'Sm' = [PSCustomObject]@{
-                            Name = 'Sm'
-                            DisplayName = 'Shared Memory'
-                            IsEnabled = $true
-                        }
-                    }
-                    Parent = [PSCustomObject]@{
-                        Name = 'TestServer'
-                    }
+                $mockServerInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+                $mockServerInstance.ServerProtocols = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+
+                $mockProtocols = @(
+                    @{ Name = 'Tcp'; DisplayName = 'TCP/IP'; IsEnabled = $true }
+                    @{ Name = 'Np'; DisplayName = 'Named Pipes'; IsEnabled = $false }
+                    @{ Name = 'Sm'; DisplayName = 'Shared Memory'; IsEnabled = $true }
+                )
+
+                foreach ($mockProtocol in $mockProtocols)
+                {
+                    $serverProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+                    $serverProtocol.Name = $mockProtocol.Name
+                    $serverProtocol.DisplayName = $mockProtocol.DisplayName
+                    $serverProtocol.IsEnabled = $mockProtocol.IsEnabled
+                    $mockServerInstance.ServerProtocols[$serverProtocol.Name] = $serverProtocol
                 }
 
                 return $mockServerInstance
@@ -317,18 +370,14 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
     Context 'When using pipeline with managed computer object' {
         BeforeAll {
             Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
-                $mockServerInstance = [PSCustomObject]@{
-                    ServerProtocols = @{
-                        'Tcp' = [PSCustomObject]@{
-                            Name = 'Tcp'
-                            DisplayName = 'TCP/IP'
-                            IsEnabled = $true
-                        }
-                    }
-                    Parent = [PSCustomObject]@{
-                        Name = 'TestServer'
-                    }
-                }
+                $mockServerInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+                $mockServerInstance.ServerProtocols = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+                $mockProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+                $mockProtocol.Name = 'Tcp'
+                $mockProtocol.DisplayName = 'TCP/IP'
+                $mockProtocol.IsEnabled = $true
+                $mockServerInstance.ServerProtocols['Tcp'] = $mockProtocol
+
                 return $mockServerInstance
             }
 
@@ -406,14 +455,10 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
     Context 'When the protocol is not found' {
         BeforeAll {
             Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
-                $mockServerInstance = [PSCustomObject]@{
-                    ServerProtocols = @{
-                        # Missing the Tcp protocol
-                    }
-                    Parent = [PSCustomObject]@{
-                        Name = 'TestServer'
-                    }
-                }
+                $mockServerInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+                $mockServerInstance.ServerProtocols = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+                $mockServerInstance.Parent = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+                $mockServerInstance.Parent.Name = 'TestServer'
 
                 return $mockServerInstance
             }

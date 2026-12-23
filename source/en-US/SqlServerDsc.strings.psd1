@@ -427,6 +427,7 @@ ConvertFrom-StringData @'
     ServerProtocol_GetState = Getting server protocol '{0}' information for instance '{1}' on server '{2}'.
     ServerProtocol_GetAllProtocols = Getting all server protocols for instance '{0}' on server '{1}'.
     ServerProtocol_ProtocolNotFound = Could not find server protocol '{0}' for instance '{1}' on server '{2}'.
+    Get_SqlDscServerProtocol_ProtocolsUnavailable = Could not get the server protocol collection from the SQL Server instance. (GSDSP0001)
 
     ## Get-SqlDscServerProtocolTcpIp
     ServerProtocolTcpIp_GetIpAddressGroup = Getting TCP/IP address group '{0}' for instance '{1}' on server '{2}'.
@@ -435,6 +436,7 @@ ConvertFrom-StringData @'
     ServerProtocolTcpIp_GetAllIpAddressGroupsFromProtocol = Getting all TCP/IP address groups from protocol object.
     ServerProtocolTcpIp_InvalidProtocol = The server protocol object is not the TCP/IP protocol. The protocol name is '{0}'.
     ServerProtocolTcpIp_IpAddressGroupNotFound = Could not find TCP/IP address group '{0}'.
+    Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable = Could not get the IP address collection from the TCP/IP protocol. (GSDSPTI0001)
 
     ## Get-SqlDscServerProtocolName
     ServerProtocolName_GetProtocolMappings = Getting SQL Server protocol name mappings.

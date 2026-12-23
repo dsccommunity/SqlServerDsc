@@ -179,34 +179,69 @@ function Get-SqlDscServerProtocolTcpIp
             }
         }
 
-        if ($PSBoundParameters.ContainsKey('IpAddressGroup'))
+        $hasIpAddressGroup = $PSBoundParameters.ContainsKey('IpAddressGroup')
+
+        # Call SMO accessors directly so that PowerShell preserves their exceptions.
+        try
         {
-            # Get specific IP address group
-            $ipAddressObject = $serverProtocol.IPAddresses[$IpAddressGroup]
+            $ipAddresses = $null
 
-            if (-not $ipAddressObject)
+            if ($null -ne $serverProtocol)
             {
-                $errorMessage = $script:localizedData.ServerProtocolTcpIp_IpAddressGroupNotFound -f $IpAddressGroup
+                $ipAddresses = $serverProtocol.get_IPAddresses()
+            }
 
+            if ($null -eq $ipAddresses)
+            {
                 $writeErrorParameters = @{
-                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
-                    ErrorId       = 'IpAddressGroupNotFound'
-                    ErrorCategory = 'ObjectNotFound'
-                    TargetObject  = $IpAddressGroup
+                    Exception     = New-InvalidOperationException -Message $script:localizedData.Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable -PassThru
+                    ErrorId       = 'IpAddressCollectionUnavailable'
+                    ErrorCategory = 'InvalidResult'
+                    TargetObject  = $serverProtocol
                 }
 
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @writeErrorParameters))
+                throw (New-ErrorRecord @writeErrorParameters)
             }
 
-            return $ipAddressObject
-        }
-        else
-        {
-            # Get all IP address groups
-            foreach ($ipAddress in $serverProtocol.IPAddresses)
+            if ($hasIpAddressGroup)
             {
-                $ipAddress
+                $ipAddressObjects = $ipAddresses.get_Item($IpAddressGroup)
+            }
+            else
+            {
+                $ipAddressObjects = @(
+                    foreach ($ipAddress in $ipAddresses)
+                    {
+                        $ipAddress
+                    }
+                )
             }
         }
+        catch
+        {
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            $PSCmdlet.WriteError($_)
+            return
+        }
+
+        if ($hasIpAddressGroup -and $null -eq $ipAddressObjects)
+        {
+            $errorMessage = $script:localizedData.ServerProtocolTcpIp_IpAddressGroupNotFound -f $IpAddressGroup
+
+            $writeErrorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'IpAddressGroupNotFound'
+                ErrorCategory = 'ObjectNotFound'
+                TargetObject  = $IpAddressGroup
+            }
+
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @writeErrorParameters))
+        }
+
+        return $ipAddressObjects
     }
 }

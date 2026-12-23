@@ -2366,6 +2366,8 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return addresses.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
 
         // Collection of addresses
         private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress> addresses =
@@ -2376,6 +2378,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null)
+                {
+                    throw LookupException;
+                }
+
                 if (addresses.ContainsKey(name))
                 {
                     return addresses[name];
@@ -2438,6 +2446,9 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return protocols.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
+        public System.String FailingLookupName { get; set; }
 
         // Collection of protocols
         private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol> protocols =
@@ -2448,6 +2459,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null && name == FailingLookupName)
+                {
+                    throw LookupException;
+                }
+
                 if (protocols.ContainsKey(name))
                 {
                     return protocols[name];

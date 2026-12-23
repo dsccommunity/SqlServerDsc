@@ -65,6 +65,77 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
     }
 
+    Context 'When a TCP/IP collection is unavailable' {
+        BeforeEach {
+            $mockMissingProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockMissingProtocol.Name = 'Tcp'
+            $mockFailingProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockFailingProtocol.Name = 'Tcp'
+            $mockLookupException = [System.InvalidOperationException]::new('TCP/IP address collection lookup failed.')
+            $mockFailingAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockFailingAddresses.LookupException = $mockLookupException
+            $mockFailingProtocol.IPAddresses = $mockFailingAddresses
+
+            $mockAddress = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress]::CreateTypeInstance()
+            $mockAddress.Name = 'IPAll'
+            $mockHealthyProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockHealthyProtocol.Name = 'Tcp'
+            $mockHealthyAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockHealthyAddresses['IPAll'] = $mockAddress
+            $mockHealthyProtocol.IPAddresses = $mockHealthyAddresses
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable
+            }
+        }
+
+        It 'Should report two specific address lookup failures and return only the healthy protocol address' {
+            $mockProtocols = @($mockMissingProtocol, $mockFailingProtocol, $mockHealthyProtocol)
+            $records = @($mockProtocols | Get-SqlDscServerProtocolTcpIp -IpAddressGroup 'IPAll' -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockAddress
+            $commandErrors.Count | Should-Be 2
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'IpAddressCollectionUnavailable,Get-SqlDscServerProtocolTcpIp'
+            $commandErrors[0].Exception.Message | Should-Be $expectedError
+            $commandErrors[0].TargetObject | Should-Be $mockMissingProtocol
+            [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
+                Should-BeTrue
+            $mockFailingAddresses.LookupCount | Should-Be 1
+            $mockHealthyAddresses.LookupCount | Should-Be 1
+        }
+
+        It 'Should report the unavailable collection and return all addresses from the healthy protocol' {
+            $mockProtocols = @($mockMissingProtocol, $mockHealthyProtocol)
+            $records = @($mockProtocols | Get-SqlDscServerProtocolTcpIp -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockAddress
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'IpAddressCollectionUnavailable,Get-SqlDscServerProtocolTcpIp'
+            $mockHealthyAddresses.LookupCount | Should-Be 0
+        }
+
+        It 'Should preserve the underlying address lookup error with ErrorAction Stop' {
+            $caughtError = $null
+            $mockProtocols = @($mockFailingProtocol, $mockHealthyProtocol)
+
+            try
+            {
+                $null = $mockProtocols | Get-SqlDscServerProtocolTcpIp -IpAddressGroup 'IPAll' -ErrorAction 'Stop'
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            [System.Object]::ReferenceEquals($caughtError.Exception, $mockLookupException) | Should-BeTrue
+            $mockFailingAddresses.LookupCount | Should-Be 1
+            $mockHealthyAddresses.LookupCount | Should-Be 0
+        }
+    }
+
     Context 'When testing localized strings' {
         It 'Should have localized string for getting specific IP address group' {
             InModuleScope -ScriptBlock {

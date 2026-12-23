@@ -124,7 +124,9 @@ function Get-SqlDscServerProtocol
             }
         }
 
-        if ($PSBoundParameters.ContainsKey('ProtocolName'))
+        $hasProtocolName = $PSBoundParameters.ContainsKey('ProtocolName')
+
+        if ($hasProtocolName)
         {
             Write-Verbose -Message (
                 $script:localizedData.ServerProtocol_GetState -f $ProtocolName, $InstanceName, $ServerName
@@ -168,65 +170,83 @@ function Get-SqlDscServerProtocol
             return
         }
 
-        if ($PSBoundParameters.ContainsKey('ProtocolName'))
+        try
         {
-            # Get specific protocol
-            try
+            if ($hasProtocolName)
             {
-                $protocolMapping = Get-SqlDscServerProtocolName -ProtocolName $ProtocolName -ErrorAction 'Stop'
+                $protocolMappings = Get-SqlDscServerProtocolName -ProtocolName $ProtocolName -ErrorAction 'Stop'
             }
-            catch
+            else
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $protocolMappings = Get-SqlDscServerProtocolName -All -ErrorAction 'Stop'
             }
-
-            $serverProtocolObject = $serverInstance.ServerProtocols[$protocolMapping.ShortName]
-
-            if (-not $serverProtocolObject)
-            {
-                $errorMessage = $script:localizedData.ServerProtocol_ProtocolNotFound -f $protocolMapping.DisplayName, $InstanceName, $serverInstance.Parent.Name
-                $errorParameters = @{
-                    Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
-                    ErrorId       = 'SqlServerProtocolNotFound'
-                    ErrorCategory = 'ObjectNotFound'
-                    TargetObject  = $ProtocolName
-                }
-
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
-            }
-
-            return $serverProtocolObject
         }
-        else
+        catch
         {
-            # Get all protocols
-            try
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        # Call SMO accessors directly so that PowerShell preserves their exceptions.
+        try
+        {
+            $serverProtocols = $null
+
+            if ($null -ne $serverInstance)
             {
-                $allProtocolMappings = Get-SqlDscServerProtocolName -All -ErrorAction 'Stop'
+                $serverProtocols = $serverInstance.get_ServerProtocols()
             }
-            catch
+
+            if ($null -eq $serverProtocols)
+            {
+                $errorParameters = @{
+                    Exception     = New-InvalidOperationException -Message $script:localizedData.Get_SqlDscServerProtocol_ProtocolsUnavailable -PassThru
+                    ErrorId       = 'SqlServerProtocolCollectionUnavailable'
+                    ErrorCategory = 'InvalidResult'
+                    TargetObject  = $serverInstance
+                }
+
+                throw (New-ErrorRecord @errorParameters)
+            }
+
+            $matchedProtocols = @(
+                foreach ($protocolMapping in $protocolMappings)
+                {
+                    $serverProtocolObject = $serverProtocols.get_Item($protocolMapping.ShortName)
+
+                    if ($null -ne $serverProtocolObject)
+                    {
+                        $serverProtocolObject
+                    }
+                }
+            )
+        }
+        catch
+        {
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
             {
                 $PSCmdlet.ThrowTerminatingError($_)
             }
 
-            $allServerProtocols = @()
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
-            foreach ($protocolMapping in $allProtocolMappings)
-            {
-                $serverProtocolObject = $serverInstance.ServerProtocols[$protocolMapping.ShortName]
-
-                if ($serverProtocolObject)
-                {
-                    $allServerProtocols += $serverProtocolObject
-                }
+        if ($hasProtocolName -and $matchedProtocols.Count -eq 0)
+        {
+            $errorMessage = $script:localizedData.ServerProtocol_ProtocolNotFound -f $protocolMappings.DisplayName, $InstanceName, $serverInstance.Parent.Name
+            $errorParameters = @{
+                Exception     = New-InvalidOperationException -Message $errorMessage -PassThru
+                ErrorId       = 'SqlServerProtocolNotFound'
+                ErrorCategory = 'ObjectNotFound'
+                TargetObject  = $ProtocolName
             }
 
-            if ($allServerProtocols.Count -eq 0)
-            {
-                return
-            }
+            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+        }
 
-            return $allServerProtocols
+        foreach ($matchedProtocol in $matchedProtocols)
+        {
+            $matchedProtocol
         }
     }
 }
