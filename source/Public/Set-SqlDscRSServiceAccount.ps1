@@ -196,7 +196,9 @@ function Set-SqlDscRSServiceAccount
                 $comparison = [System.StringComparison]::OrdinalIgnoreCase
                 $containsAccount = $userName -and $exceptionText.IndexOf($userName, $comparison) -ge 0
                 $containsPassword = $passwordPlainText -and $exceptionText.IndexOf($passwordPlainText, $comparison) -ge 0
-                $exceptionParameters = @{ Message = $errorMessage }
+                $exceptionParameters = @{
+                    Message = $errorMessage
+                }
 
                 if (-not ($containsAccount -or $containsPassword))
                 {
