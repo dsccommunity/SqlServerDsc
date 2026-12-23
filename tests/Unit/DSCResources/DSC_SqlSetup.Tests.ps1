@@ -2013,10 +2013,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
 
         It 'Should return the network name of the cluster resource and not connect when the configured network name does not match' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
                 $getTargetResourceParameters.FailoverClusterNetworkName = 'OtherCluster'
+
+                Set-StrictMode -Version 1.0
 
                 $result = Get-TargetResource @getTargetResourceParameters
 
@@ -2024,7 +2024,7 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
                 $result.ASCollation | Should-BeNull
             }
 
-            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Connect-SQLAnalysis
         }
 
         It 'Should connect to the host name and the instance name for a standalone instance' {
@@ -2033,10 +2033,10 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             }
 
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
                 $getTargetResourceParameters.Action = 'Install'
+
+                Set-StrictMode -Version 1.0
 
                 $result = Get-TargetResource @getTargetResourceParameters
 
@@ -2053,25 +2053,25 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             @{ Action = 'PrepareFailoverCluster' }
         ) {
             InModuleScope -Parameters $_ -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
                 $getTargetResourceParameters.Action = $Action
+
+                Set-StrictMode -Version 1.0
 
                 $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterIPAddress | Should-BeNull
             }
 
-            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Get-AnalysisServicesClusterProperties
         }
 
         It 'Should look for the Analysis Services cluster resource when the Database Engine is also desired but not installed' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
                 $getTargetResourceParameters.Features = 'SQLENGINE,AS'
+
+                Set-StrictMode -Version 1.0
 
                 $result = Get-TargetResource @getTargetResourceParameters
 
@@ -2079,23 +2079,23 @@ Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
             }
 
             Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 1
-            Should-Invoke -CommandName Get-SqlEngineProperties -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Get-SqlEngineProperties
         }
 
         It 'Should not look for the cluster resource when Analysis Services is not desired' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $getTargetResourceParameters = $mockGetTargetResourceParameters.Clone()
                 $getTargetResourceParameters.Features = 'IS'
+
+                Set-StrictMode -Version 1.0
 
                 $result = Get-TargetResource @getTargetResourceParameters
 
                 $result.FailoverClusterIPAddress | Should-BeNull
             }
 
-            Should-Invoke -CommandName Get-AnalysisServicesClusterProperties -Exactly -Scope It -Times 0
-            Should-Invoke -CommandName Connect-SQLAnalysis -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Get-AnalysisServicesClusterProperties
+            Should-NotInvoke -CommandName Connect-SQLAnalysis
         }
 
         It 'Should not look for the cluster resource when the desired features are not known' {
