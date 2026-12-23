@@ -58,6 +58,37 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
         }
     }
 
+    Context 'When the connection reports an error after returning a server object' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Connection failed' -ErrorId 'CS0002' -Category InvalidOperation
+            }
+        }
+
+        It 'Should report the resource and preserve the connection error without caching the server' {
+            $mockResource = InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                [SqlDatabase] @{
+                    Name         = 'Sales'
+                    ServerName   = 'sql-host'
+                    InstanceName = 'NamedInstance'
+                }
+            }
+            $expectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                'SqlDatabase', 'sql-host', 'NamedInstance', 'Connection failed'
+            )
+
+            $failure = { $mockResource.GetServerObject() } | Should-Throw
+
+            ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
+            $failure.ErrorDetails.Message | Should-Be $expectedMessage
+            $failure.Exception.Message | Should-BeLikeString '*Connection failed*'
+            $mockResource.SqlServerObject | Should-BeNull
+        }
+    }
+
     Context 'When a server object does not exist' {
         BeforeAll {
             $mockSqlResourceBaseInstance = InModuleScope -ScriptBlock {

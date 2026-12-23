@@ -742,19 +742,7 @@ class SqlDatabase : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        # A missing object is expected. The lookup terminates on other failures.
-        $databaseObject = $null
-
-        try
-        {
-            $databaseObject = $serverObject |
-                Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'SilentlyContinue'
-        }
-        catch
-        {
-            $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
-            New-InvalidOperationException -Message $message -ErrorRecord $_
-        }
+        $databaseObject = $this.FindDatabase($serverObject, $properties.Name)
 
         if ($databaseObject)
         {
@@ -986,18 +974,7 @@ class SqlDatabase : SqlResourceBase
         # Assert that read-only after creation properties are not being modified on existing database
         if ($properties.Keys -contains 'CatalogCollation' -or $properties.Keys -contains 'IsLedger')
         {
-            # A missing object is expected. The lookup terminates on other failures.
-            $databaseObject = $null
-
-            try
-            {
-                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'SilentlyContinue'
-            }
-            catch
-            {
-                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
-                New-InvalidOperationException -Message $message -ErrorRecord $_
-            }
+            $databaseObject = $this.FindDatabase($serverObject, $this.Name)
 
             if ($databaseObject)
             {
@@ -1075,6 +1052,31 @@ class SqlDatabase : SqlResourceBase
                 New-ArgumentException -ArgumentName 'CompatibilityLevel' -Message $errorMessage
             }
         }
+    }
+
+    <#
+        Looks up a database for discovery or validation. A confirmed missing
+        database is valid during these operations.
+    #>
+    hidden [System.Object] FindDatabase([System.Object] $serverObject, [System.String] $databaseName)
+    {
+        $databaseObject = $null
+
+        try
+        {
+            $databaseObject = $serverObject | Get-SqlDscDatabase -Name $databaseName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # Only the named database lookup's missing-object error confirms absence.
+            if ($_.FullyQualifiedErrorId -ne 'GSDD0001,Get-SqlDscDatabase')
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $databaseName, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+        }
+
+        return $databaseObject
     }
 
     hidden [void] CreateDatabase([System.Object] $serverObject)

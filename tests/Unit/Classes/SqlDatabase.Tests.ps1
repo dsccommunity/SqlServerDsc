@@ -492,6 +492,41 @@ Describe 'SqlDatabase\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlDatabase\GetCurrentState()' -Tag 'GetCurrentState' {
+    Context 'When the database lookup reports an access error' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Database read failed' -Category PermissionDenied
+            }
+        }
+
+        It 'Should report the failure without returning a database state' {
+            $mockResource = InModuleScope -ScriptBlock {
+                $resource = [SqlDatabase] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $resource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                return $resource
+            }
+            $mockProperties = @{
+                Name         = 'Sales'
+                InstanceName = 'NamedInstance'
+            }
+            $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'Sales', 'NamedInstance'
+
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockResource.GetCurrentState($mockProperties)
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-BeLikeString "*$expectedMessage*"
+            $result.Errors[0].Exception.Message | Should-BeLikeString '*Database read failed*'
+            $result.Continued | Should-BeTrue
+        }
+    }
+
     Context 'When database is missing in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
@@ -500,11 +535,9 @@ Describe 'SqlDatabase\GetCurrentState()' -Tag 'GetCurrentState' {
                     InstanceName = 'NamedInstance'
                 } |
                     Add-Member -Force -MemberType 'ScriptMethod' -Name 'GetServerObject' -Value {
-                        return New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
+                        return [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
                     } -PassThru
             }
-
-            Mock -CommandName Get-SqlDscDatabase
         }
 
         It 'Should return the correct values' {
@@ -632,6 +665,10 @@ Describe 'SqlDatabase\Modify()' -Tag 'Modify' {
                     Should-Throw -ExceptionMessage '*Lookup failed*'
             }
 
+            Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Refresh
+            }
             Should-NotInvoke -CommandName Enable-SqlDscDatabaseSnapshotIsolation
         }
     }
@@ -644,15 +681,23 @@ Describe 'SqlDatabase\Modify()' -Tag 'Modify' {
             }
             @{
                 Dependency = 'Get-SqlDscDatabase'
-                Changes    = @{ RecoveryModel = 'Simple' }
+                Changes    = @{
+                    SnapshotIsolation = $true
+                    RecoveryModel     = 'Simple'
+                }
             }
         )
     }
 
     Context 'When <Dependency> fails' -ForEach $failureCases {
         BeforeAll {
+            Mock -CommandName New-SqlDscDatabase
+            Mock -CommandName Enable-SqlDscDatabaseSnapshotIsolation
+            Mock -CommandName Set-SqlDscDatabaseProperty
+
             Mock -CommandName $Dependency -MockWith {
-                throw 'Operation failed'
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Operation failed' -Category ReadError
             }
         }
 
@@ -669,6 +714,10 @@ Describe 'SqlDatabase\Modify()' -Tag 'Modify' {
                 $null = { $mockResource.Modify($Changes) } |
                     Should-Throw -ExceptionMessage '*Operation failed*'
             }
+
+            Should-NotInvoke -CommandName New-SqlDscDatabase
+            Should-NotInvoke -CommandName Enable-SqlDscDatabaseSnapshotIsolation
+            Should-NotInvoke -CommandName Set-SqlDscDatabaseProperty
         }
     }
 
@@ -1096,7 +1145,10 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
         $failureCases = @(
             @{
                 Dependency = 'Get-SqlDscDatabase'
-                Changes    = @{ IsLedger = $true }
+                Changes    = @{
+                    IsLedger           = $true
+                    CompatibilityLevel = 150
+                }
             }
             @{
                 Dependency = 'Get-SqlDscCompatibilityLevel'
@@ -1107,8 +1159,11 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
 
     Context 'When <Dependency> fails' -ForEach $failureCases {
         BeforeAll {
+            Mock -CommandName Get-SqlDscCompatibilityLevel
+
             Mock -CommandName $Dependency -MockWith {
-                throw 'Operation failed'
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Operation failed' -Category PermissionDenied
             }
         }
 
@@ -1123,6 +1178,11 @@ Describe 'SqlDatabase\AssertProperties()' -Tag 'AssertProperties' {
                 Set-StrictMode -Version 1.0
                 $null = { $mockResource.AssertProperties($Changes) } |
                     Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+
+            if ($Dependency -eq 'Get-SqlDscDatabase')
+            {
+                Should-NotInvoke -CommandName Get-SqlDscCompatibilityLevel
             }
         }
     }
