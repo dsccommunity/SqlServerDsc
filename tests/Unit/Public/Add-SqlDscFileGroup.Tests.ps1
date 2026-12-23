@@ -77,6 +77,87 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
     }
 
+    Context 'When a file group cannot be added' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFailedGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'FailedGroup')
+            $mockNextGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'NextGroup')
+
+            Add-Member -InputObject $mockDatabase.FileGroups -NotePropertyName AddCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Add -Force -Value {
+                param ($fileGroup)
+
+                $this.AddCalls++
+
+                if ($fileGroup.Name -eq 'FailedGroup')
+                {
+                    throw [System.InvalidOperationException]::new('File group addition failed')
+                }
+
+                $this.Insert($this.Count, $fileGroup)
+            }
+        }
+
+        It 'Should return only the independent file group that was added' {
+            $ErrorActionPreference = 'Continue'
+            $records = @(@($mockFailedGroup, $mockNextGroup) | Add-SqlDscFileGroup -Database $mockDatabase -PassThru 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 2
+            $mockDatabase.FileGroups.Count | Should-Be 1
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockNextGroup
+        }
+
+        It 'Should add the remaining file group from an array after an addition failure' {
+            $ErrorActionPreference = 'Continue'
+            $parameters = @{
+                Database  = $mockDatabase
+                FileGroup = @($mockFailedGroup, $mockNextGroup)
+                PassThru  = $true
+            }
+            $records = @(Add-SqlDscFileGroup @parameters 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 2
+        }
+
+        It 'Should let a guarded caller catch the first failure without adding the next file group' {
+            $result = @()
+            $commandError = $null
+
+            try
+            {
+                $null = @($mockFailedGroup, $mockNextGroup) |
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Stop' -OutVariable +result
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $commandError = $_
+            }
+
+            $commandError.Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $result.Count | Should-Be 0
+            $mockDatabase.FileGroups.AddCalls | Should-Be 1
+            $mockDatabase.FileGroups.Count | Should-Be 0
+        }
+
+        It 'Should skip addition and PassThru output with WhatIf' {
+            $result = @(Add-SqlDscFileGroup -Database $mockDatabase -FileGroup $mockFailedGroup -PassThru -WhatIf)
+
+            $result.Count | Should-Be 0
+            $mockDatabase.FileGroups.AddCalls | Should-Be 0
+        }
+    }
+
     Context 'Parameter validation' {
         It 'Should have Database as a mandatory parameter' {
             (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['Database'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }

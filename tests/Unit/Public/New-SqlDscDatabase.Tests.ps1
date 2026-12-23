@@ -491,6 +491,103 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
+    BeforeDiscovery {
+        $fileGroupFailureCases = @(
+            @{
+                Failure          = 'conversion'
+                ExpectedMessage  = 'File group conversion failed'
+                ExpectedAddCalls = 1
+            }
+            @{
+                Failure          = 'addition'
+                ExpectedMessage  = 'File group addition failed'
+                ExpectedAddCalls = 2
+            }
+        )
+    }
+
+    Context 'When the <Failure> of a required file group fails' -ForEach $fileGroupFailureCases {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $fileGroupSpecs = @(
+                (New-SqlDscFileGroup -Name 'PRIMARY' -AsSpec)
+                (New-SqlDscFileGroup -Name 'FailedGroup' -AsSpec)
+                (New-SqlDscFileGroup -Name 'NextGroup' -AsSpec)
+            )
+
+            Add-Member -InputObject $mockDatabase -NotePropertyName CreateCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Create -Force -Value {
+                $this.CreateCalls++
+            }
+            Add-Member -InputObject $mockDatabase -NotePropertyName SetOwnerCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetOwner -Force -Value {
+                $this.SetOwnerCalls++
+            }
+            Add-Member -InputObject $mockDatabase.FileGroups -NotePropertyName AddCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Add -Force -Value {
+                param ($fileGroup)
+
+                $this.AddCalls++
+
+                if ($fileGroup.Name -eq 'FailedGroup')
+                {
+                    throw [System.InvalidOperationException]::new('File group addition failed')
+                }
+
+                $this.Insert($this.Count, $fileGroup)
+            }
+
+            Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' } -MockWith {
+                return $mockDatabase
+            }
+
+            Mock -CommandName New-SqlDscFileGroup -MockWith {
+                if ($Failure -eq 'conversion' -and $FileGroupSpec.Name -eq 'FailedGroup')
+                {
+                    throw [System.InvalidOperationException]::new('File group conversion failed')
+                }
+
+                return [Microsoft.SqlServer.Management.Smo.FileGroup]::new($Database, $FileGroupSpec.Name)
+            }
+        }
+
+        It 'Should report the file group failure before creating a database' {
+            $parameters = @{
+                ServerObject = $mockServer
+                Name         = 'Sales'
+                FileGroup    = $fileGroupSpecs
+                OwnerName    = 'SalesOwner'
+                Force        = $true
+                ErrorAction  = 'Stop'
+            }
+            $result = @()
+            $commandError = $null
+
+            try
+            {
+                $null = New-SqlDscDatabase @parameters -OutVariable +result
+            }
+            catch [System.InvalidOperationException]
+            {
+                $commandError = $_
+            }
+
+            $commandError.FullyQualifiedErrorId | Should-Be 'NSD0002,New-SqlDscDatabase'
+            $commandError.Exception.GetBaseException().Message | Should-Be $ExpectedMessage
+            $result.Count | Should-Be 0
+            $mockDatabase.FileGroups.AddCalls | Should-Be $ExpectedAddCalls
+            $mockDatabase.FileGroups.Count | Should-Be 1
+            $mockDatabase.FileGroups[0].Name | Should-Be 'PRIMARY'
+            $mockDatabase.CreateCalls | Should-Be 0
+            $mockDatabase.SetOwnerCalls | Should-Be 0
+            Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName New-SqlDscFileGroup -ParameterFilter {
+                $FileGroupSpec.Name -eq 'NextGroup'
+            }
+        }
+    }
+
     Context 'When creating a database with custom file groups using spec objects' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'

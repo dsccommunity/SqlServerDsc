@@ -94,6 +94,56 @@ Describe 'ConvertTo-SqlDscFileGroup' -Tag 'Public' {
         }
     }
 
+    Context 'When a required file cannot be converted' {
+        BeforeAll {
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $primaryFile = New-SqlDscDataFile -Name 'PrimaryFile' -FileName 'C:\SQLData\Primary.mdf' -IsPrimaryFile -AsSpec
+            $failedFile = New-SqlDscDataFile -Name 'FailedFile' -FileName 'C:\SQLData\Failed.ndf' -AsSpec
+            $nextFile = New-SqlDscDataFile -Name 'NextFile' -FileName 'C:\SQLData\Next.ndf' -AsSpec
+            $fileGroupSpec = New-SqlDscFileGroup -Name 'PRIMARY' -Files @($primaryFile, $failedFile, $nextFile) -AsSpec
+
+            Mock -CommandName ConvertTo-SqlDscDataFile -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroupObject, $DataFileSpec.Name)
+            }
+
+            Mock -CommandName ConvertTo-SqlDscDataFile -ParameterFilter { $DataFileSpec.Name -eq 'FailedFile' } -MockWith {
+                throw [System.InvalidOperationException]::new('Data file conversion failed')
+            }
+        }
+
+        It 'Should report the conversion failure without returning a partial file group' {
+            $parameters = @{
+                DatabaseObject = $mockDatabase
+                FileGroupSpec  = $fileGroupSpec
+                ErrorAction    = 'Stop'
+            }
+            $result = @()
+            $commandError = $null
+
+            try
+            {
+                $null = ConvertTo-SqlDscFileGroup @parameters -OutVariable +result
+            }
+            catch [System.InvalidOperationException]
+            {
+                $commandError = $_
+            }
+
+            $commandError.Exception.Message | Should-Be 'Data file conversion failed'
+            $result.Count | Should-Be 0
+            $mockDatabase.FileGroups.Count | Should-Be 0
+            Should-Invoke -CommandName ConvertTo-SqlDscDataFile -Exactly -Times 1 -Scope It -ParameterFilter {
+                $DataFileSpec.Name -eq 'PrimaryFile'
+            }
+            Should-Invoke -CommandName ConvertTo-SqlDscDataFile -Exactly -Times 1 -Scope It -ParameterFilter {
+                $DataFileSpec.Name -eq 'FailedFile'
+            }
+            Should-NotInvoke -CommandName ConvertTo-SqlDscDataFile -ParameterFilter {
+                $DataFileSpec.Name -eq 'NextFile'
+            }
+        }
+    }
+
     Context 'Parameter validation' {
         BeforeAll {
             $commandInfo = Get-Command -Name 'ConvertTo-SqlDscFileGroup'

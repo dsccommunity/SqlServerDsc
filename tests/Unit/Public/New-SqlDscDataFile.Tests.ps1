@@ -29,14 +29,37 @@ Describe 'New-SqlDscDataFile' -Tag 'Public' {
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
             $mockDatabase.Name = 'Sales'
             $mockGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'PRIMARY')
+            Add-Member -InputObject $mockGroup.Files -NotePropertyName AddCalls -NotePropertyValue 0
             Add-Member -InputObject $mockGroup.Files -MemberType ScriptMethod -Name Add -Force -Value {
-                throw 'Add failed'
+                $this.AddCalls++
+                throw [System.InvalidOperationException]::new('Data file addition failed')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { New-SqlDscDataFile -FileGroup $mockGroup -Name 'Sales' -FileName 'C:\Data\Sales.mdf' -Force } |
-                Should-Throw -ExceptionMessage '*Add failed*'
+        It 'Should report the failure without returning a data file' {
+            $parameters = @{
+                FileGroup = $mockGroup
+                Name      = 'Sales'
+                FileName  = 'C:\Data\Sales.mdf'
+                PassThru  = $true
+                Force     = $true
+            }
+            $result = @()
+            $commandError = $null
+
+            try
+            {
+                $null = New-SqlDscDataFile @parameters -ErrorAction 'Stop' -OutVariable +result
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $commandError = $_
+            }
+
+            $commandError.Exception.GetBaseException().Message | Should-Be 'Data file addition failed'
+            $result.Count | Should-Be 0
+            $mockGroup.Files.AddCalls | Should-Be 1
+            $mockGroup.Files.Count | Should-Be 0
         }
     }
 
@@ -60,13 +83,21 @@ Describe 'New-SqlDscDataFile' -Tag 'Public' {
         }
 
         It 'Should return the created DataFile when PassThru is specified' {
-            $result = New-SqlDscDataFile -FileGroup $mockFileGroupObject -Name 'PassThruDataFile' -FileName 'C:\Data\PassThruDataFile.mdf' -PassThru -Confirm:$false
+            $parameters = @{
+                FileGroup = $mockFileGroupObject
+                Name      = 'PassThruDataFile'
+                FileName  = 'C:\Data\PassThruDataFile.mdf'
+                PassThru  = $true
+                Confirm   = $false
+            }
+            $result = @(New-SqlDscDataFile @parameters)
 
-            $result | Should-BeTruthy
-            $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.DataFile'
-            $result.Name | Should-Be 'PassThruDataFile'
-            $result.FileName | Should-Be 'C:\Data\PassThruDataFile.mdf'
-            $result.Parent | Should-Be $mockFileGroupObject
+            $result.Count | Should-Be 1
+            $result[0] | Should-HaveType 'Microsoft.SqlServer.Management.Smo.DataFile'
+            $result[0].Name | Should-Be 'PassThruDataFile'
+            $result[0].FileName | Should-Be 'C:\Data\PassThruDataFile.mdf'
+            $result[0].Parent | Should-Be $mockFileGroupObject
+            $result[0] | Should-BeSame $mockFileGroupObject.Files['PassThruDataFile']
         }
 
         It 'Should not return anything when PassThru is not specified' {
