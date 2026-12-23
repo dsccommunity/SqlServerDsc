@@ -44,11 +44,12 @@ the resource stops.
 
 An initial error 18456 alone can have several causes. The resource checks
 the authentication mode, login status and available default database
-status. It stops for a disabled or locked login, Windows-only mode or
-a known abnormal database state. If no cause is apparent, the resource
-treats 18456 as a password mismatch for compatibility. This can cause an
-unnecessary reset. Failed connections can count toward lockout. Use
-`PasswordHash` if you need to avoid these attempts.
+status. It stops for a disabled or locked login, a login with denied or
+revoked `CONNECT SQL` permission, Windows-only mode or a known abnormal
+database state. If no cause is apparent, the resource treats 18456 as a
+password mismatch for compatibility. This can cause an unnecessary reset.
+Failed connections can count toward lockout. Use `PasswordHash` if you
+need to avoid these attempts.
 
 ### Compare on the server
 

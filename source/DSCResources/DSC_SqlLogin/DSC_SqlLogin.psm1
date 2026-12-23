@@ -262,15 +262,15 @@ function Set-TargetResource
                         try
                         {
                             $credentialMatches = Test-SqlLoginCredential @validationParameters -ErrorAction 'Stop'
+
+                            if ($credentialMatches -isnot [System.Boolean])
+                            {
+                                New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                            }
                         }
                         catch
                         {
                             $PSCmdlet.ThrowTerminatingError($_)
-                        }
-
-                        if ($credentialMatches -isnot [System.Boolean])
-                        {
-                            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                         }
 
                         $changePassword = -not $credentialMatches
@@ -1005,6 +1005,12 @@ function Test-SqlLoginCredential
                 $login = $ServerObject.Logins[$Name]
 
                 if (-not $login -or $login.IsDisabled -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
+                {
+                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                }
+
+                # A correct password also fails with 18456 if CONNECT SQL is denied or revoked.
+                if ($login.DenyWindowsLogin -or -not $login.HasAccess)
                 {
                     New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                 }
