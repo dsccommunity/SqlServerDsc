@@ -133,7 +133,13 @@ function Resume-SqlDscDatabase
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    if (-not $MyInvocation.ExpectingInput)
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
+
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
 

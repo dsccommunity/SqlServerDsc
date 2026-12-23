@@ -21,6 +21,24 @@ Describe 'Enable-SqlDscLogin' -Tag 'Public' {
         }
     }
 
+    Context 'When the named login is missing on the first server' {
+        It 'Should enable the login on the second server once' {
+            $mockServerWithoutLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerWithLogin, 'Sales')
+            $mockServerWithLogin.Logins.Add('Sales', $mockLogin)
+            $script:mockMethodEnableWasRun = 0
+            Add-Member -InputObject $mockLogin -MemberType ScriptMethod -Name Enable -Force -Value {
+                $script:mockMethodEnableWasRun++
+            }
+
+            @($mockServerWithoutLogin, $mockServerWithLogin) |
+                Enable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Continue' 2>$null
+
+            $script:mockMethodEnableWasRun | Should-Be 1
+        }
+    }
+
     It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
         @{
             ExpectedParameterSetName = 'ServerObject'

@@ -101,7 +101,13 @@ function Enable-SqlDscAudit
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                if (-not $MyInvocation.ExpectingInput)
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+
+                $PSCmdlet.WriteError($_)
+                return
             }
 
             # Pick the only object in the array.
