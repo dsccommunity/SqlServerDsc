@@ -18,15 +18,22 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
         }
     }
 
-    Context 'When the database collection is unavailable' {
+    Context 'When the database collection read fails' {
         BeforeAll {
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServerObject.Databases = $null
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal
         }
 
-        It 'Should propagate the lookup failure even with ErrorAction Ignore' {
-            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Ignore' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscDatabasePermission'
+        It 'Should propagate the lookup failure before checking the principal' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCollection = $mockServer.Databases
+            $mockServer.MockDatabasesException = [System.InvalidOperationException]::new('Database collection read failed')
+
+            $failure = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Inventory' -Name 'Sales' -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $failure.Exception.GetBaseException() | Should-BeSame $mockServer.MockDatabasesException
+            $mockCollection.NamedLookupCalls | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
         }
     }
 

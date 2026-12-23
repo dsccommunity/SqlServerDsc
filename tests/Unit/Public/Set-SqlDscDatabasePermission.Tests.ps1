@@ -18,6 +18,31 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
         }
     }
 
+    Context 'When the database name lookup fails' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should propagate the lookup failure before checking the principal' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.Databases.MockNamedLookupException = [System.InvalidOperationException]::new('Database name lookup failed')
+            $parameters = @{
+                ServerObject = $mockServer
+                DatabaseName = 'Inventory'
+                Name         = 'Sales'
+                State        = 'Grant'
+                Permission   = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet]::new()
+                ErrorAction  = 'Stop'
+            }
+
+            $failure = { Set-SqlDscDatabasePermission @parameters } | Should-Throw
+
+            $failure.Exception.GetBaseException() | Should-BeSame $mockServer.Databases.MockNamedLookupException
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+    }
+
     Context 'When no databases exist' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |

@@ -2,17 +2,78 @@
 param ()
 
 Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
-    Context 'When the principal collection is unavailable' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Databases = $null
+    Context 'When the database lookup fails' {
+        It 'Should report both failures and still check the next server' {
+            $mockGetterError = [System.InvalidOperationException]::new('Database collection read failed')
+            $mockIndexerError = [System.InvalidOperationException]::new('Database name lookup failed')
+            $mockServerWithFailedGetter = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockUnavailableCollection = $mockServerWithFailedGetter.Databases
+            $mockServerWithFailedGetter.MockDatabasesException = $mockGetterError
+            $mockServerWithFailedIndexer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithFailedIndexer.Databases.MockNamedLookupException = $mockIndexerError
+            $mockAvailableServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockAvailableServer, 'Inventory')
+            $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue @{ Sales = [System.Object]::new() }
+            $mockAvailableServer.Databases.Add($mockDatabase)
+            $mockServers = @($mockServerWithFailedGetter, $mockServerWithFailedIndexer, $mockAvailableServer)
+
+            $records = @($mockServers | Test-SqlDscIsDatabasePrincipal -Name 'Sales' -DatabaseName 'Inventory' -ExcludeRoles -ExcludeApplicationRoles -ErrorAction 'Continue' 2>&1)
+            $lookupErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+
+            $lookupErrors.Count | Should-Be 2
+            $lookupErrors[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
+            $lookupErrors[1].Exception.GetBaseException() | Should-BeSame $mockIndexerError
+            $result.Count | Should-Be 3
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeFalse
+            $result[2] | Should-BeTrue
+            $mockUnavailableCollection.NamedLookupCalls | Should-Be 0
+            $mockServerWithFailedIndexer.Databases.NamedLookupCalls | Should-Be 1
+            $mockAvailableServer.Databases.NamedLookupCalls | Should-Be 1
         }
+    }
 
-        It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+    Context 'When a principal lookup fails' {
+        It 'Should report the original error with ErrorAction Stop' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockUsers = [Microsoft.SqlServer.Management.Smo.DatabaseCollection]::new()
+            $mockUsers.MockNamedLookupException = [System.InvalidOperationException]::new('User name lookup failed')
+            $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
+            $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseCollection]::new()
+            $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+            $failure = { Test-SqlDscIsDatabasePrincipal -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Inventory' -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $failure.Exception.GetBaseException() | Should-BeSame $mockUsers.MockNamedLookupException
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockUsers.NamedLookupCalls | Should-Be 1
+            $mockRoles.NamedLookupCalls | Should-Be 0
+        }
+    }
+
+    Context 'When the non-fixed role name differs in case' {
+        It 'Should use the role collection comparison for each server' {
+            $mockServers = foreach ($comparer in @([System.StringComparer]::Ordinal, [System.StringComparer]::OrdinalIgnoreCase))
+            {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+                $mockRoles = [System.Collections.Hashtable]::new($comparer)
+                $mockRoles.Add('Sales', [PSCustomObject] @{ IsFixedRole = $false })
+                $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
+                $mockServer.Databases.Add($mockDatabase)
+                $mockServer
+            }
+
+            $result = @($mockServers | Test-SqlDscIsDatabasePrincipal -Name 'sales' -DatabaseName 'Inventory' -ExcludeUsers -ExcludeApplicationRoles -ExcludeFixedRoles)
+
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeTrue
+            $mockServers[0].Databases.NamedLookupCalls | Should-Be 1
+            $mockServers[1].Databases.NamedLookupCalls | Should-Be 1
         }
     }
 
@@ -391,17 +452,15 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                                         }
                                     } -PassThru |
                                     Add-Member -MemberType 'ScriptProperty' -Name 'Roles' -Value {
-                                        return (
-                                            @{
-                                                'db_datareader'   = New-Object -TypeName Object |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
+                                        return @{
+                                            'db_datareader'   = New-Object -TypeName Object |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
 
-                                                'UserDefinedRole' = New-Object -TypeName Object |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
-                                            }
-                                        ).GetEnumerator() | Select-Object -ExpandProperty Value
+                                            'UserDefinedRole' = New-Object -TypeName Object |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
+                                        }
                                     } -PassThru -Force
                             }
                         } -PassThru -Force
@@ -483,17 +542,15 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
                                         }
                                     } -PassThru |
                                     Add-Member -MemberType 'ScriptProperty' -Name 'Roles' -Value {
-                                        return (
-                                            @{
-                                                'db_datareader'   = New-Object -TypeName Object |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
+                                        return @{
+                                            'db_datareader'   = New-Object -TypeName Object |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
 
-                                                'UserDefinedRole' = New-Object -TypeName Object |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
-                                                    Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
-                                            }
-                                        ).GetEnumerator() | Select-Object -ExpandProperty Value
+                                            'UserDefinedRole' = New-Object -TypeName Object |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
+                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
+                                        }
                                     } -PassThru -Force
                             }
                         } -PassThru -Force

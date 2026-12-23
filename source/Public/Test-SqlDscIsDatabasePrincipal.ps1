@@ -129,12 +129,15 @@ function Test-SqlDscIsDatabasePrincipal
     {
         try
         {
+            # Invoke the getter and indexer as methods to preserve read failures.
+            $databaseCollection = $ServerObject.PSObject.Properties['Databases'].get_Value()
+
             if ($Refresh.IsPresent)
             {
-                $ServerObject.Databases.Refresh()
+                $databaseCollection.Refresh()
             }
 
-            $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
+            $sqlDatabaseObject = $databaseCollection.get_Item($DatabaseName)
         }
         catch
         {
@@ -160,54 +163,53 @@ function Test-SqlDscIsDatabasePrincipal
 
         try
         {
-            if ($Refresh.IsPresent)
-            {
-                if (-not $ExcludeRoles.IsPresent)
-                {
-                    $sqlDatabaseObject.Roles.Refresh()
-                }
-
-                if (-not $ExcludeUsers.IsPresent)
-                {
-                    $sqlDatabaseObject.Users.Refresh()
-                }
-
-                if (-not $ExcludeApplicationRoles.IsPresent)
-                {
-                    $sqlDatabaseObject.ApplicationRoles.Refresh()
-                }
-            }
-
             $principalExist = $false
 
-            if (-not $ExcludeUsers.IsPresent -and $sqlDatabaseObject.Users[$Name])
+            if (-not $ExcludeUsers.IsPresent)
             {
-                $principalExist = $true
-            }
+                $userCollection = $sqlDatabaseObject.PSObject.Properties['Users'].get_Value()
 
-            if (-not $ExcludeRoles.IsPresent)
-            {
-                $userDefinedRole = if ($ExcludeFixedRoles.IsPresent)
+                if ($Refresh.IsPresent)
                 {
-                    # Skip fixed roles like db_datareader.
-                    $sqlDatabaseObject.Roles | Where-Object -ErrorAction 'Stop' -FilterScript {
-                        -not $_.IsFixedRole -and $_.Name -eq $Name
-                    }
-                }
-                else
-                {
-                    $sqlDatabaseObject.Roles[$Name]
+                    $userCollection.Refresh()
                 }
 
-                if ($userDefinedRole)
+                if ($userCollection.get_Item($Name))
                 {
                     $principalExist = $true
                 }
             }
 
-            if (-not $ExcludeApplicationRoles.IsPresent -and $sqlDatabaseObject.ApplicationRoles[$Name])
+            if (-not $ExcludeRoles.IsPresent)
             {
-                $principalExist = $true
+                $roleCollection = $sqlDatabaseObject.PSObject.Properties['Roles'].get_Value()
+
+                if ($Refresh.IsPresent)
+                {
+                    $roleCollection.Refresh()
+                }
+
+                $role = $roleCollection.get_Item($Name)
+
+                if ($role -and (-not $ExcludeFixedRoles.IsPresent -or -not $role.PSObject.Properties['IsFixedRole'].get_Value()))
+                {
+                    $principalExist = $true
+                }
+            }
+
+            if (-not $ExcludeApplicationRoles.IsPresent)
+            {
+                $applicationRoleCollection = $sqlDatabaseObject.PSObject.Properties['ApplicationRoles'].get_Value()
+
+                if ($Refresh.IsPresent)
+                {
+                    $applicationRoleCollection.Refresh()
+                }
+
+                if ($applicationRoleCollection.get_Item($Name))
+                {
+                    $principalExist = $true
+                }
             }
         }
         catch

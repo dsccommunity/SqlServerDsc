@@ -105,16 +105,18 @@ function Set-SqlDscDatabasePermission
 
         $sqlDatabaseObject = $null
 
-        if ($ServerObject.Databases)
+        try
         {
-            try
+            $databaseCollection = $ServerObject.PSObject.Properties['Databases'].get_Value()
+
+            if ($null -ne $databaseCollection)
             {
-                $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
+                $sqlDatabaseObject = $databaseCollection.get_Item($DatabaseName)
             }
-            catch
-            {
-                $PSCmdlet.ThrowTerminatingError($_)
-            }
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
         }
 
         if ($sqlDatabaseObject)

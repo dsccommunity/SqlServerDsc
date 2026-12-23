@@ -83,7 +83,8 @@ function Get-SqlDscDatabasePermission
 
         try
         {
-            $sqlDatabaseObject = $ServerObject.Databases[$DatabaseName]
+            $databaseCollection = $ServerObject.PSObject.Properties['Databases'].get_Value()
+            $sqlDatabaseObject = $databaseCollection.get_Item($DatabaseName)
         }
         catch
         {
