@@ -507,6 +507,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public int MockLoginDisableCallCount;
         public Hashtable MockEnumServerPermissionsExceptions = new Hashtable();
+        public Hashtable MockEnumServerPermissionsResults = new Hashtable();
         public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
@@ -558,6 +559,11 @@ namespace Microsoft.SqlServer.Management.Smo
             if (this.MockEnumServerPermissionsExceptions.ContainsKey(principal))
             {
                 throw (Exception)this.MockEnumServerPermissionsExceptions[principal];
+            }
+
+            if (this.MockEnumServerPermissionsResults.ContainsKey(principal))
+            {
+                return (Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[])this.MockEnumServerPermissionsResults[principal];
             }
 
             return new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
