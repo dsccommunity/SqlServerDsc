@@ -206,14 +206,14 @@ stages:
               $PSVersionTable.PSVersion
 
               $pesterConfig = New-PesterConfiguration
-              $pesterConfig.Run.Path = 'tests/Unit/Public', 'tests/Unit/Private', 'tests/Unit/Classes'
+              $pesterConfig.Run.Path = 'tests/Unit'
               $pesterConfig.Run.Throw = $true
               $pesterConfig.Output.Verbosity = 'Detailed'
               $pesterConfig.TestResult.Enabled = $true
               $pesterConfig.TestResult.OutputFormat = 'NUnitXml'
               $pesterConfig.TestResult.OutputPath = './$(buildFolderName)/$(testResultFolderName)/NUnit_WindowsPowerShell.xml'
               Invoke-Pester -Configuration $pesterConfig
-            displayName: 'Test commands, functions and classes in Windows PowerShell'
+            displayName: 'Run Unit Test in Windows PowerShell 5.1'
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
@@ -224,7 +224,7 @@ stages:
               failTaskOnMissingResultsFile: true
 
       - job: Test_Unit
-        displayName: 'Unit'
+        displayName: 'Unit (PowerShell 7)'
         pool:
           vmImage: 'windows-latest'
         timeoutInMinutes: '0'
@@ -251,7 +251,7 @@ stages:
             inputs:
               testResultsFormat: 'NUnit'
               testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Unit (Windows Server)'
+              testRunTitle: 'Unit (PowerShell 7 on Windows Server)'
           - task: PublishPipelineArtifact@1
             displayName: 'Publish Test Artifact'
             condition: succeededOrFailed()
