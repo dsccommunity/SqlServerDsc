@@ -82,7 +82,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                 return
             }
 
-            if ($MockFailure -eq 'MultipleIso')
+            if ($MockFailure -in @('MultipleIso', 'MultipleIsoAndCleanup'))
             {
                 [System.IO.FileInfo]::new((Join-Path -Path $mockStagingPath -ChildPath 'second.iso'))
             }
@@ -96,7 +96,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                 throw $mockMediaError
             }
 
-            if ($MockFailure -in @('Cleanup', 'DownloadAndCleanup') -and $Recurse)
+            if ($MockFailure -in @('Cleanup', 'DownloadAndCleanup', 'MultipleIsoAndCleanup') -and $Recurse)
             {
                 throw $mockCleanupError
             }
@@ -280,6 +280,45 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             else
             {
                 Should-NotInvoke -CommandName Remove-Item -ParameterFilter { $Recurse }
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $mockMultipleIsoCases = @(
+            @{ Scenario = 'cleanup succeeds'; MockFailure = 'MultipleIso'; CleanupFails = $false }
+            @{ Scenario = 'cleanup fails'; MockFailure = 'MultipleIsoAndCleanup'; CleanupFails = $true }
+        )
+    }
+
+    Context 'When the downloader produces multiple ISOs and <Scenario>' -ForEach $mockMultipleIsoCases {
+        It 'Should report the extraction failure and attempt staging cleanup' {
+            $ErrorActionPreference = 'Continue'
+            $result = @(Save-SqlDscSqlServerMediaFile @mediaParameters 2>&1)
+
+            $message = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload }
+            $result.Count | Should-Be 1
+            $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $result[0].FullyQualifiedErrorId | Should-Be 'SSDSSM0002,Save-SqlDscSqlServerMediaFile'
+            $result[0].Exception | Should-HaveType ([Microsoft.PowerShell.Commands.WriteErrorException])
+            $result[0].Exception.Message | Should-Be $message
+            $result[0].CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidOperation)
+            $result[0].TargetObject.FullName | Should-Be $mockDestinationPath
+
+            if ($CleanupFails)
+            {
+                $cleanupMessage = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_CleanupFailed }
+                $result[0].ErrorDetails.Message | Should-Be ($cleanupMessage -f $message, $mockStagingPath, $mockCleanupError.Message)
+            }
+
+            Should-Invoke -CommandName Start-Process -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockStagingPath -and $File
+            }
+            Should-NotInvoke -CommandName Move-Item
+            Should-NotInvoke -CommandName Get-Item
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Recurse -and $LiteralPath -eq $mockStagingPath
             }
         }
     }

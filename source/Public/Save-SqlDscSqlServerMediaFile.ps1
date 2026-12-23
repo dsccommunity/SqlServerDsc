@@ -259,17 +259,21 @@ function Save-SqlDscSqlServerMediaFile
             {
                 $message = $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload
                 $exception = [Microsoft.PowerShell.Commands.WriteErrorException]::new($message)
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0002' -ErrorCategory 'InvalidOperation' -TargetObject $DestinationPath
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $operationError = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0002' -ErrorCategory 'InvalidOperation' -TargetObject $DestinationPath
             }
-
-            $isoFile = $isoFiles[0]
-            Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
-            $stagedMediaPath = $isoFile.FullName
+            else
+            {
+                $isoFile = $isoFiles[0]
+                Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
+                $stagedMediaPath = $isoFile.FullName
+            }
         }
 
-        Move-Item -LiteralPath $stagedMediaPath -Destination $destinationFilePath -ErrorAction 'Stop'
-        $downloadedFile = Get-Item -LiteralPath $destinationFilePath -ErrorAction 'Stop'
+        if ($null -eq $operationError)
+        {
+            Move-Item -LiteralPath $stagedMediaPath -Destination $destinationFilePath -ErrorAction 'Stop'
+            $downloadedFile = Get-Item -LiteralPath $destinationFilePath -ErrorAction 'Stop'
+        }
     }
     catch
     {
@@ -308,6 +312,12 @@ function Save-SqlDscSqlServerMediaFile
 
     if ($null -ne $operationError)
     {
+        if ($operationError.FullyQualifiedErrorId -eq 'SSDSSM0002')
+        {
+            Write-Error -ErrorRecord $operationError
+            return
+        }
+
         $PSCmdlet.ThrowTerminatingError($operationError)
     }
 
