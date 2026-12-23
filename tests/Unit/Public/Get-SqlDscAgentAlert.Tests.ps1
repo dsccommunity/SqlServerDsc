@@ -112,6 +112,82 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
         }
     }
 
+    Context 'When named alerts use different server collations' {
+        It 'Should return the alert from the case-insensitive collection' {
+            $mockCaseSensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockCaseInsensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockCaseInsensitiveServer.JobServer.Alerts =
+                [Microsoft.SqlServer.Management.Smo.Agent.AlertCollection]::CreateTypeInstance([System.StringComparer]::OrdinalIgnoreCase)
+            $mockCaseSensitiveAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockCaseSensitiveServer.JobServer, 'TestAlert')
+            $mockCaseInsensitiveAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockCaseInsensitiveServer.JobServer, 'TestAlert')
+            $mockCaseSensitiveServer.JobServer.Alerts.Add($mockCaseSensitiveAlert)
+            $mockCaseInsensitiveServer.JobServer.Alerts.Add($mockCaseInsensitiveAlert)
+            $mockServers = @($mockCaseSensitiveServer, $mockCaseInsensitiveServer)
+
+            $result = @($mockServers | Get-SqlDscAgentAlert -Name 'testalert')
+
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeNull
+            [System.Object]::ReferenceEquals($result[1], $mockCaseInsensitiveAlert) | Should-BeTrue
+            $mockCaseSensitiveServer.JobServer.Alerts.MockNamedLookupCount | Should-Be 1
+            $mockCaseInsensitiveServer.JobServer.Alerts.MockNamedLookupCount | Should-Be 1
+        }
+    }
+
+    BeforeDiscovery {
+        $readFailureCases = @(
+            @{
+                Member       = 'JobServer getter'
+                SetException = { $mockServer.MockJobServerException = $mockException }
+            }
+            @{
+                Member       = 'Alerts getter'
+                SetException = { $mockServer.JobServer.MockAlertsException = $mockException }
+            }
+            @{
+                Member       = 'named Alerts indexer'
+                SetException = { $mockServer.JobServer.Alerts.MockNamedLookupException = $mockException }
+            }
+        )
+    }
+
+    Context 'When the <Member> fails during a named lookup' -ForEach $readFailureCases {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockException = [System.InvalidOperationException]::new("$Member read failed")
+            . $SetException
+        }
+
+        It 'Should report the read failure and return only the alert from the next server' {
+            $mockAvailableServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockAvailableServer.JobServer, 'TestAlert')
+            $mockAvailableServer.JobServer.Alerts.Add($mockAlert)
+            $mockServers = @($mockServer, $mockAvailableServer)
+
+            $result = @($mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' -ErrorAction 'Continue' 2>&1)
+
+            $result.Count | Should-Be 2
+            ($result[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
+            [System.Object]::ReferenceEquals($result[0].Exception.InnerException, $mockException) | Should-BeTrue
+            [System.Object]::ReferenceEquals($result[1], $mockAlert) | Should-BeTrue
+        }
+
+        It 'Should expose the cause to a typed catch with ErrorAction Stop' {
+            $caughtException = $null
+
+            try
+            {
+                $null = Get-SqlDscAgentAlert -ServerObject $mockServer -Name 'TestAlert' -ErrorAction 'Stop'
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtException = $_.Exception
+            }
+
+            [System.Object]::ReferenceEquals($caughtException.InnerException, $mockException) | Should-BeTrue
+        }
+    }
+
     Context 'When using pipeline input' {
         BeforeAll {
             # Mock alert collection

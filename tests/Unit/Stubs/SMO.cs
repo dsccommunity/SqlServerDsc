@@ -620,8 +620,23 @@ namespace Microsoft.SqlServer.Management.Smo
             return dataTable;
         }
 
-        // Property for SQL Agent support
-        public Microsoft.SqlServer.Management.Smo.Agent.JobServer JobServer { get; set; }
+        // Properties for SQL Agent support
+        private Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer;
+        public Exception MockJobServerException;
+
+        public Microsoft.SqlServer.Management.Smo.Agent.JobServer JobServer
+        {
+            get
+            {
+                if (this.MockJobServerException != null)
+                {
+                    throw this.MockJobServerException;
+                }
+
+                return this.jobServer;
+            }
+            set { this.jobServer = value; }
+        }
 
         // Property for server configuration
         public Microsoft.SqlServer.Management.Smo.Configuration Configuration { get; set; }
@@ -2787,8 +2802,23 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         // Constructor
         public JobServer() { }
 
+        private Microsoft.SqlServer.Management.Smo.Agent.AlertCollection alerts;
+        public Exception MockAlertsException;
+
         // Property
-        public Microsoft.SqlServer.Management.Smo.Agent.AlertCollection Alerts { get; set; }
+        public Microsoft.SqlServer.Management.Smo.Agent.AlertCollection Alerts
+        {
+            get
+            {
+                if (this.MockAlertsException != null)
+                {
+                    throw this.MockAlertsException;
+                }
+
+                return this.alerts;
+            }
+            set { this.alerts = value; }
+        }
         public Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection Operators { get; set; }
         public Microsoft.SqlServer.Management.Sdk.Sfc.Urn Urn { get; set; }
         public System.String Name { get; set; }
@@ -2818,12 +2848,24 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
     //  SqlAgentAlert.Tests.ps1
     public class AlertCollection : ICollection
     {
-        private System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert> alerts = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert>();
+        private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert> alerts;
+        public Exception MockNamedLookupException;
+        public int MockNamedLookupCount { get; private set; }
 
         // Property
         public Microsoft.SqlServer.Management.Smo.Agent.Alert this[System.String name]
         {
-            get { return alerts.ContainsKey(name) ? alerts[name] : null; }
+            get
+            {
+                this.MockNamedLookupCount++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
+                return alerts.ContainsKey(name) ? alerts[name] : null;
+            }
             set { alerts[name] = value; }
         }
         public Microsoft.SqlServer.Management.Smo.Agent.Alert this[System.Int32 index]
@@ -2845,10 +2887,19 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public void Refresh() { /* Stub implementation for refreshing alerts */ }
 
         // Fabricated constructor
-        private AlertCollection() { }
+        private AlertCollection(System.StringComparer comparer)
+        {
+            this.alerts = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert>(comparer);
+        }
+
         public static AlertCollection CreateTypeInstance()
         {
-            return new AlertCollection();
+            return CreateTypeInstance(System.StringComparer.Ordinal);
+        }
+
+        public static AlertCollection CreateTypeInstance(System.StringComparer comparer)
+        {
+            return new AlertCollection(comparer);
         }
     }
 

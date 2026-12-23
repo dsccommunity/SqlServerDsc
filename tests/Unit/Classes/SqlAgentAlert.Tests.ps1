@@ -566,6 +566,29 @@ Describe 'SqlAgentAlert\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlAgentAlert\GetCurrentState()' -Tag 'GetCurrentState' {
+    Context 'When the named SMO lookup throws an exception' {
+        It 'Should report the failure without returning absent state' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAgentAlert] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = 'Absent'
+                }
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockResource.SqlServerObject = $mockServer
+                $mockAlertCollection = $mockServer.JobServer.Alerts
+                $mockAlertCollection.MockNamedLookupException = [System.InvalidOperationException]::new('Alert indexer read failed')
+                $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'Sales', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Alert indexer read failed*"
+                $mockAlertCollection.MockNamedLookupCount | Should-Be 1
+            }
+        }
+    }
+
     Context 'When the alert lookup reports a non-terminating read error' {
         BeforeAll {
             Mock -CommandName Get-SqlDscAgentAlert -MockWith {
@@ -594,6 +617,39 @@ Describe 'SqlAgentAlert\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlAgentAlert\Modify()' -Tag 'Modify' {
+    Context 'When the named SMO lookup throws an exception' {
+        BeforeAll {
+            Mock -CommandName New-SqlDscAgentAlert
+            Mock -CommandName Set-SqlDscAgentAlert
+            Mock -CommandName Remove-SqlDscAgentAlert
+        }
+
+        It 'Should report the read failure and skip alert changes' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAgentAlert] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    Ensure       = 'Present'
+                }
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockResource.SqlServerObject = $mockServer
+                $mockAlertCollection = $mockServer.JobServer.Alerts
+                $mockAlertCollection.MockNamedLookupException = [System.InvalidOperationException]::new('Alert indexer read failed')
+                $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'Sales', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.Modify(@{ Severity = 16 }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Alert indexer read failed*"
+                $mockAlertCollection.MockNamedLookupCount | Should-Be 1
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscAgentAlert
+            Should-NotInvoke -CommandName Set-SqlDscAgentAlert
+            Should-NotInvoke -CommandName Remove-SqlDscAgentAlert
+        }
+    }
+
     BeforeDiscovery {
         $failureCases = @(
             @{
