@@ -36,8 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SqlServerDsc
   - Added regression tests that check which operations run after an error
     and whether the caller can continue with the default error preference.
-    CI runs the unit tests on both
-    _Windows PowerShell_ 5.1 and _PowerShell_ 7.
+    CI runs the unit tests on both _Windows PowerShell_ 5.1 and _PowerShell_ 7.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
@@ -94,6 +93,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Skip the failed configuration and continue with the next configuration
     in the pipeline under the default error action.
     ([issue #2562](https://github.com/dsccommunity/SqlServerDsc/issues/2562))
+- `Restart-SqlDscRSService`
+  - If a service fails to stop or start, skip the remaining steps for that
+    configuration. By default, the next configuration can still restart.
+    ([issue #2563](https://github.com/dsccommunity/SqlServerDsc/issues/2563))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
