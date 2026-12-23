@@ -293,8 +293,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
 
     Context 'When the downloader produces multiple ISOs and <Scenario>' -ForEach $mockMultipleIsoCases {
         It 'Should report the extraction failure and attempt staging cleanup' {
-            $ErrorActionPreference = 'Continue'
-            $result = @(Save-SqlDscSqlServerMediaFile @mediaParameters 2>&1)
+            $result = @(Save-SqlDscSqlServerMediaFile @mediaParameters -ErrorAction 'Continue' 2>&1)
 
             $message = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload }
             $result.Count | Should-Be 1
