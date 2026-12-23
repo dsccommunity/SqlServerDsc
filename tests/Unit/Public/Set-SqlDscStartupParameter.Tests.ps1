@@ -4,14 +4,49 @@ param ()
 Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
     Context 'When Assert-ElevatedUser fails' {
         BeforeAll {
+            $mockElevationError = [System.Management.Automation.ErrorRecord]::new(
+                [System.Exception]::new('Elevation required.'),
+                'UserNotElevated',
+                'InvalidOperation',
+                'Command parameters'
+            )
+
             Mock -CommandName Assert-ElevatedUser -MockWith {
-                throw 'Lookup failed'
+                throw $mockElevationError
             }
+            Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report only the elevation error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscStartupParameter -TraceFlag 222 -Force
+            }
+
+            $result.Continued | Should-BeTrue
+            $result.Output.Count | Should-Be 0
+            $result.Errors | Should-BeCollection -Count 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
+            $result.Errors[0].Exception | Should-Be $mockElevationError.Exception
+            Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
+        }
+
+        It 'Should let the caller catch the elevation error with ErrorAction Stop' {
+            $caughtError = $null
+
+            try
+            {
+                $null = Set-SqlDscStartupParameter -TraceFlag 222 -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $caughtError = $_
+            }
+
+            $caughtError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
+            $caughtError.Exception | Should-Be $mockElevationError.Exception
+            Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
         }
     }
 
@@ -235,33 +270,74 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
     Context 'When passing a ServiceObject with wrong service type' {
         BeforeAll {
-            $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
-            $mockServiceObject.Type = 'SqlAgent'
+            $mockStartupParameters = '-T111'
+            $mockErrorMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.ManagedServiceType_Assert_WrongServiceType -f 'DatabaseEngine', 'SqlServerAgent'
+            }
 
             Mock -CommandName Assert-ElevatedUser
         }
 
-        Context 'When passing the value Stop for parameter ErrorAction' {
-            It 'Should throw the correct error' {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.TraceFlag_Set_WrongServiceType
-                }
-
-                $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
-
-                $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'Stop' } |
-                    Should-Throw -ExceptionMessage $mockErrorMessage
+        BeforeEach {
+            $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+            $mockServiceObject.Name = 'SQLSERVERAGENT'
+            $mockServiceObject.Type = 'SqlAgent'
+            $mockServiceObject.StartupParameters = $mockStartupParameters
+            $mockServiceObject.UserData = @{
+                AlterCalls = 0
             }
+            $mockServiceObject | Add-Member -MemberType 'ScriptMethod' -Name 'Alter' -Value {
+                $this.UserData.AlterCalls++
+            }
+        }
+
+        It 'Should report only the service type error and let the caller continue' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag 222 -Force
+            }
+
+            $result.Continued | Should-BeTrue
+            $result.Output.Count | Should-Be 0
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
+            $mockServiceObject.StartupParameters | Should-BeString -CaseSensitive $mockStartupParameters
+            $mockServiceObject.UserData.AlterCalls | Should-Be 0
+
+            $result.Errors | Should-BeCollection -Count 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
+            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
+            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $result.Errors[0].TargetObject | Should-Be $mockServiceObject
+        }
+
+        It 'Should let the caller catch the service type error with ErrorAction Stop' {
+            $caughtError = $null
+            $setStartupParameters = @{
+                ServiceObject = $mockServiceObject
+                TraceFlag     = 222
+                Force         = $true
+                ErrorAction   = 'Stop'
+            }
+
+            try
+            {
+                $null = Set-SqlDscStartupParameter @setStartupParameters
+            }
+            catch
+            {
+                $caughtError = $_
+            }
+
+            $caughtError.FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
+            $caughtError.Exception.Message | Should-Be $mockErrorMessage
+            $caughtError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $caughtError.TargetObject | Should-Be $mockServiceObject
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
+            $mockServiceObject.StartupParameters | Should-BeString -CaseSensitive $mockStartupParameters
+            $mockServiceObject.UserData.AlterCalls | Should-Be 0
         }
 
         Context 'When passing the value SilentlyContinue for parameter ErrorAction' {
             It 'Should still throw the correct terminating error' {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.TraceFlag_Get_WrongServiceType
-                }
-
-                $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
-
                 $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'SilentlyContinue' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
