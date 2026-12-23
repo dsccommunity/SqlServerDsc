@@ -159,15 +159,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     resource and commands now follow the collation of `msdb`. We consider
     this a non-breaking bug fix.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscLogin`, `Get-SqlDscAudit`, and `Get-SqlDscAgentOperator`
+  - A missing object now sends zero items to the next command in the
+    pipeline. A later match can still reach that command.
+    ([issue #2585](https://github.com/dsccommunity/SqlServerDsc/issues/2585))
 - `Set-SqlDscServerPermission` and _SqlPermission_
-  - Skip permission changes for a principal if the read fails. By default,
-    the command can still process the next principal in the pipeline.
+  - Stop changes for the affected principal if a permission read, revoke,
+    grant, or deny fails. By default, the command can still process the
+    next principal in the pipeline.
+    ([issue #2584](https://github.com/dsccommunity/SqlServerDsc/issues/2584))
   - Stop the resource if a principal lookup fails. A confirmed missing
     login still allows a server role lookup.
     ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - `Test-SqlDscServerPermission`
-  - Report unexpected permission lookup errors and return `$false` by
-    default. Use `-ErrorAction Stop` to catch the lookup error.
+  - Report permission lookup, enumeration, or conversion errors and return
+    `$false` by default. Use `-ErrorAction Stop` to catch the error.
+    ([issue #2586](https://github.com/dsccommunity/SqlServerDsc/issues/2586))
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
