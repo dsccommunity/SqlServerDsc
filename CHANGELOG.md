@@ -89,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Add-SqlDscFileGroup`
+  - If a file group cannot be added, omit it from **PassThru** and try
+    the next group by default. This applies to arrays and pipeline input.
+    ([issue #2589](https://github.com/dsccommunity/SqlServerDsc/issues/2589))
 - `Set-SqlDscRSServiceAccount`
   - If the requested restart fails, report that the account changed and
     withhold the configuration from **PassThru**. Omit account names from

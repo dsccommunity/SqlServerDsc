@@ -100,8 +100,7 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
 
         It 'Should return only the independent file group that was added' {
-            $ErrorActionPreference = 'Continue'
-            $records = @(@($mockFailedGroup, $mockNextGroup) | Add-SqlDscFileGroup -Database $mockDatabase -PassThru 2>&1)
+            $records = @(@($mockFailedGroup, $mockNextGroup) | Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Continue' 2>&1)
             $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
             $commandErrors.Count | Should-Be 1
@@ -114,13 +113,13 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
 
         It 'Should add the remaining file group from an array after an addition failure' {
-            $ErrorActionPreference = 'Continue'
             $parameters = @{
                 Database  = $mockDatabase
                 FileGroup = @($mockFailedGroup, $mockNextGroup)
                 PassThru  = $true
             }
-            $records = @(Add-SqlDscFileGroup @parameters 2>&1)
+
+            $records = @(Add-SqlDscFileGroup @parameters -ErrorAction 'Continue' 2>&1)
             $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
             $commandErrors.Count | Should-Be 1
