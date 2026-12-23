@@ -193,6 +193,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     state is unknown. A confirmed missing object can still be created.
     Expected missing audits, databases, and Agent operators no longer cause
     a preference error in _Windows PowerShell 5.1_.
+    _SqlPermission_ uses `SilentlyContinue` for missing logins and server
+    roles so it can check for a role if no login matches.
     _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - `Test-SqlDscRSAccessible` reports unexpected check failures and returns

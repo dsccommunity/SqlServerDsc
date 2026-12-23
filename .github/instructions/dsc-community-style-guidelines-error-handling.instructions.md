@@ -8,10 +8,12 @@ applyTo: "source/**/*.ps1,source/*.psm1,source/Modules/**/*.psm1"
 ## Ignoring errors
 
 - Never leave a `catch` block empty.
-- Use `-ErrorAction 'Ignore'` or `-ErrorAction 'SilentlyContinue'` only when
-  the caller can safely ignore every non-terminating error from that call.
-  Use `Ignore` to keep expected errors out of `$Error`. Use `SilentlyContinue`
-  to keep them in `$Error`. Both allow terminating errors to propagate.
+- Suppress non-terminating errors only if the caller can safely ignore
+  all of them. Use `-ErrorAction 'SilentlyContinue'` for PowerShell
+  functions. In _Windows PowerShell 5.1_, passing `-ErrorAction 'Ignore'`
+  to a function that calls `Write-Error` can cause a `NotSupportedException`.
+- If a lookup reports a missing object as its only non-terminating error,
+  keep the call in `try` and propagate terminating read failures in `catch`.
 - If a call can report both expected and unexpected non-terminating errors,
   use `-ErrorAction 'Stop'` to make them catchable.
 - In `catch`, handle only the expected failure. Document why it is safe to

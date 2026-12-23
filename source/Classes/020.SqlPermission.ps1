@@ -196,7 +196,7 @@ class SqlPermission : SqlResourceBase
 
         try
         {
-            $login = Get-SqlDscLogin -ServerObject $serverObject -Name $this.Name -ErrorAction 'Ignore'
+            $login = Get-SqlDscLogin -ServerObject $serverObject -Name $this.Name -ErrorAction 'SilentlyContinue'
 
             if ($login)
             {
@@ -205,7 +205,7 @@ class SqlPermission : SqlResourceBase
                 }
             }
 
-            $serverRole = Get-SqlDscRole -ServerObject $serverObject -Name $this.Name -ErrorAction 'Ignore'
+            $serverRole = Get-SqlDscRole -ServerObject $serverObject -Name $this.Name -ErrorAction 'SilentlyContinue'
 
             if ($serverRole)
             {
