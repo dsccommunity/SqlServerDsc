@@ -90,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Set-SqlDscRSUrlReservation` and `Set-SqlDscRSSslCertificateBinding`
+  - Skip the failed configuration and continue with the next configuration
+    in the pipeline under the default error action.
+    ([issue #2562](https://github.com/dsccommunity/SqlServerDsc/issues/2562))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in

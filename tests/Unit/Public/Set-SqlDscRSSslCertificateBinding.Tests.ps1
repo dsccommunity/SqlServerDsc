@@ -4,74 +4,162 @@ param ()
 Describe 'Set-SqlDscRSSslCertificateBinding' {
     Context 'When the operating system language lookup fails' {
         BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            $mockFailure = [System.InvalidOperationException]::new('The language lookup failed.')
+            $bindingParameters = @{
+                Configuration   = [PSCustomObject] @{ InstanceName = 'SSRS' }
+                Application     = 'ReportServerWebService'
+                CertificateHash = 'AABBCCDD'
+                Force           = $true
+                PassThru        = $true
+            }
+
             Mock -CommandName Get-OperatingSystem -MockWith {
-                throw 'Lookup failed'
+                throw $mockFailure
             }
+            Mock -CommandName Invoke-RsCimMethod
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the language lookup error and skip the configuration by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Set-SqlDscRSSslCertificateBinding @bindingParameters }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception | Should-BeSame $mockFailure
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
+        }
+
+        It 'Should let a typed catch handle the language lookup error with ErrorAction Stop' {
+            $caughtError = $null
+
+            try
+            {
+                $null = Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop'
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            $caughtError.Exception | Should-BeSame $mockFailure
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
 
-    Context 'When the current configuration cannot be read' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSSslCertificateBinding -MockWith {
-                throw 'Lookup failed'
+    BeforeDiscovery {
+        $bindingFailures = @(
+            @{
+                FailedMethod = 'ListSSLCertificateBindings'
+                ErrorId      = 'GSRSSCB0001'
+                Calls        = 'SSRS ListSSLCertificateBindings'
             }
-            Mock -CommandName Add-SqlDscRSSslCertificateBinding
-            Mock -CommandName Remove-SqlDscRSSslCertificateBinding
-        }
-
-        It 'Should stop before making changes' {
-            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
-
-            Should-NotInvoke -CommandName Remove-SqlDscRSSslCertificateBinding
-            Should-NotInvoke -CommandName Add-SqlDscRSSslCertificateBinding
-        }
+            @{
+                FailedMethod = 'RemoveSSLCertificateBindings'
+                ErrorId      = 'RSRSSCB0001'
+                Calls        = 'SSRS ListSSLCertificateBindings, SSRS RemoveSSLCertificateBindings'
+            }
+            @{
+                FailedMethod = 'CreateSSLCertificateBinding'
+                ErrorId      = 'ASRSSCB0001'
+                Calls        = 'SSRS ListSSLCertificateBindings, SSRS RemoveSSLCertificateBindings, SSRS CreateSSLCertificateBinding'
+            }
+        )
     }
 
-    Context 'When removing an existing binding fails' {
+    Context 'When <FailedMethod> fails on the first configuration' -ForEach $bindingFailures {
         BeforeAll {
             $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSSslCertificateBinding -MockWith {
-                return [PSCustomObject] @{
-                    Application     = 'ReportServerWebService'
-                    CertificateHash = '11223344'
-                    IPAddress       = '0.0.0.0'
-                    Port            = 443
+            $mockSecondConfiguration = [PSCustomObject] @{ InstanceName = 'PBIRS' }
+            $mockCalls = [System.Collections.Generic.List[System.String]]::new()
+            $mockFailure = [System.InvalidOperationException]::new('The CIM method failed.')
+            $bindingParameters = @{
+                Application     = 'ReportServerWebService'
+                CertificateHash = 'AABBCCDD'
+                Lcid            = 1033
+                Force           = $true
+                PassThru        = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                $mockCalls.Add("$($CimInstance.InstanceName) $MethodName")
+
+                if ($CimInstance.InstanceName -eq 'SSRS' -and $MethodName -eq $FailedMethod)
+                {
+                    throw $mockFailure
+                }
+
+                if ($MethodName -eq 'ListSSLCertificateBindings')
+                {
+                    return [PSCustomObject] @{
+                        Application     = @('ReportServerWebService')
+                        CertificateHash = @('11223344')
+                        IPAddress       = @('0.0.0.0')
+                        Port            = @(443)
+                    }
                 }
             }
-            Mock -CommandName Remove-SqlDscRSSslCertificateBinding -MockWith {
-                throw 'Removal failed'
+        }
+
+        BeforeEach {
+            $mockCalls.Clear()
+        }
+
+        It 'Should report the error and return no configuration by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscRSSslCertificateBinding @bindingParameters -Configuration $mockConfiguration
             }
-            Mock -CommandName Add-SqlDscRSSslCertificateBinding
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $result.Errors[0].TargetObject | Should-BeSame $mockConfiguration
+            $result.Errors[0].Exception.GetType() | Should-Be ([System.Exception])
+            $result.Errors[0].Exception.InnerException | Should-BeSame $mockFailure
+            $result.Continued | Should-BeTrue
+            ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should stop before adding a replacement' {
-            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
-                Should-Throw -ExceptionMessage 'Removal failed'
+        It 'Should let the caller catch the error with ErrorAction Stop' {
+            $caughtError = $null
+            $configurationOutput = [System.Collections.Generic.List[System.Object]]::new()
+            $callerContinued = $false
 
-            Should-NotInvoke -CommandName Add-SqlDscRSSslCertificateBinding
-        }
-    }
-
-    Context 'When adding the new binding fails' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSSslCertificateBinding
-            Mock -CommandName Add-SqlDscRSSslCertificateBinding -MockWith {
-                throw 'Add failed'
+            try
+            {
+                $mockConfiguration, $mockSecondConfiguration |
+                    Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $configurationOutput.Add($_) }
+                $callerContinued = $true
             }
+            catch [System.Exception]
+            {
+                $caughtError = $_
+            }
+
+            $configurationOutput.Count | Should-Be 0
+            $caughtError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $caughtError.Exception.InnerException | Should-BeSame $mockFailure
+            $callerContinued | Should-BeFalse
+            ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false -Lcid 1033 } |
-                Should-Throw -ExceptionMessage 'Add failed'
+        It 'Should replace the binding on the second configuration' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSSslCertificateBinding @bindingParameters
+            }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockSecondConfiguration
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $result.Continued | Should-BeTrue
+            $expectedCalls = "$Calls, PBIRS ListSSLCertificateBindings, PBIRS RemoveSSLCertificateBindings, PBIRS CreateSSLCertificateBinding"
+            ($mockCalls -join ', ') | Should-Be $expectedCalls
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'PBIRS' -and $MethodName -eq 'CreateSSLCertificateBinding' -and
+                    $Arguments.Application -eq 'ReportServerWebService' -and $Arguments.CertificateHash -eq 'aabbccdd' -and
+                    $Arguments.IPAddress -eq '0.0.0.0' -and $Arguments.Port -eq 443 -and $Arguments.Lcid -eq 1033
+            }
         }
     }
 
@@ -102,25 +190,41 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
         }
     }
 
-    Context 'When setting SSL certificate binding and no binding exists' {
+    Context 'When the CIM listing is empty' {
         BeforeAll {
-            $mockCimInstance = [PSCustomObject] @{
-                InstanceName = 'SSRS'
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            $commandParameters = @{
+                Configuration   = $mockConfiguration
+                Lcid            = 1033
+                Force           = $true
+                PassThru        = $true
+                Application     = 'ReportServerWebService'
+                CertificateHash = 'AABBCCDD'
             }
 
-            Mock -CommandName Get-SqlDscRSSslCertificateBinding -MockWith {
-                return @()
+            Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Invoke-RsCimMethod -ParameterFilter { $MethodName -eq 'ListSSLCertificateBindings' } -MockWith {
+                return [PSCustomObject] @{
+                    HRESULT         = 0
+                    Application     = @()
+                    CertificateHash = @()
+                    IPAddress       = @()
+                    Port            = @()
+                }
             }
-
-            Mock -CommandName Add-SqlDscRSSslCertificateBinding
-            Mock -CommandName Remove-SqlDscRSSslCertificateBinding
         }
 
-        It 'Should add the SSL certificate binding' {
-            $mockCimInstance | Set-SqlDscRSSslCertificateBinding -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false
+        It 'Should add the requested binding and return the configuration' {
+            $result = Set-SqlDscRSSslCertificateBinding @commandParameters
 
-            Should-Invoke -CommandName Add-SqlDscRSSslCertificateBinding -Exactly -Times 1
-            Should-Invoke -CommandName Remove-SqlDscRSSslCertificateBinding -Exactly -Times 0
+            $result | Should-BeSame $mockConfiguration
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $MethodName -eq 'ListSSLCertificateBindings'
+            }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $MethodName -eq 'CreateSSLCertificateBinding'
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $MethodName -eq 'RemoveSSLCertificateBindings' }
         }
     }
 
@@ -174,11 +278,12 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             Mock -CommandName Remove-SqlDscRSSslCertificateBinding
         }
 
-        It 'Should not add or remove any bindings' {
-            $mockCimInstance | Set-SqlDscRSSslCertificateBinding -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false
+        It 'Should return the configuration without writes' {
+            $result = $mockCimInstance | Set-SqlDscRSSslCertificateBinding -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Force -PassThru
 
-            Should-Invoke -CommandName Add-SqlDscRSSslCertificateBinding -Exactly -Times 0
-            Should-Invoke -CommandName Remove-SqlDscRSSslCertificateBinding -Exactly -Times 0
+            $result | Should-BeSame $mockCimInstance
+            Should-NotInvoke -CommandName Add-SqlDscRSSslCertificateBinding
+            Should-NotInvoke -CommandName Remove-SqlDscRSSslCertificateBinding
         }
     }
 

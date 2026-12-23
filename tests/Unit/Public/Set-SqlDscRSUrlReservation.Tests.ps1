@@ -2,83 +2,131 @@
 param ()
 
 Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
-    Context 'When the current configuration cannot be read' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
-                throw 'Lookup failed'
-            }
-            Mock -CommandName Add-SqlDscRSUrlReservation
-            Mock -CommandName Remove-SqlDscRSUrlReservation
-        }
-
-        It 'Should stop before making changes' {
-            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
-
-            Should-NotInvoke -CommandName Remove-SqlDscRSUrlReservation
-            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
-        }
-    }
-
-    Context 'When removing an existing reservation fails' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
-                return [PSCustomObject] @{
-                    Application = @('ReportServerWebService')
-                    UrlString   = @('https://+:443')
+    BeforeDiscovery {
+        $reservationModes = @(
+            @{
+                Mode           = 'Set'
+                ExpectedUrl    = 'http://+:80'
+                ModeParameters = @{
+                    Application = 'ReportServerWebService'
+                    UrlString   = 'http://+:80'
                 }
             }
-            Mock -CommandName Remove-SqlDscRSUrlReservation -MockWith {
-                throw 'Removal failed'
+            @{
+                Mode           = 'Recreate'
+                ExpectedUrl    = 'https://+:443'
+                ModeParameters = @{ RecreateExisting = $true }
             }
-            Mock -CommandName Add-SqlDscRSUrlReservation
-        }
+        )
 
-        It 'Should stop before adding a replacement' {
-            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Removal failed'
-
-            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
-        }
+        $reservationFailures = @(
+            @{
+                FailedMethod = 'ListReservedUrls'
+                ErrorId      = 'GSRUR0001'
+                Calls        = 'SSRS ListReservedUrls'
+            }
+            @{
+                FailedMethod = 'RemoveURL'
+                ErrorId      = 'RSRUR0001'
+                Calls        = 'SSRS ListReservedUrls, SSRS RemoveURL'
+            }
+            @{
+                FailedMethod = 'ReserveUrl'
+                ErrorId      = 'ASRUR0001'
+                Calls        = 'SSRS ListReservedUrls, SSRS RemoveURL, SSRS ReserveUrl'
+            }
+        )
     }
 
-    Context 'When removing an existing reservation fails during recreation' {
+    Context 'When <FailedMethod> fails on the first configuration' -ForEach $reservationFailures {
         BeforeAll {
             $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
-                return [PSCustomObject] @{
-                    Application = @('ReportServerWebService')
-                    UrlString   = @('https://+:443')
+            $mockSecondConfiguration = [PSCustomObject] @{ InstanceName = 'PBIRS' }
+            $mockCalls = [System.Collections.Generic.List[System.String]]::new()
+            $mockFailure = [System.InvalidOperationException]::new('The CIM method failed.')
+            $reservationParameters = @{
+                Lcid     = 1033
+                Force    = $true
+                PassThru = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                $mockCalls.Add("$($CimInstance.InstanceName) $MethodName")
+
+                if ($CimInstance.InstanceName -eq 'SSRS' -and $MethodName -eq $FailedMethod)
+                {
+                    throw $mockFailure
+                }
+
+                if ($MethodName -eq 'ListReservedUrls')
+                {
+                    return [PSCustomObject] @{
+                        Application = @('ReportServerWebService')
+                        UrlString   = @('https://+:443')
+                    }
                 }
             }
-            Mock -CommandName Remove-SqlDscRSUrlReservation -MockWith {
-                throw 'Removal failed'
+        }
+
+        BeforeEach {
+            $mockCalls.Clear()
+        }
+
+        It 'Should report the error and return no configuration in <Mode> mode by default' -ForEach $reservationModes {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -Configuration $mockConfiguration
             }
-            Mock -CommandName Add-SqlDscRSUrlReservation
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
+            $result.Errors[0].TargetObject | Should-BeSame $mockConfiguration
+            $result.Errors[0].Exception.GetType() | Should-Be ([System.Exception])
+            $result.Errors[0].Exception.InnerException | Should-BeSame $mockFailure
+            $result.Continued | Should-BeTrue
+            ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should stop before adding a replacement' {
-            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -RecreateExisting -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Removal failed'
+        It 'Should let the caller catch the error in <Mode> mode with ErrorAction Stop' -ForEach $reservationModes {
+            $caughtError = $null
+            $configurationOutput = [System.Collections.Generic.List[System.Object]]::new()
+            $callerContinued = $false
 
-            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
-        }
-    }
-
-    Context 'When adding the new reservation fails' {
-        BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-SqlDscRSUrlReservation
-            Mock -CommandName Add-SqlDscRSUrlReservation -MockWith {
-                throw 'Add failed'
+            try
+            {
+                $mockConfiguration, $mockSecondConfiguration |
+                    Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $configurationOutput.Add($_) }
+                $callerContinued = $true
             }
+            catch [System.Exception]
+            {
+                $caughtError = $_
+            }
+
+            $configurationOutput.Count | Should-Be 0
+            $caughtError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
+            $caughtError.Exception.InnerException | Should-BeSame $mockFailure
+            $callerContinued | Should-BeFalse
+            ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscRSUrlReservation -Configuration $mockConfiguration -Application 'ReportServerWebService' -UrlString 'http://+:80' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Add failed'
+        It 'Should replace the reservation on the second configuration in <Mode> mode' -ForEach $reservationModes {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters
+            }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockSecondConfiguration
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
+            $result.Continued | Should-BeTrue
+            ($mockCalls -join ', ') | Should-Be "$Calls, PBIRS ListReservedUrls, PBIRS RemoveURL, PBIRS ReserveUrl"
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'PBIRS' -and $MethodName -eq 'ReserveUrl' -and
+                    $Arguments.Application -eq 'ReportServerWebService' -and $Arguments.UrlString -eq $ExpectedUrl -and
+                    $Arguments.Lcid -eq 1033
+            }
         }
     }
 
@@ -136,12 +184,13 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
             Mock -CommandName Remove-SqlDscRSUrlReservation
         }
 
-        It 'Should not add or remove any URLs when current matches desired' {
-            $mockCimInstance | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80', 'https://+:443' -Force
+        It 'Should return the configuration without writes' {
+            $result = $mockCimInstance | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80', 'https://+:443' -Force -PassThru
 
-            Should-Invoke -CommandName Get-SqlDscRSUrlReservation -Exactly -Times 1
-            Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 0
-            Should-Invoke -CommandName Remove-SqlDscRSUrlReservation -Exactly -Times 0
+            $result | Should-BeSame $mockCimInstance
+            Should-Invoke -CommandName Get-SqlDscRSUrlReservation -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Add-SqlDscRSUrlReservation
+            Should-NotInvoke -CommandName Remove-SqlDscRSUrlReservation
         }
     }
 
@@ -358,29 +407,52 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
         }
     }
 
-    Context 'When current reservations is null' {
+    BeforeDiscovery {
+        $emptyListingCases = @(
+            @{
+                ListingShape = 'null properties'
+                ListingValue = $null
+            }
+            @{
+                ListingShape = 'empty arrays'
+                ListingValue = @()
+            }
+        )
+    }
+
+    Context 'When the successful CIM listing contains <ListingShape>' -ForEach $emptyListingCases {
         BeforeAll {
-            $mockCimInstance = [PSCustomObject] @{
-                InstanceName = 'SSRS'
+            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            $commandParameters = @{
+                Configuration = $mockConfiguration
+                Lcid          = 1033
+                Force         = $true
+                PassThru      = $true
+                Application   = 'ReportServerWebService'
+                UrlString     = 'http://+:80'
             }
 
-            Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
+            Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Invoke-RsCimMethod -ParameterFilter { $MethodName -eq 'ListReservedUrls' } -MockWith {
                 return [PSCustomObject] @{
                     HRESULT     = 0
-                    Application = $null
-                    UrlString   = $null
+                    Application = $ListingValue
+                    UrlString   = $ListingValue
                 }
             }
-
-            Mock -CommandName Add-SqlDscRSUrlReservation
-            Mock -CommandName Remove-SqlDscRSUrlReservation
         }
 
-        It 'Should add all specified URLs' {
-            $mockCimInstance | Set-SqlDscRSUrlReservation -Application 'ReportServerWebService' -UrlString 'http://+:80' -Force
+        It 'Should add the requested URL and return the configuration' {
+            $result = Set-SqlDscRSUrlReservation @commandParameters
 
-            Should-Invoke -CommandName Add-SqlDscRSUrlReservation -Exactly -Times 1
-            Should-Invoke -CommandName Remove-SqlDscRSUrlReservation -Exactly -Times 0
+            $result | Should-BeSame $mockConfiguration
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $MethodName -eq 'ListReservedUrls'
+            }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $MethodName -eq 'ReserveUrl'
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $MethodName -eq 'RemoveURL' }
         }
     }
 
