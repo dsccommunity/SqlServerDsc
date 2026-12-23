@@ -33,16 +33,52 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
     }
 
     Context 'When the Databases collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockServer, $mockNextServer)
+
+            $mockCachedObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockNextObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+            $mockServer.Databases.Add($mockCachedObject)
+            $mockNextServer.Databases.Add($mockNextObject)
+
+            foreach ($object in @($mockCachedObject, $mockNextObject))
+            {
+                Add-Member -InputObject $object -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $object -MemberType ScriptMethod -Name Drop -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Remove-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should skip the write on the failed server and process the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before either write' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 0
         }
     }
 

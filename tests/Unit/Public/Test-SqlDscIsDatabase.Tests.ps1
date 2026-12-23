@@ -18,6 +18,53 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
         }
     }
 
+    Context 'When Refresh fails for a database with a cached entry' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales'))
+            $mockNextServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales'))
+            $mockServers = @($mockServer, $mockNextServer)
+
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should report the failure with false and continue with the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 2
+            $result.Output[0] | Should-BeFalse
+            $result.Output[1] | Should-BeTrue
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before a Boolean is returned' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+        }
+    }
+
+    Context 'When Refresh succeeds and the database is absent' {
+        It 'Should return false without reporting an error to a guarded caller' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            $result = Test-SqlDscIsDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -ErrorAction 'Stop'
+
+            $result | Should-BeFalse
+        }
+    }
+
     Context 'When testing if database exists' {
         BeforeAll {
             $mockExistingDatabase = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Database'

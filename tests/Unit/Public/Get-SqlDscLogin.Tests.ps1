@@ -16,15 +16,60 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
 
     Context 'When the Logins collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Logins | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Sales')
+            $mockHealthyLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockHealthyServer, 'Sales')
+            $mockServer.Logins['Sales'] = $mockCachedLogin
+            $mockHealthyServer.Logins['Sales'] = $mockHealthyLogin
+
+            Add-Member -InputObject $mockServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
+
+            Add-Member -InputObject $mockHealthyServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            $mockServers = @($mockServer, $mockHealthyServer)
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should report the failure and only return the login from the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockHealthyLogin
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before any output' {
+            $refreshError = $null
+            $loginOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $loginOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $refreshError = $_
+            }
+
+            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $loginOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+        }
+
+        It 'Should return the cached login on an ordinary read' {
+            $result = Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales'
+
+            $result | Should-BeSame $mockCachedLogin
         }
     }
 

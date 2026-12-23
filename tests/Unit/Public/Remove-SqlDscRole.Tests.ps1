@@ -3,16 +3,55 @@ param ()
 
 Describe 'Remove-SqlDscRole' -Tag 'Public' {
     Context 'When the Roles collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockServer, $mockNextServer)
+
+            $mockCachedObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockNextObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockNextServer, 'Sales')
+            $mockServer.Roles['Sales'] = $mockCachedObject
+            $mockNextServer.Roles['Sales'] = $mockNextObject
+
+            foreach ($object in @($mockCachedObject, $mockNextObject))
+            {
+                Add-Member -InputObject $object -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $object -MemberType ScriptMethod -Name Drop -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+            Add-Member -InputObject $mockNextServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Remove-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should skip the write on the failed server and process the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeTrue
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before either write' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 0
         }
     }
 

@@ -94,7 +94,8 @@ function Get-SqlDscDatabase
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
         }
 
@@ -137,39 +138,50 @@ function Get-SqlDscDatabase
             $databaseObject = $ServerObject.Databases
         }
 
-        if ($Refresh.IsPresent)
+        if (-not $Refresh.IsPresent)
+        {
+            return [Microsoft.SqlServer.Management.Smo.Database[]] $databaseObject
+        }
+
+        $refreshedDatabases = [System.Collections.Generic.List[Microsoft.SqlServer.Management.Smo.Database]]::new()
+
+        foreach ($database in $databaseObject)
         {
             try
             {
-                foreach ($database in $databaseObject)
+                $database.Refresh()
+                $isAccessible = $database.IsAccessible
+
+                # Database.Refresh() leaves cached properties of child objects unchanged.
+                if ($isAccessible)
                 {
-                    $database.Refresh()
-
-                    # Database.Refresh() leaves cached properties of child objects unchanged.
-                    if ($database.IsAccessible)
-                    {
-                        $database.FileGroups.Refresh($true)
-
-                        # A catalog read failure must not block other database operations.
-                        try
-                        {
-                            $database.FullTextCatalogs.Refresh($true)
-                        }
-                        catch
-                        {
-                            Write-Warning -Message (
-                                $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
-                            )
-                        }
-                    }
+                    $database.FileGroups.Refresh($true)
                 }
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                continue
             }
+
+            # A catalog read failure must not block other database operations.
+            if ($isAccessible)
+            {
+                try
+                {
+                    $database.FullTextCatalogs.Refresh($true)
+                }
+                catch
+                {
+                    Write-Warning -Message (
+                        $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
+                    )
+                }
+            }
+
+            $refreshedDatabases.Add($database)
         }
 
-        return [Microsoft.SqlServer.Management.Smo.Database[]] $databaseObject
+        return $refreshedDatabases
     }
 }

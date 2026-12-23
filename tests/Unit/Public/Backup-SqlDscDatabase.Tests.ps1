@@ -28,15 +28,54 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the Databases collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Backup' } -MockWith {
+                return $mockBackup
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Backup-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockServer, $mockNextServer)
+
+            $mockCachedObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockNextObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+            $mockServer.Databases.Add($mockCachedObject)
+            $mockNextServer.Databases.Add($mockNextObject)
+
+            $mockBackup = [Microsoft.SqlServer.Management.Smo.Backup]::new()
+
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should skip the write on the failed server and process the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockNextObject
+            $result.Continued | Should-BeTrue
+            $mockBackup.MockSqlBackupCalled | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before either write' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockBackup.MockSqlBackupCalled | Should-Be 0
         }
     }
 

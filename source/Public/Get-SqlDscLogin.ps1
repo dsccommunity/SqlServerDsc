@@ -75,7 +75,8 @@ function Get-SqlDscLogin
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
         }
 

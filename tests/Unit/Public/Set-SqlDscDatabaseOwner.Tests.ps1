@@ -48,18 +48,50 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         }
     }
 
-    Context 'When refreshing the database after changing ownership fails' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    Context 'When the database refresh fails after a successful write' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockDatabases = @($mockDatabase, $mockNextDatabase)
+
+            foreach ($database in $mockDatabases)
+            {
+                Add-Member -InputObject $database -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $database -MemberType ScriptMethod -Name SetOwner -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
             Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabase -OwnerName 'sa' -Force -PassThru } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should report the failure, suppress stale output and process the next database by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockDatabases | Set-SqlDscDatabaseOwner -OwnerName 'NewOwner' -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockNextDatabase
+            $result.Continued | Should-BeTrue
+            $mockDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the failure without stale output or a second write' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockDatabases | Set-SqlDscDatabaseOwner -OwnerName 'NewOwner' -Force -PassThru -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 
@@ -231,6 +263,23 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         It 'Should throw error when SetOwner() fails' {
             $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabaseObject -OwnerName 'sa' -Force } |
                 Should-Throw -ExceptionMessage '*Failed to set owner of database*'
+        }
+    }
+
+    Context 'When database does not exist' {
+        BeforeAll {
+            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
+            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
+            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
+                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
+                    # Mock implementation
+                } -PassThru -Force
+            } -Force
+        }
+
+        It 'Should throw error when database does not exist' {
+            $null = { Set-SqlDscDatabaseOwner -ServerObject $mockServerObject -Name 'NonExistentDatabase' -OwnerName 'sa' -Force } |
+                Should-Throw -ExceptionMessage '*Database * was not found*'
         }
     }
 

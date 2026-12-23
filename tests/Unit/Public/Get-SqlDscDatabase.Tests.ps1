@@ -4,15 +4,59 @@ param ()
 Describe 'Get-SqlDscDatabase' -Tag 'Public' {
     Context 'When the Databases collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockHealthyDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockHealthyServer, 'Sales')
+            $mockServer.Databases.Add($mockCachedDatabase)
+            $mockHealthyServer.Databases.Add($mockHealthyDatabase)
+
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
+
+            $mockServers = @($mockServer, $mockHealthyServer)
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Get-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should report the failure and only return the database from the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockHealthyDatabase
+            $mockCachedDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockHealthyDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before any output' {
+            $refreshError = $null
+            $databaseOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $databaseOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $refreshError = $_
+            }
+
+            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $databaseOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+        }
+
+        It 'Should return the cached database on an ordinary read' {
+            $result = Get-SqlDscDatabase -ServerObject $mockServer -Name 'Sales'
+
+            $result | Should-BeSame $mockCachedDatabase
         }
     }
 
@@ -106,6 +150,53 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $result = Get-SqlDscDatabase -ServerObject $mockServerObject -Name 'NonExistentDatabase' -Refresh -ErrorAction 'SilentlyContinue'
 
             $result | Should-BeFalsy
+        }
+    }
+
+    BeforeDiscovery {
+        $databaseRefreshTargets = @(
+            @{ Target = 'database'; RefreshObject = 'Database' }
+            @{ Target = 'filegroups'; RefreshObject = 'FileGroups' }
+        )
+    }
+
+    Context 'When a required <Target> refresh fails' -ForEach $databaseRefreshTargets {
+        BeforeEach {
+            $mockRefreshObject = $mockMaster
+            if ($RefreshObject -eq 'FileGroups')
+            {
+                $mockRefreshObject = $mockMaster.FileGroups
+            }
+
+            Add-Member -InputObject $mockRefreshObject -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should report the failure and only return the next database by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockDatabase
+            $result.Continued | Should-BeTrue
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the failure before refreshing the next database' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
     }
 

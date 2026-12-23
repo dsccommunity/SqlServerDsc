@@ -125,7 +125,8 @@ function Remove-SqlDscDatabase
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
 

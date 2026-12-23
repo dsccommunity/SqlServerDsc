@@ -65,19 +65,51 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'When the supplied database cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    Context 'When the database refresh fails after a successful write' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
-            $mockServer.Databases.Add($mockDatabase)
-            $mockDatabase | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockDatabases = @($mockDatabase, $mockNextDatabase)
+
+            foreach ($database in $mockDatabases)
+            {
+                $database.Status = 'Offline'
+                Add-Member -InputObject $database -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $database -MemberType ScriptMethod -Name SetOnline -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Resume-SqlDscDatabase -DatabaseObject $mockDatabase -PassThru -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should report the failure, suppress stale output and process the next database by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockDatabases | Resume-SqlDscDatabase -Force -PassThru
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockNextDatabase
+            $result.Continued | Should-BeTrue
+            $mockDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should let a guarded caller catch the failure without stale output or a second write' {
+            $result = Invoke-GuardedErrorAction -ScriptBlock {
+                $mockDatabases | Resume-SqlDscDatabase -Force -PassThru -ErrorAction 'Stop'
+            }
+
+            $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 0
+            $result.Continued | Should-BeFalse
+            $mockDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 

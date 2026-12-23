@@ -213,7 +213,8 @@ function Set-SqlDscDatabaseOwner
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
 

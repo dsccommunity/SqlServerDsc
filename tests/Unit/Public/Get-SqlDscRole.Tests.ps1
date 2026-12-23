@@ -16,15 +16,60 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
 
     Context 'When the Roles collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockHealthyRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockHealthyServer, 'Sales')
+            $mockServer.Roles['Sales'] = $mockCachedRole
+            $mockHealthyServer.Roles['Sales'] = $mockHealthyRole
+
+            Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
+
+            Add-Member -InputObject $mockHealthyServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            $mockServers = @($mockServer, $mockHealthyServer)
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should report the failure and only return the role from the next server by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServers | Get-SqlDscRole -Name 'Sales' -Refresh
+            }
+
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeSame $mockHealthyRole
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should let a guarded caller catch the refresh failure before any output' {
+            $refreshError = $null
+            $roleOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockServers | Get-SqlDscRole -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $roleOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.Management.Automation.MethodInvocationException]
+            {
+                $refreshError = $_
+            }
+
+            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $roleOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+        }
+
+        It 'Should return the cached role on an ordinary read' {
+            $result = Get-SqlDscRole -ServerObject $mockServer -Name 'Sales'
+
+            $result | Should-BeSame $mockCachedRole
         }
     }
 
