@@ -7,6 +7,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         $mockDestinationIso = Join-Path -Path $mockDestinationPath -ChildPath 'media.iso'
         $mockStagingPath = Join-Path -Path $mockDestinationPath -ChildPath 'extraction'
         $mockDownloader = Join-Path -Path $mockStagingPath -ChildPath 'media.exe'
+        $mockStagedDownload = Join-Path -Path $mockStagingPath -ChildPath 'media.download'
         $mockExtractedIso = Join-Path -Path $mockStagingPath -ChildPath 'downloaded.iso'
         $mockMediaError = [System.IO.IOException]::new('Media operation failed')
         $mockCleanupError = [System.IO.IOException]::new('Could not remove temporary files')
@@ -244,6 +245,14 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             if ($ErrorId)
             {
                 $mediaError.FullyQualifiedErrorId | Should-Be "$ErrorId,Save-SqlDscSqlServerMediaFile"
+
+                if ($ErrorId -eq 'SSDSSM0004')
+                {
+                    $message = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_NoIsoFoundAfterDownload }
+                    $mediaError.Exception | Should-HaveType ([System.IO.FileNotFoundException])
+                    [System.String]::IsNullOrEmpty($message) | Should-BeFalse
+                    $mediaError.Exception.Message | Should-Be ($message -f $mockStagingPath)
+                }
             }
             else
             {
@@ -314,19 +323,33 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         It 'Should return the direct download and preserve the caller preferences' {
             $previousProgressPreference = $ProgressPreference
             $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
+            $mockDestinationFile = Join-Path -Path $mockDestinationPath -ChildPath 'saved-download.bin'
 
-            $result = Save-SqlDscSqlServerMediaFile -Url 'https://example.com/media.iso' -DestinationPath $mockDestinationPath -Quiet -Confirm:$false
+            $directDownloadParameters = @{
+                Url             = 'https://example.com/media.iso'
+                DestinationPath = $mockDestinationPath
+                FileName        = 'saved-download.bin'
+                Quiet           = $true
+                Confirm         = $false
+            }
+            $result = Save-SqlDscSqlServerMediaFile @directDownloadParameters
 
             @($result).Count | Should-Be 1
-            $result.FullName | Should-Be $mockDestinationIso
+            $result.FullName | Should-Be $mockDestinationFile
             $ProgressPreference | Should-Be $previousProgressPreference
             [System.Net.ServicePointManager]::SecurityProtocol | Should-Be $previousProtocol
+            Should-Invoke -CommandName New-Item -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It -ParameterFilter {
-                $OutFile -eq $mockDestinationIso
+                $OutFile -eq $mockStagedDownload
             }
-            Should-NotInvoke -CommandName New-Item
+            Should-Invoke -CommandName Move-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockStagedDownload -and $Destination -eq $mockDestinationFile -and -not $Force
+            }
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Recurse -and $LiteralPath -eq $mockStagingPath
+            }
             Should-NotInvoke -CommandName Start-Process
-            Should-NotInvoke -CommandName Move-Item
+            Should-NotInvoke -CommandName Get-ChildItem
         }
     }
 
@@ -336,19 +359,78 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
 
             @($result).Count | Should-Be 1
             $result.Name | Should-Be 'media.exe'
-            Should-NotInvoke -CommandName New-Item
             Should-NotInvoke -CommandName Start-Process
-            Should-NotInvoke -CommandName Move-Item
+            Should-NotInvoke -CommandName Get-ChildItem
         }
 
-        It 'Should use the specified file name without changing its extension' {
+        It 'Should replace the specified extension before preparing the destination' {
+            $mockExistingDestination = $true
+            $mockDestinationFile = Join-Path -Path $mockDestinationPath -ChildPath 'saved-download.exe'
+
             $result = Save-SqlDscSqlServerMediaFile @mediaParameters -FileName 'saved-download.bin' -SkipExecution
 
             @($result).Count | Should-Be 1
-            $result.Name | Should-Be 'saved-download.bin'
-            Should-NotInvoke -CommandName New-Item
+            $result.FullName | Should-Be $mockDestinationFile
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockDestinationFile
+            }
+            Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It -ParameterFilter {
+                $OutFile -eq $mockStagedDownload
+            }
+            Should-Invoke -CommandName Move-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockStagedDownload -and $Destination -eq $mockDestinationFile -and -not $Force
+            }
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockDestinationFile -and -not $Recurse
+            }
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockStagingPath -and $Recurse
+            }
             Should-NotInvoke -CommandName Start-Process
+            Should-NotInvoke -CommandName Get-ChildItem
+        }
+    }
+
+    BeforeDiscovery {
+        $mockDirectDownloadCases = @(
+            @{ Url = 'https://example.com/media.iso'; SkipExecution = $false }
+            @{ Url = 'https://example.com/media.exe'; SkipExecution = $true }
+        )
+    }
+
+    Context 'When downloading <Url> fails with SkipExecution <SkipExecution>' -ForEach $mockDirectDownloadCases {
+        BeforeAll {
+            $mockFailure = 'Download'
+            $directDownloadParameters = @{
+                Url             = $Url
+                DestinationPath = $mockDestinationPath
+                SkipExecution   = $SkipExecution
+                Force           = $true
+            }
+        }
+
+        It 'Should remove the partial download and report the download failure' {
+            $mediaOutput = [System.Collections.Generic.List[object]]::new()
+
+            $null = {
+                Save-SqlDscSqlServerMediaFile @directDownloadParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mediaOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.IO.IOException]) -ExceptionMessage $mockMediaError.Message
+
+            $mediaOutput.Count | Should-Be 0
+            Should-Invoke -CommandName New-Item -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It -ParameterFilter {
+                $OutFile -eq $mockStagedDownload
+            }
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Recurse -and $LiteralPath -eq $mockStagingPath
+            }
+            Should-NotInvoke -CommandName Remove-Item -ParameterFilter { -not $Recurse }
+            Should-NotInvoke -CommandName Start-Process
+            Should-NotInvoke -CommandName Get-ChildItem
             Should-NotInvoke -CommandName Move-Item
+            Should-NotInvoke -CommandName Get-Item
         }
     }
 

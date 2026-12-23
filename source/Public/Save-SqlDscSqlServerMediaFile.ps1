@@ -33,9 +33,8 @@
         specified destination path.
 
     .PARAMETER SkipExecution
-        When specified, and the URL points to an executable (.exe), the function will
-        download the executable file without executing it. The file will be saved using
-        the provided FileName parameter.
+        Downloads the executable file without starting it when the URL ends
+        in .exe. The command sets the extension of FileName to .exe.
 
     .EXAMPLE
         Save-SqlDscSqlServerMediaFile -Url 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe' -DestinationPath 'C:\path\to\destination'
@@ -116,14 +115,15 @@ function Save-SqlDscSqlServerMediaFile
     $isExecutable = $Url -match '\.exe$'
     $extractMedia = $isExecutable -and -not $SkipExecution
 
-    if ($isExecutable -and $SkipExecution -and -not $PSBoundParameters.ContainsKey('FileName'))
-    {
-        $FileName = 'media.exe'
-    }
-
     try
     {
         $destinationFilePath = Join-Path -Path $DestinationPath -ChildPath $FileName -ErrorAction 'Stop'
+
+        if ($isExecutable -and $SkipExecution)
+        {
+            $destinationFilePath = [System.IO.Path]::ChangeExtension($destinationFilePath, 'exe')
+        }
+
         $destinationExists = Test-Path -LiteralPath $destinationFilePath -ErrorAction 'Stop'
     }
     catch
@@ -171,17 +171,18 @@ function Save-SqlDscSqlServerMediaFile
     $operationError = $null
     try
     {
-        $downloadPath = $destinationFilePath
+        # Keep partial downloads and extracted files out of the destination file path.
+        $stagingName = [System.Guid]::NewGuid().ToString()
+        $stagingPath = Join-Path -Path $DestinationPath -ChildPath $stagingName -ErrorAction 'Stop'
+        $stagingDirectory = New-Item -Path $stagingPath -ItemType 'Directory' -ErrorAction 'Stop'
+        $downloadName = 'media.download'
 
         if ($extractMedia)
         {
-            # Only files created in this directory belong to this extraction.
-            $stagingName = [System.Guid]::NewGuid().ToString()
-            $stagingPath = Join-Path -Path $DestinationPath -ChildPath $stagingName -ErrorAction 'Stop'
-            $stagingDirectory = New-Item -Path $stagingPath -ItemType 'Directory' -ErrorAction 'Stop'
-            $downloadPath = Join-Path -Path $stagingDirectory.FullName -ChildPath 'media.exe' -ErrorAction 'Stop'
+            $downloadName = 'media.exe'
         }
 
+        $downloadPath = Join-Path -Path $stagingDirectory.FullName -ChildPath $downloadName -ErrorAction 'Stop'
         Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url)
 
         $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
@@ -194,6 +195,8 @@ function Save-SqlDscSqlServerMediaFile
         {
             [System.Net.ServicePointManager]::SecurityProtocol = $previousProtocol
         }
+
+        $stagedMediaPath = $downloadPath
 
         if ($extractMedia)
         {
@@ -246,7 +249,8 @@ function Save-SqlDscSqlServerMediaFile
 
             if ($isoFiles.Count -eq 0)
             {
-                $exception = [System.IO.FileNotFoundException]::new($null, "$($stagingDirectory.FullName)/*.iso")
+                $message = $script:localizedData.SqlServerMediaFile_Save_NoIsoFoundAfterDownload -f $stagingDirectory.FullName
+                $exception = [System.IO.FileNotFoundException]::new($message, "$($stagingDirectory.FullName)/*.iso")
                 $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0004' -ErrorCategory 'ObjectNotFound' -TargetObject $DestinationPath
                 $PSCmdlet.ThrowTerminatingError($errorRecord)
             }
@@ -261,9 +265,10 @@ function Save-SqlDscSqlServerMediaFile
 
             $isoFile = $isoFiles[0]
             Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
-            Move-Item -LiteralPath $isoFile.FullName -Destination $destinationFilePath -ErrorAction 'Stop'
+            $stagedMediaPath = $isoFile.FullName
         }
 
+        Move-Item -LiteralPath $stagedMediaPath -Destination $destinationFilePath -ErrorAction 'Stop'
         $downloadedFile = Get-Item -LiteralPath $destinationFilePath -ErrorAction 'Stop'
     }
     catch

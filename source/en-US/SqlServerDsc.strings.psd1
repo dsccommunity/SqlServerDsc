@@ -285,6 +285,7 @@ ConvertFrom-StringData @'
     SqlServerMediaFile_Save_ShouldProcessVerboseWarning = Are you sure you want to replace existing file '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     SqlServerMediaFile_Save_ShouldProcessCaption = Replace existing file
+    SqlServerMediaFile_Save_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
     SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use.
     SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media from '{0}'.
     SqlServerMediaFile_Save_IsExecutable = Downloaded an executable file. Using the executable to download the media file.
