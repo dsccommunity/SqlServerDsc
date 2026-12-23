@@ -26,6 +26,27 @@ applyTo: "source/DSCResources/**/*.psm1"
   - `Set-TargetResource`: Use verbose message starting with "Setting the desired state of..."
   - `Test-TargetResource`: Use verbose message starting with "Determining the current state of..."
 
+## When an object or prerequisite is missing
+
+DSC can call `Get-TargetResource` and `Test-TargetResource` before another
+resource creates a prerequisite. Check that the object exists before you
+read its settings.
+
+- If the lookup confirms absence, return the current state hashtable from
+  `Get-TargetResource` without throwing. Use the properties in the schema
+  to report the state. For example, _SqlRS_ returns `IsInitialized = $false`
+  if the Report Server instance is missing.
+- If the desired state requires the missing object or prerequisite,
+  `Test-TargetResource` returns `$false`. Skip checks that depend on it.
+  If the managed object is absent and `Ensure = Absent`, return `$true`.
+- In `Set-TargetResource`, check the current state again. If the desired
+  state is met, return. If a prerequisite that this resource cannot create
+  is still missing, call `New-ObjectNotFoundException` before making changes.
+  Create the missing object if this resource manages its creation and the
+  desired state requires it.
+- If a read fails and leaves the state unknown, propagate the error and
+  stop before you make changes.
+
 ## Error Handling for MOF-based resources
 - Use `try/catch` blocks to handle exceptions
 - Do not use `throw` for terminating errors, use `New-*Exception` commands (never for functions):

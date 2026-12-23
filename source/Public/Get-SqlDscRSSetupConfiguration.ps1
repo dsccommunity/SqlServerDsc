@@ -9,7 +9,8 @@
         instance name, installation folder, service name, error dump directory,
         customer feedback settings, error reporting settings, virtual root, configuration
         file path, and various version information of the installed Reporting Services
-        instance.
+        instance. By default, the command also queries the report server WMI
+        provider through CIM for edition and SharePoint integration information.
 
         When no InstanceName is specified, it returns configuration information for all
         installed Reporting Services instances.
@@ -18,6 +19,11 @@
         Specifies the instance name to return configuration information for.
         If not specified, configuration information for all Reporting Services
         and Power BI Report Server instances will be returned.
+
+    .PARAMETER RegistryOnly
+        Read only the registry to check an installation when the report server
+        WMI provider is unavailable. The command skips the CIM query and returns
+        `$null` for `EditionID`, `EditionName`, and `IsSharePointIntegrated`.
 
     .EXAMPLE
         Get-SqlDscRSSetupConfiguration
@@ -37,6 +43,16 @@
         Returns configuration information about the Power BI Report Server
         instance 'PBIRS'.
 
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -RegistryOnly
+
+        Get the registry settings for SSRS without querying the WMI provider.
+
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -RegistryOnly
+
+        Get the registry settings for all installed report server instances.
+
     .INPUTS
         None.
 
@@ -55,7 +71,11 @@ function Get-SqlDscRSSetupConfiguration
     (
         [Parameter()]
         [System.String]
-        $InstanceName
+        $InstanceName,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $RegistryOnly
     )
 
     $reportingServicesInstances = @()
@@ -146,7 +166,7 @@ function Get-SqlDscRSSetupConfiguration
                 InstanceId             = $instance.InstanceId
             }
 
-            if (-not [System.String]::IsNullOrEmpty($returnObject.CurrentVersion))
+            if (-not $RegistryOnly.IsPresent -and -not [System.String]::IsNullOrEmpty($returnObject.CurrentVersion))
             {
                 $reportServerCurrentVersion = [System.Version] $returnObject.CurrentVersion
 

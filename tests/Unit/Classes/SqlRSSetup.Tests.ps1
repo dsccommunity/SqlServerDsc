@@ -314,6 +314,32 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 }
             }
 
+            Context 'When the provider returns no EditionID' {
+                BeforeAll {
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                        return @{ EditionID = $null }
+                    }
+
+                    Mock -CommandName ConvertTo-SqlDscEditionName
+                }
+
+                It 'Should stop the edition upgrade before converting the edition' {
+                    InModuleScope -ScriptBlock {
+                        $expectedMessage = $script:mockSetup.localizedData.CannotDetermineEdition -f 'SSRS'
+
+                        Set-StrictMode -Version 1.0
+                        $failure = { $script:mockSetup.Test() } | Should-Throw
+
+                        $failure.Exception.Message | Should-MatchString ([System.Text.RegularExpressions.Regex]::Escape($expectedMessage))
+                    }
+
+                    Should-NotInvoke -CommandName ConvertTo-SqlDscEditionName
+                    Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                        -not $RegistryOnly
+                    }
+                }
+            }
+
             Context 'When the edition lookup fails' {
                 BeforeAll {
                     Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
@@ -808,6 +834,73 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
                         $script:mockSetupChanges[0].InstanceName | Should-Be 'SSRS'
                     }
                 }
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $maintenanceCases = foreach ($instanceName in @('SSRS', 'PBIRS'))
+        {
+            foreach ($action in @('Repair', 'Uninstall', 'Install'))
+            {
+                @{
+                    InstanceName   = $instanceName
+                    Action         = $action
+                    VersionUpgrade = $action -eq 'Install'
+                }
+            }
+        }
+    }
+
+    Context 'When the edition provider is unavailable for <InstanceName> <Action> with VersionUpgrade=<VersionUpgrade>' -Tag 'Lifecycle' -ForEach $maintenanceCases {
+        BeforeAll {
+            & $initializeMockSetup
+
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{
+                    InstanceName = $InstanceName
+                    InstanceId   = $InstanceName
+                }
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                switch ($Name)
+                {
+                    'InstallRootDirectory' { return 'C:\Reports' }
+                    'CurrentVersion' { return '16.0.1.0' }
+                    'ProductVersion' { return '16.0.1.0' }
+                }
+            }
+
+            Mock -CommandName Get-FileProductVersion -MockWith {
+                return [System.Version] '16.0.2.0'
+            }
+
+            InModuleScope -ScriptBlock {
+                function script:Get-CimInstance
+                {
+                    throw 'Report server provider unavailable'
+                }
+            }
+        }
+
+        AfterAll {
+            InModuleScope -ScriptBlock {
+                Remove-Item -Path 'function:script:Get-CimInstance' -Force
+            }
+        }
+
+        It 'Should pass the requested action to Modify' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $script:mockSetup.InstanceName = $InstanceName
+                $script:mockSetup.Action = $Action
+                $script:mockSetup.VersionUpgrade = $VersionUpgrade
+
+                Set-StrictMode -Version 1.0
+                $script:mockSetup.Set()
+
+                $script:mockSetupChanges.Count | Should-Be 1
+                $script:mockSetupChanges[0].Action | Should-Be $Action
             }
         }
     }

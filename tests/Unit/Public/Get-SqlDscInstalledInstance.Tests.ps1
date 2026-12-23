@@ -40,6 +40,20 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         $result.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
+    Context 'When the first SQL Server installation has not created the Instance Names key' {
+        BeforeAll {
+            Mock -CommandName Get-ChildItem -MockWith {
+                throw [System.Management.Automation.ItemNotFoundException]::new()
+            }
+        }
+
+        It 'Should return no Reporting Services instance' {
+            $result = Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' -ErrorAction 'Stop'
+
+            $result | Should-BeNull
+        }
+    }
+
     Context 'When no SQL Server instances are installed' {
         BeforeAll {
             Mock -CommandName Get-ChildItem -ParameterFilter {

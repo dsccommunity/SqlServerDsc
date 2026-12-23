@@ -67,19 +67,24 @@ hidden [void] Modify([System.Collections.Hashtable] $properties)
 }
 ```
 
-### When the resource can create the managed object
+### When an object or prerequisite is missing
 
-If the lookup confirms that the object is missing, return a hashtable
-from `GetCurrentState()` that lets `Get()` report `Ensure = Absent`.
-Throwing here prevents `Set()` from creating the object.
+DSC can call `Get()` and `Test()` before another resource creates a
+prerequisite. Check that the object exists before you read its settings.
 
-Verify the behavior through the public methods.
-
-- For `Ensure = Present`, `Test()` returns `$false` and `Set()` calls
-  `Modify()` to create the object.
-- For `Ensure = Absent`, `Test()` returns `$true` and `Set()` skips `Modify()`.
-- If the lookup cannot establish whether the object exists, `Set()` stops
-  before it calls `Modify()`.
+- If the lookup confirms absence, return a hashtable from `GetCurrentState()`
+  that lets `Get()` report the current state without throwing. Use
+  `Ensure = Absent` if the resource has **Ensure**.
+- If the desired state requires the missing object or prerequisite,
+  `Test()` returns `$false`. Skip checks that depend on it. If the managed
+  object is absent and `Ensure = Absent`, `Test()` returns `$true`.
+- In `Set()`, check the current state again. If the desired state is met,
+  skip `Modify()`. If a prerequisite that this resource cannot create is
+  still missing, call `New-ObjectNotFoundException` before making changes.
+  If this resource manages creation of the missing object, call `Modify()`
+  to create it.
+- If a read fails and leaves the state unknown, propagate the error.
+  Stop `Set()` before it calls `Modify()`.
 
 ## Optional Method Pattern
 

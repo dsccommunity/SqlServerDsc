@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Get-SqlDscRSSetupConfiguration`
+  - Use **RegistryOnly** to read the installation settings without querying
+    the report server WMI provider. The command returns `$null` for
+    `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Set-SqlDscDatabaseDefaultFileGroup`
   - Set the default filegroup for row data or FILESTREAM data in a database.
     ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
@@ -101,7 +106,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Get-SqlDscRSSetupConfiguration`
   - Allow missing registry keys and values across Reporting Services versions.
     Report read failures and skip the affected instance.
+- `Get-SqlDscRSConfiguration`
+  - Read the version from the registry. The command can now read
+    `MSReportServer_ConfigurationSetting` even if the query for
+    `MSReportServer_Instance` would fail.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlRSSetup
+  - The resource now reads the installation and product version from the
+    registry. If the WMI provider cannot report the edition, you can still
+    repair, uninstall, or upgrade the version of SQL Server Reporting
+    Services or Power BI Report Server. **EditionUpgrade** still requires
+    a valid `EditionID`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Pass the pending setup action to `Modify()` for an installed instance.
     This prevents an empty comparison result from causing an error during
     uninstall, repair, or upgrade.
@@ -116,13 +132,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     prevents extra characters in **LogFilePath** on subsequent reads.
     ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
+  - If the registry has no entry for the Report Server instance or its
+    `CurrentVersion` value is missing, `Get` reports `IsInitialized = $false`
+    and `Test` returns `$false`. Another resource can complete the installation
+    before `Set` configures the instance.
+  - Read the version from the registry to determine the web portal name
+    and the default catalog name. These checks no longer require access
+    to `MSReportServer_Instance`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Honor `StatementTimeout` during desired-state catalog and metadata checks.
   - Preserve existing URL reservations during catalog or endpoint changes when
     URL reservation parameters are omitted.
   - Honor `SuppressRestart` for initialized catalog and SQL endpoint changes.
   - Accept `ALTER ANY DATABASE` as well as `VIEW ANY DATABASE` for catalog visibility.
   - Clarify marker-table checks and metadata permissions for existing catalogs.
-  - Verify SQL connectivity and catalog existence on every desired-state test.
+  - Verify SQL connectivity and catalog existence on each desired-state test
+    after the Report Server instance is installed.
   - Preserve initialized catalog names when `DatabaseName` is omitted, while
     continuing to check connectivity and catalog existence.
   - Detect SQL server and instance changes even when the catalog name is unchanged.

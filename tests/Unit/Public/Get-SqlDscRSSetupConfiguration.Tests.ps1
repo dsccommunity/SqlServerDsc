@@ -50,7 +50,7 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
     It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
         @{
             ExpectedParameterSetName = '__AllParameterSets'
-            ExpectedParameters       = '[[-InstanceName] <string>] [<CommonParameters>]'
+            ExpectedParameters       = '[[-InstanceName] <string>] [-RegistryOnly] [<CommonParameters>]'
         }
     ) {
         $result = (Get-Command -Name 'Get-SqlDscRSSetupConfiguration').ParameterSets |
@@ -303,6 +303,48 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
     }
 
+    Context 'When the registry identifies an installation and the CIM provider fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{
+                    InstanceName = 'SSRS'
+                    InstanceId   = 'SSRS'
+                }
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                switch ($Name)
+                {
+                    'InstallRootDirectory' { return 'C:\Reports' }
+                    'CurrentVersion' { return '16.0.1.0' }
+                }
+            }
+
+            Mock -CommandName Get-CimInstance -MockWith {
+                throw 'Report server provider unavailable'
+            }
+        }
+
+        It 'Should return the registry values without querying CIM with RegistryOnly' {
+            $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -RegistryOnly -ErrorAction 'Stop'
+
+            $result.InstanceName | Should-Be 'SSRS'
+            $result.InstanceId | Should-Be 'SSRS'
+            $result.InstallFolder | Should-Be 'C:\Reports'
+            $result.CurrentVersion | Should-Be '16.0.1.0'
+            $result.EditionID | Should-BeNull
+            $result.EditionName | Should-BeNull
+            $result.IsSharePointIntegrated | Should-BeNull
+
+            Should-NotInvoke -CommandName Get-CimInstance
+        }
+
+        It 'Should report the CIM failure for a full configuration' {
+            $null = { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*Report server provider unavailable*'
+        }
+    }
+
     Context 'When no instances are found' {
         Context 'When no instance name is specified' {
             BeforeAll {
@@ -386,6 +428,11 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             }
 
             Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should report the registry failure with RegistryOnly' {
+            $null = { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -RegistryOnly -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*Access denied*'
         }
 
         It 'Should report the failure and skip the fallback and CIM lookup' {

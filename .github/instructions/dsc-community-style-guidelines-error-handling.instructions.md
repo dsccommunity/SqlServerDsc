@@ -163,8 +163,8 @@ Choose the helper that describes the failure.
 - `New-InvalidOperationException` for an operation that cannot complete.
 - `New-InvalidResultException` for an invalid result.
 - `New-NotImplementedException` for an operation that is not implemented.
-- `New-ObjectNotFoundException` for a missing prerequisite that the
-  resource requires but cannot create.
+- `New-ObjectNotFoundException` when an operation cannot proceed because
+  a required object is missing.
 
 Without _DscResource.Common_, throw an appropriate .NET exception with
 the localized message.

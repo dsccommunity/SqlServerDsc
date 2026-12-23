@@ -326,7 +326,7 @@ class SqlRSSetup : ResourceBase
 
                     try
                     {
-                        $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -ErrorAction 'Stop'
+                        $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -RegistryOnly -ErrorAction 'Stop'
                     }
                     catch
                     {
@@ -398,12 +398,12 @@ class SqlRSSetup : ResourceBase
             InstallFolder = $null
         }
 
-        # Get the configuration if installed
+        # Only EditionUpgrade needs the report server WMI provider.
         $rsConfiguration = $null
 
         try
         {
-            $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName -ErrorAction 'Stop'
+            $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName -RegistryOnly -ErrorAction 'Stop'
         }
         catch
         {
