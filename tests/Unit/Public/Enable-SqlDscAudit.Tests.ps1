@@ -2,17 +2,20 @@
 param ()
 
 Describe 'Enable-SqlDscAudit' -Tag 'Public' {
-    Context 'When Get-SqlDscAudit fails' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Mock -CommandName Get-SqlDscAudit -MockWith {
-                throw 'Lookup failed'
-            }
-        }
+    Context 'When the named audit is missing on the first server' {
+        It 'Should enable the audit on the second server once' {
+            $mockServerWithoutAudit = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithoutAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
+            $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
+            $mockAudit.UserData = 0
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Enable -Value { $this.UserData++ }
 
-        It 'Should propagate the failure' {
-            $null = { Enable-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+            $null = @($mockServerWithoutAudit, $mockServerWithAudit) |
+                Enable-SqlDscAudit -Name 'Sales' -Force -ErrorAction 'Continue' 2>$null
+
+            $mockAudit.UserData | Should-Be 1
         }
     }
 
