@@ -186,6 +186,8 @@ function Get-SqlDscServerProtocol
             $PSCmdlet.ThrowTerminatingError($_)
         }
 
+        $lookupError = $null
+
         # Call SMO accessors directly so that PowerShell preserves their exceptions.
         try
         {
@@ -205,33 +207,29 @@ function Get-SqlDscServerProtocol
                     TargetObject  = $serverInstance
                 }
 
-                throw (New-ErrorRecord @errorParameters)
+                $lookupError = New-ErrorRecord @errorParameters
             }
-
-            $matchedProtocols = @(
-                foreach ($protocolMapping in $protocolMappings)
-                {
-                    $serverProtocolObject = $serverProtocols.get_Item($protocolMapping.ShortName)
-
-                    if ($null -ne $serverProtocolObject)
+            else
+            {
+                $matchedProtocols = @(
+                    foreach ($protocolMapping in $protocolMappings)
                     {
-                        $serverProtocolObject
+                        $serverProtocolObject = $serverProtocols.get_Item($protocolMapping.ShortName)
+
+                        if ($null -ne $serverProtocolObject)
+                        {
+                            $serverProtocolObject
+                        }
                     }
-                }
-            )
+                )
+            }
         }
         catch
         {
-            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
-            {
-                $PSCmdlet.ThrowTerminatingError($_)
-            }
-
-            $PSCmdlet.WriteError($_)
-            return
+            $lookupError = $_
         }
 
-        if ($hasProtocolName -and $matchedProtocols.Count -eq 0)
+        if ($null -eq $lookupError -and $hasProtocolName -and $matchedProtocols.Count -eq 0)
         {
             $errorMessage = $script:localizedData.ServerProtocol_ProtocolNotFound -f $protocolMappings.DisplayName, $InstanceName, $serverInstance.Parent.Name
             $errorParameters = @{
@@ -241,7 +239,18 @@ function Get-SqlDscServerProtocol
                 TargetObject  = $ProtocolName
             }
 
-            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+            $lookupError = New-ErrorRecord @errorParameters
+        }
+
+        if ($null -ne $lookupError)
+        {
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($lookupError)
+            }
+
+            $PSCmdlet.WriteError($lookupError)
+            return
         }
 
         foreach ($matchedProtocol in $matchedProtocols)

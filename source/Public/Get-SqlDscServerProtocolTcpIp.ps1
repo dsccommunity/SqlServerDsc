@@ -180,6 +180,7 @@ function Get-SqlDscServerProtocolTcpIp
         }
 
         $hasIpAddressGroup = $PSBoundParameters.ContainsKey('IpAddressGroup')
+        $lookupError = $null
 
         # Call SMO accessors directly so that PowerShell preserves their exceptions.
         try
@@ -200,10 +201,9 @@ function Get-SqlDscServerProtocolTcpIp
                     TargetObject  = $serverProtocol
                 }
 
-                throw (New-ErrorRecord @writeErrorParameters)
+                $lookupError = New-ErrorRecord @writeErrorParameters
             }
-
-            if ($hasIpAddressGroup)
+            elseif ($hasIpAddressGroup)
             {
                 $ipAddressObjects = $ipAddresses.get_Item($IpAddressGroup)
             }
@@ -219,16 +219,10 @@ function Get-SqlDscServerProtocolTcpIp
         }
         catch
         {
-            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
-            {
-                $PSCmdlet.ThrowTerminatingError($_)
-            }
-
-            $PSCmdlet.WriteError($_)
-            return
+            $lookupError = $_
         }
 
-        if ($hasIpAddressGroup -and $null -eq $ipAddressObjects)
+        if ($null -eq $lookupError -and $hasIpAddressGroup -and $null -eq $ipAddressObjects)
         {
             $errorMessage = $script:localizedData.ServerProtocolTcpIp_IpAddressGroupNotFound -f $IpAddressGroup
 
@@ -239,7 +233,18 @@ function Get-SqlDscServerProtocolTcpIp
                 TargetObject  = $IpAddressGroup
             }
 
-            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @writeErrorParameters))
+            $lookupError = New-ErrorRecord @writeErrorParameters
+        }
+
+        if ($null -ne $lookupError)
+        {
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($lookupError)
+            }
+
+            $PSCmdlet.WriteError($lookupError)
+            return
         }
 
         return $ipAddressObjects

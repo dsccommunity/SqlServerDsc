@@ -134,6 +134,12 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $mockFailingCollection.FailingLookupName = if ($MockProtocolParameters.Count) { 'Tcp' } else { 'Np' }
             $mockFailingInstance.ServerProtocols = $mockFailingCollection
 
+            $mockEmptyInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockEmptyInstance.Parent = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockEmptyInstance.Parent.Name = 'TestServer'
+            $mockEmptyCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+            $mockEmptyInstance.ServerProtocols = $mockEmptyCollection
+
             $mockHealthyInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
             $mockHealthyCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
             $mockHealthyCollection['Tcp'] = $mockProtocol
@@ -146,20 +152,31 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
 
         It 'Should report each lookup failure once and return only the healthy instance protocol' {
-            $mockInstances = @($mockMissingInstance, $mockFailingInstance, $mockHealthyInstance)
+            $mockInstances = @($mockMissingInstance, $mockFailingInstance, $mockEmptyInstance, $mockHealthyInstance)
             $parameters = $MockProtocolParameters
+            $expectedLookupErrors = if ($parameters.Count) { 3 } else { 2 }
+
             $records = @($mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
             $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
             $result.Count | Should-Be 1
             $result[0] | Should-Be $mockProtocol
-            $commandErrors.Count | Should-Be 2
+            $commandErrors.Count | Should-Be $expectedLookupErrors
             $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolCollectionUnavailable,Get-SqlDscServerProtocol'
             $commandErrors[0].Exception.Message | Should-Be $expectedError
             $commandErrors[0].TargetObject | Should-Be $mockMissingInstance
             [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
                 Should-BeTrue
+
+            if ($parameters.Count)
+            {
+                $commandErrors[2].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
+                $commandErrors[2].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $commandErrors[2].TargetObject | Should-Be $parameters.ProtocolName
+            }
+
             $mockFailingCollection.LookupCount | Should-Be $expectedFailingLookups
+            $mockEmptyCollection.LookupCount | Should-Be $expectedHealthyLookups
             $mockHealthyCollection.LookupCount | Should-Be $expectedHealthyLookups
         }
 

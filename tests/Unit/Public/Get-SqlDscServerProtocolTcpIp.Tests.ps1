@@ -76,6 +76,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             $mockFailingAddresses.LookupException = $mockLookupException
             $mockFailingProtocol.IPAddresses = $mockFailingAddresses
 
+            $mockEmptyProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockEmptyProtocol.Name = 'Tcp'
+            $mockEmptyAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockEmptyProtocol.IPAddresses = $mockEmptyAddresses
+
             $mockAddress = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress]::CreateTypeInstance()
             $mockAddress.Name = 'IPAll'
             $mockHealthyProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
@@ -88,20 +93,24 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             }
         }
 
-        It 'Should report two specific address lookup failures and return only the healthy protocol address' {
-            $mockProtocols = @($mockMissingProtocol, $mockFailingProtocol, $mockHealthyProtocol)
+        It 'Should report each address lookup failure once and return only the healthy protocol address' {
+            $mockProtocols = @($mockMissingProtocol, $mockFailingProtocol, $mockEmptyProtocol, $mockHealthyProtocol)
             $records = @($mockProtocols | Get-SqlDscServerProtocolTcpIp -IpAddressGroup 'IPAll' -ErrorAction 'Continue' 2>&1)
             $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
             $result.Count | Should-Be 1
             $result[0] | Should-Be $mockAddress
-            $commandErrors.Count | Should-Be 2
+            $commandErrors.Count | Should-Be 3
             $commandErrors[0].FullyQualifiedErrorId | Should-Be 'IpAddressCollectionUnavailable,Get-SqlDscServerProtocolTcpIp'
             $commandErrors[0].Exception.Message | Should-Be $expectedError
             $commandErrors[0].TargetObject | Should-Be $mockMissingProtocol
             [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
                 Should-BeTrue
+            $commandErrors[2].FullyQualifiedErrorId | Should-Be 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
+            $commandErrors[2].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $commandErrors[2].TargetObject | Should-Be 'IPAll'
             $mockFailingAddresses.LookupCount | Should-Be 1
+            $mockEmptyAddresses.LookupCount | Should-Be 1
             $mockHealthyAddresses.LookupCount | Should-Be 1
         }
 
