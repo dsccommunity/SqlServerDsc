@@ -409,22 +409,22 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
         }
 
         It 'Should report the failure without returning permission state' {
-            $mockResource = InModuleScope -ScriptBlock {
-                $resource = [SqlDatabasePermission] @{
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
                     Name         = 'Sales'
                     InstanceName = 'NamedInstance'
                     DatabaseName = 'Inventory'
                 }
-                $resource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                return $resource
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $expectedMessage = $mockResource.localizedData.EvaluateDatabasePermissionForPrincipal -f @(
+                    'Sales', 'Inventory', 'NamedInstance'
+                )
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission discovery failed*"
             }
-            $expectedMessage = $mockResource.localizedData.EvaluateDatabasePermissionForPrincipal -f @(
-                'Sales', 'Inventory', 'NamedInstance'
-            )
-
-            $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
-
-            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission discovery failed*"
 
             if ($Dependency -eq 'Test-SqlDscIsDatabasePrincipal')
             {
@@ -1574,17 +1574,14 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
         }
 
         It 'Should stop before applying any further permission changes' {
-            $mockResource = InModuleScope -ScriptBlock {
-                $resource = [SqlDatabasePermission] @{
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
                     Name         = 'Sales'
                     InstanceName = 'NamedInstance'
                     DatabaseName = 'Inventory'
                 }
-                $resource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                return $resource
-            }
-            $changes = InModuleScope -Parameters $_ -ScriptBlock {
-                @{
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $changes = @{
                     $Property = [DatabasePermission[]] @(
                         [DatabasePermission] @{
                             State      = 'Grant'
@@ -1596,12 +1593,13 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                         }
                     )
                 }
+                $expectedMessage = $mockResource.localizedData[$MessageKey] -f 'Sales', 'Inventory'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.Modify($changes) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission change failed*"
             }
-            $expectedMessage = $mockResource.localizedData[$MessageKey] -f 'Sales', 'Inventory'
-
-            $failure = { $mockResource.Modify($changes) } | Should-Throw
-
-            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission change failed*"
 
             Should-Invoke -CommandName $Dependency -Exactly -Times 1 -Scope It
 

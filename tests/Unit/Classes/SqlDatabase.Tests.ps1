@@ -501,24 +501,24 @@ Describe 'SqlDatabase\GetCurrentState()' -Tag 'GetCurrentState' {
         }
 
         It 'Should report the failure without returning a database state' {
-            $mockResource = InModuleScope -ScriptBlock {
-                $resource = [SqlDatabase] @{
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
                     Name         = 'Sales'
                     InstanceName = 'NamedInstance'
                 }
-                $resource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                return $resource
-            }
-            $mockProperties = @{
-                Name         = 'Sales'
-                InstanceName = 'NamedInstance'
-            }
-            $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'Sales', 'NamedInstance'
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockProperties = @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                }
+                $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'Sales', 'NamedInstance'
 
-            $failure = { $mockResource.GetCurrentState($mockProperties) } | Should-Throw
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState($mockProperties) } | Should-Throw
 
-            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*"
-            $failure.Exception.Message | Should-BeLikeString '*Database read failed*'
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*"
+                $failure.Exception.Message | Should-BeLikeString '*Database read failed*'
+            }
         }
     }
 

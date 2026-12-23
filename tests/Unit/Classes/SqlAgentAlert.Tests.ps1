@@ -575,20 +575,20 @@ Describe 'SqlAgentAlert\GetCurrentState()' -Tag 'GetCurrentState' {
         }
 
         It 'Should report the failure without returning an alert state' {
-            $mockResource = InModuleScope -ScriptBlock {
-                $resource = [SqlAgentAlert] @{
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlAgentAlert] @{
                     Name         = 'Sales'
                     InstanceName = 'NamedInstance'
                     Ensure       = 'Absent'
                 }
-                $resource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                return $resource
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'Sales', 'NamedInstance'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Alert read failed*"
             }
-            $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'Sales', 'NamedInstance'
-
-            $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
-
-            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Alert read failed*"
         }
     }
 }
@@ -666,9 +666,12 @@ Describe 'SqlAgentAlert\Modify()' -Tag 'Modify' {
             }
 
             It 'Should stop the operation and report the failure' {
-                $failure = { $mockResource.Modify(@{ Severity = 16 }) } | Should-Throw
+                InModuleScope -Parameters @{ MockResource = $mockResource } -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $failure = { $MockResource.Modify(@{ Severity = 16 }) } | Should-Throw
 
-                $failure.Exception.Message | Should-BeLikeString '*Alert operation failed*'
+                    $failure.Exception.Message | Should-BeLikeString '*Alert operation failed*'
+                }
 
                 if ($Dependency -eq 'Get-SqlDscAgentAlert')
                 {

@@ -68,24 +68,24 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
         }
 
         It 'Should report the resource and preserve the connection error without caching the server' {
-            $mockResource = InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                [SqlDatabase] @{
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
                     Name         = 'Sales'
                     ServerName   = 'sql-host'
                     InstanceName = 'NamedInstance'
                 }
+                $expectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                    'SqlDatabase', 'sql-host', 'NamedInstance', 'Connection failed'
+                )
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetServerObject() } | Should-Throw
+
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
+                $failure.ErrorDetails.Message | Should-Be $expectedMessage
+                $failure.Exception.Message | Should-BeLikeString '*Connection failed*'
+                $mockResource.SqlServerObject | Should-BeNull
             }
-            $expectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
-                'SqlDatabase', 'sql-host', 'NamedInstance', 'Connection failed'
-            )
-
-            $failure = { $mockResource.GetServerObject() } | Should-Throw
-
-            ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
-            $failure.ErrorDetails.Message | Should-Be $expectedMessage
-            $failure.Exception.Message | Should-BeLikeString '*Connection failed*'
-            $mockResource.SqlServerObject | Should-BeNull
         }
     }
 
