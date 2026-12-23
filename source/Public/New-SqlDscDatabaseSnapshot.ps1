@@ -216,7 +216,8 @@ function New-SqlDscDatabaseSnapshot
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
 
             # Get the default data directory for sparse files
@@ -255,7 +256,8 @@ function New-SqlDscDatabaseSnapshot
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
         }
 

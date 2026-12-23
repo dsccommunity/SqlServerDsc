@@ -16,19 +16,198 @@ BeforeAll {
 }
 
 Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
-    Context 'When Get-SqlDscDatabase fails' {
+    BeforeDiscovery {
+        $mockFailureCases = @(
+            @{
+                MockFailure   = 'source lookup'
+                MockErrorKind = 'non-terminating'
+            }
+            @{
+                MockFailure   = 'source lookup'
+                MockErrorKind = 'statement-terminating'
+            }
+            @{
+                MockFailure   = 'sparse file construction'
+                MockErrorKind = 'statement-terminating'
+            }
+            @{
+                MockFailure   = 'file group construction'
+                MockErrorKind = 'statement-terminating'
+            }
+        )
+    }
+
+    Context 'When <MockFailure> reports a <MockErrorKind> error' -ForEach $mockFailureCases {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Enterprise' -Force
-            $mockServer | Add-Member -NotePropertyName Edition -NotePropertyValue 'Enterprise Edition' -Force
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Unavailable')
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Available')
+
+            foreach ($server in @($mockServer, $mockNextServer))
+            {
+                $server | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Standard'
+                $server | Add-Member -NotePropertyName Edition -NotePropertyValue 'Developer Edition'
+                $server | Add-Member -NotePropertyName Settings -NotePropertyValue @{ DefaultFile = $script:mockDefaultDataPath }
+            }
+
+            $mockSourceDatabases = @{}
+
+            foreach ($server in @($mockServer, $mockNextServer))
+            {
+                $mockSourceDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($server, 'Source')
+                $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockSourceDatabase, 'PRIMARY')
+                $mockFileName = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Source.mdf'
+                $mockFileGroup.Files.Add([Microsoft.SqlServer.Management.Smo.DataFile]::new($mockFileGroup, 'Source', $mockFileName))
+                $mockSourceDatabase.FileGroups.Add($mockFileGroup)
+                $mockSourceDatabases[$server.Name] = $mockSourceDatabase
+            }
+
+            # The first file group succeeds before either construction failure.
+            $mockSourceDatabase = $mockSourceDatabases[$mockServer.Name]
+            $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockSourceDatabase, 'SECONDARY')
+            $mockFileName = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Secondary.ndf'
+            $mockFileGroup.Files.Add([Microsoft.SqlServer.Management.Smo.DataFile]::new($mockFileGroup, 'Secondary', $mockFileName))
+            $mockSourceDatabase.FileGroups.Add($mockFileGroup)
+
+            $mockPrimaryFilePath = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Source.ss'
+            $mockSecondaryFilePath = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Secondary.ss'
+            $mockDataFileSpecs = @{
+                Source    = New-SqlDscDataFile -Name 'Source' -FileName $mockPrimaryFilePath -AsSpec
+                Secondary = New-SqlDscDataFile -Name 'Secondary' -FileName $mockSecondaryFilePath -AsSpec
+            }
+            $mockFileGroupSpecs = @{
+                PRIMARY   = New-SqlDscFileGroup -Name 'PRIMARY' -Files @($mockDataFileSpecs.Source) -AsSpec
+                SECONDARY = New-SqlDscFileGroup -Name 'SECONDARY' -Files @($mockDataFileSpecs.Secondary) -AsSpec
+            }
+
+            $mockSnapshot = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Snapshot')
+            $mockFailureRecord = [System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new(
+                    "Failed $MockFailure.",
+                    [System.TimeoutException]::new('The underlying operation did not complete.')
+                ),
+                'MockSnapshotDependencyFailed',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                'Source'
+            )
+
+            $snapshotParameters = @{
+                Name         = 'Snapshot'
+                DatabaseName = 'Source'
+                Force        = $true
+            }
+
             Mock -CommandName Get-SqlDscDatabase -MockWith {
-                throw 'Lookup failed'
+                return $mockSourceDatabases[$ServerObject.Name]
+            }
+
+            Mock -CommandName New-SqlDscDataFile -MockWith {
+                return $mockDataFileSpecs[$Name]
+            }
+
+            Mock -CommandName New-SqlDscFileGroup -MockWith {
+                return $mockFileGroupSpecs[$Name]
+            }
+
+            if ($MockFailure -eq 'source lookup')
+            {
+                Mock -CommandName Get-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' } -MockWith {
+                    if ($MockErrorKind -eq 'statement-terminating')
+                    {
+                        $PSCmdlet.ThrowTerminatingError($mockFailureRecord)
+                    }
+
+                    # Pester runs the mock body with its own preferences.
+                    $mockErrorParameters = @{ ErrorRecord = $mockFailureRecord }
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $mockErrorParameters.ErrorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error @mockErrorParameters
+                }
+            }
+            elseif ($MockFailure -eq 'sparse file construction')
+            {
+                Mock -CommandName New-SqlDscDataFile -ParameterFilter { $Name -eq 'Secondary' } -MockWith {
+                    $PSCmdlet.ThrowTerminatingError($mockFailureRecord)
+                }
+            }
+            else
+            {
+                Mock -CommandName New-SqlDscFileGroup -ParameterFilter { $Name -eq 'SECONDARY' } -MockWith {
+                    $PSCmdlet.ThrowTerminatingError($mockFailureRecord)
+                }
+            }
+
+            Mock -CommandName New-SqlDscDatabase -MockWith {
+                return $mockSnapshot
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { New-SqlDscDatabaseSnapshot -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Source' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the original error and leave the caller running without a snapshot' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                New-SqlDscDatabaseSnapshot -ServerObject $mockServer @snapshotParameters
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $result.Errors[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            $result.Continued | Should-BeTrue
+
+            if ($MockFailure -eq 'source lookup')
+            {
+                Should-NotInvoke -CommandName New-SqlDscDataFile
+                Should-NotInvoke -CommandName New-SqlDscFileGroup
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscDatabase
+        }
+
+        It 'Should create only the snapshot for the next server in the pipeline' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters
+            }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0].Parent | Should-Be $mockNextServer
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' }
+            Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerObject.Name -eq 'Available' -and $FileGroup[0].Files[0].Name -eq 'Source'
+            }
+        }
+
+        It 'Should let a typed catch handle the original error with ErrorAction Stop' {
+            $records = @(
+                try
+                {
+                    @($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Stop'
+                    'Unexpected continuation'
+                }
+                catch [System.InvalidOperationException]
+                {
+                    $_
+                }
+            )
+
+            $records.Count | Should-Be 1
+            $records[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $records[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($records[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            Should-NotInvoke -CommandName Get-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Available' }
+
+            if ($MockFailure -eq 'source lookup')
+            {
+                Should-NotInvoke -CommandName New-SqlDscDataFile
+                Should-NotInvoke -CommandName New-SqlDscFileGroup
+            }
+
+            Should-NotInvoke -CommandName New-SqlDscDatabase
         }
     }
 
