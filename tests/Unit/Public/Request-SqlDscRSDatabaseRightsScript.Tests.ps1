@@ -123,56 +123,94 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
                 InstanceName = 'SSRS'
             }
 
+            $mockCimException = [System.InvalidOperationException]::new('Method GenerateDatabaseRightsScript() failed with an error.')
+
             Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method GenerateDatabaseRightsScript() failed with an error.'
+                throw $mockCimException
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'NT SERVICE\SQLServerReportingServices' } | Should-Throw -FullyQualifiedErrorId 'RSRDBRS0001,Request-SqlDscRSDatabaseRightsScript'
+        It 'Should report the CIM failure and its cause without returning a script' {
+            $requestParameters = @{
+                Configuration = $mockCimInstance
+                DatabaseName  = 'ReportServer'
+                UserName      = 'NT SERVICE\SQLServerReportingServices'
+            }
+
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Request-SqlDscRSDatabaseRightsScript @requestParameters }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $errorRecord = $result.Errors[0]
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'RSRDBRS0001,Request-SqlDscRSDatabaseRightsScript'
+            $errorRecord.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
+            $errorRecord.Exception.InnerException.Message | Should-Be $mockCimException.Message
+            $result.Continued | Should-BeTrue
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
 
-    Context 'When IsRemote is used with Windows authentication and invalid username format' {
+    BeforeDiscovery {
+        $invalidRemoteAccounts = @(
+            @{ Format = 'missing separator'; UserName = 'SQLRSUser' }
+            @{ Format = 'repeated separators'; UserName = 'DOMAIN\SUB\SQLRSUser' }
+            @{ Format = 'trailing separator'; UserName = 'DOMAIN\' }
+            @{ Format = 'empty domain'; UserName = '\SQLRSUser' }
+        )
+    }
+
+    Context 'When a remote Windows account has <Format>' -ForEach $invalidRemoteAccounts {
         BeforeAll {
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName = 'SSRS'
             }
 
-            # Mock is needed so that Should -Not -Invoke can verify it was not called
-            Mock -CommandName Invoke-RsCimMethod
-        }
+            $requestParameters = @{
+                DatabaseName = 'ReportServer'
+                UserName     = $UserName
+                IsRemote     = $true
+            }
 
-        It 'Should throw terminating error for UserName without backslash with IsRemote' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,Request-SqlDscRSDatabaseRightsScript'
-
-            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
-                $MethodName -eq 'GenerateDatabaseRightsScript'
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return [PSCustomObject] @{
+                    Script = 'Unexpected script'
+                }
             }
         }
 
-        It 'Should throw terminating error for UserName with multiple backslashes with IsRemote' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\SUB\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,Request-SqlDscRSDatabaseRightsScript'
-
-            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
-                $MethodName -eq 'GenerateDatabaseRightsScript'
+        It 'Should report an argument error and let the caller continue without a script by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockCimInstance | Request-SqlDscRSDatabaseRightsScript @requestParameters
             }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $errorRecord = $result.Errors[0]
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'UserName,Request-SqlDscRSDatabaseRightsScript'
+            $errorRecord.Exception | Should-HaveType ([System.ArgumentException])
+            $errorRecord.Exception.ParamName | Should-Be 'UserName'
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
 
-        It 'Should throw terminating error for UserName with only domain with IsRemote' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName 'DOMAIN\' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,Request-SqlDscRSDatabaseRightsScript'
+        It 'Should let a typed catch handle the argument error with ErrorAction Stop' {
+            $errorRecord = $null
+            $scriptOutput = [System.Collections.Generic.List[object]]::new()
 
-            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
-                $MethodName -eq 'GenerateDatabaseRightsScript'
+            try
+            {
+                $mockCimInstance | Request-SqlDscRSDatabaseRightsScript @requestParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $scriptOutput.Add($_) }
             }
-        }
-
-        It 'Should throw terminating error for UserName with only username with IsRemote' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript -DatabaseName 'ReportServer' -UserName '\SQLRSUser' -IsRemote } | Should-Throw -FullyQualifiedErrorId 'UserName,Request-SqlDscRSDatabaseRightsScript'
-
-            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter {
-                $MethodName -eq 'GenerateDatabaseRightsScript'
+            catch [System.ArgumentException]
+            {
+                $errorRecord = $_
             }
+
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'UserName,Request-SqlDscRSDatabaseRightsScript'
+            $errorRecord.Exception.ParamName | Should-Be 'UserName'
+            $scriptOutput.Count | Should-Be 0
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
 
