@@ -943,6 +943,9 @@ ConvertFrom-StringData @'
     Set_SqlDscRSSslCertificateBinding_Adding = Adding SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
     Set_SqlDscRSSslCertificateBinding_AlreadyExists = SSL certificate binding '{0}' for application '{1}' already exists on Reporting Services instance '{2}'.
 
+    ## Reporting Services encryption key commands
+    RSEncryptionKey_TemporaryDriveRemovalFailed = {0} {1} Removal of temporary drive '{2}' also failed. {3}
+
     ## Backup-SqlDscRSEncryptionKey
     Backup_SqlDscRSEncryptionKey_BackingUp = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
     Backup_SqlDscRSEncryptionKey_ShouldProcessDescription = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.

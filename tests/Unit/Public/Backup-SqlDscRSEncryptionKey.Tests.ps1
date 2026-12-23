@@ -49,12 +49,24 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                     KeyFile = [System.Text.Encoding]::UTF8.GetBytes('MockKeyFileContent')
                 }
             }
+            Mock -CommandName New-PSDrive
+            Mock -CommandName Remove-PSDrive
         }
 
-        It 'Should backup encryption key without errors' {
+        It 'Should back up a local path without creating a drive' {
             $testPath = Join-Path -Path $TestDrive -ChildPath 'RSKey.snk'
 
-            $null = $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false
+            $backupParameters = @{
+                Password   = $mockPassword
+                Path       = $testPath
+                Credential = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+                Confirm    = $false
+            }
+
+            $null = $mockCimInstance | Backup-SqlDscRSEncryptionKey @backupParameters
+
+            Should-NotInvoke -CommandName New-PSDrive
+            Should-NotInvoke -CommandName Remove-PSDrive
 
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
                 $MethodName -eq 'BackupEncryptionKey'
@@ -167,14 +179,22 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             }
             Import-Module -ModuleInfo $mockCimModule -Global
 
+            $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force
             $backupParameters = @{
                 Configuration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-                Password      = ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force
+                Password      = $mockPassword
                 Path          = Join-Path -Path $TestDrive -ChildPath 'FailedExport.snk'
+                Credential    = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
                 Confirm       = $false
                 PassThru      = $true
             }
 
+            Mock -CommandName Split-Path -ParameterFilter { $Parent } -MockWith {
+                return '\\Server\Share'
+            }
+
+            Mock -CommandName New-PSDrive
+            Mock -CommandName Remove-PSDrive
             Mock -CommandName Invoke-CimMethod -MockWith {
                 if ($MockException)
                 {
@@ -203,6 +223,8 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             $result.Errors[0].TargetObject | Should-Be $backupParameters.Configuration
             $result.Continued | Should-BeTrue
             Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
+            Should-NotInvoke -CommandName New-PSDrive
+            Should-NotInvoke -CommandName Remove-PSDrive
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times $ExpectedAttempts -Scope It
         }
 
@@ -228,6 +250,8 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedMessage
             $callerContinued | Should-BeFalse
             Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
+            Should-NotInvoke -CommandName New-PSDrive
+            Should-NotInvoke -CommandName Remove-PSDrive
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times $ExpectedAttempts -Scope It
         }
     }
@@ -272,52 +296,130 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             }
         }
 
-        Context 'When the file write fails' {
-            It 'Should report the failure and remove the temporary drive' {
-                $testPath = Join-Path -Path $TestDrive -ChildPath 'MissingFolder/Key.snk'
-
-                $null = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath -PassThru } |
-                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
-
-                Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $Name -eq $mockParameters.DriveName
+        BeforeDiscovery {
+            $shareFailures = @(
+                @{
+                    Stage                = 'file write'
+                    Location             = 'MissingFolder/Key.snk'
+                    ExpectedPrimaryError = '*MissingFolder*'
                 }
-            }
+                @{
+                    Stage                = 'drive removal'
+                    Location             = 'FailedCleanup.snk'
+                    CleanupFails         = $true
+                    ExpectedPrimaryError = 'Drive removal failed'
+                    FileWritten          = $true
+                }
+                @{
+                    Stage                = 'file write and drive removal'
+                    Location             = 'MissingFolder/Key.snk'
+                    CleanupFails         = $true
+                    ExpectedPrimaryError = '*MissingFolder*'
+                    ExpectedCleanupError = '*Drive removal failed*'
+                }
+                @{
+                    Stage                = 'drive acquisition'
+                    Location             = 'FailedDrive.snk'
+                    AcquisitionFails     = $true
+                    ExpectedPrimaryError = 'Drive already exists'
+                }
+            )
         }
 
-        Context 'When the temporary drive cannot be removed' {
+        Context 'When the <Stage> fails' -ForEach $shareFailures {
             BeforeAll {
-                Mock -CommandName Remove-PSDrive -MockWith {
-                    throw 'Drive removal failed'
+                $backupParameters = $mockParameters + @{
+                    Path     = Join-Path -Path $TestDrive -ChildPath $Location
+                    PassThru = $true
+                }
+
+                if ($AcquisitionFails)
+                {
+                    Mock -CommandName New-PSDrive -MockWith {
+                        throw 'Drive already exists'
+                    }
+                }
+
+                if ($CleanupFails)
+                {
+                    Mock -CommandName Remove-PSDrive -MockWith {
+                        throw 'Drive removal failed'
+                    }
                 }
             }
 
-            It 'Should report the cleanup failure after writing the key' {
-                $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedCleanup.snk'
+            It 'Should end the pipeline for the shared path and let the caller continue' {
+                $configurations = @(
+                    $backupParameters.Configuration
+                    [PSCustomObject] @{ InstanceName = 'SecondInstance' }
+                )
+                $pipelineParameters = $backupParameters.Clone()
+                $pipelineParameters.Remove('Configuration')
 
-                $backupError = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath -PassThru } |
-                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                $result = Invoke-DefaultErrorAction -ScriptBlock {
+                    $configurations | Backup-SqlDscRSEncryptionKey @pipelineParameters
+                }
 
-                $backupError.Exception.InnerException.Message | Should-Be 'Drive removal failed'
-                Test-Path -LiteralPath $testPath | Should-BeTrue
-            }
-        }
+                $result.Output.Count | Should-Be 0
+                $result.Errors.Count | Should-Be 1
+                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                $result.Errors[0].Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+                $result.Continued | Should-BeTrue
+                Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
 
-        Context 'When the drive cannot be created' {
-            BeforeAll {
-                Mock -CommandName New-PSDrive -MockWith {
-                    throw 'Drive already exists'
+                if ($ExpectedCleanupError)
+                {
+                    $result.Errors[0].Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                }
+
+                Test-Path -LiteralPath $backupParameters.Path | Should-Be ([System.Boolean] $FileWritten)
+
+                if ($AcquisitionFails)
+                {
+                    Should-NotInvoke -CommandName Remove-PSDrive
+                }
+                else
+                {
+                    Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It
                 }
             }
 
-            It 'Should leave the file and existing drive untouched' {
-                $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedDrive.snk'
+            It 'Should let a guarded caller catch the failure without emitting PassThru output' {
+                $backupError = $null
+                $output = [System.Collections.Generic.List[System.Object]]::new()
+                $callerContinued = $false
 
-                $null = { Backup-SqlDscRSEncryptionKey @mockParameters -Path $testPath } |
-                    Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                try
+                {
+                    Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $output.Add($_) }
+                    $callerContinued = $true
+                }
+                catch
+                {
+                    $backupError = $_
+                }
 
-                Test-Path -LiteralPath $testPath | Should-BeFalse
-                Should-NotInvoke -CommandName Remove-PSDrive
+                $output.Count | Should-Be 0
+                $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+                $callerContinued | Should-BeFalse
+
+                if ($ExpectedCleanupError)
+                {
+                    $backupError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                }
+
+                Test-Path -LiteralPath $backupParameters.Path | Should-Be ([System.Boolean] $FileWritten)
+
+                if ($AcquisitionFails)
+                {
+                    Should-NotInvoke -CommandName Remove-PSDrive
+                }
+                else
+                {
+                    Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It
+                }
             }
         }
     }

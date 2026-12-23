@@ -179,6 +179,7 @@ function Backup-SqlDscRSEncryptionKey
             }
 
             $psDriveCreated = $false
+            $operationError = $null
 
             try
             {
@@ -201,21 +202,39 @@ function Backup-SqlDscRSEncryptionKey
                     }
                 }
 
-                try
-                {
-                    [System.IO.File]::WriteAllBytes($Path, $keyData)
-                }
-                finally
-                {
-                    if ($psDriveCreated)
-                    {
-                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
-                    }
-                }
+                [System.IO.File]::WriteAllBytes($Path, $keyData)
             }
             catch
             {
-                $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+                $operationError = $_
+            }
+            finally
+            {
+                if ($psDriveCreated)
+                {
+                    try
+                    {
+                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        if ($null -eq $operationError)
+                        {
+                            $operationError = $_
+                        }
+                        else
+                        {
+                            $errorMessage = $script:localizedData.RSEncryptionKey_TemporaryDriveRemovalFailed -f
+                                $errorMessage, $operationError, $DriveName, $_
+                        }
+                    }
+                }
+            }
+
+            if ($null -ne $operationError)
+            {
+                # All items in the pipeline share this path and temporary drive.
+                $exception = New-Exception -Message $errorMessage -ErrorRecord $operationError
                 $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters -Exception $exception))
             }
         }

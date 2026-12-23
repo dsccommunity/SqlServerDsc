@@ -139,7 +139,76 @@ function Restore-SqlDscRSEncryptionKey
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            # Convert SecureString to plain text for the WMI method
+            $errorMessage = $script:localizedData.Restore_SqlDscRSEncryptionKey_FailedToRestore -f $instanceName
+            $errorParameters = @{
+                ErrorId       = 'RSRSEK0001'
+                ErrorCategory = 'InvalidOperation'
+                TargetObject  = $Configuration
+            }
+
+            $psDriveCreated = $false
+            $operationError = $null
+            $sourcePath = $Path
+
+            try
+            {
+                if ($PSBoundParameters.ContainsKey('Credential'))
+                {
+                    $parentPath = Split-Path -Path $Path -Parent -ErrorAction 'Stop'
+
+                    if ($parentPath -match '^\\\\')
+                    {
+                        $driveParameters = @{
+                            Name       = $DriveName
+                            PSProvider = 'FileSystem'
+                            Root       = $parentPath
+                            Credential = $Credential
+                        }
+
+                        $null = New-PSDrive @driveParameters -ErrorAction 'Stop'
+                        $psDriveCreated = $true
+
+                        $fileName = Split-Path -Path $Path -Leaf -ErrorAction 'Stop'
+                        $sourcePath = (Resolve-Path -LiteralPath "${DriveName}:\$fileName" -ErrorAction 'Stop').ProviderPath
+                    }
+                }
+
+                $keyData = [System.IO.File]::ReadAllBytes($sourcePath)
+            }
+            catch
+            {
+                $operationError = $_
+            }
+            finally
+            {
+                if ($psDriveCreated)
+                {
+                    try
+                    {
+                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        if ($null -eq $operationError)
+                        {
+                            $operationError = $_
+                        }
+                        else
+                        {
+                            $errorMessage = $script:localizedData.RSEncryptionKey_TemporaryDriveRemovalFailed -f
+                                $errorMessage, $operationError, $DriveName, $_
+                        }
+                    }
+                }
+            }
+
+            if ($null -ne $operationError)
+            {
+                # All items in the pipeline share this path and temporary drive.
+                $exception = New-Exception -Message $errorMessage -ErrorRecord $operationError
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters -Exception $exception))
+            }
+
             try
             {
                 $passwordBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Password)
@@ -151,46 +220,13 @@ function Restore-SqlDscRSEncryptionKey
 
             try
             {
-                $passwordPlainText = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
-
-                # Handle UNC path with credentials
-                $psDriveCreated = $false
-                $sourcePath = $Path
-
-                try
-                {
-                    if ($PSBoundParameters.ContainsKey('Credential'))
-                    {
-                        $parentPath = Split-Path -Path $Path -Parent -ErrorAction 'Stop'
-
-                        if ($parentPath -match '^\\\\')
-                        {
-                            New-PSDrive -Name $DriveName -PSProvider 'FileSystem' -Root $parentPath -Credential $Credential -ErrorAction 'Stop' | Out-Null
-
-                            $psDriveCreated = $true
-                            $fileName = Split-Path -Path $Path -Leaf -ErrorAction 'Stop'
-                            $sourcePath = (Resolve-Path -LiteralPath "${DriveName}:\$fileName" -ErrorAction 'Stop').ProviderPath
-                        }
-                    }
-
-                    # Read the key data from file
-                    $keyData = [System.IO.File]::ReadAllBytes($sourcePath)
-                }
-                finally
-                {
-                    if ($psDriveCreated)
-                    {
-                        Remove-PSDrive -Name $DriveName -Force -ErrorAction 'Stop'
-                    }
-                }
-
                 $invokeRsCimMethodParameters = @{
                     CimInstance = $Configuration
                     MethodName  = 'RestoreEncryptionKey'
                     Arguments   = @{
                         KeyFile  = $keyData
                         Length   = $keyData.Length
-                        Password = $passwordPlainText
+                        Password = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
                     }
                 }
 
@@ -198,17 +234,13 @@ function Restore-SqlDscRSEncryptionKey
             }
             catch
             {
-                $errorMessage = $script:localizedData.Restore_SqlDscRSEncryptionKey_FailedToRestore -f $instanceName
-
                 $exception = New-Exception -Message $errorMessage -ErrorRecord $_
-
-                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSRSEK0001' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
-
-                $PSCmdlet.ThrowTerminatingError($errorRecord)
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters -Exception $exception))
+                return
             }
             finally
             {
-                # Clear the plain text password from memory
+                $invokeRsCimMethodParameters = $null
                 [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr)
             }
         }
