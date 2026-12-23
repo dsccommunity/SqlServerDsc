@@ -89,6 +89,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Set-SqlDscRSServiceAccount`
+  - If the requested restart fails, report that the account changed and
+    withhold the configuration from **PassThru**. Omit account names from
+    the URL reservation warning and suppress provider details that repeat
+    the supplied credentials.
+    ([issue #2583](https://github.com/dsccommunity/SqlServerDsc/issues/2583))
+- `New-SqlDscDatabaseSnapshot`
+  - Skip snapshot creation for a server if the source lookup fails or
+    the command cannot build all the file groups and sparse files.
+    ([issue #2582](https://github.com/dsccommunity/SqlServerDsc/issues/2582))
+- Database, login, and role commands
+  - Skip the affected item after a required refresh fails. Keep stale
+    objects out of the results and continue with the next independent
+    item by default. `Test-SqlDscIsDatabase` now reports a failed refresh.
+    ([issue #2581](https://github.com/dsccommunity/SqlServerDsc/issues/2581))
 - `Get-SqlDscServerProtocol`, `Add-SqlDscTraceFlag`, and `Remove-SqlDscTraceFlag`
   - Report the original lookup or write error and continue with the next
     computer or service in the pipeline by default.
