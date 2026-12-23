@@ -17,21 +17,6 @@ Describe 'Disable-SqlDscLogin' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
         }
 
-        It 'Should stop the pipeline and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Disable-SqlDscLogin -Name 'Sales' -Force
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.IsDisabled | Should-BeFalse
-            $mockServerWithObject.MockLoginDisableCallCount | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing login error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 $mockServers | Disable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Stop'
@@ -41,7 +26,6 @@ Describe 'Disable-SqlDscLogin' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.IsDisabled | Should-BeFalse
             $mockServerWithObject.MockLoginDisableCallCount | Should-Be 0
         }

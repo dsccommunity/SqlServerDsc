@@ -11,17 +11,6 @@ Describe 'Get-SqlDscRSExecutionLog' {
             Mock -CommandName Invoke-SqlDscQuery
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
-
-            Should-NotInvoke -CommandName Invoke-SqlDscQuery
-        }
-
         It 'Should pass the original exception to a guarded caller' {
             $failure = $null
             $result = $null
@@ -62,14 +51,9 @@ Describe 'Get-SqlDscRSExecutionLog' {
         }
 
         It 'Should report incomplete database settings without querying the log' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force
-            }
+            $failure = { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRSEL0002,Get-SqlDscRSExecutionLog'
-            $result.Continued | Should-BeTrue
+            $failure.FullyQualifiedErrorId | Should-Be 'GSRSEL0002,Get-SqlDscRSExecutionLog'
 
             Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }

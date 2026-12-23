@@ -23,13 +23,13 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should preserve the read error and return the next instance log path' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $configurations | Get-SqlDscRSLogPath }
+            $records = @($configurations | Get-SqlDscRSLogPath -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be 'C:\PBIRS\LogFiles'
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be 'C:\PBIRS\LogFiles'
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
         }
 
         It 'Should stop before the next instance with ErrorAction Stop' {

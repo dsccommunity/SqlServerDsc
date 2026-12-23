@@ -256,31 +256,6 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
             Mock -CommandName Start-Sleep
         }
 
-        It 'Should report retry exhaustion and let the caller continue without a result by default' {
-            InModuleScope -ScriptBlock {
-                $mockCimInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
-                $methodParameters = @{
-                    CimInstance       = $mockCimInstance
-                    MethodName        = 'TestMethod'
-                    RetryCount        = 1
-                    RetryDelaySeconds = 0
-                }
-
-                Set-StrictMode -Version 1.0
-                $result = Invoke-DefaultErrorAction -ScriptBlock { Invoke-RsCimMethod @methodParameters }
-
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'IRCM0001,Invoke-RsCimMethod'
-                $result.Errors[0].CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
-                $result.Errors[0].TargetObject | Should-Be 'TestMethod'
-                $result.Errors[0].Exception.Message | Should-BeLikeString '*Extended error message*'
-                $result.Continued | Should-BeTrue
-            }
-
-            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 2 -Scope It
-            Should-Invoke -CommandName Start-Sleep -Exactly -Times 1 -Scope It -ParameterFilter { $Seconds -eq 0 }
-        }
     }
 
     Context 'When the CIM method returns no result' {
@@ -299,14 +274,12 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                 }
                 $methodError = $null
                 $methodOutput = [System.Collections.Generic.List[System.Object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Set-StrictMode -Version 1.0
                     Invoke-RsCimMethod @methodParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $methodOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch
                 {
@@ -317,7 +290,6 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                 $methodError.FullyQualifiedErrorId | Should-Be 'IRCM0001,Invoke-RsCimMethod'
                 $methodError.CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
                 $methodError.TargetObject | Should-Be 'TestMethod'
-                $callerContinued | Should-BeFalse
             }
 
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 2 -Scope It
@@ -416,14 +388,12 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                 $mockCimInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
                 $methodError = $null
                 $methodOutput = [System.Collections.Generic.List[System.Object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Set-StrictMode -Version 1.0
                     Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -ErrorAction 'Stop' |
                         ForEach-Object -Process { $methodOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch [System.InvalidOperationException]
                 {
@@ -435,27 +405,21 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                 $methodError.Exception.Message | Should-Be 'Connection failure'
                 $methodError.Exception.InnerException | Should-HaveType ([System.IO.IOException])
                 $methodError.Exception.InnerException.Message | Should-Be 'Transport disconnected'
-                $callerContinued | Should-BeFalse
             }
 
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Start-Sleep
         }
 
-        It 'Should report the invocation error and let the caller continue without a result by default' {
+        It 'Should report the invocation error without a result' {
             InModuleScope -ScriptBlock {
                 $mockCimInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
 
                 Set-StrictMode -Version 1.0
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod'
-                }
+                $failure = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } | Should-Throw
 
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].Exception | Should-HaveType ([System.InvalidOperationException])
-                $result.Errors[0].Exception.InnerException | Should-HaveType ([System.IO.IOException])
-                $result.Continued | Should-BeTrue
+                $failure.Exception | Should-HaveType ([System.InvalidOperationException])
+                $failure.Exception.InnerException | Should-HaveType ([System.IO.IOException])
             }
 
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It

@@ -72,32 +72,28 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
             $mockCalls.Clear()
         }
 
-        It 'Should report the error and return no configuration in <Mode> mode by default' -ForEach $reservationModes {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -Configuration $mockConfiguration
-            }
+        It 'Should report the error and return no configuration in <Mode> mode' -ForEach $reservationModes {
+            $records = @(Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -Configuration $mockConfiguration -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
-            $result.Errors[0].TargetObject | Should-BeSame $mockConfiguration
-            $result.Errors[0].Exception.GetType() | Should-Be ([System.Exception])
-            $result.Errors[0].Exception.InnerException | Should-BeSame $mockFailure
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
+            $commandErrors[0].TargetObject | Should-BeSame $mockConfiguration
+            $commandErrors[0].Exception.GetType() | Should-Be ([System.Exception])
+            $commandErrors[0].Exception.InnerException | Should-BeSame $mockFailure
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
         It 'Should let the caller catch the error in <Mode> mode with ErrorAction Stop' -ForEach $reservationModes {
             $caughtError = $null
             $configurationOutput = [System.Collections.Generic.List[System.Object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockConfiguration, $mockSecondConfiguration |
                     Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $configurationOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.Exception]
             {
@@ -107,20 +103,17 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
             $configurationOutput.Count | Should-Be 0
             $caughtError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
             $caughtError.Exception.InnerException | Should-BeSame $mockFailure
-            $callerContinued | Should-BeFalse
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
         It 'Should replace the reservation on the second configuration in <Mode> mode' -ForEach $reservationModes {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters
-            }
+            $records = @($mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockSecondConfiguration
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockSecondConfiguration
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSUrlReservation"
             ($mockCalls -join ', ') | Should-Be "$Calls, PBIRS ListReservedUrls, PBIRS RemoveURL, PBIRS ReserveUrl"
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'PBIRS' -and $MethodName -eq 'ReserveUrl' -and

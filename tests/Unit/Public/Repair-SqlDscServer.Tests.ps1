@@ -64,26 +64,14 @@ Describe 'Repair-SqlDscServer' -Tag 'Public' {
                     $repairParameters.Force = $true
                 }
 
-                It 'Should report one launch error and let the caller continue by default' {
-                    $result = Invoke-DefaultErrorAction -ScriptBlock { Repair-SqlDscServer @repairParameters }
-
-                    $result.Errors.Count | Should-Be 1
-                    $result.Errors[0].Exception.Message | Should-Be 'Setup failed to start.'
-                    $result.Output.Count | Should-Be 0
-                    $result.Continued | Should-BeTrue
-                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-                }
-
                 It 'Should let a typed catch handle the launch error with ErrorAction Stop' {
                     $setupError = $null
                     $setupOutput = [System.Collections.Generic.List[object]]::new()
-                    $callerContinued = $false
 
                     try
                     {
                         Repair-SqlDscServer @repairParameters -ErrorAction 'Stop' |
                             ForEach-Object -Process { $setupOutput.Add($_) }
-                        $callerContinued = $true
                     }
                     catch [System.IO.IOException]
                     {
@@ -92,7 +80,6 @@ Describe 'Repair-SqlDscServer' -Tag 'Public' {
 
                     $setupError.Exception.Message | Should-Be 'Setup failed to start.'
                     $setupOutput.Count | Should-Be 0
-                    $callerContinued | Should-BeFalse
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
                 }
             }

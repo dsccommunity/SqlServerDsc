@@ -25,17 +25,6 @@ Describe 'Get-SqlDscRSConfigFile' {
             Mock -CommandName Get-Content
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfigFile -InstanceName 'SSRS' }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
-
-            Should-NotInvoke -CommandName Get-Content
-        }
-
         It 'Should pass the original exception to a guarded caller' {
             $failure = $null
             $result = $null

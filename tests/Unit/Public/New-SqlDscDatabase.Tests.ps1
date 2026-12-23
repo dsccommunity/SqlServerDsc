@@ -53,16 +53,14 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force
-            }
+        It 'Should skip the write on the failed server and process the next server' {
+            $records = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockNewObject
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNewObject
             $mockNewObject.MockWrites | Should-Be 1
             Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockNextServer
@@ -76,7 +74,6 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockNewObject.MockWrites | Should-Be 0
             Should-NotInvoke -CommandName New-Object -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database'

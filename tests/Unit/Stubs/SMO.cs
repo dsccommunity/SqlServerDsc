@@ -503,6 +503,8 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsHadrEnabled = false;
         public bool IsMemberOfWsfcCluster = false;
         public Hashtable Logins = new Hashtable();
+        public int MockLoginCreateCallCount;
+
         public int MockLoginDisableCallCount;
         public Hashtable MockEnumServerPermissionsExceptions = new Hashtable();
         public FailedOperationException MockLoginDisableException;
@@ -729,6 +731,11 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Create( SecureString password, LoginCreateOptions options  )
         {
+            if (this.Parent != null)
+            {
+                this.Parent.MockLoginCreateCallCount++;
+            }
+
             IntPtr valuePtr = IntPtr.Zero;
             try
             {

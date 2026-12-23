@@ -18,30 +18,26 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockServers = @($mockServer, $mockHealthyServer)
         }
 
-        It 'Should report the failure and only return the database from the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh
-            }
+        It 'Should report the failure and only return the database from the next server' {
+            $records = @($mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockHealthyDatabase
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockHealthyDatabase
             $mockCachedDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
             $mockHealthyDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
-            $result.Continued | Should-BeTrue
         }
 
         It 'Should let a guarded caller catch the refresh failure before any output' {
             $refreshError = $null
             $databaseOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop' |
                     ForEach-Object -Process { $databaseOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.Management.Automation.MethodInvocationException]
             {
@@ -50,7 +46,6 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
 
             $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $databaseOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
         }
 
         It 'Should return the cached database on an ordinary read' {
@@ -173,16 +168,14 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next database by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh
-            }
+        It 'Should report the failure and only return the next database' {
+            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockDatabase
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockDatabase
             $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
             $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
         }
@@ -194,7 +187,6 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
             $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }

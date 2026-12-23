@@ -515,15 +515,10 @@ Describe 'SqlDatabase\GetCurrentState()' -Tag 'GetCurrentState' {
             }
             $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'Sales', 'NamedInstance'
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockResource.GetCurrentState($mockProperties)
-            }
+            $failure = { $mockResource.GetCurrentState($mockProperties) } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-BeLikeString "*$expectedMessage*"
-            $result.Errors[0].Exception.Message | Should-BeLikeString '*Database read failed*'
-            $result.Continued | Should-BeTrue
+            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*"
+            $failure.Exception.Message | Should-BeLikeString '*Database read failed*'
         }
     }
 

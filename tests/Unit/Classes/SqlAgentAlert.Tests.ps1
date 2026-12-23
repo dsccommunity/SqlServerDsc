@@ -586,12 +586,9 @@ Describe 'SqlAgentAlert\GetCurrentState()' -Tag 'GetCurrentState' {
             }
             $expectedMessage = $mockResource.localizedData.SqlAgentAlert_GettingCurrentState -f 'Sales', 'NamedInstance'
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockResource.GetCurrentState(@{ Name = 'Sales' }) }
+            $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-BeLikeString "*$expectedMessage*Alert read failed*"
-            $result.Continued | Should-BeTrue
+            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Alert read failed*"
         }
     }
 }
@@ -669,12 +666,9 @@ Describe 'SqlAgentAlert\Modify()' -Tag 'Modify' {
             }
 
             It 'Should stop the operation and report the failure' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock { $mockResource.Modify(@{ Severity = 16 }) }
+                $failure = { $mockResource.Modify(@{ Severity = 16 }) } | Should-Throw
 
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].Exception.Message | Should-BeLikeString '*Alert operation failed*'
-                $result.Continued | Should-BeTrue
+                $failure.Exception.Message | Should-BeLikeString '*Alert operation failed*'
 
                 if ($Dependency -eq 'Get-SqlDscAgentAlert')
                 {

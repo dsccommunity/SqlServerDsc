@@ -150,18 +150,16 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should report an error and return false with <ComparisonDescription>' -ForEach $invalidComparisons {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters
-            }
+            $records = @(Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeFalse
-            $result.Errors.Count | Should-Be 1
-            $errorRecord = $result.Errors[0]
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
+            $commandErrors.Count | Should-Be 1
+            $errorRecord = $commandErrors[0]
             $errorRecord.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
             $errorRecord.Exception | Should-HaveType ([System.ArgumentException])
             $errorRecord.Exception.Message | Should-BeLikeString $ExpectedMessage
-            $result.Continued | Should-BeTrue
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockAlert.UserData.Count | Should-Be 0
         }

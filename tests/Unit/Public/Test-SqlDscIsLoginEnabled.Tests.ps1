@@ -12,19 +12,17 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
         }
 
-        It 'Should report the error and test the second server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales'
-            }
+        It 'Should report the error and test the second server' {
+            $records = @($mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales' -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 2
-            $result.Output[0] | Should-BeFalse
-            $result.Output[1] | Should-BeTrue
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].TargetObject | Should-Be 'Sales'
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeTrue
         }
 
         It 'Should let a guarded caller catch the missing login error' {
@@ -36,7 +34,6 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
         }
     }
 

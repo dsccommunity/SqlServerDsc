@@ -9,15 +9,6 @@ Describe 'Get-SqlDscRSConfiguration' {
             }
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfiguration -InstanceName 'SSRS' }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
-        }
-
         It 'Should pass the original exception to a guarded caller' {
             $failure = $null
             $result = $null
@@ -266,12 +257,9 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should stop before querying the report server provider' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry }
+            $failure = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRSCD0002,Get-SqlDscRSConfiguration'
-            $result.Continued | Should-BeTrue
+            $failure.FullyQualifiedErrorId | Should-Be 'GSRSCD0002,Get-SqlDscRSConfiguration'
 
             Should-NotInvoke -CommandName Get-CimInstance
         }

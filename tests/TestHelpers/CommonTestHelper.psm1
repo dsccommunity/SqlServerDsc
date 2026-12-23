@@ -1,86 +1,10 @@
 <#
     .SYNOPSIS
-        Runs a command with the default error preference outside the Pester error handler.
-
-    .DESCRIPTION
-        Pester runs each test in a try block. Use a nested pipeline in the same
-        runspace to keep the test data and mocks, but let the caller continue
-        after a statement-terminating error. Capture both streams separately.
-
-    .PARAMETER ScriptBlock
-        The command or pipeline to run without an outer try block.
-
-    .EXAMPLE
-        $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscLogin -ServerObject $server -Name 'Missing' }
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        `System.Management.Automation.PSCustomObject`
-
-        The output, errors, and a flag that indicates if the next statement ran.
-#>
-function Invoke-DefaultErrorAction
-{
-    [CmdletBinding()]
-    [OutputType([System.Management.Automation.PSCustomObject])]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.Management.Automation.ScriptBlock]
-        $ScriptBlock
-    )
-
-    $caller = [System.Management.Automation.PowerShell]::Create(
-        [System.Management.Automation.RunspaceMode]::CurrentRunspace
-    )
-
-    $previousPreference = $global:ErrorActionPreference
-    try
-    {
-        # Commands in other modules inherit the runspace preference.
-        $global:ErrorActionPreference = 'Continue'
-        $state = @{ Continued = $false }
-        $wrapper = {
-            param ($CommandToTest, $CallerState)
-
-            # A script-terminating failure must also stop the wrapper.
-            $ErrorActionPreference = 'Stop'
-
-            # The test script block can have its own inherited preference.
-            $preference = [System.Management.Automation.PSVariable]::new(
-                'ErrorActionPreference',
-                [System.Management.Automation.ActionPreference]::Continue
-            )
-
-            $CommandToTest.InvokeWithContext(@{}, @($preference))
-            $CallerState.Continued = $true
-        }
-
-        $null = $caller.AddScript($wrapper.ToString(), $true).AddArgument($ScriptBlock).AddArgument($state)
-        $output = $caller.Invoke()
-
-        return [PSCustomObject] @{
-            Output    = $output
-            Errors    = @($caller.Streams.Error)
-            Continued = $state.Continued
-        }
-    }
-    finally
-    {
-        $global:ErrorActionPreference = $previousPreference
-        $caller.Dispose()
-    }
-}
-
-<#
-    .SYNOPSIS
         Runs a command in a guarded caller.
 
     .DESCRIPTION
-        Captures the output emitted before a terminating error, the error
-        caught by the caller, and whether the caller reached its next statement.
+        Captures the output emitted before a terminating error, and the
+        error caught by the caller.
 
     .PARAMETER ScriptBlock
         The command or pipeline to run inside the caller's try block.
@@ -96,7 +20,7 @@ function Invoke-DefaultErrorAction
     .OUTPUTS
         `System.Management.Automation.PSCustomObject`
 
-        The output, caught error, and caller continuation flag.
+        The output and the caught error.
 #>
 function Invoke-GuardedErrorAction
 {
@@ -110,13 +34,11 @@ function Invoke-GuardedErrorAction
     )
 
     $output = [System.Collections.Generic.List[object]]::new()
-    $continued = $false
     $failure = $null
 
     try
     {
         & $ScriptBlock | ForEach-Object -Process { $output.Add($_) }
-        $continued = $true
     }
     catch
     {
@@ -124,9 +46,8 @@ function Invoke-GuardedErrorAction
     }
 
     return [PSCustomObject] @{
-        Output    = $output
-        Error     = $failure
-        Continued = $continued
+        Output = $output
+        Error  = $failure
     }
 }
 

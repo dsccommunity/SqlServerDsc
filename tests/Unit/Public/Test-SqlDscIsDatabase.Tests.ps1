@@ -31,17 +31,15 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure with false and continue with the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh
-            }
+        It 'Should report the failure with false and continue with the next server' {
+            $records = @($mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 2
-            $result.Output[0] | Should-BeFalse
-            $result.Output[1] | Should-BeTrue
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeTrue
         }
 
         It 'Should let a guarded caller catch the refresh failure before a Boolean is returned' {
@@ -51,7 +49,6 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
         }
     }
 

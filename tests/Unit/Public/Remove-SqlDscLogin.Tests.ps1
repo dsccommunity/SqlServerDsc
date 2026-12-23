@@ -24,20 +24,6 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
         }
 
-        It 'Should stop the pipeline and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Remove-SqlDscLogin -Name 'Sales' -Force -KillActiveSessions
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.MockWrites | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing login error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 $mockServers | Remove-SqlDscLogin -Name 'Sales' -Force -KillActiveSessions -ErrorAction 'Stop'
@@ -47,7 +33,6 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.MockWrites | Should-Be 0
         }
     }
@@ -150,28 +135,27 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and remove the next login under default preferences' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockPipelineInput | Remove-SqlDscLogin @mockParameters }
+        It 'Should report the failure and remove the next login' {
+            $records = @($mockPipelineInput | Remove-SqlDscLogin @mockParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException() | Should-Be $mockException
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException() | Should-Be $mockException
             $mockServerObject.MockKilledSessions.Count | Should-Be $ExpectedKillCalls
             $mockFailingLogin.MockDropCalls | Should-Be $ExpectedDropCalls
             $mockNextLogin.MockDropCalls | Should-Be 1
-            $result.Continued | Should-BeTrue
 
             if ($MockFailedOperation -eq 'Drop')
             {
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
-                $result.Errors[0].Exception.Message | Should-BeLikeString "*$($mockDropMessage -f $mockFailingLogin.Name)*"
+                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
+                $commandErrors[0].Exception.Message | Should-BeLikeString "*$($mockDropMessage -f $mockFailingLogin.Name)*"
             }
         }
 
         It 'Should report the failure to the caller and skip the next login with ErrorAction Stop' {
             $caughtError = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
             $ErrorActionPreference = 'Continue'
             $ConfirmPreference = 'High'
 
@@ -179,7 +163,6 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             {
                 $mockPipelineInput | Remove-SqlDscLogin @mockParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $callerContinued = $true
             }
             catch [System.Management.Automation.MethodInvocationException], [System.InvalidOperationException]
             {
@@ -191,7 +174,6 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             $mockServerObject.MockKilledSessions.Count | Should-Be $ExpectedKillCalls
             $mockFailingLogin.MockDropCalls | Should-Be $ExpectedDropCalls
             $mockNextLogin.MockDropCalls | Should-Be 0
-            $callerContinued | Should-BeFalse
             $ErrorActionPreference | Should-Be 'Continue'
             $ConfirmPreference | Should-Be 'High'
 

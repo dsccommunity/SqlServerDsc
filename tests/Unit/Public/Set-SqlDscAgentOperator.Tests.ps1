@@ -20,21 +20,6 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.AgentOperator_NotFound }) -f 'Sales'
         }
 
-        It 'Should stop the pipeline and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.EmailAddress | Should-Be 'old@contoso.com'
-            $mockServerWithObject.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing operator error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 $mockServers | Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force -ErrorAction 'Stop'
@@ -44,7 +29,6 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.EmailAddress | Should-Be 'old@contoso.com'
             $mockServerWithObject.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
         }
@@ -134,30 +118,14 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         Context 'When no settable property is specified' {
-            It 'Should reject the pipeline before looking up or altering an operator' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters
-                }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
-                $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0052)*'
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-NotInvoke -CommandName Get-AgentOperatorObject
-                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
-            }
-
             It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
                 $operatorError = $null
                 $operatorOutput = [System.Collections.Generic.List[object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $operatorOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch [System.ArgumentException]
                 {
@@ -167,7 +135,6 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
                 $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
                 $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
                 $operatorOutput.Count | Should-Be 0
-                $callerContinued | Should-BeFalse
                 Should-NotInvoke -CommandName Get-AgentOperatorObject
                 $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
             }

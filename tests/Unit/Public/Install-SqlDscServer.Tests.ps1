@@ -687,26 +687,14 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 }
             }
 
-            It 'Should report only the original error and let the caller continue by default' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock { Install-SqlDscServer @setupParameters }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-NotInvoke -CommandName Start-SqlSetupProcess
-            }
-
             It 'Should let the caller catch the original error with ErrorAction Stop' {
                 $setupError = $null
                 $setupOutput = [System.Collections.Generic.List[object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Install-SqlDscServer @setupParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $setupOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch
                 {
@@ -715,7 +703,6 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
 
                 $setupError.FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
                 $setupOutput.Count | Should-Be 0
-                $callerContinued | Should-BeFalse
                 Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
@@ -742,27 +729,14 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 }
             }
 
-            It 'Should report one launch error and let the caller continue by default' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock { Install-SqlDscServer @defaultSetupParameters }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
-                $result.Errors[0].Exception.Message | Should-Be 'Setup failed to start.'
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
-            }
-
             It 'Should let a typed catch handle the launch error with ErrorAction Stop' {
                 $setupError = $null
                 $setupOutput = [System.Collections.Generic.List[object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $setupOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch [System.IO.IOException]
                 {
@@ -772,7 +746,6 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 $setupError.FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
                 $setupError.Exception.Message | Should-Be 'Setup failed to start.'
                 $setupOutput.Count | Should-Be 0
-                $callerContinued | Should-BeFalse
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
             }
         }

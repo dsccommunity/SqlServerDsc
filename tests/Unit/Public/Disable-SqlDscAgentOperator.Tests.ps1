@@ -20,21 +20,6 @@ Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.AgentOperator_NotFound }) -f 'Sales'
         }
 
-        It 'Should stop the pipeline and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.Enabled | Should-BeTrue
-            $mockServerWithObject.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing operator error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 $mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
@@ -44,7 +29,6 @@ Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.Enabled | Should-BeTrue
             $mockServerWithObject.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
         }

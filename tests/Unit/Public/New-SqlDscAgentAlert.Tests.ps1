@@ -31,30 +31,14 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             Mock -CommandName Get-AgentAlertObject
         }
 
-        It 'Should reject the pipeline before looking up or creating an alert' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockServer, $mockServer) | New-SqlDscAgentAlert @alertParameters
-            }
-
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
-            $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0010)*'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            Should-NotInvoke -CommandName Get-AgentAlertObject
-            $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
-        }
-
         It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
             $alertError = $null
             $alertOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 @($mockServer, $mockServer) | New-SqlDscAgentAlert @alertParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $alertOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.ArgumentException]
             {
@@ -64,18 +48,14 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             $alertError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
             $alertError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
             $alertOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
         }
 
         It 'Should reject invalid arguments before receiving pipeline input' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { @() | New-SqlDscAgentAlert @alertParameters }
+            $failure = { @() | New-SqlDscAgentAlert @alertParameters } | Should-Throw
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $failure.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
         }

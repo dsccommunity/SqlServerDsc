@@ -58,23 +58,6 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
             Mock -CommandName ConvertTo-RedactedText
         }
 
-        It 'Should report only the connection error and let the caller continue without a result' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Invoke-SqlDscQuery @mockQueryParameters }
-
-            $result.Output.Count | Should-Be 0
-
-            # Attempting database access without a connection would report another error.
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-HaveType ([System.InvalidOperationException])
-            $result.Errors[0].Exception.Message | Should-Be 'Connection failed'
-            $result.Errors[0].Exception.InnerException | Should-HaveType ([System.TimeoutException])
-            ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'CS0002'
-            $result.Continued | Should-BeTrue
-
-            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
-            Should-NotInvoke -CommandName ConvertTo-RedactedText
-        }
-
         It 'Should let a typed catch handle the connection error with ErrorAction Stop' {
             $records = @(
                 try

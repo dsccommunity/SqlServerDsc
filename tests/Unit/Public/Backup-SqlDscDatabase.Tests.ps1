@@ -54,16 +54,14 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force
-            }
+        It 'Should skip the write on the failed server and process the next server' {
+            $records = @($mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockNextObject
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextObject
             $mockBackup.MockSqlBackupCalled | Should-Be 1
         }
 
@@ -74,7 +72,6 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockBackup.MockSqlBackupCalled | Should-Be 0
         }
     }

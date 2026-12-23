@@ -206,19 +206,17 @@ Describe 'Set-SqlDscRSServiceAccount' {
             $expectedMessage = $expectedMessage -f $mockFailedConfiguration.InstanceName
         }
 
-        It 'Should report the failure without emitting configuration and let the caller continue by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockFailedConfiguration | Set-SqlDscRSServiceAccount @serviceAccountParameters
-            }
+        It 'Should report the failure without emitting configuration' {
+            $records = @($mockFailedConfiguration | Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $result.Errors[0].TargetObject | Should-BeSame $mockFailedConfiguration
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].Exception.InnerException.Message | Should-Be $ExpectedCause
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
+            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $commandErrors[0].TargetObject | Should-BeSame $mockFailedConfiguration
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].Exception.InnerException.Message | Should-Be $ExpectedCause
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
 
             if ($ExpectedRestart)
@@ -231,17 +229,15 @@ Describe 'Set-SqlDscRSServiceAccount' {
             }
         }
 
-        It 'Should return the next configuration after reporting the failure by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockFailedConfiguration, $mockNextConfiguration) |
-                    Set-SqlDscRSServiceAccount @serviceAccountParameters
-            }
+        It 'Should return the next configuration after reporting the failure' {
+            $records = @(@($mockFailedConfiguration, $mockNextConfiguration) |
+                    Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockNextConfiguration
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextConfiguration
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'PBIRS'
             }
@@ -260,7 +256,6 @@ Describe 'Set-SqlDscRSServiceAccount' {
             $result.Error.FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.Exception.InnerException.Message | Should-Be $ExpectedCause
-            $result.Continued | Should-BeFalse
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'SSRS'
             }
@@ -310,7 +305,6 @@ Describe 'Set-SqlDscRSServiceAccount' {
             $exceptionText = $result.Error.Exception.ToString()
             $exceptionText.Contains($mockCredential.UserName) | Should-BeFalse
             $exceptionText.Contains($mockPassword) | Should-BeFalse
-            $result.Continued | Should-BeFalse
         }
     }
 

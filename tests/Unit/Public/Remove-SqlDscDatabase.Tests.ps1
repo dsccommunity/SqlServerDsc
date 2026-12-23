@@ -56,15 +56,13 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force
-            }
+        It 'Should skip the write on the failed server and process the next server' {
+            $records = @($mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 0
             $mockCachedObject.MockWrites | Should-Be 0
             $mockNextObject.MockWrites | Should-Be 1
         }
@@ -76,7 +74,6 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockCachedObject.MockWrites | Should-Be 0
             $mockNextObject.MockWrites | Should-Be 0
         }

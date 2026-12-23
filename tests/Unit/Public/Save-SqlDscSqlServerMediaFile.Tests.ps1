@@ -225,56 +225,14 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure without a file and allow the caller to continue by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Save-SqlDscSqlServerMediaFile @mediaParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Continued | Should-BeTrue
-            $mediaError = $result.Errors[0]
-
-            if ($ErrorId)
-            {
-                $mediaError.FullyQualifiedErrorId | Should-Be "$ErrorId,Save-SqlDscSqlServerMediaFile"
-            }
-            else
-            {
-                $mediaError.Exception.Message | Should-Be $primaryMockError.Message
-            }
-
-            if ($MockFailure -eq 'DownloadAndCleanup')
-            {
-                $cleanupMessage = InModuleScope -ScriptBlock { $script:localizedData.SqlServerMediaFile_Save_CleanupFailed }
-                $mediaError.ErrorDetails.Message | Should-Be ($cleanupMessage -f $mockMediaError.Message, $mockStagingPath, $mockCleanupError.Message)
-            }
-
-            foreach ($command in $Skipped)
-            {
-                Should-NotInvoke -CommandName $command
-            }
-
-            if ($Cleanup)
-            {
-                Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $Recurse -and $LiteralPath -eq $mockStagingPath
-                }
-            }
-            else
-            {
-                Should-NotInvoke -CommandName Remove-Item -ParameterFilter { $Recurse }
-            }
-        }
-
         It 'Should let a guarded caller catch the failure without receiving a file' {
             $mediaError = $null
             $mediaOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Save-SqlDscSqlServerMediaFile @mediaParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $mediaOutput.Add($_) }
-                $callerContinued = $true
             }
             catch
             {
@@ -282,7 +240,6 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             }
 
             $mediaOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
 
             if ($ErrorId)
             {

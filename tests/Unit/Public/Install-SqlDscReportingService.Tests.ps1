@@ -93,21 +93,6 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                 }
             }
 
-            It 'Should report the error and allow the caller to continue without an exit code' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    Install-SqlDscReportingService @setupParameters @Options
-                }
-
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-NotInvoke -CommandName Format-Path
-                Should-NotInvoke -CommandName Start-SqlSetupProcess
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].Exception | Should-HaveType $ExceptionType
-                $result.Errors[0].Exception.Message | Should-BeLikeString $MessagePattern
-                ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ErrorId
-            }
-
             It 'Should let a guarded caller catch the error without an exit code' {
                 $records = @(
                     try
@@ -136,19 +121,6 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                     $cause = [System.ComponentModel.Win32Exception]::new(2)
                     throw [System.InvalidOperationException]::new('Setup failed to start', $cause)
                 }
-            }
-
-            It 'Should report the launch failure and allow the caller to continue without an exit code' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    Install-SqlDscReportingService @setupParameters
-                }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].Exception.Message | Should-Be 'Setup failed to start'
-                $result.Errors[0].Exception.InnerException.NativeErrorCode | Should-Be 2
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
             }
 
             It 'Should let a guarded caller catch the launch failure and its cause without an exit code' {

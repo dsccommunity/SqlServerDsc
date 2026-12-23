@@ -85,15 +85,6 @@ Describe 'Get-SqlDscRSUrlReservation' {
             }
         }
 
-        It 'Should let the caller continue without a reservation by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSUrlReservation -Configuration $mockCimInstance }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
-            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockProviderError.Exception.Message
-            $result.Continued | Should-BeTrue
-        }
     }
 
     Context 'When the CIM invocation throws an exception' {

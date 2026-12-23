@@ -85,18 +85,16 @@ Describe 'Remove-SqlDscTraceFlag' -Tag 'Public' {
             } -MockWith { throw $mockErrorRecord }
         }
 
-        It 'Should report the <MockOperation> error once and update the next service by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServices | Remove-SqlDscTraceFlag @traceFlagParameters
-            }
+        It 'Should report the <MockOperation> error once and update the next service' {
+            $records = @($mockServices | Remove-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$mockErrorId,Remove-SqlDscTraceFlag"
-            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $result.Errors[0].TargetObject | Should-Be $mockFailedService
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$mockErrorId,Remove-SqlDscTraceFlag"
+            $commandErrors[0].Exception.Message | Should-Be $mockErrorMessage
+            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $commandErrors[0].TargetObject | Should-Be $mockFailedService
             Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceObject.Name -eq $mockFailedService.Name
             }
@@ -116,13 +114,11 @@ Describe 'Remove-SqlDscTraceFlag' -Tag 'Public' {
         It 'Should stop at the <MockOperation> error with ErrorAction Stop' {
             $caughtError = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServices | Remove-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -133,7 +129,6 @@ Describe 'Remove-SqlDscTraceFlag' -Tag 'Public' {
             $caughtError.FullyQualifiedErrorId | Should-Be "$mockErrorId,Remove-SqlDscTraceFlag"
             $caughtError.Exception.Message | Should-Be $mockErrorMessage
             $caughtError.TargetObject | Should-Be $mockFailedService
-            $callerContinued | Should-BeFalse
             Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceObject.Name -eq $mockFailedService.Name
             }

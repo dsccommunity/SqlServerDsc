@@ -32,30 +32,28 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             }
         }
 
-        It 'Should return only the protocol for the next computer and preserve the instance error by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockComputers | Get-SqlDscServerProtocol @parameters }
+        It 'Should return only the protocol for the next computer and preserve the instance error' {
+            $records = @($mockComputers | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be $mockProtocol
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
-            $result.Errors[0].Exception.Message | Should-Be $expectedError
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
-            $result.Errors[0].TargetObject | Should-Be 'MSSQLSERVER'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockProtocol
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
+            $commandErrors[0].Exception.Message | Should-Be $expectedError
+            $commandErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $commandErrors[0].TargetObject | Should-Be 'MSSQLSERVER'
             Should-Invoke -CommandName Get-SqlDscServerProtocolName -Exactly -Times 1 -Scope It
         }
 
         It 'Should stop before any protocol mapping with ErrorAction Stop' {
             $caughtError = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockComputers | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -66,7 +64,6 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $caughtError.FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
             $caughtError.Exception.Message | Should-Be $expectedError
             $caughtError.TargetObject | Should-Be 'MSSQLSERVER'
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName Get-SqlDscServerProtocolName
         }
     }
@@ -103,27 +100,14 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             Mock -CommandName Get-SqlDscServerProtocolName -MockWith { throw $mockErrorRecord }
         }
 
-        It 'Should report only the original mapping error and let the caller continue by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscServerProtocol @protocolParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
-            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
-            $result.Errors[0].TargetObject | Should-Be $MockQuery
-            $result.Continued | Should-BeTrue
-        }
-
         It 'Should stop at the mapping error with ErrorAction Stop' {
             $caughtError = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Get-SqlDscServerProtocol @protocolParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -134,7 +118,6 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $caughtError.FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
             $caughtError.Exception.Message | Should-Be $mockErrorMessage
             $caughtError.TargetObject | Should-Be $MockQuery
-            $callerContinued | Should-BeFalse
         }
     }
 

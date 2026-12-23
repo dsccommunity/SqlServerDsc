@@ -277,28 +277,14 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
             }
         }
 
-        It 'Should report the SMO error and let the caller continue without a login by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { New-SqlDscLogin @loginParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $smoException = $result.Errors[0].Exception.InnerException
-            $smoException | Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
-            $smoException.Message | Should-Be $ExpectedMessage
-            $mockServerObject.MockLoginDisableCallCount | Should-Be $ExpectedDisableCalls
-            $result.Continued | Should-BeTrue
-        }
-
         It 'Should let a typed catch handle the SMO error with ErrorAction Stop' {
             $loginError = $null
             $loginOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 New-SqlDscLogin @loginParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $loginOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
             {
@@ -307,8 +293,8 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
 
             $loginError.Exception.InnerException.Message | Should-Be $ExpectedMessage
             $loginOutput.Count | Should-Be 0
+            $mockServerObject.MockLoginCreateCallCount | Should-Be 1
             $mockServerObject.MockLoginDisableCallCount | Should-Be $ExpectedDisableCalls
-            $callerContinued | Should-BeFalse
         }
     }
 

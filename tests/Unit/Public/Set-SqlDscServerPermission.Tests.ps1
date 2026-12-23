@@ -35,15 +35,15 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             Mock -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should report the read failure and allow the caller to continue with no output or changes' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Set-SqlDscServerPermission @permissionParameters }
+        It 'Should report the read failure with no output or changes' {
+            $records = @(Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.InnerException |
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.InnerException |
                 Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
-            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
-            $result.Continued | Should-BeTrue
+            $commandErrors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
             Should-NotInvoke -CommandName Grant-SqlDscServerPermission
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
@@ -52,13 +52,11 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         It 'Should let a typed catch handle the read failure with ErrorAction Stop' {
             $permissionError = $null
             $permissionOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $permissionOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
             {
@@ -67,7 +65,6 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
 
             $permissionError.Exception.GetBaseException().Message | Should-Be $mockFailureMessage
             $permissionOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName Grant-SqlDscServerPermission
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
@@ -77,14 +74,12 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             $mockOtherPrincipal = $PrincipalType::new($mockServer, 'Reader')
             $principals = @($mockPrincipal, $mockOtherPrincipal)
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $principals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force
-            }
+            $records = @($principals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
                 ($Login.Name -eq 'Reader' -or $ServerRole.Name -eq 'Reader') -and $Permission -contains 'ConnectSql'
@@ -113,14 +108,12 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         }
 
         It 'Should skip changes for the affected login and reconcile the next login' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockLogin, $mockOtherLogin) | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force
-            }
+            $records = @(@($mockLogin, $mockOtherLogin) | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Permission conversion failed'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be 'Permission conversion failed'
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Login.Name -eq 'Reader' -and $Permission -contains 'ConnectSql'

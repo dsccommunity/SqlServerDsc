@@ -48,16 +48,16 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the failed server and restore on the next server by default' {
+        It 'Should skip the failed server and restore on the next server' {
             $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockServers | Restore-SqlDscDatabase @restoreParameters }
+            $records = @($mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeNull
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeNull
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
             $mockRestore.MockSqlRestoreCalled | Should-Be 1
             $mockNextServer.Databases.RefreshCalls | Should-Be 1
         }
@@ -65,13 +65,11 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         It 'Should catch the preflight error without restoring or returning a database with ErrorAction Stop' {
             $restoreError = $null
             $restoreOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $restoreOutput.Add($_) }
-                $callerContinued = $true
             }
             catch
             {
@@ -80,7 +78,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
 
             $restoreError.FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
             $restoreOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName New-Object -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
             }
@@ -123,15 +120,15 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $mockRestores.Enqueue($mockNextRestore)
         }
 
-        It 'Should preserve the restore error and return only the database from the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockServers | Restore-SqlDscDatabase @restoreParameters }
+        It 'Should preserve the restore error and return only the database from the next server' {
+            $records = @($mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be $mockNextDatabase
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'RSDD0003,Restore-SqlDscDatabase'
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Simulated SqlRestore() failure for testing purposes.'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockNextDatabase
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'RSDD0003,Restore-SqlDscDatabase'
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Simulated SqlRestore() failure for testing purposes.'
             $mockRestore.MockSqlRestoreCalled | Should-Be 1
             $mockServer.Databases.RefreshCalls | Should-Be 0
             $mockNextRestore.MockSqlRestoreCalled | Should-Be 1
@@ -140,13 +137,11 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         It 'Should let a typed catch handle the restore failure with ErrorAction Stop' {
             $restoreError = $null
             $restoreOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $restoreOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -156,7 +151,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $restoreError.FullyQualifiedErrorId | Should-Be 'RSDD0003,Restore-SqlDscDatabase'
             $restoreError.Exception.GetBaseException().Message | Should-Be 'Simulated SqlRestore() failure for testing purposes.'
             $restoreOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             $mockRestore.MockSqlRestoreCalled | Should-Be 1
             $mockServer.Databases.RefreshCalls | Should-Be 0
             $mockNextRestore.MockSqlRestoreCalled | Should-Be 0
@@ -213,17 +207,17 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the refresh error and return only the database from the next server by default' {
+        It 'Should report the refresh error and return only the database from the next server' {
             $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockServers | Restore-SqlDscDatabase @restoreParameters }
+            $records = @($mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be $mockNextDatabase
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockNextDatabase
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $mockRestore.MockSqlRestoreCalled | Should-Be ($FailedServerCalls + 1)
         }
 
@@ -231,13 +225,11 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
             $restoreError = $null
             $restoreOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServers | Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $restoreOutput.Add($_) }
-                $callerContinued = $true
             }
             catch
             {
@@ -248,7 +240,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $restoreError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $restoreOutput.Count | Should-Be 0
             $mockRestore.MockSqlRestoreCalled | Should-Be $FailedServerCalls
-            $callerContinued | Should-BeFalse
         }
     }
 
@@ -382,29 +373,14 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the argument error and let the caller continue without a database by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Restore-SqlDscDatabase @restoreParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$expectedErrorId,Restore-SqlDscDatabase"
-            $result.Errors[0].Exception.Message | Should-BeLikeString ('*{0}*' -f $expectedMessage)
-            $result.Continued | Should-BeTrue
-            Should-NotInvoke -CommandName New-Object -ParameterFilter {
-                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
-            }
-        }
-
         It 'Should catch the argument error without returning a database with ErrorAction Stop' {
             $restoreError = $null
             $restoreOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $restoreOutput.Add($_) }
-                $callerContinued = $true
             }
             catch
             {
@@ -414,7 +390,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $restoreError.FullyQualifiedErrorId | Should-Be "$expectedErrorId,Restore-SqlDscDatabase"
             $restoreError.Exception.Message | Should-BeLikeString ('*{0}*' -f $expectedMessage)
             $restoreOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName New-Object -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
             }

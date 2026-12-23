@@ -16,30 +16,14 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             Mock -CommandName Get-AgentOperatorObject
         }
 
-        It 'Should reject the pipeline before looking up or creating an operator' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockServer, $mockServer) | New-SqlDscAgentOperator @operatorParameters
-            }
-
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
-            $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0052)*'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            Should-NotInvoke -CommandName Get-AgentOperatorObject
-            $mockServer.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
-        }
-
         It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
             $operatorError = $null
             $operatorOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 @($mockServer, $mockServer) | New-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $operatorOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.ArgumentException]
             {
@@ -49,7 +33,6 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
             $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
             $operatorOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             Should-NotInvoke -CommandName Get-AgentOperatorObject
             $mockServer.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
         }

@@ -137,15 +137,10 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
                 UserName      = 'NT SERVICE\SQLServerReportingServices'
             }
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Request-SqlDscRSDatabaseRightsScript @requestParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $errorRecord = $result.Errors[0]
+            $errorRecord = { Request-SqlDscRSDatabaseRightsScript @requestParameters } | Should-Throw
             $errorRecord.FullyQualifiedErrorId | Should-Be 'RSRDBRS0001,Request-SqlDscRSDatabaseRightsScript'
             $errorRecord.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
             $errorRecord.Exception.InnerException.Message | Should-Be $mockCimException.Message
-            $result.Continued | Should-BeTrue
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
@@ -178,18 +173,11 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
             }
         }
 
-        It 'Should report an argument error and let the caller continue without a script by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockCimInstance | Request-SqlDscRSDatabaseRightsScript @requestParameters
-            }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $errorRecord = $result.Errors[0]
+        It 'Should report an argument error without a script' {
+            $errorRecord = { $mockCimInstance | Request-SqlDscRSDatabaseRightsScript @requestParameters } | Should-Throw
             $errorRecord.FullyQualifiedErrorId | Should-Be 'UserName,Request-SqlDscRSDatabaseRightsScript'
             $errorRecord.Exception | Should-HaveType ([System.ArgumentException])
             $errorRecord.Exception.ParamName | Should-Be 'UserName'
-            $result.Continued | Should-BeTrue
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
 

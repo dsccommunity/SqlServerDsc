@@ -145,17 +145,15 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             }
         }
 
-        It 'Should report the original error and leave the caller running without a snapshot' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                New-SqlDscDatabaseSnapshot -ServerObject $mockServer @snapshotParameters
-            }
+        It 'Should report the original error without a snapshot' {
+            $records = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer @snapshotParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
-            $result.Errors[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
-            ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $commandErrors[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($commandErrors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
 
             if ($MockFailure -eq 'source lookup')
             {
@@ -167,15 +165,13 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
         }
 
         It 'Should create only the snapshot for the next server in the pipeline' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters
-            }
+            $records = @(@($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0].Parent | Should-Be $mockNextServer
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0].Parent | Should-Be $mockNextServer
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
             Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' }
             Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerObject.Name -eq 'Available' -and $FileGroup[0].Files[0].Name -eq 'Source'

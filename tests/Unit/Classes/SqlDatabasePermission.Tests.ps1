@@ -422,12 +422,9 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
                 'Sales', 'Inventory', 'NamedInstance'
             )
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockResource.GetCurrentState(@{ Name = 'Sales' }) }
+            $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-BeLikeString "*$expectedMessage*Permission discovery failed*"
-            $result.Continued | Should-BeTrue
+            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission discovery failed*"
 
             if ($Dependency -eq 'Test-SqlDscIsDatabasePrincipal')
             {
@@ -1602,12 +1599,9 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
             }
             $expectedMessage = $mockResource.localizedData[$MessageKey] -f 'Sales', 'Inventory'
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockResource.Modify($changes) }
+            $failure = { $mockResource.Modify($changes) } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-BeLikeString "*$expectedMessage*Permission change failed*"
-            $result.Continued | Should-BeTrue
+            $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission change failed*"
 
             Should-Invoke -CommandName $Dependency -Exactly -Times 1 -Scope It
 

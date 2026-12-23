@@ -9,15 +9,6 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
             }
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
-        }
-
         It 'Should pass the original exception to a guarded caller' {
             $failure = $null
             $result = $null
@@ -111,14 +102,14 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         }
 
         It 'Should report the incomplete registration and return the next valid instance' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' }
+            $records = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
-            $result.Errors[0].TargetObject | Should-Be 'SSRS'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0].InstanceId | Should-Be 'PBIRS'
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
+            $commandErrors[0].TargetObject | Should-Be 'SSRS'
+            $result.Count | Should-Be 1
+            $result[0].InstanceId | Should-Be 'PBIRS'
         }
 
         It 'Should stop discovery with ErrorAction Stop' {

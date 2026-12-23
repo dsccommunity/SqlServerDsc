@@ -354,16 +354,14 @@ Describe 'Restart-SqlDscRSService' {
         }
 
         It 'Should report the failure and restart the next configuration in the pipeline' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfigurations | Restart-SqlDscRSService @restartParameters
-            }
+            $records = @($mockConfigurations | Restart-SqlDscRSService @restartParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-Be $mockRestartException
-            $result.Errors[0].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be $mockHealthyConfiguration
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception | Should-Be $mockRestartException
+            $commandErrors[0].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be $mockHealthyConfiguration
 
             $expectedOperations = "$ExpectedFailedOperations, Stop PowerBIReportServer, Wait 30, " +
                 'Start PowerBIReportServer, Start PowerBIReportServer-RunningDependent'
@@ -373,13 +371,11 @@ Describe 'Restart-SqlDscRSService' {
         It 'Should let a typed catch handle the failure and stop the pipeline with ErrorAction Stop' {
             $errorRecord = $null
             $restartOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockConfigurations | Restart-SqlDscRSService @restartParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $restartOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -389,7 +385,6 @@ Describe 'Restart-SqlDscRSService' {
             $errorRecord.Exception | Should-Be $mockRestartException
             $errorRecord.FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
             $restartOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
             $mockOperations -join ', ' | Should-Be $ExpectedFailedOperations
         }
     }

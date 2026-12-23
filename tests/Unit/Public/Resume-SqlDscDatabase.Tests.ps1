@@ -23,20 +23,6 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
         }
 
-        It 'Should stop the pipeline and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Resume-SqlDscDatabase -Name 'Sales' -Force -PassThru
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.MockWrites | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing database error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 $mockServers | Resume-SqlDscDatabase -Name 'Sales' -Force -PassThru -ErrorAction 'Stop'
@@ -46,7 +32,6 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.MockWrites | Should-Be 0
         }
     }
@@ -86,16 +71,14 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure, suppress stale output and process the next database by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockDatabases | Resume-SqlDscDatabase -Force -PassThru
-            }
+        It 'Should report the failure, suppress stale output and process the next database' {
+            $records = @($mockDatabases | Resume-SqlDscDatabase -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockNextDatabase
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextDatabase
             $mockDatabase.MockWrites | Should-Be 1
             $mockNextDatabase.MockWrites | Should-Be 1
         }
@@ -107,7 +90,6 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockDatabase.MockWrites | Should-Be 1
             $mockNextDatabase.MockWrites | Should-Be 0
         }

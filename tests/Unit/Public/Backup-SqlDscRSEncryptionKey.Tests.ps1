@@ -214,30 +214,14 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             Remove-Module -ModuleInfo $mockCimModule
         }
 
-        It 'Should let the caller continue without a key file or PassThru output by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Backup-SqlDscRSEncryptionKey @backupParameters }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
-            $result.Errors[0].TargetObject | Should-Be $backupParameters.Configuration
-            $result.Continued | Should-BeTrue
-            Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
-            Should-NotInvoke -CommandName New-PSDrive
-            Should-NotInvoke -CommandName Remove-PSDrive
-            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times $ExpectedAttempts -Scope It
-        }
-
         It 'Should preserve the underlying failure for a guarded caller' {
             $backupError = $null
             $backupOutput = [System.Collections.Generic.List[System.Object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $backupOutput.Add($_) }
-                $callerContinued = $true
             }
             catch
             {
@@ -248,7 +232,6 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
             $backupError.Exception.InnerException | Should-HaveType $ExpectedType
             $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedMessage
-            $callerContinued | Should-BeFalse
             Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
             Should-NotInvoke -CommandName New-PSDrive
             Should-NotInvoke -CommandName Remove-PSDrive
@@ -348,7 +331,7 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                 }
             }
 
-            It 'Should end the pipeline for the shared path and let the caller continue' {
+            It 'Should end the pipeline for the shared path' {
                 $configurations = @(
                     $backupParameters.Configuration
                     [PSCustomObject] @{ InstanceName = 'SecondInstance' }
@@ -356,20 +339,15 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                 $pipelineParameters = $backupParameters.Clone()
                 $pipelineParameters.Remove('Configuration')
 
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    $configurations | Backup-SqlDscRSEncryptionKey @pipelineParameters
-                }
+                $failure = { $configurations | Backup-SqlDscRSEncryptionKey @pipelineParameters } | Should-Throw
 
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
-                $result.Errors[0].Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
-                $result.Continued | Should-BeTrue
+                $failure.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                $failure.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
                 Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
 
                 if ($ExpectedCleanupError)
                 {
-                    $result.Errors[0].Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                    $failure.Exception.Message | Should-BeLikeString $ExpectedCleanupError
                 }
 
                 Test-Path -LiteralPath $backupParameters.Path | Should-Be ([System.Boolean] $FileWritten)
@@ -387,13 +365,11 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             It 'Should let a guarded caller catch the failure without emitting PassThru output' {
                 $backupError = $null
                 $output = [System.Collections.Generic.List[System.Object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $output.Add($_) }
-                    $callerContinued = $true
                 }
                 catch
                 {
@@ -403,7 +379,6 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                 $output.Count | Should-Be 0
                 $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
                 $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
-                $callerContinued | Should-BeFalse
 
                 if ($ExpectedCleanupError)
                 {

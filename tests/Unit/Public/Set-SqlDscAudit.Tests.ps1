@@ -11,15 +11,13 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should report the refresh failure and leave the audit unchanged by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -PassThru
-            }
+        It 'Should report the refresh failure and leave the audit unchanged' {
+            $records = @(Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 0
             $mockAudit.QueueDelay | Should-BeNull
         }
 
@@ -71,16 +69,14 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next audit by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru
-            }
+        It 'Should report the failure and only return the next audit' {
+            $records = @(@($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0].Name | Should-Be 'Inventory'
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $result.Count | Should-Be 1
+            $result[0].Name | Should-Be 'Inventory'
             $mockAudit.UserData | Should-Be 1
             $mockNextAudit.UserData | Should-Be 1
         }
@@ -88,13 +84,11 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         It 'Should stop at the failed alteration with ErrorAction Stop' {
             $failure = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $continued = $false
 
             try
             {
                 @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $continued = $true
             }
             catch [System.Management.Automation.MethodInvocationException]
             {
@@ -103,7 +97,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
             $failure.Exception.GetBaseException().Message | Should-Be 'Audit update failed'
             $output.Count | Should-Be 0
-            $continued | Should-BeFalse
             $mockAudit.UserData | Should-Be 1
             $mockNextAudit.UserData | Should-Be 0
         }
@@ -117,28 +110,24 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData += 1 }
         }
 
-        It 'Should report the failed assignment without altering or returning the audit by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru
-            }
+        It 'Should report the failed assignment without altering or returning the audit' {
+            $records = @(Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
+            $result.Count | Should-Be 0
             $mockAudit.UserData | Should-Be 0
         }
 
         It 'Should propagate the property assignment error with ErrorAction Stop' {
             $failure = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $continued = $false
 
             try
             {
                 Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $continued = $true
             }
             catch [System.Management.Automation.SetValueInvocationException]
             {
@@ -147,7 +136,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
             $failure.Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
             $output.Count | Should-Be 0
-            $continued | Should-BeFalse
             $mockAudit.UserData | Should-Be 0
         }
     }
@@ -184,22 +172,20 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $mockAudit.QueueDelay = 1000
         }
 
-        It 'Should report the missing audit and update the second server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockServerWithoutAudit, $mockServerWithAudit) |
-                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru
-            }
+        It 'Should report the missing audit and update the second server' {
+            $records = @(@($mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockAudit
+            $commandErrors.Count | Should-Be 1
+            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $commandErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].TargetObject | Should-Be 'Sales'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockAudit
             $mockAudit.QueueDelay | Should-Be 2000
             $mockAudit.UserData | Should-Be 1
-            $result.Continued | Should-BeTrue
             Should-NotInvoke -CommandName New-SqlDscAudit
         }
 
@@ -213,7 +199,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockAudit.QueueDelay | Should-Be 1000
             $mockAudit.UserData | Should-Be 0
             Should-NotInvoke -CommandName New-SqlDscAudit
@@ -1189,17 +1174,15 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next replacement by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters
-            }
+        It 'Should report the failure and only return the next replacement' {
+            $records = @(@($mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
-            $result.Output.Count | Should-Be 1
-            $result.Output[0].Name | Should-Be 'Inventory'
-            $result.Output[0].QueueDelay | Should-Be 2000
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
+            $result.Count | Should-Be 1
+            $result[0].Name | Should-Be 'Inventory'
+            $result[0].QueueDelay | Should-Be 2000
             $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
             $mockNextAudit.UserData.RemovalCalls | Should-Be 1
             Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $ExpectedCreationCalls -Scope It
@@ -1208,14 +1191,12 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         It 'Should stop replacement at the failed operation with ErrorAction Stop' {
             $failure = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $continued = $false
 
             try
             {
                 @($mockAudit, $mockNextAudit) |
                     Set-SqlDscAudit @replacementParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $continued = $true
             }
             catch [System.InvalidOperationException], [System.Management.Automation.MethodInvocationException]
             {
@@ -1224,7 +1205,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
             $failure.Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
             $output.Count | Should-Be 0
-            $continued | Should-BeFalse
             $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
             $mockNextAudit.UserData.RemovalCalls | Should-Be 0
 

@@ -19,17 +19,15 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.AgentOperator_NotFound }) -f 'Sales'
         }
 
-        It 'Should report the error and remove the operator from the second server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force
-            }
+        It 'Should report the error and remove the operator from the second server' {
+            $records = @($mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].TargetObject | Should-Be 'Sales'
+            $result.Count | Should-Be 0
             $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 1
         }
 
@@ -44,7 +42,6 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 0
         }
     }

@@ -33,15 +33,12 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             Mock -CommandName Get-SqlDscServerProtocol -MockWith { throw $mockErrorRecord }
         }
 
-        It 'Should report only the TCP/IP lookup error and let the caller continue by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscServerProtocolTcpIp @parameters }
+        It 'Should report only the TCP/IP lookup error' {
+            $failure = { Get-SqlDscServerProtocolTcpIp @parameters } | Should-Throw
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'TcpIpLookupFailed,Get-SqlDscServerProtocolTcpIp'
-            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
-            $result.Errors[0].TargetObject | Should-Be 'TcpIp'
-            $result.Continued | Should-BeTrue
+            $failure.FullyQualifiedErrorId | Should-Be 'TcpIpLookupFailed,Get-SqlDscServerProtocolTcpIp'
+            $failure.Exception.Message | Should-Be $mockErrorMessage
+            $failure.TargetObject | Should-Be 'TcpIp'
             Should-Invoke -CommandName Get-SqlDscServerProtocol -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ProtocolName -eq 'TcpIp'
             }
@@ -50,13 +47,11 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         It 'Should stop at the TCP/IP lookup error with ErrorAction Stop' {
             $caughtError = $null
             $output = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 Get-SqlDscServerProtocolTcpIp @parameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $output.Add($_) }
-                $callerContinued = $true
             }
             catch [System.InvalidOperationException]
             {
@@ -67,7 +62,6 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
             $caughtError.FullyQualifiedErrorId | Should-Be 'TcpIpLookupFailed,Get-SqlDscServerProtocolTcpIp'
             $caughtError.Exception.Message | Should-Be $mockErrorMessage
             $caughtError.TargetObject | Should-Be 'TcpIp'
-            $callerContinued | Should-BeFalse
         }
     }
 

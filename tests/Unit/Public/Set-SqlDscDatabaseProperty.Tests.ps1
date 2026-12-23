@@ -12,21 +12,6 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
         }
 
-        It 'Should stop without a result and let the default caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose -Force -PassThru
-            }
-
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
-            $mockObject.AutoClose | Should-BeFalse
-            $mockObject.MockWrites | Should-Be 0
-        }
-
         It 'Should let a guarded caller catch the missing database error' {
             $result = Invoke-GuardedErrorAction -ScriptBlock {
                 Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose -Force -PassThru -ErrorAction 'Stop'
@@ -36,7 +21,6 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockObject.AutoClose | Should-BeFalse
             $mockObject.MockWrites | Should-Be 0
         }

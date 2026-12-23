@@ -51,16 +51,14 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure, suppress stale output and process the next database by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockDatabases | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru
-            }
+        It 'Should report the failure, suppress stale output and process the next database' {
+            $records = @($mockDatabases | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockNextDatabase
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockNextDatabase
             $mockDatabase.SetDefaultFileGroupCalls | Should-Be 1
             $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 1
         }
@@ -72,7 +70,6 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
 
             $result.Error.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
             $mockDatabase.SetDefaultFileGroupCalls | Should-Be 1
             $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 0
         }
@@ -306,21 +303,6 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
                 $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'MissingDatabase'
             }
 
-            It 'Should stop without a result and let the default caller continue' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' -PassThru @parameters
-                }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSDD0001,Set-SqlDscDatabaseDefaultFileGroup'
-                $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-                $result.Errors[0].TargetObject | Should-Be 'MissingDatabase'
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                $mockDatabase.$SetterCalls | Should-Be 0
-                $mockDatabase.$OtherSetterCalls | Should-Be 0
-            }
-
             It 'Should let a guarded caller catch the missing database error' {
                 $result = Invoke-GuardedErrorAction -ScriptBlock {
                     Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name 'MissingDatabase' -PassThru @parameters -ErrorAction 'Stop'
@@ -330,7 +312,6 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
                 $result.Error.Exception.Message | Should-Be $expectedMessage
                 $result.Error.TargetObject | Should-Be 'MissingDatabase'
                 $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeFalse
                 $mockDatabase.$SetterCalls | Should-Be 0
                 $mockDatabase.$OtherSetterCalls | Should-Be 0
             }

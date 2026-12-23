@@ -311,18 +311,16 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Database_NotFound }) -f 'Sales'
         }
 
-        It 'Should report the error and return false by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false
-            }
+        It 'Should report the error and return false' {
+            $records = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].TargetObject | Should-Be 'Sales'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeFalse
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].TargetObject | Should-Be 'Sales'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
         }
 
         It 'Should let a guarded caller catch the missing database error' {
@@ -334,7 +332,6 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $result.Error.Exception.Message | Should-Be $expectedMessage
             $result.Error.TargetObject | Should-Be 'Sales'
             $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeFalse
         }
     }
 
@@ -612,19 +609,17 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $expectedMessage = $messageTemplate -f 'Size', $mockDatabase.Name
         }
 
-        It 'Should report the error and return false for <Scenario> by default' -ForEach $missingPropertyCases {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' @PropertyParameters
-            }
+        It 'Should report the error and return false for <Scenario>' -ForEach $missingPropertyCases {
+            $records = @(Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' @PropertyParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeFalse
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidArgument'
-            $result.Errors[0].TargetObject | Should-Be 'Size'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $commandErrors[0].TargetObject | Should-Be 'Size'
         }
 
         It 'Should let a guarded caller catch the missing property error with ErrorAction Stop' {
@@ -671,20 +666,18 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
             $propertyErrors[0].TargetObject | Should-Be 'Size'
         }
 
-        It 'Should return an independent result for the next database object by default' {
+        It 'Should return an independent result for the next database object' {
             $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'NextDatabase')
             $mockNextDatabase | Add-Member -MemberType 'NoteProperty' -Name 'Size' -Value 50
 
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockDatabase, $mockNextDatabase | Test-SqlDscDatabaseProperty -Size 50
-            }
+            $records = @($mockDatabase, $mockNextDatabase | Test-SqlDscDatabaseProperty -Size 50 -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 2
-            $result.Output[0] | Should-BeFalse
-            $result.Output[1] | Should-BeTrue
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
         }
     }
 

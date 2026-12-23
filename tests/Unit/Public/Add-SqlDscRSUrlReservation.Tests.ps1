@@ -20,16 +20,14 @@ Describe 'Add-SqlDscRSUrlReservation' {
             $mockLookupState = @{ Count = 0 }
         }
 
-        It 'Should report the language error and process the next configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfigurations | Add-SqlDscRSUrlReservation @commandParameters
-            }
+        It 'Should report the language error and process the next configuration' {
+            $records = @($mockConfigurations | Add-SqlDscRSUrlReservation @commandParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-BeSame $mockFailure
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockConfigurations[1]
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception | Should-BeSame $mockFailure
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockConfigurations[1]
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
@@ -39,13 +37,11 @@ Describe 'Add-SqlDscRSUrlReservation' {
         It 'Should let a typed catch handle the language error with ErrorAction Stop' {
             $caughtError = $null
             $guardedOutput = @()
-            $continued = $false
 
             try
             {
                 $null = $mockConfigurations |
                     Add-SqlDscRSUrlReservation @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-                $continued = $true
             }
             catch [System.UnauthorizedAccessException]
             {
@@ -54,7 +50,6 @@ Describe 'Add-SqlDscRSUrlReservation' {
 
             $caughtError.Exception | Should-BeSame $mockFailure
             $guardedOutput.Count | Should-Be 0
-            $continued | Should-BeFalse
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }

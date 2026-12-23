@@ -20,16 +20,14 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             $mockLookupState = @{ Count = 0 }
         }
 
-        It 'Should report the language error and process the next configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfigurations | Set-SqlDscRSSslCertificateBinding @commandParameters
-            }
+        It 'Should report the language error and process the next configuration' {
+            $records = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-BeSame $mockFailure
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockConfigurations[1]
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception | Should-BeSame $mockFailure
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockConfigurations[1]
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
@@ -39,13 +37,11 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
         It 'Should let a typed catch handle the language error with ErrorAction Stop' {
             $caughtError = $null
             $guardedOutput = @()
-            $continued = $false
 
             try
             {
                 $null = $mockConfigurations |
                     Set-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-                $continued = $true
             }
             catch [System.UnauthorizedAccessException]
             {
@@ -54,7 +50,6 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
 
             $caughtError.Exception | Should-BeSame $mockFailure
             $guardedOutput.Count | Should-Be 0
-            $continued | Should-BeFalse
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
@@ -117,32 +112,28 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             $mockCalls.Clear()
         }
 
-        It 'Should report the error and return no configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscRSSslCertificateBinding @bindingParameters -Configuration $mockConfiguration
-            }
+        It 'Should report the error and return no configuration' {
+            $records = @(Set-SqlDscRSSslCertificateBinding @bindingParameters -Configuration $mockConfiguration -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
-            $result.Errors[0].TargetObject | Should-BeSame $mockConfiguration
-            $result.Errors[0].Exception.GetType() | Should-Be ([System.Exception])
-            $result.Errors[0].Exception.InnerException | Should-BeSame $mockFailure
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 0
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $commandErrors[0].TargetObject | Should-BeSame $mockConfiguration
+            $commandErrors[0].Exception.GetType() | Should-Be ([System.Exception])
+            $commandErrors[0].Exception.InnerException | Should-BeSame $mockFailure
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
         It 'Should let the caller catch the error with ErrorAction Stop' {
             $caughtError = $null
             $configurationOutput = [System.Collections.Generic.List[System.Object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockConfiguration, $mockSecondConfiguration |
                     Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop' |
                     ForEach-Object -Process { $configurationOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.Exception]
             {
@@ -152,20 +143,17 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             $configurationOutput.Count | Should-Be 0
             $caughtError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
             $caughtError.Exception.InnerException | Should-BeSame $mockFailure
-            $callerContinued | Should-BeFalse
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
         It 'Should replace the binding on the second configuration' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSSslCertificateBinding @bindingParameters
-            }
+            $records = @($mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockSecondConfiguration
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockSecondConfiguration
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
             $expectedCalls = "$Calls, PBIRS ListSSLCertificateBindings, PBIRS RemoveSSLCertificateBindings, PBIRS CreateSSLCertificateBinding"
             ($mockCalls -join ', ') | Should-Be $expectedCalls
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {

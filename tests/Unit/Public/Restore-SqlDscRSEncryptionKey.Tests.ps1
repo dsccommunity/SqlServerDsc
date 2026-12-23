@@ -119,26 +119,21 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                 }
             }
 
-            It 'Should end the pipeline for the shared path and let the caller continue' {
+            It 'Should end the pipeline for the shared path' {
                 $configurations = @(
                     $mockConfiguration
                     [PSCustomObject] @{ InstanceName = 'SecondInstance' }
                 )
 
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters
-                }
+                $failure = { $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters } | Should-Throw
 
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-                $result.Errors[0].Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
-                $result.Continued | Should-BeTrue
+                $failure.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $failure.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
                 Should-Invoke -CommandName New-PSDrive -Exactly -Times 1 -Scope It
 
                 if ($ExpectedCleanupError)
                 {
-                    $result.Errors[0].Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                    $failure.Exception.Message | Should-BeLikeString $ExpectedCleanupError
                 }
 
                 Should-NotInvoke -CommandName Invoke-RsCimMethod
@@ -156,13 +151,11 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             It 'Should let a guarded caller catch the failure without restoring the key' {
                 $restoreError = $null
                 $output = [System.Collections.Generic.List[System.Object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     Restore-SqlDscRSEncryptionKey @restoreParameters -Configuration $mockConfiguration -ErrorAction 'Stop' |
                         ForEach-Object -Process { $output.Add($_) }
-                    $callerContinued = $true
                 }
                 catch
                 {
@@ -172,7 +165,6 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                 $output.Count | Should-Be 0
                 $restoreError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
                 $restoreError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
-                $callerContinued | Should-BeFalse
 
                 if ($ExpectedCleanupError)
                 {
@@ -204,17 +196,15 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                 }
             }
 
-            It 'Should report the first failure and return only the second configuration by default' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters
-                }
+            It 'Should report the first failure and return only the second configuration' {
+                $records = @($configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Continue' 2>&1)
+                $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-                $result.Output.Count | Should-Be 1
-                $result.Output[0] | Should-Be $configurations[1]
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-                $result.Errors[0].Exception.InnerException.Message | Should-Be 'Provider failed'
-                $result.Continued | Should-BeTrue
+                $result.Count | Should-Be 1
+                $result[0] | Should-Be $configurations[1]
+                $commandErrors.Count | Should-Be 1
+                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $commandErrors[0].Exception.InnerException.Message | Should-Be 'Provider failed'
 
                 Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It
                 Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 2 -Scope It
@@ -223,13 +213,11 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             It 'Should stop before the second configuration with ErrorAction Stop' {
                 $restoreError = $null
                 $output = [System.Collections.Generic.List[System.Object]]::new()
-                $callerContinued = $false
 
                 try
                 {
                     $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $output.Add($_) }
-                    $callerContinued = $true
                 }
                 catch
                 {
@@ -239,7 +227,6 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                 $output.Count | Should-Be 0
                 $restoreError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
                 $restoreError.Exception.InnerException.Message | Should-Be 'Provider failed'
-                $callerContinued | Should-BeFalse
 
                 Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It

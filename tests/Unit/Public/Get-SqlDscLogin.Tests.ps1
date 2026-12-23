@@ -33,28 +33,24 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
             $mockServers = @($mockServer, $mockHealthyServer)
         }
 
-        It 'Should report the failure and only return the login from the next server by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh
-            }
+        It 'Should report the failure and only return the login from the next server' {
+            $records = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeSame $mockHealthyLogin
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockHealthyLogin
         }
 
         It 'Should let a guarded caller catch the refresh failure before any output' {
             $refreshError = $null
             $loginOutput = [System.Collections.Generic.List[object]]::new()
-            $callerContinued = $false
 
             try
             {
                 $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Stop' |
                     ForEach-Object -Process { $loginOutput.Add($_) }
-                $callerContinued = $true
             }
             catch [System.Management.Automation.MethodInvocationException]
             {
@@ -63,7 +59,6 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
 
             $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
             $loginOutput.Count | Should-Be 0
-            $callerContinued | Should-BeFalse
         }
 
         It 'Should return the cached login on an ordinary read' {

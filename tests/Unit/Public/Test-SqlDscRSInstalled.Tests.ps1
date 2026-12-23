@@ -9,14 +9,14 @@ Describe 'Test-SqlDscRSInstalled' {
             }
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Test-SqlDscRSInstalled -InstanceName 'SSRS' }
+        It 'Should report the read error and return false' {
+            $records = @(Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-BeFalse
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
         }
 
         It 'Should pass the original exception to a guarded caller' {

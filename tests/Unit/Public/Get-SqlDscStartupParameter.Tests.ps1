@@ -17,19 +17,6 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
             Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should report only the elevation error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Get-SqlDscStartupParameter -InstanceName 'Named'
-            }
-
-            $result.Continued | Should-BeTrue
-            $result.Output.Count | Should-Be 0
-            $result.Errors | Should-BeCollection -Count 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'UserNotElevated,Get-SqlDscStartupParameter'
-            $result.Errors[0].Exception | Should-Be $mockElevationError.Exception
-            Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
-        }
-
         It 'Should let the caller catch the elevation error with ErrorAction Stop' {
             $caughtError = $null
 
@@ -110,20 +97,6 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
             }
 
             Mock -CommandName Assert-ElevatedUser
-        }
-
-        It 'Should report only the service type error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Get-SqlDscStartupParameter -ServiceObject $mockServiceObject
-            }
-
-            $result.Continued | Should-BeTrue
-            $result.Output.Count | Should-Be 0
-            $result.Errors | Should-BeCollection -Count 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'AMST0001,Get-SqlDscStartupParameter'
-            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $result.Errors[0].TargetObject | Should-Be $mockServiceObject
         }
 
         It 'Should let the caller catch the service type error with ErrorAction Stop' {

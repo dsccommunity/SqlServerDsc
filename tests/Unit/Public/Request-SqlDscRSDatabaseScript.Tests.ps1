@@ -82,16 +82,14 @@ Describe 'Request-SqlDscRSDatabaseScript' {
             }
         }
 
-        It 'Should report the service error and process the next configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters
-            }
+        It 'Should report the service error and process the next configuration' {
+            $records = @($mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            ($result.Errors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be 'CREATE DATABASE [NextInstance]'
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be 'CREATE DATABASE [NextInstance]'
             Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
@@ -102,13 +100,11 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         It 'Should let the caller catch the service error with ErrorAction Stop' {
             $caughtError = $null
             $guardedOutput = @()
-            $continued = $false
 
             try
             {
                 $null = $mockConfigurations |
                     Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-                $continued = $true
             }
             catch
             {
@@ -117,7 +113,6 @@ Describe 'Request-SqlDscRSDatabaseScript' {
 
             ($caughtError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
             $guardedOutput.Count | Should-Be 0
-            $continued | Should-BeFalse
             Should-NotInvoke -CommandName Get-OperatingSystem
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
@@ -142,16 +137,14 @@ Describe 'Request-SqlDscRSDatabaseScript' {
             $mockLookupState = @{ Count = 0 }
         }
 
-        It 'Should report the language error and process the next configuration by default' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                $mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters
-            }
+        It 'Should report the language error and process the next configuration' {
+            $records = @($mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception | Should-BeSame $mockFailure
-            $result.Output.Count | Should-Be 1
-            $result.Output[0] | Should-Be 'CREATE DATABASE [NextInstance]'
-            $result.Continued | Should-BeTrue
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception | Should-BeSame $mockFailure
+            $result.Count | Should-Be 1
+            $result[0] | Should-Be 'CREATE DATABASE [NextInstance]'
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
@@ -161,13 +154,11 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         It 'Should let a typed catch handle the language error with ErrorAction Stop' {
             $caughtError = $null
             $guardedOutput = @()
-            $continued = $false
 
             try
             {
                 $null = $mockConfigurations |
                     Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-                $continued = $true
             }
             catch [System.UnauthorizedAccessException]
             {
@@ -176,7 +167,6 @@ Describe 'Request-SqlDscRSDatabaseScript' {
 
             $caughtError.Exception | Should-BeSame $mockFailure
             $guardedOutput.Count | Should-Be 0
-            $continued | Should-BeFalse
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }

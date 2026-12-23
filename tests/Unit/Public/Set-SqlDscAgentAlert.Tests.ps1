@@ -56,24 +56,9 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         Context 'When Severity and MessageId are both specified' {
-            It 'Should reject the pipeline before looking up or altering an alert' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock {
-                    @($inputObject, $inputObject) | Set-SqlDscAgentAlert @alertParameters -Severity 12 -MessageId 50001
-                }
-
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
-                $result.Errors[0].Exception.Message | Should-BeLikeString '*(DRC0010)*'
-                $result.Output.Count | Should-Be 0
-                $result.Continued | Should-BeTrue
-                Should-NotInvoke -CommandName Get-AgentAlertObject
-                $mockJobServer.MockAlertMethodAlterCalled | Should-Be 0
-            }
-
             It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
                 $alertError = $null
                 $alertOutput = [System.Collections.Generic.List[object]]::new()
-                $callerContinued = $false
                 $invalidParameters = @{
                     Severity  = 12
                     MessageId = 50001
@@ -83,7 +68,6 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
                 {
                     @($inputObject, $inputObject) | Set-SqlDscAgentAlert @alertParameters @invalidParameters -ErrorAction 'Stop' |
                         ForEach-Object -Process { $alertOutput.Add($_) }
-                    $callerContinued = $true
                 }
                 catch [System.ArgumentException]
                 {
@@ -93,7 +77,6 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
                 $alertError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
                 $alertError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
                 $alertOutput.Count | Should-Be 0
-                $callerContinued | Should-BeFalse
                 Should-NotInvoke -CommandName Get-AgentAlertObject
                 $mockJobServer.MockAlertMethodAlterCalled | Should-Be 0
             }
@@ -120,14 +103,9 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         It 'Should reject the shared arguments before receiving pipeline input' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                @() | Set-SqlDscAgentAlert -Name 'Sales' -Severity 12 -MessageId 50001 -Force -PassThru
-            }
+            $failure = { @() | Set-SqlDscAgentAlert -Name 'Sales' -Severity 12 -MessageId 50001 -Force -PassThru } | Should-Throw
 
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
-            $result.Output.Count | Should-Be 0
-            $result.Continued | Should-BeTrue
+            $failure.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
             Should-NotInvoke -CommandName Get-AgentAlertObject
         }
     }

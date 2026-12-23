@@ -75,20 +75,6 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
                 }
             }
 
-            It 'Should report the failure without importing and let the caller continue by default' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock { Import-SqlDscPreferredModule -Force }
-
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                ($result.Errors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
-                $result.Errors[0].Exception.Message | Should-Be $expectedMessage
-                $result.Errors[0].Exception.GetBaseException() | Should-Be $mockModuleError.Exception
-                $result.Continued | Should-BeTrue
-
-                Should-NotInvoke -CommandName $MockSkippedCommand
-                Should-NotInvoke -CommandName Import-Module
-            }
-
             It 'Should transfer control to catch without importing with ErrorAction Stop' {
                 $result = @(
                     try
@@ -165,17 +151,6 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
             AfterEach {
                 Set-Location -LiteralPath $previousLocation
-            }
-
-            It 'Should restore the location and let the caller continue by default' {
-                $result = Invoke-DefaultErrorAction -ScriptBlock { Import-SqlDscPreferredModule }
-
-                $result.Output.Count | Should-Be 0
-                $result.Errors.Count | Should-Be 1
-                $result.Errors[0].Exception | Should-HaveType ([System.InvalidOperationException])
-                $result.Errors[0].Exception.Message | Should-Be 'Import failed'
-                $result.Continued | Should-BeTrue
-                (Get-Location).Path | Should-Be $previousLocation
             }
 
             It 'Should restore the location and transfer control to a typed catch with ErrorAction Stop' {

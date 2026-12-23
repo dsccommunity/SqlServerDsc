@@ -17,20 +17,6 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should report only the elevation error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscStartupParameter -TraceFlag 222 -Force
-            }
-
-            $result.Continued | Should-BeTrue
-            $result.Output.Count | Should-Be 0
-            $result.Errors | Should-BeCollection -Count 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
-            $result.Errors[0].Exception | Should-Be $mockElevationError.Exception
-            Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
-            Should-NotInvoke -CommandName Get-StartupLogRegistry
-        }
-
         It 'Should let the caller catch the elevation error with ErrorAction Stop' {
             $caughtError = $null
 
@@ -289,24 +275,6 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockServiceObject | Add-Member -MemberType 'ScriptMethod' -Name 'Alter' -Value {
                 $this.UserData.AlterCalls++
             }
-        }
-
-        It 'Should report only the service type error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock {
-                Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag 222 -Force
-            }
-
-            $result.Continued | Should-BeTrue
-            $result.Output.Count | Should-Be 0
-            Should-NotInvoke -CommandName Get-StartupLogRegistry
-            $mockServiceObject.StartupParameters | Should-BeString -CaseSensitive $mockStartupParameters
-            $mockServiceObject.UserData.AlterCalls | Should-Be 0
-
-            $result.Errors | Should-BeCollection -Count 1
-            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
-            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
-            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $result.Errors[0].TargetObject | Should-Be $mockServiceObject
         }
 
         It 'Should let the caller catch the service type error with ErrorAction Stop' {

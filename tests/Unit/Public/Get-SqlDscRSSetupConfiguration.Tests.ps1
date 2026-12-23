@@ -11,17 +11,6 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             Mock -CommandName Get-RegistryPropertyValue
         }
 
-        It 'Should report the read error and let the caller continue' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' }
-
-            $result.Output.Count | Should-Be 0
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
-
-            Should-NotInvoke -CommandName Get-RegistryPropertyValue
-        }
-
         It 'Should pass the original exception to a guarded caller' {
             $failure = $null
             $result = $null
@@ -501,14 +490,14 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
 
         It 'Should report the first read error and return the next configuration' {
-            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSSetupConfiguration -RegistryOnly }
+            $records = @(Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Continue' 2>&1)
+            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Output.Count | Should-Be 1
-            $result.Output[0].InstanceName | Should-Be 'PBIRS'
-            $result.Output[0].InstallFolder | Should-Be 'C:\PBIRS'
-            $result.Errors.Count | Should-Be 1
-            $result.Errors[0].Exception.Message | Should-Be 'Access denied'
-            $result.Continued | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0].InstanceName | Should-Be 'PBIRS'
+            $result[0].InstallFolder | Should-Be 'C:\PBIRS'
+            $commandErrors.Count | Should-Be 1
+            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Path -like '*\SSRS\*'
