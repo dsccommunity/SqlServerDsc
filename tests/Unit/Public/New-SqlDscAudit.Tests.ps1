@@ -826,29 +826,81 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
         }
     }
 
-    Context 'When the audit already exist' {
+    Context 'When the requested audit already exists' {
+        BeforeDiscovery {
+            $callerDatabaseNames = @(
+                @{
+                    CallerDatabaseName = $null
+                    Scenario           = 'with an empty caller DatabaseName'
+                }
+                @{
+                    CallerDatabaseName = 'UnrelatedDatabase'
+                    Scenario           = 'with an unrelated caller DatabaseName'
+                }
+            )
+        }
+
         BeforeAll {
-            Mock -CommandName Get-SqlDscAudit -MockWith {
-                return New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Audit'
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerObject, 'Log1')
+
+            Add-Member -InputObject $mockAudit -MemberType 'ScriptMethod' -Name 'Create' -Value {
+                $this.UserData++
             }
 
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                return $mockAudit
+            }
 
-            $mockDefaultParameters = @{
+            Mock -CommandName New-Object -MockWith {
+                return $mockAudit
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Audit'
+            }
+
+            $auditParameters = @{
                 ServerObject = $mockServerObject
-                Name = 'Log1'
-                LogType = 'ApplicationLog'
-                Force = $true
+                Name         = 'Log1'
+                LogType      = 'ApplicationLog'
+                Force        = $true
+                PassThru     = $true
+            }
+
+            $expectedMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.Audit_AlreadyPresent
             }
         }
 
-        It 'Should throw the correct error' {
-            $mockErrorMessage = InModuleScope -ScriptBlock {
-                $script:localizedData.Audit_AlreadyPresent
+        It 'Should report the audit name and skip creation <Scenario>' -ForEach $callerDatabaseNames {
+            $databaseName = $CallerDatabaseName
+            $mockAudit.UserData = 0
+            $auditError = $null
+            $auditOutput = [System.Collections.Generic.List[object]]::new()
+
+            try
+            {
+                New-SqlDscAudit @auditParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $auditOutput.Add($_) }
+            }
+            catch
+            {
+                $auditError = $_
             }
 
-            $null = { New-SqlDscAudit @mockDefaultParameters } |
-                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'Log1')
+            $auditError.FullyQualifiedErrorId | Should-Be 'NSDA0001,New-SqlDscAudit'
+            $auditError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $auditError.TargetObject | Should-BeString -CaseSensitive 'Log1'
+            $auditError.Exception.GetType() | Should-Be ([System.Exception])
+            $auditError.Exception.Message | Should-BeString -CaseSensitive ($expectedMessage -f 'Log1')
+            $auditOutput.Count | Should-Be 0
+
+            Should-Invoke -CommandName Get-SqlDscAudit -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerObject -eq $mockServerObject -and $Name -eq 'Log1'
+            }
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Audit'
+            }
+            $mockAudit.UserData | Should-Be 0
         }
     }
 }

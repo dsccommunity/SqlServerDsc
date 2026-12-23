@@ -322,12 +322,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 Value        = '2024-01-15T14:30:00'
                 RequiredName = 'StopBeforeMarkName'
             }
-            @{
-                RestoreType  = 'Full'
-                Option       = 'Standby'
-                Value        = 'C:\Standby\undo.ldf'
-                RequiredName = $null
-            }
         )
     }
 
@@ -347,15 +341,7 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                 & (Get-Command -Name Assert-BoundParameter).Module { $script:localizedData }
             }
 
-            if ($Option -eq 'Standby')
-            {
-                $restoreParameters.NoRecovery = $true
-                $expectedErrorId = 'RSDD0006'
-                $expectedMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
-                }
-            }
-            elseif ($RequiredName)
+            if ($RequiredName)
             {
                 $expectedErrorId = 'ARCP0001'
                 $expectedMessage = $commonMessages.RequiredCommandParameter_SpecificParametersMustAllBeSetWhenParameterExist -f $RequiredName, $Option
@@ -396,6 +382,75 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
+    Context 'When Standby is specified' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $restoreParameters = @{
+                ServerObject = $mockServer
+                Name         = 'Sales'
+                BackupFile   = 'Sales.bak'
+                Standby      = 'C:\Standby\undo.ldf'
+                Force        = $true
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                return $mockRestore
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+
+        It 'Should catch the conflict as an argument error and skip restore' {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $restoreError = $null
+            $restoreOutput = [System.Collections.Generic.List[object]]::new()
+            $expectedMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
+            }
+
+            try
+            {
+                Restore-SqlDscDatabase @restoreParameters -NoRecovery -Refresh -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $restoreOutput.Add($_) }
+            }
+            catch [System.ArgumentException]
+            {
+                $restoreError = $_
+            }
+
+            $restoreError.FullyQualifiedErrorId | Should-Be 'RSDD0006,Restore-SqlDscDatabase'
+            $restoreError.CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $restoreError.TargetObject | Should-BeString -CaseSensitive $restoreParameters.Standby
+            $restoreError.Exception.ParamName | Should-Be 'Standby'
+            $restoreError.Exception.Message | Should-BeLikeString "$expectedMessage*"
+            $restoreOutput.Count | Should-Be 0
+
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+            $mockServer.Databases.RefreshCalls | Should-Be 0
+            $mockRestore.MockSqlRestoreCalled | Should-Be 0
+        }
+
+        It 'Should restore with Standby and leave the database unrecovered' {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+
+            $restoreOutput = @(Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop')
+
+            $restoreOutput.Count | Should-Be 0
+            Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+            $mockRestore.StandbyFile | Should-BeString -CaseSensitive $restoreParameters.Standby
+            $mockRestore.NoRecovery | Should-BeTrue
+            $mockRestore.MockSqlRestoreCalled | Should-Be 1
+        }
+    }
+
     Context 'When performing successful restores' {
         BeforeAll {
             $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
@@ -433,12 +488,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
 
         It 'Should perform restore with NoRecovery option' {
             $result = Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'NewDatabase' -BackupFile 'C:\Backups\TestDatabase.bak' -NoRecovery -Force
-
-            $result | Should-BeFalsy
-        }
-
-        It 'Should perform restore with Standby option' {
-            $result = Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'NewDatabase' -BackupFile 'C:\Backups\TestDatabase.bak' -Standby 'C:\Standby\undo.ldf' -Force
 
             $result | Should-BeFalsy
         }
