@@ -72,27 +72,56 @@ Describe 'Get-SqlDscRSUrlReservation' {
         }
     }
 
-    Context 'When CIM method fails with ExtendedErrors' {
+    Context 'When the CIM provider result cannot be obtained after retries' {
         BeforeAll {
+            $mockProviderError = [System.Management.Automation.ErrorRecord]::new(
+                [System.Exception]::new('Access denied;Permission error'),
+                'IRCM0001',
+                [System.Management.Automation.ErrorCategory]::InvalidResult,
+                'ListReservedUrls'
+            )
             Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method ListReservedUrls() failed with an error. Error: Access denied;Permission error (HRESULT:-2147024891)'
+                throw $mockProviderError
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
+        It 'Should let the caller continue without a reservation by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscRSUrlReservation -Configuration $mockCimInstance }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockProviderError.Exception.Message
+            $result.Continued | Should-BeTrue
         }
     }
 
-    Context 'When CIM method fails with Error property' {
+    Context 'When the CIM invocation throws an exception' {
         BeforeAll {
+            $mockInvocationException = [System.InvalidOperationException]::new('Connection failed')
             Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method ListReservedUrls() failed with an error. Error: Access denied (HRESULT:-2147024891)'
+                throw $mockInvocationException
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
+        It 'Should preserve the invocation exception for a guarded caller' {
+            $reservationError = $null
+            $reservationOutput = [System.Collections.Generic.List[System.Object]]::new()
+
+            try
+            {
+                Get-SqlDscRSUrlReservation -Configuration $mockCimInstance -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $reservationOutput.Add($_) }
+            }
+            catch [System.InvalidOperationException]
+            {
+                $reservationError = $_
+            }
+
+            $reservationOutput.Count | Should-Be 0
+            $reservationError.FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $reservationError.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
+            $reservationError.Exception.InnerException.Message | Should-Be $mockInvocationException.Message
         }
     }
 }

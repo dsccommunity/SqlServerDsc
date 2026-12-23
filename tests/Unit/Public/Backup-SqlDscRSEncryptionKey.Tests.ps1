@@ -121,26 +121,114 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
         }
     }
 
-    Context 'When CIM method fails' {
+    BeforeDiscovery {
+        $cimFailures = @(
+            @{
+                FailureType      = 'provider result'
+                MockException    = $null
+                ExpectedAttempts = 3
+                ExpectedType     = [System.Exception]
+                ExpectedMessage  = '*Backup declined*'
+            }
+            @{
+                FailureType      = 'invocation exception'
+                MockException    = [System.InvalidOperationException]::new('Connection failed')
+                ExpectedAttempts = 1
+                ExpectedType     = [System.InvalidOperationException]
+                ExpectedMessage  = 'Connection failed'
+            }
+        )
+    }
+
+    Context 'When backup fails with a CIM <FailureType>' -ForEach $cimFailures {
         BeforeAll {
-            $mockCimInstance = [PSCustomObject] @{
-                InstanceName = 'SSRS'
+            # Use a stub signature that accepts the mock configuration on all platforms.
+            $mockCimModule = New-Module -Name 'BackupRsEncryptionKeyCimStub' -ScriptBlock {
+                function Invoke-CimMethod
+                {
+                    [CmdletBinding()]
+                    param
+                    (
+                        [Parameter(ValueFromPipeline = $true)]
+                        [System.Object]
+                        $InputObject,
+
+                        [Parameter()]
+                        [System.String]
+                        $MethodName,
+
+                        [Parameter()]
+                        [System.Collections.Hashtable]
+                        $Arguments
+                    )
+
+                    throw 'Unmocked Invoke-CimMethod call.'
+                }
+            }
+            Import-Module -ModuleInfo $mockCimModule -Global
+
+            $backupParameters = @{
+                Configuration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+                Password      = ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force
+                Path          = Join-Path -Path $TestDrive -ChildPath 'FailedExport.snk'
+                Confirm       = $false
+                PassThru      = $true
             }
 
-            $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force
+            Mock -CommandName Invoke-CimMethod -MockWith {
+                if ($MockException)
+                {
+                    throw $MockException
+                }
 
-            Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method BackupEncryptionKey() failed with an error.'
+                return [PSCustomObject] @{
+                    HRESULT = 1
+                    Error   = 'Backup declined'
+                    KeyFile = [System.Byte[]] @(1, 2, 3)
+                }
             }
+            Mock -CommandName Start-Sleep
         }
 
-        It 'Should throw a terminating error' {
-            $testPath = Join-Path -Path $TestDrive -ChildPath 'FailedExport.snk'
+        AfterAll {
+            Remove-Module -ModuleInfo $mockCimModule
+        }
 
-            $null = { $mockCimInstance | Backup-SqlDscRSEncryptionKey -Password $mockPassword -Path $testPath -Confirm:$false } |
-                Should-Throw -FullyQualifiedErrorId 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+        It 'Should let the caller continue without a key file or PassThru output by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Backup-SqlDscRSEncryptionKey @backupParameters }
 
-            Test-Path -LiteralPath $testPath | Should-BeFalse
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+            $result.Errors[0].TargetObject | Should-Be $backupParameters.Configuration
+            $result.Continued | Should-BeTrue
+            Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times $ExpectedAttempts -Scope It
+        }
+
+        It 'Should preserve the underlying failure for a guarded caller' {
+            $backupError = $null
+            $backupOutput = [System.Collections.Generic.List[System.Object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $backupOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch
+            {
+                $backupError = $_
+            }
+
+            $backupOutput.Count | Should-Be 0
+            $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+            $backupError.Exception.InnerException | Should-HaveType $ExpectedType
+            $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedMessage
+            $callerContinued | Should-BeFalse
+            Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times $ExpectedAttempts -Scope It
         }
     }
 
