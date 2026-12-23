@@ -437,36 +437,25 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
 
             Context 'When fixed roles are excluded from evaluation' {
                 BeforeAll {
-                    $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                        Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                            return @{
-                                'AdventureWorks' = New-Object -TypeName Object |
-                                    Add-Member -MemberType 'NoteProperty' -Name Name -Value 'AdventureWorks' -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'Users' -Value {
-                                        return @{
-                                            'Zebes\SamusAran' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'Zebes\SamusAran' -PassThru -Force
-                                        }
-                                    } -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'ApplicationRoles' -Value {
-                                        return @{
-                                            'MyAppRole' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'MyAppRole' -PassThru -Force
-                                        }
-                                    } -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'Roles' -Value {
-                                        return @{
-                                            'db_datareader'   = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
+                    $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                    $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'AdventureWorks')
+                    $mockServerObject.Databases.Add($mockDatabase)
 
-                                            'UserDefinedRole' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
-                                        }
-                                    } -PassThru -Force
-                            }
-                        } -PassThru -Force
+                    $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
+                    $mockUsers.Add([Microsoft.SqlServer.Management.Smo.User]::new($mockDatabase, 'Zebes\SamusAran'))
+                    $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
+                    $mockDatabase | Add-Member -NotePropertyName ApplicationRoles -NotePropertyValue @{
+                        MyAppRole = [pscustomobject] @{
+                            Name = 'MyAppRole'
+                        }
+                    }
+
+                    $mockFixedRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'db_datareader')
+                    $mockFixedRole.IsFixedRole = $true
+                    $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
+                    $mockRoles.Add($mockFixedRole)
+                    $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'UserDefinedRole'))
+                    $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
                 }
 
                 It 'Should return $true' {
@@ -527,36 +516,25 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
 
             Context 'When fixed roles are excluded from evaluation' {
                 BeforeAll {
-                    $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                        Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                            return @{
-                                'AdventureWorks' = New-Object -TypeName Object |
-                                    Add-Member -MemberType 'NoteProperty' -Name Name -Value 'AdventureWorks' -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'Users' -Value {
-                                        return @{
-                                            'Zebes\SamusAran' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'Zebes\SamusAran' -PassThru -Force
-                                        }
-                                    } -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'ApplicationRoles' -Value {
-                                        return @{
-                                            'MyAppRole' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'MyAppRole' -PassThru -Force
-                                        }
-                                    } -PassThru |
-                                    Add-Member -MemberType 'ScriptProperty' -Name 'Roles' -Value {
-                                        return @{
-                                            'db_datareader'   = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'db_datareader' -PassThru |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $true -PassThru -Force
+                    $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                    $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'AdventureWorks')
+                    $mockServerObject.Databases.Add($mockDatabase)
 
-                                            'UserDefinedRole' = New-Object -TypeName Object |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'Name' -Value 'UserDefinedRole' -PassThru |
-                                                Add-Member -MemberType 'NoteProperty' -Name 'IsFixedRole' -Value $false -PassThru -Force
-                                        }
-                                    } -PassThru -Force
-                            }
-                        } -PassThru -Force
+                    $mockUsers = [Microsoft.SqlServer.Management.Smo.UserCollection]::new()
+                    $mockUsers.Add([Microsoft.SqlServer.Management.Smo.User]::new($mockDatabase, 'Zebes\SamusAran'))
+                    $mockDatabase | Add-Member -NotePropertyName Users -NotePropertyValue $mockUsers
+                    $mockDatabase | Add-Member -NotePropertyName ApplicationRoles -NotePropertyValue @{
+                        MyAppRole = [pscustomobject] @{
+                            Name = 'MyAppRole'
+                        }
+                    }
+
+                    $mockFixedRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'db_datareader')
+                    $mockFixedRole.IsFixedRole = $true
+                    $mockRoles = [Microsoft.SqlServer.Management.Smo.DatabaseRoleCollection]::new()
+                    $mockRoles.Add($mockFixedRole)
+                    $mockRoles.Add([Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($mockDatabase, 'UserDefinedRole'))
+                    $mockDatabase | Add-Member -NotePropertyName Roles -NotePropertyValue $mockRoles
                 }
 
                 It 'Should return $false' {
