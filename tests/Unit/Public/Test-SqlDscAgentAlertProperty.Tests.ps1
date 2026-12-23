@@ -97,28 +97,94 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
     }
 
-    Context 'When no property parameters are specified' {
-        BeforeAll {
-            # Mock server object using SMO stub types
-            $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    BeforeDiscovery {
+        $alertInputs = @(
+            @{ InputDescription = 'alert name'; FindByName = $true }
+            @{ InputDescription = 'alert object'; FindByName = $false }
+        )
 
-            Mock -CommandName 'Assert-BoundParameter' -MockWith { throw 'At least one parameter required' }
-            Mock -CommandName 'Get-AgentAlertObject'
+        $invalidComparisons = @(
+            @{
+                ComparisonDescription = 'neither comparison parameter'
+                ComparisonParameters  = @{}
+                ExpectedMessage       = '*(DRC0052)*'
+            }
+            @{
+                ComparisonDescription = 'both comparison parameters'
+                ComparisonParameters  = @{
+                    Severity  = 16
+                    MessageId = 50001
+                }
+                ExpectedMessage       = '*(DRC0010)*'
+            }
+        )
+    }
+
+    Context 'When validating comparisons for an <InputDescription>' -ForEach $alertInputs {
+        BeforeEach {
+            $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::CreateTypeInstance()
+            $mockAlert.UserData = [System.Collections.Generic.List[System.String]]::new()
+
+            Add-Member -InputObject $mockAlert -MemberType ScriptProperty -Name 'Severity' -Force -Value {
+                $this.UserData.Add('Severity')
+                16
+            }
+            Add-Member -InputObject $mockAlert -MemberType ScriptProperty -Name 'MessageId' -Force -Value {
+                $this.UserData.Add('MessageId')
+                50001
+            }
+
+            if ($FindByName)
+            {
+                $alertParameters = @{
+                    ServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                    Name         = 'TestAlert'
+                }
+            }
+            else
+            {
+                $alertParameters = @{ AlertObject = $mockAlert }
+            }
+
+            Mock -CommandName Get-AgentAlertObject -MockWith { return $mockAlert }
         }
 
-        It 'Should return false and skip the lookup after failed validation' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -ErrorAction 'SilentlyContinue' -ErrorVariable validationErrors
+        It 'Should report an error and return false with <ComparisonDescription>' -ForEach $invalidComparisons {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters
+            }
 
-            $result | Should-BeFalse
-            $validationErrors[-1].Exception.Message | Should-Be 'At least one parameter required'
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-BeFalse
+            $result.Errors.Count | Should-Be 1
+            $errorRecord = $result.Errors[0]
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
+            $errorRecord.Exception | Should-HaveType ([System.ArgumentException])
+            $errorRecord.Exception.Message | Should-BeLikeString $ExpectedMessage
+            $result.Continued | Should-BeTrue
             Should-NotInvoke -CommandName Get-AgentAlertObject
+            $mockAlert.UserData.Count | Should-Be 0
         }
 
-        It 'Should throw the validation error with ErrorAction Stop' {
-            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage 'At least one parameter required'
+        It 'Should throw with ErrorAction Stop and <ComparisonDescription>' -ForEach $invalidComparisons {
+            $errorRecord = $null
+            $output = [System.Collections.Generic.List[System.Object]]::new()
 
-            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 1 -Scope It
+            try
+            {
+                Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+            }
+            catch [System.ArgumentException]
+            {
+                $errorRecord = $_
+            }
+
+            $errorRecord.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
+            $errorRecord.Exception.Message | Should-BeLikeString $ExpectedMessage
+            $output.Count | Should-Be 0
+            Should-NotInvoke -CommandName Get-AgentAlertObject
+            $mockAlert.UserData.Count | Should-Be 0
         }
     }
 
@@ -133,22 +199,26 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
             # Mock server object using SMO stub types
             $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
-            Mock -CommandName 'Assert-BoundParameter' -ModuleName $script:moduleName
-            Mock -CommandName 'Get-AgentAlertObject' -ModuleName $script:moduleName -MockWith { return $script:mockAlert }
+            Mock -CommandName Get-AgentAlertObject -MockWith { return $script:mockAlert }
         }
 
-        It 'Should return true when alert exists and severity matches' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16
+        It 'Should return one true result for a matching severity' {
+            $result = @(
+                Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16
+            )
 
-            $result | Should-BeTrue
-            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -ModuleName $script:moduleName -Times 2
-            Should-Invoke -CommandName 'Get-AgentAlertObject' -Exactly -ModuleName $script:moduleName -Times 1
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeTrue
+            Should-Invoke -CommandName Get-AgentAlertObject -Exactly -Times 1 -Scope It
         }
 
-        It 'Should return false when alert exists but severity does not match' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 14
+        It 'Should return one false result for a nonmatching zero severity' {
+            $result = @(
+                Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 0
+            )
 
-            $result | Should-BeFalse
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
         }
     }
 
@@ -163,20 +233,25 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
             # Mock server object using SMO stub types
             $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
 
-            Mock -CommandName 'Assert-BoundParameter' -ModuleName $script:moduleName
-            Mock -CommandName 'Get-AgentAlertObject' -ModuleName $script:moduleName -MockWith { return $script:mockAlert }
+            Mock -CommandName Get-AgentAlertObject -MockWith { return $script:mockAlert }
         }
 
-        It 'Should return true when alert exists and message ID matches' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -MessageId 50001
+        It 'Should return one true result for a matching message ID' {
+            $result = @(
+                Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -MessageId 50001
+            )
 
-            $result | Should-BeTrue
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeTrue
         }
 
-        It 'Should return false when alert exists but message ID does not match' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -MessageId 50002
+        It 'Should return one false result for a nonmatching message ID' {
+            $result = @(
+                Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -MessageId 50002
+            )
 
-            $result | Should-BeFalse
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeFalse
         }
     }
 
@@ -213,24 +288,6 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
             Should-Invoke -CommandName 'Write-Error' -Exactly -ModuleName $script:moduleName -ParameterFilter {
                 $Category -eq 'ObjectNotFound' -and $ErrorId -eq 'TSDAAP0001' -and $TargetObject -eq 'NonExistentAlert'
             } -Times 1
-        }
-    }
-
-    Context 'When parameter validation is called' {
-        BeforeAll {
-            # Mock server object using SMO stub types
-            $script:mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-
-            Mock -CommandName 'Assert-BoundParameter' -ParameterFilter { $MutuallyExclusiveList1 } -MockWith { throw 'Mutually exclusive parameters' }
-            Mock -CommandName 'Assert-BoundParameter' -ParameterFilter { $AtLeastOneList }
-            Mock -CommandName 'Get-AgentAlertObject'
-        }
-
-        It 'Should call parameter validation with both severity and message ID and throw' {
-            $null = { Test-SqlDscAgentAlertProperty -ServerObject $script:mockServerObject -Name 'TestAlert' -Severity 16 -MessageId 50001 -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage 'Mutually exclusive parameters'
-
-            Should-Invoke -CommandName 'Assert-BoundParameter' -Exactly -Times 2 -Scope It
         }
     }
 
