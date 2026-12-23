@@ -35,6 +35,31 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
                 MockErrorKind = 'statement-terminating'
             }
         )
+
+        $mockCollectionCases = @(
+            @{
+                Collection    = 'FileGroups'
+                Failure       = 'getter error'
+                ExpectedSpecs = 1
+            }
+            @{
+                Collection    = 'Files'
+                Failure       = 'getter error'
+                ExpectedSpecs = 2
+            }
+            @{
+                Collection      = 'FileGroups'
+                Failure         = 'null'
+                ExpectedSpecs   = 1
+                ExpectedErrorId = 'NSDS0003'
+            }
+            @{
+                Collection      = 'Files'
+                Failure         = 'null'
+                ExpectedSpecs   = 2
+                ExpectedErrorId = 'NSDS0004'
+            }
+        )
     }
 
     Context 'When <MockFailure> reports a <MockErrorKind> error' -ForEach $mockFailureCases {
@@ -203,6 +228,92 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             }
 
             Should-NotInvoke -CommandName New-SqlDscDatabase
+        }
+    }
+
+    Context 'When source <Collection> returns <Failure>' -ForEach $mockCollectionCases {
+        BeforeAll {
+            $mockUnavailableServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Unavailable')
+            $mockAvailableServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Available')
+            $mockSourceDatabases = @{}
+            $mockSourceFilePath = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Source.mdf'
+
+            foreach ($server in @($mockUnavailableServer, $mockAvailableServer))
+            {
+                $server | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Enterprise'
+                $server | Add-Member -NotePropertyName Settings -NotePropertyValue @{ DefaultFile = $script:mockDefaultDataPath }
+
+                $database = [Microsoft.SqlServer.Management.Smo.Database]::new($server, 'Source')
+                $fileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($database, 'PRIMARY')
+                $fileGroup.Files.Add([Microsoft.SqlServer.Management.Smo.DataFile]::new($fileGroup, 'Source', $mockSourceFilePath))
+                $database.FileGroups.Add($fileGroup)
+                $database.FileGroups.Add([Microsoft.SqlServer.Management.Smo.FileGroup]::new($database, 'SECONDARY'))
+                $mockSourceDatabases[$server.Name] = $database
+            }
+
+            $mockUnavailableDatabase = $mockSourceDatabases['Unavailable']
+            $mockEmptyGroup = $mockUnavailableDatabase.FileGroups['SECONDARY']
+            $mockGetterException = [System.InvalidOperationException]::new('Cannot read the source collection.')
+            $mockSnapshot = [Microsoft.SqlServer.Management.Smo.Database]::new($mockAvailableServer, 'Snapshot')
+            $mockFilePath = Join-Path -Path $script:mockDefaultDataPath -ChildPath 'Source.ss'
+            $mockFileSpec = New-SqlDscDataFile -Name 'Source' -FileName $mockFilePath -AsSpec
+            $mockGroupSpecs = @{
+                PRIMARY   = New-SqlDscFileGroup -Name 'PRIMARY' -Files @($mockFileSpec) -AsSpec
+                SECONDARY = New-SqlDscFileGroup -Name 'SECONDARY' -Files @() -AsSpec
+            }
+
+            if ($Collection -eq 'FileGroups')
+            {
+                $mockCollectionOwner = $mockUnavailableDatabase
+            }
+            else
+            {
+                $mockCollectionOwner = $mockEmptyGroup
+            }
+
+            if ($Failure -eq 'getter error')
+            {
+                $mockCollectionOwner."Mock${Collection}Exception" = $mockGetterException
+            }
+            else
+            {
+                $mockCollectionOwner.$Collection = $null
+            }
+
+            Mock -CommandName Get-SqlDscDatabase -MockWith { return $mockSourceDatabases[$ServerObject.Name] }
+            Mock -CommandName New-SqlDscDataFile -MockWith { return $mockFileSpec }
+            Mock -CommandName New-SqlDscFileGroup -MockWith { return $mockGroupSpecs[$Name] }
+            Mock -CommandName New-SqlDscDatabase -MockWith { return $mockSnapshot }
+        }
+
+        It 'Should report the failure and create only the snapshot for the available server' {
+            $results = @(@($mockUnavailableServer, $mockAvailableServer) |
+                New-SqlDscDatabaseSnapshot -Name 'Snapshot' -DatabaseName 'Source' -Force -ErrorAction 'Continue' 2>&1)
+
+            $results.Count | Should-Be 2
+            ($results[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
+
+            if ($Failure -eq 'getter error')
+            {
+                $results[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
+            }
+            else
+            {
+                $results[0].CategoryInfo.Category | Should-Be 'InvalidData'
+                ($results[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
+            }
+
+            $results[1] | Should-BeSame $mockSnapshot
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName New-SqlDscDataFile -Exactly -Times $ExpectedSpecs -Scope It
+            Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times ($ExpectedSpecs + 1) -Scope It
+            Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'SECONDARY' -and $Files.Count -eq 0
+            }
+            Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' }
+            Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerObject.Name -eq 'Available' -and $FileGroup.Count -eq 2 -and $FileGroup[1].Name -eq 'SECONDARY'
+            }
         }
     }
 

@@ -210,9 +210,17 @@ function New-SqlDscDatabaseSnapshot
                 $getSqlDscDatabaseParameters['Refresh'] = $true
             }
 
+            $sourceFileGroups = $null
+
             try
             {
                 $sourceDatabase = Get-SqlDscDatabase @getSqlDscDatabaseParameters
+
+                if ($null -ne $sourceDatabase)
+                {
+                    # Invoke the getter as a method so PowerShell propagates CLR getter errors.
+                    $sourceFileGroups = $sourceDatabase.PSObject.Properties['FileGroups'].get_Value()
+                }
             }
             catch
             {
@@ -228,16 +236,26 @@ function New-SqlDscDatabaseSnapshot
                 $defaultDataDirectory = $ServerObject.Information.MasterDBPath
             }
 
+            $fileGroupWithMissingFiles = $null
+
             try
             {
                 # Create file group specifications for all file groups in the source database
                 $generatedFileGroups = [System.Collections.Generic.List[DatabaseFileGroupSpec]]::new()
 
-                foreach ($sourceFileGroup in $sourceDatabase.FileGroups)
+                foreach ($sourceFileGroup in $sourceFileGroups)
                 {
+                    $sourceFiles = $sourceFileGroup.PSObject.Properties['Files'].get_Value()
+
+                    if ($null -eq $sourceFiles)
+                    {
+                        $fileGroupWithMissingFiles = $sourceFileGroup
+                        break
+                    }
+
                     $fileSpecs = [System.Collections.Generic.List[DatabaseFileSpec]]::new()
 
-                    foreach ($sourceFile in $sourceFileGroup.Files)
+                    foreach ($sourceFile in $sourceFiles)
                     {
                         # Use the same physical filename as the source file, but with .ss extension
                         $sourceFileName = [System.IO.Path]::GetFileNameWithoutExtension($sourceFile.FileName)
@@ -251,14 +269,42 @@ function New-SqlDscDatabaseSnapshot
                     # Create file group spec
                     $generatedFileGroups.Add((New-SqlDscFileGroup -Name $sourceFileGroup.Name -Files $fileSpecs.ToArray() -AsSpec -ErrorAction 'Stop'))
                 }
-
-                $FileGroup = $generatedFileGroups.ToArray()
             }
             catch
             {
                 $PSCmdlet.WriteError($_)
                 return
             }
+
+            if ($null -ne $fileGroupWithMissingFiles)
+            {
+                $errorMessage = $script:localizedData.DatabaseSnapshot_SourceFilesMissing -f $DatabaseName, $fileGroupWithMissingFiles.Name
+                $errorParameters = @{
+                    Exception     = New-Exception -Message $errorMessage
+                    ErrorId       = 'NSDS0004'
+                    ErrorCategory = 'InvalidData'
+                    TargetObject  = $fileGroupWithMissingFiles
+                }
+
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                return
+            }
+
+            if ($generatedFileGroups.Count -eq 0)
+            {
+                $errorMessage = $script:localizedData.DatabaseSnapshot_SourceFileGroupsMissing -f $DatabaseName
+                $errorParameters = @{
+                    Exception     = New-Exception -Message $errorMessage
+                    ErrorId       = 'NSDS0003'
+                    ErrorCategory = 'InvalidData'
+                    TargetObject  = $DatabaseName
+                }
+
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                return
+            }
+
+            $FileGroup = $generatedFileGroups.ToArray()
         }
 
         # Create the snapshot using New-SqlDscDatabase

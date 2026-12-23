@@ -1005,7 +1005,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public DateTime CreateDate;
         public DatabaseEncryptionKey DatabaseEncryptionKey;
         public DateTime LastBackupDate = DateTime.Now;
-        public FileGroupCollection FileGroups { get; set; }
+        private FileGroupCollection fileGroups;
+        public Exception MockFileGroupsException;
+
+        public FileGroupCollection FileGroups
+        {
+            get
+            {
+                if (this.MockFileGroupsException != null)
+                {
+                    throw this.MockFileGroupsException;
+                }
+
+                return this.fileGroups;
+            }
+            set { this.fileGroups = value; }
+        }
         public Hashtable LogFiles;
         public string DatabaseSnapshotBaseName;
 
@@ -1165,7 +1180,22 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public string Name { get; set; }
         public Database Parent { get; set; }
-        public DataFileCollection Files { get; set; }
+        private DataFileCollection files;
+        public Exception MockFilesException;
+
+        public DataFileCollection Files
+        {
+            get
+            {
+                if (this.MockFilesException != null)
+                {
+                    throw this.MockFilesException;
+                }
+
+                return this.files;
+            }
+            set { this.files = value; }
+        }
         public bool ReadOnly { get; set; }
         public bool IsDefault { get; set; }
         public FileGroupType FileGroupType { get; set; }
