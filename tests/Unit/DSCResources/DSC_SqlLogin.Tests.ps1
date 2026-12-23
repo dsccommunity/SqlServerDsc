@@ -2308,6 +2308,60 @@ Describe 'SqlLogin\Set-TargetResource disabled login' {
     }
 }
 
+Describe 'SqlLogin\Set-TargetResource required password reset' {
+    BeforeDiscovery {
+        $mockCases = @(
+            @{ Method = 'Login'; Reason = 'expired'; ErrorNumber = 18487 }
+            @{ Method = 'Login'; Reason = 'must be changed'; ErrorNumber = 18488 }
+            @{ Method = 'PasswordHash'; Reason = 'expired or must be changed'; ErrorNumber = 0 }
+        )
+    }
+
+    Context 'When <Method> finds a password that is <Reason> and the login should be disabled' -ForEach $mockCases {
+        BeforeAll {
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $ErrorNumber
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin.LoginType = 'SqlLogin'
+            $mockLogin | Add-Member -MemberType ScriptMethod -Name Disable -Force -Value { $this.IsDisabled = $true }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+        }
+
+        It 'Should reset the password and disable the login' {
+            $mockParameters = @{
+                Name                     = 'SqlLogin1'
+                LoginType                = 'SqlLogin'
+                InstanceName             = 'MSSQLSERVER'
+                ServerName               = 'localhost'
+                Disabled                 = $true
+                LoginCredential          = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                PasswordValidationMethod = $Method
+            }
+
+            InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = Set-TargetResource @Arguments -ErrorAction 'Stop'
+            }
+
+            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
+            $mockLogin.IsDisabled | Should-BeTrue
+        }
+    }
+}
+
 Describe 'SqlLogin\Test-SqlLoginCredential' {
     BeforeAll {
         InModuleScope -ScriptBlock {

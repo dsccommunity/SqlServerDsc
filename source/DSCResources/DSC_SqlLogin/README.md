@@ -79,7 +79,8 @@ login. It does not switch to `Login`.
 ### Expired passwords and required changes
 
 For both methods, an expired password or a required password change causes
-a reset if the login is enabled and **Disabled** is not `true`.
+a reset if the login is enabled. If **Disabled** is `true`, **Set** resets
+the password before it disables the login.
 
 The methods differ for a login that is already disabled.
 

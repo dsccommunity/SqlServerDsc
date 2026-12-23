@@ -249,13 +249,14 @@ function Set-TargetResource
 
                     if ($LoginCredential)
                     {
+                        # Reset an expired or must-change password before disabling an enabled login.
                         $validationParameters = @{
                             Name         = $Name
                             ServerName   = $ServerName
                             InstanceName = $InstanceName
                             Credential   = $LoginCredential
                             Method       = $PasswordValidationMethod
-                            Disabled     = $Disabled
+                            Disabled     = $Disabled -and $login.IsDisabled
                             ServerObject = $serverObject
                         }
 
