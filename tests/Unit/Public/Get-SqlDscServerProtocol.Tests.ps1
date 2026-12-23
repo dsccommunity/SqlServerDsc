@@ -2,25 +2,139 @@
 param ()
 
 Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
-    Context 'When the protocol name mapping fails' {
+    Context 'When the SQL Server instance lookup fails for one managed computer' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
-                return [PSCustomObject] @{ ServerProtocols = @{} }
+            $mockMissingComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockMissingComputer.Name = 'MissingInstance'
+            $mockMissingComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+
+            $mockProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockProtocol.Name = 'Tcp'
+            $mockInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockInstance.ServerProtocols = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+            $mockInstance.ServerProtocols['Tcp'] = $mockProtocol
+            $mockHealthyComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockHealthyComputer.Name = 'HealthyInstance'
+            $mockHealthyComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockHealthyComputer.ServerInstances['MSSQLSERVER'] = $mockInstance
+            $mockComputers = @($mockMissingComputer, $mockHealthyComputer)
+            $parameters = @{
+                InstanceName = 'MSSQLSERVER'
+                ProtocolName = 'TcpIp'
             }
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.ManagedComputerInstance_InstanceNotFound
+            }
+            $expectedError = $expectedError -f $parameters.InstanceName, $mockMissingComputer.Name
 
             Mock -CommandName Get-SqlDscServerProtocolName -MockWith {
-                throw 'Mapping unavailable'
+                return [PSCustomObject] @{ ShortName = 'Tcp'; DisplayName = 'TCP/IP' }
             }
         }
 
-        It 'Should report the failure for a named protocol' {
-            $null = { Get-SqlDscServerProtocol -ServerName 'TestServer' -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } |
-                Should-Throw -ExceptionMessage 'Mapping unavailable'
+        It 'Should return only the protocol for the next computer and preserve the instance error by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { $mockComputers | Get-SqlDscServerProtocol @parameters }
+
+            $result.Output.Count | Should-Be 1
+            $result.Output[0] | Should-Be $mockProtocol
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
+            $result.Errors[0].Exception.Message | Should-Be $expectedError
+            $result.Errors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $result.Errors[0].TargetObject | Should-Be 'MSSQLSERVER'
+            $result.Continued | Should-BeTrue
+            Should-Invoke -CommandName Get-SqlDscServerProtocolName -Exactly -Times 1 -Scope It
         }
 
-        It 'Should report the failure for all protocols' {
-            $null = { Get-SqlDscServerProtocol -ServerName 'TestServer' -InstanceName 'MSSQLSERVER' } |
-                Should-Throw -ExceptionMessage 'Mapping unavailable'
+        It 'Should stop before any protocol mapping with ErrorAction Stop' {
+            $caughtError = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockComputers | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            $output.Count | Should-Be 0
+            $caughtError.FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
+            $caughtError.Exception.Message | Should-Be $expectedError
+            $caughtError.TargetObject | Should-Be 'MSSQLSERVER'
+            $callerContinued | Should-BeFalse
+            Should-NotInvoke -CommandName Get-SqlDscServerProtocolName
+        }
+    }
+
+    BeforeDiscovery {
+        $mockMappingCases = @(
+            @{
+                MockQuery = 'a named protocol'
+                MockProtocolParameters = @{ ProtocolName = 'TcpIp' }
+            }
+            @{
+                MockQuery = 'all protocols'
+                MockProtocolParameters = @{}
+            }
+        )
+    }
+
+    Context 'When the mapping for <MockQuery> fails' -ForEach $mockMappingCases {
+        BeforeAll {
+            $mockErrorMessage = 'Protocol mapping unavailable.'
+            $mockErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new($mockErrorMessage),
+                'ProtocolMappingFailed',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                $MockQuery
+            )
+            $protocolParameters = @{} + $MockProtocolParameters
+            $protocolParameters.ServerName = 'TestServer'
+            $protocolParameters.InstanceName = 'MSSQLSERVER'
+
+            Mock -CommandName Get-SqlDscManagedComputerInstance -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            }
+            Mock -CommandName Get-SqlDscServerProtocolName -MockWith { throw $mockErrorRecord }
+        }
+
+        It 'Should report only the original mapping error and let the caller continue by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Get-SqlDscServerProtocol @protocolParameters }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
+            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
+            $result.Errors[0].TargetObject | Should-Be $MockQuery
+            $result.Continued | Should-BeTrue
+        }
+
+        It 'Should stop at the mapping error with ErrorAction Stop' {
+            $caughtError = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                Get-SqlDscServerProtocol @protocolParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            $output.Count | Should-Be 0
+            $caughtError.FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
+            $caughtError.Exception.Message | Should-Be $mockErrorMessage
+            $caughtError.TargetObject | Should-Be $MockQuery
+            $callerContinued | Should-BeFalse
         }
     }
 

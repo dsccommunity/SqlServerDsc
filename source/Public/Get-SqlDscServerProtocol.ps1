@@ -159,7 +159,13 @@ function Get-SqlDscServerProtocol
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         if ($PSBoundParameters.ContainsKey('ProtocolName'))

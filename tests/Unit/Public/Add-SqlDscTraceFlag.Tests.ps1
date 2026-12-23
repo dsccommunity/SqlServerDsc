@@ -2,6 +2,19 @@
 param ()
 
 Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
+
+    BeforeAll {
+        $mockFailedService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+        $mockFailedService.Name = 'MSSQL$FAILED'
+        $mockHealthyService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+        $mockHealthyService.Name = 'MSSQL$HEALTHY'
+        $mockServices = @($mockFailedService, $mockHealthyService)
+        $traceFlagParameters = @{
+            TraceFlag = 1117
+            Force = $true
+        }
+    }
+
     Context 'When Remove-CommonParameter fails' {
         BeforeAll {
             Mock -CommandName Get-SqlDscTraceFlag -MockWith {
@@ -9,22 +22,6 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
             }
             Mock -CommandName Set-SqlDscTraceFlag
             Mock -CommandName Remove-CommonParameter -MockWith {
-                throw 'Lookup failed'
-            }
-        }
-
-        It 'Should propagate the failure' {
-            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
-
-            Should-NotInvoke -CommandName Set-SqlDscTraceFlag
-        }
-    }
-
-    Context 'When Get-SqlDscTraceFlag fails' {
-        BeforeAll {
-            Mock -CommandName Set-SqlDscTraceFlag
-            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
                 throw 'Lookup failed'
             }
         }
@@ -56,19 +53,101 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
         }
     }
 
-    Context 'When Set-SqlDscTraceFlag fails' {
-        BeforeAll {
-            Mock -CommandName Get-SqlDscTraceFlag -MockWith {
-                return @(4199, 3226)
+    BeforeDiscovery {
+        $mockTraceFlagFailures = @(
+            @{
+                MockOperation = 'read'
+                MockFailingCommand = 'Get-SqlDscTraceFlag'
+                MockErrorId = 'TraceFlagReadFailed'
             }
-            Mock -CommandName Set-SqlDscTraceFlag -MockWith {
-                throw 'Lookup failed'
+            @{
+                MockOperation = 'write'
+                MockFailingCommand = 'Set-SqlDscStartupParameter'
+                MockErrorId = 'TraceFlagWriteFailed'
+            }
+        )
+    }
+
+    Context 'When a trace flag <MockOperation> fails for a service' -ForEach $mockTraceFlagFailures {
+        BeforeAll {
+            $mockErrorMessage = "Trace flag $MockOperation failed."
+            $mockErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new($mockErrorMessage),
+                $mockErrorId,
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                $mockFailedService
+            )
+
+            Mock -CommandName Get-SqlDscTraceFlag -MockWith { return @(4199, 3226) }
+            Mock -CommandName Set-SqlDscStartupParameter
+            Mock -CommandName $MockFailingCommand -ParameterFilter {
+                $ServiceObject.Name -eq $mockFailedService.Name
+            } -MockWith { throw $mockErrorRecord }
+        }
+
+        It 'Should report the <MockOperation> error once and update the next service by default' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $mockServices | Add-SqlDscTraceFlag @traceFlagParameters
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
+            $result.Errors[0].Exception.Message | Should-Be $mockErrorMessage
+            $result.Errors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $result.Errors[0].TargetObject | Should-Be $mockFailedService
+            $result.Continued | Should-BeTrue
+            Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceObject.Name -eq $mockFailedService.Name
+            }
+
+            if ($MockOperation -eq 'read')
+            {
+                Should-NotInvoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                    $ServiceObject.Name -eq $mockFailedService.Name
+                }
+            }
+
+            Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceObject.Name -eq $mockHealthyService.Name -and ($TraceFlag -join ',') -eq '1117,3226,4199'
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should stop at the <MockOperation> error with ErrorAction Stop' {
+            $caughtError = $null
+            $output = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                $mockServices | Add-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $output.Add($_) }
+                $callerContinued = $true
+            }
+            catch [System.InvalidOperationException]
+            {
+                $caughtError = $_
+            }
+
+            $output.Count | Should-Be 0
+            $caughtError.FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
+            $caughtError.Exception.Message | Should-Be $mockErrorMessage
+            $caughtError.TargetObject | Should-Be $mockFailedService
+            $callerContinued | Should-BeFalse
+            Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceObject.Name -eq $mockFailedService.Name
+            }
+
+            if ($MockOperation -eq 'read')
+            {
+                Should-NotInvoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
+                    $ServiceObject.Name -eq $mockFailedService.Name
+                }
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscTraceFlag -ParameterFilter {
+                $ServiceObject.Name -eq $mockHealthyService.Name
+            }
         }
     }
 
