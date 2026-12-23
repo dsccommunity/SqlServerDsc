@@ -162,14 +162,21 @@ function Set-SqlDscServerPermission
             return
         }
 
-        # Get current permissions for the principal
+        $currentServerPermission = $null
+
         try
         {
             $currentPermissionInfo = $principalObject | Get-SqlDscServerPermission -ErrorAction 'Stop'
+
+            if ($currentPermissionInfo)
+            {
+                $currentServerPermission = $currentPermissionInfo | ConvertTo-SqlDscServerPermission -ErrorAction 'Stop'
+            }
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         # Convert current permissions to categorized arrays
@@ -177,35 +184,23 @@ function Set-SqlDscServerPermission
         $currentGrantWithGrant = @()
         $currentDeny = @()
 
-        if ($currentPermissionInfo)
+        foreach ($permissionState in $currentServerPermission)
         {
-            try
+            switch ($permissionState.State)
             {
-                $currentServerPermission = $currentPermissionInfo | ConvertTo-SqlDscServerPermission -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $PSCmdlet.ThrowTerminatingError($_)
-            }
-
-            foreach ($permissionState in $currentServerPermission)
-            {
-                switch ($permissionState.State)
+                'Grant'
                 {
-                    'Grant'
-                    {
-                        $currentGrant = $permissionState.Permission
-                    }
+                    $currentGrant = $permissionState.Permission
+                }
 
-                    'GrantWithGrant'
-                    {
-                        $currentGrantWithGrant = $permissionState.Permission
-                    }
+                'GrantWithGrant'
+                {
+                    $currentGrantWithGrant = $permissionState.Permission
+                }
 
-                    'Deny'
-                    {
-                        $currentDeny = $permissionState.Permission
-                    }
+                'Deny'
+                {
+                    $currentDeny = $permissionState.Permission
                 }
             }
         }

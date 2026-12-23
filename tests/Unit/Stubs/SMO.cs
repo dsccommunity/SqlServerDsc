@@ -504,6 +504,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsMemberOfWsfcCluster = false;
         public Hashtable Logins = new Hashtable();
         public int MockLoginDisableCallCount;
+        public Hashtable MockEnumServerPermissionsExceptions = new Hashtable();
         public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
@@ -550,14 +551,19 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Refresh() {}
 
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal )
+        {
+            if (this.MockEnumServerPermissionsExceptions.ContainsKey(principal))
+            {
+                throw (Exception)this.MockEnumServerPermissionsExceptions[principal];
+            }
+
+            return new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
+        }
+
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal, Microsoft.SqlServer.Management.Smo.ServerPermissionSet permissionSetQuery )
         {
-            Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] permissionInfo = null;
-            List<Microsoft.SqlServer.Management.Smo.ServerPermissionInfo> listOfServerPermissionInfo = null;
-
-            permissionInfo = listOfServerPermissionInfo.ToArray();
-
-            return permissionInfo;
+            return this.EnumServerPermissions(principal);
         }
 
         public void Grant( Microsoft.SqlServer.Management.Smo.ServerPermissionSet permission, string granteeName )

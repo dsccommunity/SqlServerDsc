@@ -2,18 +2,95 @@
 param ()
 
 Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
-    Context 'When reading current permissions fails' {
+    BeforeDiscovery {
+        $principalCases = @(
+            @{
+                PrincipalParameter = 'Login'
+                PrincipalType      = [Microsoft.SqlServer.Management.Smo.Login]
+            }
+            @{
+                PrincipalParameter = 'ServerRole'
+                PrincipalType      = [Microsoft.SqlServer.Management.Smo.ServerRole]
+            }
+        )
+    }
+
+    Context 'When reading current permissions fails for a <PrincipalParameter>' -ForEach $principalCases {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
-            Mock -CommandName Get-SqlDscServerPermission -MockWith {
-                throw 'Lookup failed'
+            $mockPrincipal = $PrincipalType::new($mockServer, 'Operator')
+            $mockFailureMessage = 'Permission read failed'
+            $mockServer.MockEnumServerPermissionsExceptions[$mockPrincipal.Name] =
+                [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new($mockFailureMessage)
+
+            $permissionParameters = @{
+                $PrincipalParameter = $mockPrincipal
+                Grant               = 'ConnectSql'
+                Deny                = 'ViewAnyDatabase'
+                Force               = $true
             }
+
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the read failure and allow the caller to continue with no output or changes' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock { Set-SqlDscServerPermission @permissionParameters }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.InnerException |
+                Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
+            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
+            $result.Continued | Should-BeTrue
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should let a typed catch handle the read failure with ErrorAction Stop' {
+            $permissionError = $null
+            $permissionOutput = [System.Collections.Generic.List[object]]::new()
+            $callerContinued = $false
+
+            try
+            {
+                Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $permissionOutput.Add($_) }
+                $callerContinued = $true
+            }
+            catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
+            {
+                $permissionError = $_
+            }
+
+            $permissionError.Exception.GetBaseException().Message | Should-Be $mockFailureMessage
+            $permissionOutput.Count | Should-Be 0
+            $callerContinued | Should-BeFalse
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should grant the requested permission only to the next principal after its successful empty read' {
+            $mockOtherPrincipal = $PrincipalType::new($mockServer, 'Reader')
+            $principals = @($mockPrincipal, $mockOtherPrincipal)
+
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                $principals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
+            $result.Continued | Should-BeTrue
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                ($Login.Name -eq 'Reader' -or $ServerRole.Name -eq 'Reader') -and $Permission -contains 'ConnectSql'
+            }
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
     }
 
@@ -21,17 +98,44 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Operator')
+            $mockOtherLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Reader')
+
+            Mock -CommandName Get-SqlDscServerPermission
             Mock -CommandName Get-SqlDscServerPermission -MockWith {
                 return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
-            }
+            } -ParameterFilter { $Login.Name -eq 'Operator' }
             Mock -CommandName ConvertTo-SqlDscServerPermission -MockWith {
-                throw 'Lookup failed'
+                throw 'Permission conversion failed'
             }
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscServerPermission -Login $mockLogin -Deny 'ViewAnyDatabase' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should skip changes for the affected login and reconcile the next login' {
+            $result = Invoke-DefaultErrorAction -ScriptBlock {
+                @($mockLogin, $mockOtherLogin) | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force
+            }
+
+            $result.Output.Count | Should-Be 0
+            $result.Errors.Count | Should-Be 1
+            $result.Errors[0].Exception.Message | Should-Be 'Permission conversion failed'
+            $result.Continued | Should-BeTrue
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Login.Name -eq 'Reader' -and $Permission -contains 'ConnectSql'
+            }
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should propagate the failure with ErrorAction Stop' {
+            $null = { Set-SqlDscServerPermission -Login $mockLogin -Grant 'ConnectSql' -Force -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage 'Permission conversion failed'
+
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
     }
 

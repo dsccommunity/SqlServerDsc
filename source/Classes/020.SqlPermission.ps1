@@ -193,31 +193,50 @@ class SqlPermission : SqlResourceBase
     hidden [System.Collections.Hashtable] GetPrincipalParameter()
     {
         $serverObject = $this.GetServerObject()
+        $login = $null
 
         try
         {
-            $login = Get-SqlDscLogin -ServerObject $serverObject -Name $this.Name -ErrorAction 'SilentlyContinue'
-
-            if ($login)
-            {
-                return @{
-                    Login = $login
-                }
-            }
-
-            $serverRole = Get-SqlDscRole -ServerObject $serverObject -Name $this.Name -ErrorAction 'SilentlyContinue'
-
-            if ($serverRole)
-            {
-                return @{
-                    ServerRole = $serverRole
-                }
-            }
+            $login = Get-SqlDscLogin -ServerObject $serverObject -Name $this.Name -ErrorAction 'Stop'
         }
         catch
         {
-            $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
-            New-InvalidOperationException -Message $message -ErrorRecord $_
+            # A confirmed missing login still allows a server role with this name.
+            if ($_.FullyQualifiedErrorId -ne 'GSDL0001,Get-SqlDscLogin')
+            {
+                $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+        }
+
+        if ($login)
+        {
+            return @{
+                Login = $login
+            }
+        }
+
+        $serverRole = $null
+
+        try
+        {
+            $serverRole = Get-SqlDscRole -ServerObject $serverObject -Name $this.Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # If the server role is also missing, the principal is absent.
+            if ($_.FullyQualifiedErrorId -ne 'GSDR0001,Get-SqlDscRole')
+            {
+                $message = $this.localizedData.EvaluateServerPermissionForPrincipal -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+        }
+
+        if ($serverRole)
+        {
+            return @{
+                ServerRole = $serverRole
+            }
         }
 
         return $null

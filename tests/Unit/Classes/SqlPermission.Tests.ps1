@@ -364,11 +364,74 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
     }
 
     BeforeDiscovery {
-        $failureCases = @(
-            @{
-                Dependency = 'Get-SqlDscServerPermission'
-                Property   = 'Permission'
+        $lookupFailureCases = @(
+            @{ LookupCommand = 'Get-SqlDscLogin' }
+            @{ LookupCommand = 'Get-SqlDscRole' }
+        )
+    }
+
+    Context 'When <LookupCommand> reports a non-terminating discovery error' -ForEach $lookupFailureCases {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscLogin
+            Mock -CommandName Get-SqlDscRole
+            Mock -CommandName $LookupCommand -MockWith {
+                # Pester does not apply the mocked command's error action to Write-Error.
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                }
+
+                Write-Error -Message 'Principal discovery failed' -ErrorId 'PrincipalDiscoveryFailed' -Category 'ReadError'
             }
+            Mock -CommandName Get-SqlDscServerPermission
+        }
+
+        It 'Should stop with the localized error and include the discovery failure' {
+            InModuleScope -ScriptBlock {
+                $expectedMessage = $script:mockPermissionResource.localizedData.EvaluateServerPermissionForPrincipal -f
+                    $script:mockPermissionResource.Name, $script:mockPermissionResource.InstanceName
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.GetCurrentState(@{}) } |
+                    Should-Throw -ExceptionMessage ('*{0}*Principal discovery failed*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscServerPermission
+        }
+    }
+
+    Context 'When the permission enumeration fails for an existing principal' {
+        BeforeAll {
+            & $initializePermissionResource
+
+            InModuleScope -ScriptBlock {
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+                $mockServer.MockEnumServerPermissionsExceptions[$script:mockPermissionResource.Name] =
+                    [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new('Permission read failed')
+            }
+        }
+
+        It 'Should stop with the localized error and include the enumeration failure' {
+            InModuleScope -ScriptBlock {
+                $expectedMessage = $script:mockPermissionResource.localizedData.EvaluateServerPermissionForPrincipal -f
+                    $script:mockPermissionResource.Name, $script:mockPermissionResource.InstanceName
+
+                Set-StrictMode -Version 1.0
+                $failure = { $script:mockPermissionResource.GetCurrentState(@{}) } |
+                    Should-Throw -ExceptionMessage ('*{0}*Permission read failed*' -f $expectedMessage)
+
+                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $failureCases = @(
             @{
                 Dependency = 'ConvertTo-SqlDscServerPermission'
                 Property   = 'Permission'
@@ -422,7 +485,7 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
         }
     }
 
-    Context 'When there are no permission in the current state' {
+    Context 'When there are no permissions in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
@@ -436,8 +499,6 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
             Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                 return [Microsoft.SqlServer.Management.Smo.Server]::new()
             }
-
-            Mock -CommandName Get-SqlDscServerPermission
         }
 
         It 'Should return empty collections for each state' {
