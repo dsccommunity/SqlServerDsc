@@ -7,22 +7,41 @@
         Server major version. SQL Server 2016 (version 13) and later use
         'ReportServerWebApp', while earlier versions use 'ReportManager'.
 
-        The setup configuration object can be obtained using the
-        `Get-SqlDscRSSetupConfiguration` command and passed via the pipeline.
+        Supply a version from `Get-SqlDscRSVersion` or a setup object
+        that includes CurrentVersion.
 
         See more information at:
         https://docs.microsoft.com/en-us/sql/reporting-services/breaking-changes-in-sql-server-reporting-services-in-sql-server-2016
 
     .PARAMETER SetupConfiguration
-        Specifies the setup configuration object for the Reporting Services instance.
-        This can be obtained using the `Get-SqlDscRSSetupConfiguration` command.
-        This parameter accepts pipeline input.
+        Supply a setup object from `Get-SqlDscRSSetupConfiguration` that
+        includes CurrentVersion.
+
+    .PARAMETER Version
+        Supply the report server version from `Get-SqlDscRSVersion`.
 
     .EXAMPLE
-        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion' | Get-SqlDscRSWebPortalApplicationName
+        $version = Get-SqlDscRSVersion -InstanceName 'SSRS'
+        Get-SqlDscRSWebPortalApplicationName -Version $version
+
+        Get the web portal application name using a known version.
+
+    .EXAMPLE
+        Get-SqlDscRSVersion -InstanceName 'SSRS' | Get-SqlDscRSWebPortalApplicationName
+
+        Get the web portal application name for the installed report server.
+
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion' |
+            Get-SqlDscRSWebPortalApplicationName
 
         Returns 'ReportServerWebApp' or 'ReportManager' based on the SQL Server
         version, using pipeline input from the setup configuration object.
+
+    .INPUTS
+        `System.Version`
+
+        Accepts the report server version via the pipeline.
 
     .INPUTS
         `System.Management.Automation.PSCustomObject`
@@ -38,11 +57,15 @@
 function Get-SqlDscRSWebPortalApplicationName
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the examples use pipeline input the rule cannot validate.')]
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'ByVersion', PositionalBinding = $false)]
     [OutputType([System.String])]
     param
     (
-        [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
+        [Parameter(Mandatory = $true, ParameterSetName = 'ByVersion', ValueFromPipeline = $true)]
+        [System.Version]
+        $Version,
+
+        [Parameter(Mandatory = $true, ParameterSetName = 'BySetupConfiguration', Position = 0, ValueFromPipeline = $true)]
         [System.Object]
         $SetupConfiguration
     )
@@ -51,27 +74,28 @@ function Get-SqlDscRSWebPortalApplicationName
     {
         Write-Debug -Message $script:localizedData.Get_SqlDscRSWebPortalApplicationName_GettingApplicationName
 
-        try
+        if ($PSCmdlet.ParameterSetName -eq 'BySetupConfiguration')
         {
-            $sqlVersion = $SetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.ThrowTerminatingError($_)
-        }
+            try
+            {
+                $Version = Get-SqlDscRSVersion -SetupConfiguration $SetupConfiguration -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
 
-        if (-not $sqlVersion)
-        {
-            return
+            if (-not $Version)
+            {
+                return
+            }
         }
-
-        $sqlMajorVersion = $sqlVersion.Major
 
         <#
             SQL Server Reporting Services Web Portal application name changed
             in SQL Server 2016 (version 13).
         #>
-        if ($sqlMajorVersion -ge 13)
+        if ($Version.Major -ge 13)
         {
             $reportsApplicationName = 'ReportServerWebApp'
         }

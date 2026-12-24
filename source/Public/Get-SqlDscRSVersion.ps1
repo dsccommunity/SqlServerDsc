@@ -18,7 +18,7 @@
         Return no object if the registry has no CurrentVersion value. The command
         still reports an invalid version or a registry access failure.
 
-    .PARAMETER Configuration
+    .PARAMETER SetupConfiguration
         Supply a setup configuration that includes CurrentVersion. You can
         pipe the output of `Get-SqlDscRSSetupConfiguration` to this command.
 
@@ -43,8 +43,8 @@
         Get the version by registry ID if the version is available.
 
     .EXAMPLE
-        $configuration = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion'
-        Get-SqlDscRSVersion -Configuration $configuration
+        $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion'
+        Get-SqlDscRSVersion -SetupConfiguration $setupConfiguration
 
         Use the version in the setup object without reading the registry again.
 
@@ -67,7 +67,7 @@
 function Get-SqlDscRSVersion
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the examples use pipeline input the rule cannot validate.')]
-    [CmdletBinding(DefaultParameterSetName = 'ByConfiguration', PositionalBinding = $false)]
+    [CmdletBinding(DefaultParameterSetName = 'BySetupConfiguration', PositionalBinding = $false)]
     [OutputType([System.Version])]
     param
     (
@@ -85,17 +85,17 @@ function Get-SqlDscRSVersion
         [System.Management.Automation.SwitchParameter]
         $AllowMissing,
 
-        [Parameter(Mandatory = $true, ParameterSetName = 'ByConfiguration', Position = 0, ValueFromPipeline = $true)]
+        [Parameter(Mandatory = $true, ParameterSetName = 'BySetupConfiguration', Position = 0, ValueFromPipeline = $true)]
         [System.Object]
-        $Configuration
+        $SetupConfiguration
     )
 
     process
     {
-        if ($PSCmdlet.ParameterSetName -eq 'ByConfiguration')
+        if ($PSCmdlet.ParameterSetName -eq 'BySetupConfiguration')
         {
-            $currentVersion = $Configuration.CurrentVersion
-            $targetObject = $Configuration
+            $currentVersion = $SetupConfiguration.CurrentVersion
+            $targetObject = $SetupConfiguration
         }
         else
         {
@@ -141,7 +141,7 @@ function Get-SqlDscRSVersion
         }
         catch
         {
-            if ($PSCmdlet.ParameterSetName -eq 'ByConfiguration')
+            if ($PSCmdlet.ParameterSetName -eq 'BySetupConfiguration')
             {
                 $PSCmdlet.WriteError($_)
                 return

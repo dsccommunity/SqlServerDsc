@@ -17,9 +17,9 @@ Describe 'Get-SqlDscRSLogPath' {
         }
     }
 
-    Context 'When a piped configuration lookup fails before another instance' {
+    Context 'When a lookup by setup instance name fails before another instance' {
         BeforeAll {
-            $mockConfigurations = @(
+            $mockSetupConfigurations = @(
                 [PSCustomObject] @{ InstanceName = 'First' }
                 [PSCustomObject] @{ InstanceName = 'SSRS' }
                 [PSCustomObject] @{ InstanceName = 'PBIRS' }
@@ -49,7 +49,7 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should return the first and third log paths with ErrorAction Continue' {
-            $mockResult = @($mockConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Continue' 2>&1)
+            $mockResult = @($mockSetupConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-Be 'C:\First\LogFiles'
@@ -66,7 +66,7 @@ Describe 'Get-SqlDscRSLogPath' {
             $mockResult = [System.Collections.Generic.List[object]]::new()
 
             $mockError = {
-                $mockConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Stop' |
+                $mockSetupConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Stop' |
                     ForEach-Object -Process { $mockResult.Add($_) }
             } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
@@ -82,8 +82,8 @@ Describe 'Get-SqlDscRSLogPath' {
     }
 
     Context 'When parameter validation' {
-        It 'Should have exactly two parameter sets' {
-            (Get-Command -Name 'Get-SqlDscRSLogPath').ParameterSets.Count | Should-Be 2
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'Get-SqlDscRSLogPath').ParameterSets.Count | Should-Be 3
         }
 
         It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
@@ -95,7 +95,12 @@ Describe 'Get-SqlDscRSLogPath' {
             @{
                 MockCommandName        = 'Get-SqlDscRSLogPath'
                 MockParameterSetName   = 'ByConfiguration'
-                MockExpectedParameters = '-Configuration <Object> [<CommonParameters>]'
+                MockExpectedParameters = '-Configuration <ciminstance> [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscRSLogPath'
+                MockParameterSetName   = 'BySetupConfiguration'
+                MockExpectedParameters = '-SetupConfiguration <Object> [<CommonParameters>]'
             }
         ) {
             $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -109,8 +114,8 @@ Describe 'Get-SqlDscRSLogPath' {
             $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should use ByInstanceName as the default parameter set' {
-            (Get-Command -Name 'Get-SqlDscRSLogPath').DefaultParameterSet | Should-Be 'ByInstanceName'
+        It 'Should use ByConfiguration as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSLogPath').DefaultParameterSet | Should-Be 'ByConfiguration'
         }
 
         It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
@@ -123,6 +128,11 @@ Describe 'Get-SqlDscRSLogPath' {
                 MockCommandName                = 'Get-SqlDscRSLogPath'
                 MockParameterSetName           = 'ByConfiguration'
                 MockExpectedPipelineParameters = @('Configuration')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscRSLogPath'
+                MockParameterSetName           = 'BySetupConfiguration'
+                MockExpectedPipelineParameters = @('SetupConfiguration')
             }
         ) {
             $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -225,11 +235,11 @@ Describe 'Get-SqlDscRSLogPath' {
         }
     }
 
-    Context 'When passing configuration via pipeline' {
+    Context 'When passing setup properties via the pipeline' {
         BeforeAll {
             $mockLogPath = 'C:\Program Files\SSRS\SSRS\LogFiles'
 
-            $mockConfiguration = [PSCustomObject]@{
+            $mockSetupConfiguration = [PSCustomObject]@{
                 InstanceName       = 'SSRS'
                 InstallFolder      = 'C:\Program Files\SSRS'
                 ErrorDumpDirectory = $mockLogPath
@@ -240,14 +250,14 @@ Describe 'Get-SqlDscRSLogPath' {
         }
 
         It 'Should use the supplied log path from the pipeline' {
-            $mockResult = $mockConfiguration | Get-SqlDscRSLogPath
+            $mockResult = $mockSetupConfiguration | Get-SqlDscRSLogPath
 
             $mockResult | Should-Be $mockLogPath
             Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
 
         It 'Should use a selected log path without an instance name' {
-            $mockResult = Get-SqlDscRSLogPath -Configuration ([PSCustomObject] @{ ErrorDumpDirectory = $mockLogPath })
+            $mockResult = Get-SqlDscRSLogPath -SetupConfiguration ([PSCustomObject] @{ ErrorDumpDirectory = $mockLogPath })
 
             $mockResult | Should-Be $mockLogPath
             Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration

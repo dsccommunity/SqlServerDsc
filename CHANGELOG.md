@@ -14,9 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Get-SqlDscRSVersion`
   - Use **InstanceName** or **InstanceId** to read the report server version
     from the registry. Use **AllowMissing** if the version is optional.
+  - Use **SetupConfiguration** to pass setup properties. This parameter
+    replaces **Configuration**.
 - `Get-SqlDscRSLogPath`
-  - Use the **ErrorDumpDirectory** value from a setup object without reading
-    the registry again.
+  - Use **Configuration** for a report server CIM instance. Use
+    **SetupConfiguration** to reuse **ErrorDumpDirectory** from setup.
+- `Get-SqlDscRSWebPortalApplicationName`
+  - Pass a known **Version** directly or pipe the result of
+    `Get-SqlDscRSVersion` to this command.
 - `Get-SqlDscRSSetupConfiguration`
   - Use **Property** to return one or more setup properties without reading
     unrelated settings.

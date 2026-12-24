@@ -10,8 +10,8 @@ Describe 'Get-SqlDscRSVersion' {
         It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
                 MockCommandName        = 'Get-SqlDscRSVersion'
-                MockParameterSetName   = 'ByConfiguration'
-                MockExpectedParameters = '[-Configuration] <Object> [<CommonParameters>]'
+                MockParameterSetName   = 'BySetupConfiguration'
+                MockExpectedParameters = '[-SetupConfiguration] <Object> [<CommonParameters>]'
             }
             @{
                 MockCommandName        = 'Get-SqlDscRSVersion'
@@ -35,15 +35,15 @@ Describe 'Get-SqlDscRSVersion' {
             $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should use ByConfiguration as the default parameter set' {
-            (Get-Command -Name 'Get-SqlDscRSVersion').DefaultParameterSet | Should-Be 'ByConfiguration'
+        It 'Should use BySetupConfiguration as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSVersion').DefaultParameterSet | Should-Be 'BySetupConfiguration'
         }
 
         It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
                 MockCommandName                = 'Get-SqlDscRSVersion'
-                MockParameterSetName           = 'ByConfiguration'
-                MockExpectedPipelineParameters = @('Configuration')
+                MockParameterSetName           = 'BySetupConfiguration'
+                MockExpectedPipelineParameters = @('SetupConfiguration')
             }
             @{
                 MockCommandName                = 'Get-SqlDscRSVersion'
@@ -109,10 +109,10 @@ Describe 'Get-SqlDscRSVersion' {
             }
         }
 
-        It 'Should use a supplied configuration without any lookup' {
-            $mockConfiguration = [PSCustomObject] @{ CurrentVersion = '16.0.1.0' }
+        It 'Should use a supplied setup configuration without any lookup' {
+            $mockSetupConfiguration = [PSCustomObject] @{ CurrentVersion = '16.0.1.0' }
 
-            $mockVersion = $mockConfiguration | Get-SqlDscRSVersion
+            $mockVersion = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $mockVersion | Should-Be ([System.Version] '16.0.1.0')
             Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
@@ -174,11 +174,11 @@ Describe 'Get-SqlDscRSVersion' {
 
     Context 'When getting the version successfully' {
         It 'Should return the version for SQL Server 2016 (version 13)' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = '13.0.4001.0'
             }
 
-            $result = $mockConfiguration | Get-SqlDscRSVersion
+            $result = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 13
@@ -188,11 +188,11 @@ Describe 'Get-SqlDscRSVersion' {
         }
 
         It 'Should return the version for SQL Server 2017 (version 14)' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = '14.0.600.250'
             }
 
-            $result = $mockConfiguration | Get-SqlDscRSVersion
+            $result = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 14
@@ -202,33 +202,33 @@ Describe 'Get-SqlDscRSVersion' {
         }
 
         It 'Should return the version for SQL Server 2019 (version 15)' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = '15.0.1100.0'
             }
 
-            $result = $mockConfiguration | Get-SqlDscRSVersion
+            $result = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 15
         }
 
         It 'Should return the version for SQL Server 2022 (version 16)' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = '16.0.1000.6'
             }
 
-            $result = $mockConfiguration | Get-SqlDscRSVersion
+            $result = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 16
         }
 
         It 'Should return the version for SQL Server 2014 (version 12)' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = '12.0.4100.0'
             }
 
-            $result = $mockConfiguration | Get-SqlDscRSVersion
+            $result = $mockSetupConfiguration | Get-SqlDscRSVersion
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 12
@@ -237,11 +237,11 @@ Describe 'Get-SqlDscRSVersion' {
 
     Context 'When CurrentVersion is null or empty' {
         It 'Should report a null CurrentVersion' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = $null
             }
 
-            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
+            $mockResult = @($mockSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -249,11 +249,11 @@ Describe 'Get-SqlDscRSVersion' {
         }
 
         It 'Should report an empty CurrentVersion' {
-            $mockConfiguration = @{
+            $mockSetupConfiguration = @{
                 CurrentVersion = ''
             }
 
-            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
+            $mockResult = @($mockSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -262,12 +262,12 @@ Describe 'Get-SqlDscRSVersion' {
     }
 
     Context 'When using parameter instead of pipeline input' {
-        It 'Should return the version from the Configuration parameter' {
-            $mockConfiguration = @{
+        It 'Should return the version from the SetupConfiguration parameter' {
+            $mockSetupConfiguration = @{
                 CurrentVersion = '15.0.1100.0'
             }
 
-            $result = Get-SqlDscRSVersion -Configuration $mockConfiguration
+            $result = Get-SqlDscRSVersion -SetupConfiguration $mockSetupConfiguration
 
             $result | Should-HaveType ([System.Version])
             $result.Major | Should-Be 15

@@ -27,9 +27,12 @@
         Server. This parameter is mandatory when not passing a configuration object.
 
     .PARAMETER Configuration
-        Supply a configuration from `Get-SqlDscRSConfiguration` or
-        `Get-SqlDscRSSetupConfiguration`. Include ErrorDumpDirectory to
-        use the supplied path or InstanceName to look up the path.
+        Supply the CIM instance from `Get-SqlDscRSConfiguration`. The command
+        uses InstanceName to look up the log folder.
+
+    .PARAMETER SetupConfiguration
+        Supply a setup object from `Get-SqlDscRSSetupConfiguration`. Include
+        ErrorDumpDirectory to reuse the path or InstanceName to look it up.
 
     .EXAMPLE
         Get-SqlDscRSLogPath -InstanceName 'SSRS'
@@ -64,6 +67,12 @@
         Gets the most recent web service log file and displays the last 100 lines.
 
     .EXAMPLE
+        $setup = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'ErrorDumpDirectory'
+        Get-SqlDscRSLogPath -SetupConfiguration $setup
+
+        Get the log folder from the supplied setup properties.
+
+    .EXAMPLE
         Get-SqlDscRSSetupConfiguration -Property 'ErrorDumpDirectory' | Get-SqlDscRSLogPath
 
         Get the log folders for all instances with one setup query.
@@ -87,7 +96,7 @@
 function Get-SqlDscRSLogPath
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the examples use pipeline input the rule cannot validate.')]
-    [CmdletBinding(DefaultParameterSetName = 'ByInstanceName')]
+    [CmdletBinding(DefaultParameterSetName = 'ByConfiguration')]
     [OutputType([System.String])]
     param
     (
@@ -96,31 +105,36 @@ function Get-SqlDscRSLogPath
         $InstanceName,
 
         [Parameter(Mandatory = $true, ValueFromPipeline = $true, ParameterSetName = 'ByConfiguration')]
+        [Microsoft.Management.Infrastructure.CimInstance]
+        $Configuration,
+
+        [Parameter(Mandatory = $true, ValueFromPipeline = $true, ParameterSetName = 'BySetupConfiguration')]
         [System.Object]
-        $Configuration
+        $SetupConfiguration
     )
 
     process
     {
-        $setupConfiguration = $null
-
         if ($PSCmdlet.ParameterSetName -eq 'ByConfiguration')
         {
             $InstanceName = $Configuration.InstanceName
-
-            if ($Configuration.PSObject.Properties['ErrorDumpDirectory'])
-            {
-                $setupConfiguration = $Configuration
-            }
+        }
+        elseif ($PSCmdlet.ParameterSetName -eq 'BySetupConfiguration')
+        {
+            $InstanceName = $SetupConfiguration.InstanceName
         }
 
-        if ($null -eq $setupConfiguration)
+        if ($PSCmdlet.ParameterSetName -eq 'BySetupConfiguration' -and $SetupConfiguration.PSObject.Properties['ErrorDumpDirectory'])
+        {
+            $logPath = $SetupConfiguration.ErrorDumpDirectory
+        }
+        else
         {
             Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_GettingPath -f $InstanceName)
 
             try
             {
-                $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'ErrorDumpDirectory' -ErrorAction 'Stop'
+                $settings = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'ErrorDumpDirectory' -ErrorAction 'Stop'
             }
             catch
             {
@@ -128,7 +142,7 @@ function Get-SqlDscRSLogPath
                 return
             }
 
-            if (-not $setupConfiguration)
+            if (-not $settings)
             {
                 $errorMessage = $script:localizedData.Get_SqlDscRSLogPath_InstanceNotFound -f $InstanceName
 
@@ -139,9 +153,11 @@ function Get-SqlDscRSLogPath
                 $PSCmdlet.WriteError($errorRecord)
                 return
             }
+
+            $logPath = $settings.ErrorDumpDirectory
         }
 
-        if ([System.String]::IsNullOrWhiteSpace($setupConfiguration.ErrorDumpDirectory))
+        if ([System.String]::IsNullOrWhiteSpace($logPath))
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSLogPath_LogPathNotFound -f $InstanceName
 
@@ -153,8 +169,8 @@ function Get-SqlDscRSLogPath
             return
         }
 
-        Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_FoundPath -f $setupConfiguration.ErrorDumpDirectory)
+        Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_FoundPath -f $logPath)
 
-        return $setupConfiguration.ErrorDumpDirectory
+        return $logPath
     }
 }

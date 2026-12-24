@@ -75,29 +75,22 @@ function Get-TargetResource
 
     try
     {
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
+        $sqlVersion = Get-SqlDscRSVersion -InstanceName $InstanceName -AllowMissing -ErrorAction 'Stop'
     }
     catch
     {
         New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
     }
 
-    if ($null -eq $rsSetupConfiguration)
+    if ($null -eq $sqlVersion)
     {
         # Another resource can install the instance before Set-TargetResource runs.
-        Write-Verbose -Message ($script:localizedData.ReportingServicesNotFound -f $InstanceName)
-        return $getTargetResourceResult
-    }
-
-    if ($null -eq $rsSetupConfiguration.CurrentVersion)
-    {
         Write-Verbose -Message ($script:localizedData.ReportingServicesVersionNotFound -f $InstanceName)
         return $getTargetResourceResult
     }
 
     try
     {
-        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
         $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -Version $sqlVersion.Major -ErrorAction 'Stop'
     }
     catch
@@ -145,7 +138,7 @@ function Get-TargetResource
 
             try
             {
-                $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'Stop'
+                $reportsApplicationName = Get-SqlDscRSWebPortalApplicationName -Version $sqlVersion -ErrorAction 'Stop'
             }
             catch
             {
@@ -342,21 +335,20 @@ function Set-TargetResource
 
     try
     {
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
+        $sqlVersion = Get-SqlDscRSVersion -InstanceName $InstanceName -ErrorAction 'Stop'
     }
     catch
     {
         New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
     }
 
-    if ($null -eq $rsSetupConfiguration)
+    if ($null -eq $sqlVersion)
     {
         New-ObjectNotFoundException -Message ($script:localizedData.ReportingServicesNotFound -f $InstanceName)
     }
 
     try
     {
-        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
         $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -Version $sqlVersion.Major -ErrorAction 'Stop'
     }
     catch
@@ -368,7 +360,7 @@ function Set-TargetResource
     {
         try
         {
-            $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'Stop'
+            $reportsApplicationName = Get-SqlDscRSWebPortalApplicationName -Version $sqlVersion -ErrorAction 'Stop'
         }
         catch
         {
@@ -1034,14 +1026,14 @@ function Test-TargetResource
         # An installed instance still needs catalog checks before initialization.
         try
         {
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
+            $sqlVersion = Get-SqlDscRSVersion -InstanceName $InstanceName -AllowMissing -ErrorAction 'Stop'
         }
         catch
         {
             New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
         }
 
-        if ($null -eq $rsSetupConfiguration -or $null -eq $rsSetupConfiguration.CurrentVersion)
+        if ($null -eq $sqlVersion)
         {
             return $false
         }
@@ -1058,15 +1050,6 @@ function Test-TargetResource
     }
     elseif (-not $PSBoundParameters.ContainsKey('DatabaseName'))
     {
-        try
-        {
-            $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
-        }
-        catch
-        {
-            New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
-        }
-
         $reportingServicesDatabaseName = if ($sqlVersion.Major -ge 14 -or $InstanceName -ieq 'MSSQLSERVER')
         {
             'ReportServer'

@@ -87,7 +87,7 @@ function Get-SqlDscRSUrl
 
         try
         {
-            $version = Get-SqlDscRSVersion -Configuration $SetupConfiguration -ErrorAction 'Stop'
+            $version = Get-SqlDscRSVersion -SetupConfiguration $SetupConfiguration -ErrorAction 'Stop'
         }
         catch
         {
