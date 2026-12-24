@@ -57,6 +57,10 @@ record. To verify output before termination, collect it inside the block.
 ## Acceptance criteria
 
 1. Read the requirement and identify each decision the code must make.
+1. For a DSC resource, read the implementation instructions for its
+   resource type. Define the expected behavior of Get, Test, and Set
+   independently. For each prerequisite, cover confirmed absence, a
+   failed read, and the case where another resource creates it before Set.
 1. For each outcome, state the condition, expected result, and operations
    the code must perform or skip. Leave test tools and helpers to the
    test author.
