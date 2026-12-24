@@ -67,6 +67,21 @@ ConvertFrom-StringData @'
     ## Class DatabasePermission
     InvalidTypeForCompare = Invalid type in comparison. Expected type [{0}], but the type was [{1}]. (DP0001)
 
+    ## Server audit specifications
+    New_SqlDscAuditSpecification_ShouldProcessDescription = Create server audit specification '{0}' on '{1}'. (NSDAS0001)
+    New_SqlDscAuditSpecification_ShouldProcessConfirmation = Create server audit specification '{0}'? (NSDAS0002)
+    New_SqlDscAuditSpecification_ShouldProcessCaption = Create server audit specification (NSDAS0003)
+    New_SqlDscAuditSpecification_Conflict = Specification '{0}' already exists or audit '{1}' already has a server audit specification. (NSDAS0004)
+    Set_SqlDscAuditSpecification_ShouldProcessDescription = Update server audit specification '{0}' on '{1}'. (SSDAS0001)
+    Set_SqlDscAuditSpecification_ShouldProcessConfirmation = Update server audit specification '{0}'? (SSDAS0002)
+    Set_SqlDscAuditSpecification_ShouldProcessCaption = Update server audit specification (SSDAS0003)
+    Remove_SqlDscAuditSpecification_ShouldProcessDescription = Remove server audit specification '{0}' on '{1}'. (RSDAS0001)
+    Remove_SqlDscAuditSpecification_ShouldProcessConfirmation = Remove server audit specification '{0}'? (RSDAS0002)
+    Remove_SqlDscAuditSpecification_ShouldProcessCaption = Remove server audit specification (RSDAS0003)
+    Set_SqlDscAuditSpecification_Missing = Server audit specification '{0}' does not exist. (SSDAS0004)
+    Set_SqlDscAuditSpecification_InUse = Audit '{0}' already has a server audit specification. (SSDAS0005)
+    Set_SqlDscAuditSpecification_Overlap = Specify each group in either ActionGroupsInclude or ActionGroupsExclude. (SSDAS0006)
+
     ## New-SqlDscAudit, Set-SqlDscAudit
     Audit_PathParameterValueInvalid = The path '{0}' does not exist. Audit file can only be created in a path that already exist and where the SQL Server instance has permission to write.
 

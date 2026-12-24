@@ -1,0 +1,113 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
+param ()
+
+Describe 'Remove-SqlDscAuditSpecification' -Tag 'Public' {
+    BeforeDiscovery {
+        $mockSets = @(
+            @{
+                MockCommandName                = 'Remove-SqlDscAuditSpecification'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedParameters         = '[-ServerObject] <Server> [-Name] <string> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        )
+    }
+
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Remove-SqlDscAuditSpecification').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach $mockSets {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach $mockSets {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Remove-SqlDscAuditSpecification').OutputType | Select-Object -ExpandProperty Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @() -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscAuditSpecification').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    BeforeEach {
+        $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Finance')
+        $mockItem = [Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($mockServer, 'Logins')
+        $mockItem.Enabled = $true
+        $mockItem.AuditName = 'History'
+        $mockItem.Guid = [System.Guid]::NewGuid()
+        $mockItem.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('FailedLoginGroup'))
+        $mockServer.ServerAuditSpecifications.Add($mockItem)
+    }
+
+    Context 'When the specification is enabled' {
+        It 'Should disable and drop it' {
+            $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force
+
+            $mockItem.DisableCount | Should-Be 1
+            $mockItem.DropCount | Should-Be 1
+        }
+
+        It 'Should skip both operations with WhatIf' {
+            $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -WhatIf
+
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.DropCount | Should-Be 0
+        }
+    }
+
+    Context 'When the specification is disabled' {
+        It 'Should drop it directly' {
+            $mockItem.Enabled = $false
+
+            $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force
+
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.DropCount | Should-Be 1
+        }
+    }
+
+    Context 'When the name is missing' {
+        It 'Should leave other specifications unchanged' {
+            $mockServer | Remove-SqlDscAuditSpecification -Name 'Missing' -Force
+
+            $mockItem.DropCount | Should-Be 0
+        }
+    }
+
+    Context 'When a drop fails' {
+        It 'Should restore event collection and propagate the failure' {
+            $mockItem.MockDropException = 'Drop failed'
+
+            $null = { $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*Drop failed*'
+
+            $mockItem.EnableCount | Should-Be 1
+        }
+    }
+}

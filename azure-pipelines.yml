@@ -430,6 +430,11 @@ stages:
                   'tests/Integration/Commands/Get-SqlDscAgentAlert.Integration.Tests.ps1'
                   'tests/Integration/Commands/New-SqlDscAgentAlert.Integration.Tests.ps1'
                   'tests/Integration/Commands/New-SqlDscAudit.Integration.Tests.ps1'
+                  'tests/Integration/Commands/New-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Get-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Test-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Set-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Remove-SqlDscAuditSpecification.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscAgentAlert.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscAgentAlertProperty.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscIsAgentAlert.Integration.Tests.ps1'
@@ -943,6 +948,7 @@ stages:
                   'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlReplication.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlAudit.Integration.Tests.ps1'
+                  'tests/Integration/Resources/DSC_SqlAuditSpecification.Integration.Tests.ps1'
                   # Group 4
                   'tests/Integration/Resources/DSC_SqlScript.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlDatabasePermission.Integration.Tests.ps1'
@@ -1041,6 +1047,7 @@ stages:
                   'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlReplication.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlAudit.Integration.Tests.ps1'
+                  'tests/Integration/Resources/DSC_SqlAuditSpecification.Integration.Tests.ps1'
                   # Group 4
                   'tests/Integration/Resources/DSC_SqlScript.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSC_SqlDatabasePermission.Integration.Tests.ps1'
@@ -1364,6 +1371,7 @@ stages:
                   'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
                   # Group 2
                   'tests/Integration/Resources/DSCv3_SqlDatabase.Integration.Tests.ps1'
+                  'tests/Integration/Resources/DSCv3_SqlAuditSpecification.Integration.Tests.ps1'
               )
             name: test
             displayName: 'Run DSCv3 SQL Server Integration Test'

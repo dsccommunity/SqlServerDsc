@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlAuditSpecification_
+  - Create, update or remove a server audit specification. Use **ActionGroups**
+    for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
+    to change selected groups.
+  - Use `Get-SqlDscAuditSpecification`, `Test-SqlDscAuditSpecification`,
+    `New-SqlDscAuditSpecification`, `Set-SqlDscAuditSpecification` and
+    `Remove-SqlDscAuditSpecification` to manage specifications from PowerShell.
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.

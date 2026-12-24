@@ -1,0 +1,273 @@
+<#
+    .SYNOPSIS
+        Update a server audit specification.
+
+    .DESCRIPTION
+        Change the audit, action groups or enabled state of an existing
+        specification. During a change to the audit or groups, event
+        collection stops temporarily. If a change fails, the command
+        tries to restore the previous enabled state.
+
+    .PARAMETER ServerObject
+        Supply the connection from `Connect-SqlDscDatabaseEngine`.
+
+    .PARAMETER Name
+        Specify the name of the server audit specification.
+
+    .PARAMETER AuditName
+        Specify another available server audit. Omit this parameter to keep the current audit.
+
+    .PARAMETER ActionGroups
+        Specify the complete list of SMO action group names, such as FailedLoginGroup.
+        An empty list removes all groups. Omit this parameter to keep
+        current groups or use ActionGroupsInclude and ActionGroupsExclude.
+
+    .PARAMETER ActionGroupsInclude
+        Add the specified groups. Do not use ActionGroups or specify the
+        same group in ActionGroupsExclude.
+
+    .PARAMETER ActionGroupsExclude
+        Remove the specified groups. Do not use ActionGroups or specify
+        the same group in ActionGroupsInclude.
+
+    .PARAMETER Enabled
+        Enable or disable the specification. Omit this parameter to keep its current state.
+
+    .PARAMETER Force
+        Suppress confirmation prompts. This switch does not replace an object.
+
+    .INPUTS
+        `Microsoft.SqlServer.Management.Smo.Server`
+
+        Pipe one or more SQL Server connections to this command.
+
+    .OUTPUTS
+        None.
+
+    .EXAMPLE
+        $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -Enabled $false
+
+        Stop event collection for this specification.
+
+    .EXAMPLE
+        $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -ActionGroups FailedLoginGroup, SuccessfulLoginGroup
+
+        Replace the action groups and keep the current enabled state.
+
+    .EXAMPLE
+        $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -AuditName 'Security' -Enabled $true -Force
+
+        Move Logins to Security and enable it.
+
+    .EXAMPLE
+        $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -ActionGroupsInclude FailedLoginGroup -ActionGroupsExclude SuccessfulLoginGroup
+
+        Change login auditing and keep all other groups.
+#>
+function Set-SqlDscAuditSpecification
+{
+    [CmdletBinding(DefaultParameterSetName = 'Exact', SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
+        [Microsoft.SqlServer.Management.Smo.Server]
+        $ServerObject,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [System.String]
+        $Name,
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [System.String]
+        $AuditName,
+
+        [Parameter(ParameterSetName = 'Exact')]
+        [AllowEmptyCollection()]
+        [ValidateNotNull()]
+        [ValidateScript({
+            $_ -like '*Group' -and $_ -in [System.Enum]::GetNames([Microsoft.SqlServer.Management.Smo.AuditActionType])
+        })]
+        [System.String[]]
+        $ActionGroups,
+
+        [Parameter(ParameterSetName = 'Partial')]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({
+            $_ -like '*Group' -and $_ -in [System.Enum]::GetNames([Microsoft.SqlServer.Management.Smo.AuditActionType])
+        })]
+        [System.String[]]
+        $ActionGroupsInclude,
+
+        [Parameter(ParameterSetName = 'Partial')]
+        [ValidateNotNullOrEmpty()]
+        [ValidateScript({
+            $_ -like '*Group' -and $_ -in [System.Enum]::GetNames([Microsoft.SqlServer.Management.Smo.AuditActionType])
+        })]
+        [System.String[]]
+        $ActionGroupsExclude,
+
+        [Parameter()]
+        [System.Boolean]
+        $Enabled,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $Force
+    )
+
+    process
+    {
+        if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
+        {
+            $ConfirmPreference = 'None'
+        }
+
+        try
+        {
+            $specification = Get-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+
+            if ($null -eq $specification)
+            {
+                $errorParameters = @{
+                    Exception     = New-Exception -Message ($script:localizedData.Set_SqlDscAuditSpecification_Missing -f $Name)
+                    ErrorId       = 'SSDAS0004'
+                    ErrorCategory = 'ObjectNotFound'
+                    TargetObject  = $Name
+                }
+
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                return
+            }
+
+            $changeAudit = $false
+
+            if ($PSBoundParameters.ContainsKey('AuditName'))
+            {
+                $audit = Get-SqlDscAudit -ServerObject $ServerObject -Name $AuditName -Refresh -ErrorAction 'Stop'
+                $changeAudit = $specification.Guid -ne $audit.Guid
+
+                if ($changeAudit -and $ServerObject.ServerAuditSpecifications.Guid -contains $audit.Guid)
+                {
+                    $message = $script:localizedData.Set_SqlDscAuditSpecification_InUse -f $AuditName
+                    $errorParameters = @{
+                        Exception     = New-Exception -Message $message
+                        ErrorId       = 'SSDAS0005'
+                        ErrorCategory = 'ResourceExists'
+                        TargetObject  = $AuditName
+                    }
+
+                    $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                    return
+                }
+            }
+
+            $additions = @()
+            $removals = @()
+
+            if ($PSBoundParameters.ContainsKey('ActionGroups') -or $PSCmdlet.ParameterSetName -eq 'Partial')
+            {
+                $details = @($specification.EnumAuditSpecificationDetails())
+                $currentGroups = $specification.ActionGroups
+
+                if ($PSCmdlet.ParameterSetName -eq 'Partial')
+                {
+                    if ($ActionGroupsInclude | Where-Object -FilterScript { $_ -in $ActionGroupsExclude })
+                    {
+                        $errorParameters = @{
+                            Exception     = New-Exception -Message $script:localizedData.Set_SqlDscAuditSpecification_Overlap
+                            ErrorId       = 'SSDAS0006'
+                            ErrorCategory = 'InvalidArgument'
+                            TargetObject  = $ActionGroupsInclude
+                        }
+
+                        $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                        return
+                    }
+
+                    $requestedGroups = $ActionGroupsInclude
+                    $removals = $details.Where({ $_.Action.ToString() -in $ActionGroupsExclude })
+                }
+                else
+                {
+                    $requestedGroups = $ActionGroups
+                    $removals = $details.Where({ $_.Action.ToString() -notin $ActionGroups })
+                }
+
+                $additions = @($requestedGroups | Sort-Object -Unique).Where({ $_ -notin $currentGroups })
+            }
+
+            $wasEnabled = $specification.Enabled
+            $enableAfterChange = $wasEnabled
+
+            if ($PSBoundParameters.ContainsKey('Enabled'))
+            {
+                $enableAfterChange = $Enabled
+            }
+
+            $changeDefinition = $changeAudit -or $additions.Count -gt 0 -or $removals.Count -gt 0
+
+            if (-not $changeDefinition -and $wasEnabled -eq $enableAfterChange)
+            {
+                return
+            }
+
+            $descriptionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
+            $confirmationMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
+            $captionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessCaption
+
+            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+            {
+                if ($wasEnabled)
+                {
+                    $specification.Disable()
+                }
+
+                $completed = $false
+
+                try
+                {
+                    if ($changeAudit)
+                    {
+                        $specification.AuditName = $audit.Name
+                        $specification.Alter()
+                    }
+
+                    # Add first so that a replacement never removes the last group.
+                    foreach ($group in $additions)
+                    {
+                        $detail = [Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new(
+                            [Microsoft.SqlServer.Management.Smo.AuditActionType] $group
+                        )
+
+                        $specification.AddAuditSpecificationDetail($detail)
+                    }
+
+                    foreach ($detail in $removals)
+                    {
+                        $specification.RemoveAuditSpecificationDetail($detail)
+                    }
+
+                    $completed = $true
+                }
+                finally
+                {
+                    if (($completed -and $enableAfterChange) -or (-not $completed -and $wasEnabled))
+                    {
+                        $specification.Enable()
+                    }
+                }
+            }
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+        }
+    }
+}

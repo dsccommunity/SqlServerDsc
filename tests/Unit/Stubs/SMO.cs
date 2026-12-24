@@ -486,6 +486,7 @@ namespace Microsoft.SqlServer.Management.Smo
     //  DSC_SqlLogin
     public class Server
     {
+        public ServerAuditSpecificationCollection ServerAuditSpecifications = new ServerAuditSpecificationCollection();
         public AvailabilityGroupCollection AvailabilityGroups = new AvailabilityGroupCollection();
         public Microsoft.SqlServer.Management.Common.ServerConnection ConnectionContext;
         public string ComputerNamePhysicalNetBIOS;
@@ -1781,6 +1782,103 @@ namespace Microsoft.SqlServer.Management.Smo
 
                 return null;
             }
+        }
+    }
+
+    public enum AuditActionType
+    {
+        AuditChangeGroup,
+        BackupRestoreGroup,
+        FailedLoginGroup,
+        SuccessfulLoginGroup,
+        Select
+    }
+
+    public struct AuditSpecificationDetail
+    {
+        public AuditActionType Action { get; private set; }
+
+        public AuditSpecificationDetail(AuditActionType action) : this()
+        {
+            Action = action;
+        }
+    }
+
+    public class ServerAuditSpecificationCollection : List<ServerAuditSpecification>
+    {
+        public StringComparer NameComparer = StringComparer.Ordinal;
+        public Exception MockRefreshException;
+        public int RefreshCount;
+
+        public ServerAuditSpecification this[string name]
+        {
+            get { return this.FirstOrDefault(item => NameComparer.Equals(item.Name, name)); }
+        }
+
+        public void Refresh()
+        {
+            RefreshCount++;
+            if (MockRefreshException != null) { throw MockRefreshException; }
+        }
+    }
+
+    public class ServerAuditSpecification
+    {
+        public Server Parent;
+        public string Name;
+        public string AuditName;
+        public Guid Guid;
+        public bool Enabled;
+        public int CreateCount, AlterCount, AddCount, RemoveCount, EnableCount, DisableCount, DropCount, RefreshCount;
+        public Exception MockReadException, MockAlterException, MockDropException;
+        public List<AuditSpecificationDetail> Details = new List<AuditSpecificationDetail>();
+
+        public ServerAuditSpecification(Server server, string name)
+        {
+            Parent = server;
+            Name = name;
+        }
+
+        public void Refresh() { RefreshCount++; }
+
+        public ICollection<AuditSpecificationDetail> EnumAuditSpecificationDetails()
+        {
+            if (MockReadException != null) { throw MockReadException; }
+            return Details;
+        }
+
+        public void AddAuditSpecificationDetail(AuditSpecificationDetail detail)
+        {
+            AddCount++;
+            Details.Add(detail);
+        }
+
+        public void RemoveAuditSpecificationDetail(AuditSpecificationDetail detail)
+        {
+            RemoveCount++;
+            Details.Remove(detail);
+        }
+
+        public void Create()
+        {
+            CreateCount++;
+            Parent.ServerAuditSpecifications.Add(this);
+        }
+
+        public void Alter()
+        {
+            AlterCount++;
+            if (MockAlterException != null) { throw MockAlterException; }
+        }
+
+        public void Enable() { EnableCount++; Enabled = true; }
+        public void Disable() { DisableCount++; Enabled = false; }
+
+        public void Drop()
+        {
+            DropCount++;
+            if (MockDropException != null) { throw MockDropException; }
+            Parent.ServerAuditSpecifications.Remove(this);
         }
     }
 
