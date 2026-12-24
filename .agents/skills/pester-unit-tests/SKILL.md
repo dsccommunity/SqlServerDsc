@@ -1,11 +1,36 @@
 ---
 name: pester-unit-tests
 description: >-
-  Review or fix Pester unit test style, write tests, add cases, or change
+  Write or review acceptance criteria for Pester unit tests, review test
+  coverage and assertions, write or update tests, fix style, or change
   shared setup in Pester.BeforeContainer.ps1.
 ---
 
 # Pester unit tests
+
+## Unit test scope
+
+Cover each distinct code path. For each test and assertion, ask which
+defect in the code under test would go undetected without it. Keep checks
+that verify a required return value, error, or side effect. Omit redundant
+checks and checks that exercise only _PowerShell_, _Pester_, or a dependency.
+
+For example, after an error the command may need to process the next input.
+Check that decision. Skip checks that only confirm that _PowerShell_ runs
+the caller's next statement.
+
+Use unit tests to verify which operations the code requests or skips.
+Use integration tests to verify actual changes to external systems.
+
+## Acceptance criteria
+
+1. Read the requirement and identify each decision the code must make.
+1. For each outcome, state the condition, expected result, and operations
+   the code must perform or skip. Leave test tools and helpers to the
+   test author.
+   For example, “If validation fails, report the error and skip the write.”
+
+For a criteria-only task, stop here. The remaining steps apply to test files.
 
 ## Select safe tests before each run
 
@@ -69,12 +94,15 @@ Choose the block according to when the step runs.
 Keep file-specific data, mocks, and cleanup in the test file. For example,
 each MOF resource test imports its own resource and sets its module defaults.
 
-## Review style without editing
+## Review tests without editing
 
-For a style check or review, leave files and the Git index unchanged.
-Run the [static checks](#static-checks) first. Use the reported lines to
-inspect the relevant blocks and the rules that need judgment. Check the
-diff for changes to what passes. Report these separately from style issues.
+Leave files and the Git index unchanged. Run the [static checks](#static-checks)
+first. Inspect the reported lines and the rules that need judgment.
+
+Compare the code paths with the cases and apply the
+[unit test scope](#unit-test-scope) to assertions, including those in helpers.
+Report missing cases and unnecessary checks separately from style issues.
+For a style change, also report any change to what passes.
 
 Give the rule, line numbers, and recommended correction for each confirmed
 issue. Group repeated findings. State which checks ran and which you
@@ -103,17 +131,22 @@ $report.Summary | Format-List
 
 ## Write new tests or add cases
 
-1. Read the code under test and the existing cases. Identify the behavior
-   to cover and what would fail if the implementation were wrong.
+1. Compare the code under test and the existing cases with the requirements.
+   If the expected behavior is unclear, review the
+   [acceptance criteria](#acceptance-criteria) first.
 1. Choose inputs and expected results for each missing scenario. Include
    failure and no-op paths where relevant. Identify dependencies to isolate
    and the module that resolves each dependency.
 1. Apply the documented rules for setup, test structure, mocks, assertions,
    and cleanup. Check existing setup against those rules before reusing it.
    Keep unrelated cases intact.
-1. Check that the assertions distinguish success from the defect. For
-   example, if a failed check must prevent a write, verify that the write
-   never occurred. A final state alone may hide an unintended write.
+1. Invoke the command directly when you expect success. Before adding a
+   helper to verify behavior, try a direct call with existing mocks or
+   stubs. Keep the direct test if it detects the defect.
+1. Check arguments and call counts when they affect the required behavior.
+   Use _Pester_ mocks to verify command calls. Use a counter on a stub
+   object to count method calls in each test. For example, if validation
+   fails, check the error and verify that the `Save()` call count is `0`.
 
 ## Bring existing tests up to repository style
 

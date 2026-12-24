@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Updated the `pester-unit-tests` skill to cover acceptance criteria and
+    test reviews. Clarified which checks belong in unit and integration tests.
   - Added regression tests that check which operations run after an error,
     which objects the commands return, and how they handle later inputs.
     CI runs the unit tests on both _Windows PowerShell_ 5.1 and _PowerShell_ 7.
