@@ -5,7 +5,8 @@
     .DESCRIPTION
         Parses the file without running it. Checks block names, mock placement,
         call counts, calls outside It, and strict mode in module scope. Flags
-        uncaptured Should-Throw output and literal exception messages.
+        manual error handling in It blocks, uncaptured Should-Throw output,
+        and literal exception messages.
 
     .PARAMETER Path
         Specifies the path to one PowerShell test file.
@@ -646,6 +647,96 @@ $findings = foreach ($command in $commands)
     }
 }
 
+$catchClauses = $tree.FindAll({ $args[0] -is [CatchClauseAst] }, $true)
+$catchFindings = foreach ($clause in $catchClauses)
+{
+    # Follow the test body through InModuleScope. Stop at a mock, a stub,
+    # or another script block that defines separate behavior.
+    $insideTest = $false
+
+    for ($parent = $clause.Parent; $null -ne $parent; $parent = $parent.Parent)
+    {
+        if ($parent -is [FunctionDefinitionAst])
+        {
+            break
+        }
+
+        if ($parent -isnot [ScriptBlockExpressionAst])
+        {
+            continue
+        }
+
+        $owner = $parent.Parent
+
+        if ($owner -isnot [CommandAst])
+        {
+            break
+        }
+
+        $blockName = $owner.GetCommandName() -replace '^.*\\', ''
+
+        if ($blockName -eq 'It')
+        {
+            $insideTest = $true
+            break
+        }
+
+        if ($blockName -notin @('InModuleScope', 'ForEach-Object'))
+        {
+            break
+        }
+    }
+
+    if (-not $insideTest)
+    {
+        continue
+    }
+
+    $statements = $clause.Body.Statements
+    $simpleCatch = $statements.Count -eq 0
+
+    if ($statements.Count -eq 1)
+    {
+        # Normalize $mockError = $_, return $_, and implicit output of $_.
+        $value = $statements[0]
+
+        if ($value -is [AssignmentStatementAst] -and $value.Operator -eq [TokenKind]::Equals -and
+            $value.Left -is [VariableExpressionAst])
+        {
+            $value = $value.Right
+        }
+        elseif ($value -is [ReturnStatementAst])
+        {
+            $value = $value.Pipeline
+        }
+
+        if ($value -is [PipelineAst] -and $value.PipelineElements.Count -eq 1)
+        {
+            $value = $value.PipelineElements[0]
+        }
+
+        $simpleCatch = $value -is [CommandExpressionAst] -and $value.Redirections.Count -eq 0 -and
+            $value.Expression -is [VariableExpressionAst] -and $value.Expression.VariablePath.UserPath -in @('_', 'PSItem')
+    }
+
+    $severity = 'Review'
+    $message = 'Check whether Should-Throw and its returned error record cover the same behavior.'
+
+    if ($simpleCatch)
+    {
+        $severity = 'Violation'
+        $message = 'Use Should-Throw for an expected terminating error. Call the command directly if you expect success.'
+    }
+
+    [PSCustomObject] @{
+        Line     = $clause.Extent.StartLineNumber
+        Rule     = 'ManualErrorHandling'
+        Severity = $severity
+        Review   = $message
+    }
+}
+
+$findings = @($findings) + @($catchFindings)
 $groups = $findings | Group-Object -Property Severity, Rule
 $summary = foreach ($group in $groups)
 {

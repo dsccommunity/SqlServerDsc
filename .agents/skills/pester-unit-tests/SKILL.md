@@ -22,6 +22,35 @@ the caller's next statement.
 Use unit tests to verify which operations the code requests or skips.
 Use integration tests to verify actual changes to external systems.
 
+## Prefer built-in Pester commands
+
+Choose the simplest built-in _Pester_ command that detects the defect.
+Add custom logic only for behavior that the command cannot verify.
+
+- If you expect success, call the command directly.
+- For mocked commands, use `Should-Invoke` or `Should-NotInvoke`.
+  For .NET methods, use a counter on each stub object.
+
+### Error handling
+
+Choose the assertion by what the command must do after an error.
+
+- **Stop by default.** Use `Should-Throw -AllowNonTerminatingError`.
+  This lets the script block continue past non-terminating errors.
+  Only a terminating error satisfies the assertion.
+- **Stop at the caller's request.** Pass **-ErrorAction** `Stop` to the
+  command and use `Should-Throw`. Verify that it skips later inputs.
+- **Continue after reporting an error.** Capture errors and output together
+  with `$mockResult = @(Get-Example 2>&1)`. When order matters, check the
+  count and each record in sequence. For example, if the second of three
+  inputs fails, check the first result, the error, and the third result.
+  Use `Should-HaveType ([System.Management.Automation.ErrorRecord])` and
+  check the expected error details.
+
+Assign the result of `Should-Throw` to `$null` unless you need the error
+record. If _PowerShell_ wraps the exception, inspect the cause on that
+record. To verify output before termination, collect it inside the block.
+
 ## Acceptance criteria
 
 1. Read the requirement and identify each decision the code must make.
@@ -134,6 +163,10 @@ Compare the code paths with the cases and apply the
 Report missing cases and unnecessary checks separately from style issues.
 For a style change, also report any change to what passes.
 
+For each custom assertion, helper, counter, or error handler, identify
+what a [built-in Pester command](#prefer-built-in-pester-commands) would
+miss. Recommend the built-in command if it detects the same defects.
+
 Apply the [test readability](#test-readability) guidance to repeated code.
 Accept duplication that keeps scenarios self-contained. Recommend a helper
 only if you can explain what it makes easier to read or maintain.
@@ -160,6 +193,8 @@ $report.Summary | Format-List
   item before calling it a violation. For `LocalizedMessage`, compare
   literal `Should-Throw` expectations with the resource strings and mock
   inputs. Trace computed messages and assertions on caught errors manually.
+- For `ManualErrorHandling`, check what the `catch` block does. Preserve
+  checks on earlier output and on operations the command must skip.
 - Inspect dynamic calls, splats, class methods, scenario boundaries, and
   setup and cleanup that the static checks cannot verify.
 
@@ -174,13 +209,11 @@ $report.Summary | Format-List
 1. Apply the documented rules for setup, test structure, mocks, assertions,
    and cleanup. Check existing setup against those rules before reusing it.
    Keep unrelated cases intact.
-1. Invoke the command directly when you expect success. Before adding a
-   helper to verify behavior, try a direct call with existing mocks or
-   stubs. Keep the direct test if it detects the defect.
+1. Try [built-in Pester commands](#prefer-built-in-pester-commands) with
+   the existing mocks or stubs before you write a helper.
 1. Check arguments and call counts when they affect the required behavior.
-   Use _Pester_ mocks to verify command calls. Use a counter on a stub
-   object to count method calls in each test. For example, if validation
-   fails, check the error and verify that the `Save()` call count is `0`.
+   For example, if validation fails, check the error and verify that
+   the `Save()` call count is `0`.
 
 ## Bring existing tests up to repository style
 
