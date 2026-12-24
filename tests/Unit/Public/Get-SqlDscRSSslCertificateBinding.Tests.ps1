@@ -2,14 +2,19 @@
 param ()
 
 Describe 'Get-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails for the first configuration' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance' }
+            )
 
             Mock -CommandName Invoke-RsCimMethod -MockWith {
                 return @{
                     Application     = @('ReportServerWebService')
-                    CertificateHash = @('AABBCCDD')
+                    CertificateHash = @($CimInstance.InstanceName)
                     IPAddress       = @('0.0.0.0')
                     Port            = @(443)
                 }
@@ -18,39 +23,57 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
 
         BeforeEach {
             $mockLookupState = @{ Count = 0 }
+
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
+            }
         }
 
-        It 'Should report the language error and process the next configuration' {
-            $records = @($mockConfigurations | Get-SqlDscRSSslCertificateBinding -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Get-SqlDscRSSslCertificateBinding 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-BeSame $mockFailure
-            $result.Count | Should-Be 1
-            $result[0].Lcid | Should-Be 1053
+            $mockResult.Count | Should-Be 3
+            $mockResult[0].CertificateHash | Should-Be 'FirstInstance'
+            $mockResult[0].Lcid | Should-Be 1053
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2].CertificateHash | Should-Be 'NextInstance'
+            $mockResult[2].Lcid | Should-Be 1053
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
-            $caughtError = $null
-            $guardedOutput = @()
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = $mockConfigurations |
-                    Get-SqlDscRSSslCertificateBinding -ErrorAction 'Stop' -OutVariable guardedOutput
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockConfigurations | Get-SqlDscRSSslCertificateBinding -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $caughtError.Exception | Should-BeSame $mockFailure
-            $guardedOutput.Count | Should-Be 0
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].CertificateHash | Should-Be 'FirstInstance'
+            $mockResult[0].Lcid | Should-Be 1053
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -183,7 +206,8 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } | Should-Throw -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
         }
     }
 

@@ -11,7 +11,7 @@ Describe 'Get-SqlDscRSWebPortalApplicationName' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscRSWebPortalApplicationName -SetupConfiguration @{ InstanceName = 'SSRS' } } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

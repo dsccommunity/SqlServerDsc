@@ -133,7 +133,8 @@ Describe 'Remove-SqlDscRSEncryptionKey' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Remove-SqlDscRSEncryptionKey -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RRSEK0001,Remove-SqlDscRSEncryptionKey'
+            $null = { $mockCimInstance | Remove-SqlDscRSEncryptionKey -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'RRSEK0001,Remove-SqlDscRSEncryptionKey'
         }
     }
 

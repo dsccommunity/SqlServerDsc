@@ -237,24 +237,18 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
             Remove-Module -ModuleInfo $mockCimModule
         }
 
-        It 'Should preserve the underlying failure for a guarded caller' {
-            $backupError = $null
-            $backupOutput = [System.Collections.Generic.List[System.Object]]::new()
+        It 'Should preserve the underlying failure with ErrorAction Stop' {
+            $mockBackupOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-            try
-            {
+            $mockError = {
                 Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $backupOutput.Add($_) }
-            }
-            catch
-            {
-                $backupError = $_
-            }
+                    ForEach-Object -Process { $mockBackupOutput.Add($_) }
+            } | Should-Throw
 
-            $backupOutput.Count | Should-Be 0
-            $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
-            $backupError.Exception.InnerException | Should-HaveType $ExpectedType
-            $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedMessage
+            $mockBackupOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+            $mockError.Exception.InnerException | Should-HaveType $ExpectedType
+            $mockError.Exception.InnerException.Message | Should-BeLikeString $ExpectedMessage
             Test-Path -LiteralPath $backupParameters.Path | Should-BeFalse
             Should-NotInvoke -CommandName New-PSDrive
             Should-NotInvoke -CommandName Remove-PSDrive
@@ -362,7 +356,8 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                 $pipelineParameters = $backupParameters.Clone()
                 $pipelineParameters.Remove('Configuration')
 
-                $failure = { $configurations | Backup-SqlDscRSEncryptionKey @pipelineParameters } | Should-Throw
+                $failure = { $configurations | Backup-SqlDscRSEncryptionKey @pipelineParameters } |
+                    Should-Throw -AllowNonTerminatingError
 
                 $failure.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
                 $failure.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
@@ -385,27 +380,21 @@ Describe 'Backup-SqlDscRSEncryptionKey' {
                 }
             }
 
-            It 'Should let a guarded caller catch the failure without emitting PassThru output' {
-                $backupError = $null
-                $output = [System.Collections.Generic.List[System.Object]]::new()
+            It 'Should report the failure without emitting PassThru output' {
+                $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-                try
-                {
+                $mockError = {
                     Backup-SqlDscRSEncryptionKey @backupParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $output.Add($_) }
-                }
-                catch
-                {
-                    $backupError = $_
-                }
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
 
-                $output.Count | Should-Be 0
-                $backupError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
-                $backupError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+                $mockOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'BSRSEK0001,Backup-SqlDscRSEncryptionKey'
+                $mockError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
 
                 if ($ExpectedCleanupError)
                 {
-                    $backupError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                    $mockError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
                 }
 
                 Test-Path -LiteralPath $backupParameters.Path | Should-Be ([System.Boolean] $FileWritten)

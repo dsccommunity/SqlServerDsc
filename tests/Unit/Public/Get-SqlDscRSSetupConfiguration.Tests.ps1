@@ -11,21 +11,16 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             Mock -CommandName Get-RegistryPropertyValue
         }
 
-        It 'Should pass the original exception to a guarded caller' {
-            $failure = $null
-            $result = $null
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
 
             Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
@@ -502,14 +497,13 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
 
         It 'Should report the first read error and return the next configuration' {
-            $records = @(Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0].InstanceName | Should-Be 'PBIRS'
-            $result[0].InstallFolder | Should-Be 'C:\PBIRS'
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Access denied'
+            $mockResult[1].InstanceName | Should-Be 'PBIRS'
+            $mockResult[1].InstallFolder | Should-Be 'C:\PBIRS'
 
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Path -like '*\SSRS\*'
@@ -518,20 +512,15 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
 
         It 'Should stop before the next instance with ErrorAction Stop' {
-            $failure = $null
-            $result = $null
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscRSSetupConfiguration -RegistryOnly -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
 
             Should-NotInvoke -CommandName Get-RegistryPropertyValue -ParameterFilter {
                 $Path -like '*\PBIRS\*'

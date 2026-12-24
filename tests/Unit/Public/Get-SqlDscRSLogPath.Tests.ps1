@@ -19,7 +19,8 @@ Describe 'Get-SqlDscRSLogPath' {
 
     Context 'When a piped configuration lookup fails before another instance' {
         BeforeAll {
-            $configurations = @(
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'First' }
                 [PSCustomObject] @{ InstanceName = 'SSRS' }
                 [PSCustomObject] @{ InstanceName = 'PBIRS' }
             )
@@ -35,51 +36,48 @@ Describe 'Get-SqlDscRSLogPath' {
             }
 
             Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 'C:\First\LogFiles'
+            } -ParameterFilter {
+                $Name -eq 'ErrorDumpDir' -and $Path -like '*\First\CPE'
+            }
+
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
                 return 'C:\PBIRS\LogFiles'
             } -ParameterFilter {
                 $Name -eq 'ErrorDumpDir' -and $Path -like '*\PBIRS\CPE'
             }
         }
 
-        It 'Should preserve the read error and return the next instance log path' {
-            $records = @($configurations | Get-SqlDscRSLogPath -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return the first and third log paths by default' {
+            $mockResult = @($mockConfigurations | Get-SqlDscRSLogPath 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be 'C:\PBIRS\LogFiles'
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
-
-            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 2 -Scope It
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 2 -Scope It -ParameterFilter {
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-Be 'C:\First\LogFiles'
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Access denied'
+            $mockResult[2] | Should-Be 'C:\PBIRS\LogFiles'
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 3 -Scope It -ParameterFilter {
                 $Name -eq 'ErrorDumpDir'
             }
         }
 
-        It 'Should stop before the next instance with ErrorAction Stop' {
-            $failure = $null
-            $result = $null
+        It 'Should skip the third instance with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = $configurations | Get-SqlDscRSLogPath -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                $mockConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
-
-            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
-                $Name -eq 'ErrorDumpDir' -and $Path -like '*\SSRS\CPE'
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Access denied'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-Be 'C:\First\LogFiles'
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 2 -Scope It -ParameterFilter {
+                $Name -eq 'ErrorDumpDir'
             }
-
-            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance -ParameterFilter {
-                $InstanceName -eq 'PBIRS'
-            }
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance -ParameterFilter { $InstanceName -eq 'PBIRS' }
         }
     }
 

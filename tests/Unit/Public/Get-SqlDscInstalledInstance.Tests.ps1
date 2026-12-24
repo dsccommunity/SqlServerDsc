@@ -9,21 +9,16 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
             }
         }
 
-        It 'Should pass the original exception to a guarded caller' {
-            $failure = $null
-            $result = $null
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscInstalledInstance -InstanceName 'SSRS' -ServiceType 'ReportingServices' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
         }
     }
 
@@ -95,6 +90,98 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         }
     }
 
+    BeforeDiscovery {
+        $mockRegistrationFailures = @(
+            @{
+                MockOperation     = 'GetValueNames'
+                MockMessage       = 'Cannot list instances'
+                MockExpectedReads = 0
+            }
+            @{
+                MockOperation     = 'GetValue'
+                MockMessage       = 'Cannot read instance'
+                MockExpectedReads = 1
+            }
+        )
+    }
+
+    Context 'When <MockOperation> fails for the second registration' -ForEach $mockRegistrationFailures {
+        BeforeAll {
+            Mock -CommandName Get-ChildItem -MockWith { return $mockKeys }
+        }
+
+        BeforeEach {
+            $mockKeys = foreach ($mockName in @('First', 'Second', 'Third'))
+            {
+                $mockKey = [PSCustomObject] @{
+                    PSChildName = 'RS'
+                    MockName    = $mockName
+                    MockLists   = 0
+                    MockReads   = 0
+                    MockFailure = $MockOperation
+                }
+
+                $mockKey | Add-Member -MemberType ScriptMethod -Name GetValueNames -Value {
+                    $this.MockLists++
+
+                    if ($this.MockName -eq 'Second' -and $this.MockFailure -eq 'GetValueNames')
+                    {
+                        throw 'Cannot list instances'
+                    }
+
+                    return $this.MockName
+                }
+
+                $mockKey | Add-Member -MemberType ScriptMethod -Name GetValue -Value {
+                    param ($mockInstanceName)
+
+                    $this.MockReads++
+
+                    if ($mockInstanceName -eq 'Second')
+                    {
+                        throw 'Cannot read instance'
+                    }
+
+                    return $mockInstanceName
+                }
+
+                $mockKey
+            }
+        }
+
+        It 'Should return only the first and third registrations by default' {
+            $mockResult = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $MockMessage
+            $mockResult[1].InstanceId | Should-Be 'First'
+            $mockResult[2].InstanceId | Should-Be 'Third'
+            $mockKeys[0].MockReads | Should-Be 1
+            $mockKeys[1].MockLists | Should-Be 1
+            $mockKeys[1].MockReads | Should-Be $MockExpectedReads
+            $mockKeys[2].MockLists | Should-Be 1
+            $mockKeys[2].MockReads | Should-Be 1
+        }
+
+        It 'Should skip the third registration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be $MockMessage
+            $mockResult.Count | Should-Be 0
+            $mockKeys[0].MockReads | Should-Be 1
+            $mockKeys[1].MockLists | Should-Be 1
+            $mockKeys[1].MockReads | Should-Be $MockExpectedReads
+            $mockKeys[2].MockLists | Should-Be 0
+            $mockKeys[2].MockReads | Should-Be 0
+        }
+    }
+
     Context 'When a Reporting Services registration is missing an instance ID' {
         BeforeAll {
             $mockRegistryItem = [PSCustomObject] @{
@@ -118,31 +205,25 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         }
 
         It 'Should report the incomplete registration and return the next valid instance' {
-            $records = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
-            $commandErrors[0].TargetObject | Should-Be 'SSRS'
-            $result.Count | Should-Be 1
-            $result[0].InstanceId | Should-Be 'PBIRS'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
+            $mockResult[0].TargetObject | Should-Be 'SSRS'
+            $mockResult[1].InstanceId | Should-Be 'PBIRS'
         }
 
         It 'Should stop discovery with ErrorAction Stop' {
-            $failure = $null
-            $result = $null
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw
 
-            $failure.FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
-            $result | Should-BeNull
+            $mockError.FullyQualifiedErrorId | Should-Be 'GSDII0001,Get-SqlDscInstalledInstance'
+            $mockOutput.Count | Should-Be 0
         }
     }
 

@@ -20,21 +20,22 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
     Context 'When the <Target> refresh fails after a successful write' -ForEach $postWriteRefreshTargets {
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockFailedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
             $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
-            $mockDatabases = @($mockDatabase, $mockNextDatabase)
+            $mockDatabases = @($mockFirstDatabase, $mockFailedDatabase, $mockNextDatabase)
 
-            foreach ($database in $mockDatabases)
+            foreach ($mockDatabase in $mockDatabases)
             {
-                $fileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($database, 'ArchiveData')
-                $database.FileGroups.Add($fileGroup)
+                $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'ArchiveData')
+                $mockDatabase.FileGroups.Add($mockFileGroup)
             }
 
             if ($RefreshFailure -eq 'FileGroups')
             {
-                $fileGroups = $mockDatabase.FileGroups
-                Add-Member -InputObject $fileGroups -NotePropertyName RefreshCalls -NotePropertyValue 0
-                Add-Member -InputObject $fileGroups -MemberType ScriptMethod -Name Refresh -Force -Value {
+                $mockFileGroups = $mockFailedDatabase.FileGroups
+                Add-Member -InputObject $mockFileGroups -NotePropertyName RefreshCalls -NotePropertyValue 0
+                Add-Member -InputObject $mockFileGroups -MemberType ScriptMethod -Name Refresh -Force -Value {
                     $this.RefreshCalls++
 
                     if ($this.RefreshCalls -eq 3)
@@ -45,22 +46,43 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             }
             else
             {
-                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                Add-Member -InputObject $mockFailedDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
                     throw [System.InvalidOperationException]::new('Refresh failed')
                 }
             }
         }
 
-        It 'Should report the failure, suppress stale output and process the next database' {
-            $records = @($mockDatabases | Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third databases after the second refresh fails' {
+            $mockResult = @(
+                $mockDatabases |
+                    Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru 2>&1
+            )
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextDatabase
-            $mockDatabase.SetDefaultFileGroupCalls | Should-Be 1
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockFirstDatabase.SetDefaultFileGroupCalls | Should-Be 1
+            $mockFailedDatabase.SetDefaultFileGroupCalls | Should-Be 1
             $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 1
+        }
+
+        It 'Should skip the third write after the second refresh fails with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockDatabases |
+                    Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstDatabase.SetDefaultFileGroupCalls | Should-Be 1
+            $mockFailedDatabase.SetDefaultFileGroupCalls | Should-Be 1
+            $mockNextDatabase.SetDefaultFileGroupCalls | Should-Be 0
         }
     }
 
@@ -311,10 +333,8 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             It 'Should report the missing filegroup without calling either setter' {
                 $mockDatabase.FileGroups.Clear()
 
-                $failure = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf @parameters } |
-                    Should-Throw
-
-                $failure.FullyQualifiedErrorId | Should-Be 'SSDDFG0010,Set-SqlDscDatabaseDefaultFileGroup'
+                $null = { Set-SqlDscDatabaseDefaultFileGroup -DatabaseObject $mockDatabase -WhatIf @parameters } |
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDDFG0010,Set-SqlDscDatabaseDefaultFileGroup'
                 $mockDatabase.$SetterCalls | Should-Be 0
                 $mockDatabase.$OtherSetterCalls | Should-Be 0
             }
@@ -324,11 +344,9 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
             It 'Should report the type mismatch without calling either setter' {
                 $mockFileGroup.FileGroupType = $OtherType
 
-                $failure = {
+                $null = {
                     Set-SqlDscDatabaseDefaultFileGroup -ServerObject $mockServer -Name $mockDatabase.Name -Refresh -WhatIf @parameters
-                } | Should-Throw
-
-                $failure.FullyQualifiedErrorId | Should-Be 'SSDDFG0009,Set-SqlDscDatabaseDefaultFileGroup'
+                } | Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDDFG0009,Set-SqlDscDatabaseDefaultFileGroup'
                 $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
                 $mockDatabase.$SetterCalls | Should-Be 0
                 $mockDatabase.$OtherSetterCalls | Should-Be 0

@@ -254,31 +254,22 @@ Describe 'Set-SqlDscConfigurationOption' -Tag 'Public' {
             Mock -CommandName Write-Error
         }
 
-        It 'Should handle exception from Configuration.Alter()' {
-            # Test that the function handles exceptions gracefully
-            $ErrorActionPreference = 'SilentlyContinue'
-            $Global:Error.Clear()
-
-            # This should not throw, but should generate an error record via Write-Error
-            Set-SqlDscConfigurationOption -ServerObject $script:mockServerObject -Name 'max degree of parallelism' -Value 4 -Confirm:$false -ErrorAction SilentlyContinue
-
-            # Should-Invoke doesn't always work with Write-Error, so check error was generated another way
-            Should-Invoke -CommandName Write-Error -Exactly -Times 1
-        }
-
-        It 'Should use correct error details when Alter fails' {
-            try {
-                Set-SqlDscConfigurationOption -ServerObject $script:mockServerObject -Name 'max degree of parallelism' -Value 4 -Confirm:$false -ErrorAction SilentlyContinue
-            }
-            catch {
-                # Ignore any exceptions for this test
+        It 'Should report the error details from a failed Alter call' {
+            $mockParameters = @{
+                ServerObject = $script:mockServerObject
+                Name         = 'max degree of parallelism'
+                Value        = 4
+                Confirm      = $false
             }
 
-            Should-Invoke -CommandName Write-Error -Exactly -ParameterFilter {
+            Set-SqlDscConfigurationOption @mockParameters
+
+            Should-Invoke -CommandName Write-Error -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Write-Error -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Category -eq 'InvalidOperation' -and
-                $ErrorId -eq 'SSDCO0003' -and
-                $TargetObject -eq 'max degree of parallelism'
-            } -Times 1
+                    $ErrorId -eq 'SSDCO0003' -and
+                    $TargetObject -eq 'max degree of parallelism'
+            }
         }
     }
 

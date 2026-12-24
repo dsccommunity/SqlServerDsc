@@ -244,16 +244,15 @@ Describe 'Set-SqlDscRSServiceAccount' {
         }
 
         It 'Should report the failure without emitting configuration' {
-            $records = @($mockFailedConfiguration | Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockFailedConfiguration | Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
-            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $commandErrors[0].TargetObject | Should-BeSame $mockFailedConfiguration
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].Exception.InnerException.Message | Should-Be $ExpectedCause
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
+            $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockResult[0].TargetObject | Should-BeSame $mockFailedConfiguration
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].Exception.InnerException.Message | Should-Be $ExpectedCause
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
 
             if ($ExpectedRestart)
@@ -267,14 +266,13 @@ Describe 'Set-SqlDscRSServiceAccount' {
         }
 
         It 'Should return the next configuration after reporting the failure' {
-            $records = @(@($mockFailedConfiguration, $mockNextConfiguration) |
+            $mockResult = @(@($mockFailedConfiguration, $mockNextConfiguration) |
                     Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextConfiguration
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[1] | Should-BeSame $mockNextConfiguration
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'PBIRS'
             }

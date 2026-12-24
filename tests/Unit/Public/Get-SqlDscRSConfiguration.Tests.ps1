@@ -35,30 +35,24 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should preserve the read failure and skip Get-CimInstance' {
-            $failure = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw
-
-            $failure.Exception.Message | Should-Be 'Access denied'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Access denied'
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Get-CimInstance
         }
 
-        It 'Should pass the original exception to a guarded caller' {
-            $failure = $null
-            $result = $null
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
             Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
@@ -260,7 +254,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -272,7 +267,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -288,9 +284,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should stop before querying the report server provider' {
-            $failure = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } | Should-Throw
-
-            $failure.FullyQualifiedErrorId | Should-Be 'GSRSCD0002,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
 
             Should-NotInvoke -CommandName Get-CimInstance
         }
@@ -304,7 +299,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -322,7 +318,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error after retrying' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
 
             # Should retry once (default RetryCount = 1) plus initial attempt = 2 calls
             Should-Invoke -CommandName Get-CimInstance -Exactly -Times 2

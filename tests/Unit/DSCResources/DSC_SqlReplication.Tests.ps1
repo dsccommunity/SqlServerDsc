@@ -476,20 +476,13 @@ Describe 'Wait-SqlReplicationAgent' {
                     'An exception occurred while executing a Transact-SQL statement or batch.', $mockSqlError
                 )
 
-                $mockCaughtError = $null
-
-                try
-                {
+                $mockError = {
                     Set-StrictMode -Version 1.0
                     Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection
-                }
-                catch
-                {
-                    $mockCaughtError = $_
-                }
+                } | Should-Throw
 
                 # DSC's CIM boundary exposes the outer message, not the exception graph.
-                $mockCaughtError.Exception.Message |
+                $mockError.Exception.Message |
                     Should-MatchString ([System.Text.RegularExpressions.Regex]::Escape($mockSqlError.Message))
                 $script:mockAgentConnection.QueryCount | Should-Be 1
                 $script:mockAgentConnection.StatementTimeout | Should-Be 42

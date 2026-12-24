@@ -18,7 +18,7 @@ Describe 'New-SqlDscFileGroup' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { New-SqlDscFileGroup -Database $mockDatabase -FileGroupSpec $mockSpec -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -62,7 +62,7 @@ Describe 'New-SqlDscFileGroup' -Tag 'Public' {
             $mockDatabaseWithoutParent.Name = 'TestDatabaseNoParent'
 
             $null = { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -Name 'InvalidFileGroup' -Confirm:$false } |
-                Should-Throw -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
         }
 
         It 'Should return null when WhatIf is specified' {
@@ -240,7 +240,7 @@ Describe 'New-SqlDscFileGroup' -Tag 'Public' {
             }
 
             $null = { New-SqlDscFileGroup -Database $mockDatabaseWithoutParent -FileGroupSpec $mockFileGroupSpec -Confirm:$false } |
-                Should-Throw -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*must have a Server object attached to the Parent property*' -FullyQualifiedErrorId 'NSDFG0003,New-SqlDscFileGroup'
         }
 
         It 'Should return null when WhatIf is specified' {

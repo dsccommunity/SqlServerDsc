@@ -2,11 +2,16 @@
 param ()
 
 Describe 'Add-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails for the first configuration' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance' }
+            )
 
-            $commandParameters = @{
+            $mockCommandParameters = @{
                 Application     = 'ReportServerWebService'
                 CertificateHash = 'AABBCCDD'
                 PassThru        = $true
@@ -18,39 +23,54 @@ Describe 'Add-SqlDscRSSslCertificateBinding' {
 
         BeforeEach {
             $mockLookupState = @{ Count = 0 }
+
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
+            }
         }
 
-        It 'Should report the language error and process the next configuration' {
-            $records = @($mockConfigurations | Add-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Add-SqlDscRSSslCertificateBinding @mockCommandParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-BeSame $mockFailure
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockConfigurations[1]
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2] | Should-BeSame $mockConfigurations[2]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
-            $caughtError = $null
-            $guardedOutput = @()
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = $mockConfigurations |
-                    Add-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockConfigurations | Add-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $caughtError.Exception | Should-BeSame $mockFailure
-            $guardedOutput.Count | Should-Be 0
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -226,7 +246,8 @@ Describe 'Add-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Add-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'ASRSSCB0001,Add-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Add-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'ASRSSCB0001,Add-SqlDscRSSslCertificateBinding'
         }
     }
 

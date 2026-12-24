@@ -10,10 +10,12 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' 2>&1)
 
-            $result | Should-BeFalse
-            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -28,10 +30,12 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' 2>&1)
 
-            $result | Should-BeFalse
-            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -43,10 +47,11 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed 2>&1)
 
-            $result | Should-BeNull
-            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Request configuration failed'
         }
     }
 
@@ -61,10 +66,11 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed 2>&1)
 
-            $result | Should-BeNull
-            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Retry interrupted'
         }
     }
 
@@ -310,10 +316,12 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the missing reservations and return false' {
-                $result = $mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0001,Test-SqlDscRSAccessible'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSRSA0001,Test-SqlDscRSAccessible'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
 
@@ -333,18 +341,21 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should return false for an explicitly bound configuration and site' {
-                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
 
             It 'Should omit Boolean output in detailed mode' {
-                $result = $mockCimInstance | Test-SqlDscRSAccessible -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -Detailed 2>&1)
 
-                $result | Should-BeNull
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 1
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
         }
@@ -371,12 +382,13 @@ Describe 'Test-SqlDscRSAccessible' {
             It 'Should return false then true and only request the second site' {
                 $mockUnavailableInstance = [PSCustomObject] @{ InstanceName = 'Unavailable' }
 
-                $result = $mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' 2>&1)
 
-                $result.Count | Should-Be 2
-                $result[0] | Should-BeFalse
-                $result[1] | Should-BeTrue
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 3
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
+                $mockResult[1] | Should-BeFalse
+                $mockResult[2] | Should-BeTrue
                 Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It
             }
         }
@@ -394,10 +406,12 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the invalid site and return false' {
-                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0002,Test-SqlDscRSAccessible'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSRSA0002,Test-SqlDscRSAccessible'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
         }

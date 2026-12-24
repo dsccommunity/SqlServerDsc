@@ -211,23 +211,17 @@ Describe 'Request-SqlDscRSDatabaseRightsScript' {
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
 
-        It 'Should let a typed catch handle the argument error with ErrorAction Stop' {
-            $errorRecord = $null
-            $scriptOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the argument error with ErrorAction Stop' {
+            $mockScriptOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockCimInstance | Request-SqlDscRSDatabaseRightsScript @requestParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $scriptOutput.Add($_) }
-            }
-            catch [System.ArgumentException]
-            {
-                $errorRecord = $_
-            }
+                    ForEach-Object -Process { $mockScriptOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-            $errorRecord.FullyQualifiedErrorId | Should-Be 'UserName,Request-SqlDscRSDatabaseRightsScript'
-            $errorRecord.Exception.ParamName | Should-Be 'UserName'
-            $scriptOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'UserName,Request-SqlDscRSDatabaseRightsScript'
+            $mockError.Exception.ParamName | Should-Be 'UserName'
+            $mockScriptOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }

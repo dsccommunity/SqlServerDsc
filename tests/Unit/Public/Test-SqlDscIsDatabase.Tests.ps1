@@ -11,35 +11,52 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscIsDatabase -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscIsDatabase -ServerObject $mockServer -Name 'Sales' 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
     Context 'When Refresh fails for a database with a cached entry' {
-        BeforeAll {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales'))
+            $mockFirstServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales'))
             $mockNextServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales'))
-            $mockServers = @($mockServer, $mockNextServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
 
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should report the failure with false and continue with the next server' {
-            $records = @($mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 2
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeTrue
+            $mockResult.Count | Should-Be 4
+            $mockResult[0] | Should-BeTrue
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeFalse
+            $mockResult[3] | Should-BeTrue
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeTrue
         }
     }
 

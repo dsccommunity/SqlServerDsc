@@ -56,10 +56,12 @@ Describe 'Test-SqlDscIsRole' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscIsRole -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscIsRole -ServerObject $mockServer -Name 'Sales' 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-MatchString '^NullArray(,|$)'
+            $mockResult[1] | Should-BeFalse
         }
     }
 

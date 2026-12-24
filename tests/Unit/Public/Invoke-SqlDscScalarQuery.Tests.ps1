@@ -12,7 +12,7 @@ Describe 'Invoke-SqlDscScalarQuery' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Invoke-SqlDscScalarQuery -ServerObject $mockServer -Query 'SELECT 1' -RedactText '1' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

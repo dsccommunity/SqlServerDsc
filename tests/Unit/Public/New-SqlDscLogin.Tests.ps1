@@ -151,22 +151,17 @@ Describe 'New-SqlDscLogin' -Tag 'Public' {
             }
         }
 
-        It 'Should let a typed catch handle the SMO error with ErrorAction Stop' {
-            $loginError = $null
-            $loginOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the SMO error with ErrorAction Stop' {
+            $mockLoginOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 New-SqlDscLogin @loginParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $loginOutput.Add($_) }
-            }
-            catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
-            {
-                $loginError = $_
-            }
+                    ForEach-Object -Process { $mockLoginOutput.Add($_) }
+            } | Should-Throw
 
-            $loginError.Exception.InnerException.Message | Should-Be $ExpectedMessage
-            $loginOutput.Count | Should-Be 0
+            $mockError.Exception.InnerException | Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
+            $mockError.Exception.InnerException.Message | Should-Be $ExpectedMessage
+            $mockLoginOutput.Count | Should-Be 0
             $mockServerObject.MockLoginCreateCallCount | Should-Be 1
             $mockServerObject.MockLoginDisableCallCount | Should-Be $ExpectedDisableCalls
         }

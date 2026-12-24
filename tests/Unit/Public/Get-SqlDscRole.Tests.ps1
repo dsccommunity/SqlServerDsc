@@ -10,55 +10,56 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
 
         It 'Should propagate the lookup error' {
             $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
         }
     }
 
     Context 'When the Roles collection cannot refresh' {
-        BeforeAll {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockCachedRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockFirstRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockFirstServer, 'Sales')
             $mockHealthyRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockHealthyServer, 'Sales')
             $mockServer.Roles['Sales'] = $mockCachedRole
+            $mockFirstServer.Roles['Sales'] = $mockFirstRole
             $mockHealthyServer.Roles['Sales'] = $mockHealthyRole
 
             Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
 
+            Add-Member -InputObject $mockFirstServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
             Add-Member -InputObject $mockHealthyServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
                 return
             }
-            $mockServers = @($mockServer, $mockHealthyServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should report the failure and only return the role from the next server' {
-            $records = @($mockServers | Get-SqlDscRole -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Get-SqlDscRole -Name 'Sales' -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockHealthyRole
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstRole
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockHealthyRole
         }
 
-        It 'Should let a guarded caller catch the refresh failure before any output' {
-            $refreshError = $null
-            $roleOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServers | Get-SqlDscRole -Name 'Sales' -Refresh -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $roleOutput.Add($_) }
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $refreshError = $_
-            }
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $roleOutput.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstRole
         }
 
         It 'Should return the cached role on an ordinary read' {

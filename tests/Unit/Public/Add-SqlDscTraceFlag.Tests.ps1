@@ -4,11 +4,13 @@ param ()
 Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
 
     BeforeAll {
+        $mockFirstService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+        $mockFirstService.Name = 'MSSQL$FIRST'
         $mockFailedService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
         $mockFailedService.Name = 'MSSQL$FAILED'
         $mockHealthyService = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
         $mockHealthyService.Name = 'MSSQL$HEALTHY'
-        $mockServices = @($mockFailedService, $mockHealthyService)
+        $mockServices = @($mockFirstService, $mockFailedService, $mockHealthyService)
         $traceFlagParameters = @{
             TraceFlag = 1117
             Force = $true
@@ -28,7 +30,7 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
 
             Should-NotInvoke -CommandName Set-SqlDscTraceFlag
         }
@@ -47,7 +49,7 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Add-SqlDscTraceFlag -TraceFlag 1117 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
 
             Should-NotInvoke -CommandName Set-SqlDscTraceFlag
         }
@@ -86,15 +88,14 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
         }
 
         It 'Should report the <MockOperation> error once and update the next service' {
-            $records = @($mockServices | Add-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServices | Add-SqlDscTraceFlag @traceFlagParameters 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
-            $commandErrors[0].Exception.Message | Should-Be $mockErrorMessage
-            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $commandErrors[0].TargetObject | Should-Be $mockFailedService
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
+            $mockResult[0].Exception.Message | Should-Be $mockErrorMessage
+            $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockResult[0].TargetObject | Should-Be $mockFailedService
             Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceObject.Name -eq $mockFailedService.Name
             }
@@ -107,28 +108,26 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
             }
 
             Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceObject.Name -eq $mockFirstService.Name -and ($TraceFlag -join ',') -eq '1117,3226,4199'
+            }
+
+            Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceObject.Name -eq $mockHealthyService.Name -and ($TraceFlag -join ',') -eq '1117,3226,4199'
             }
         }
 
         It 'Should stop at the <MockOperation> error with ErrorAction Stop' {
-            $caughtError = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServices | Add-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $output.Count | Should-Be 0
-            $caughtError.FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
-            $caughtError.Exception.Message | Should-Be $mockErrorMessage
-            $caughtError.TargetObject | Should-Be $mockFailedService
+            $mockOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be "$mockErrorId,Add-SqlDscTraceFlag"
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.TargetObject | Should-Be $mockFailedService
             Should-Invoke -CommandName $MockFailingCommand -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceObject.Name -eq $mockFailedService.Name
             }
@@ -138,6 +137,10 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
                 Should-NotInvoke -CommandName Set-SqlDscStartupParameter -ParameterFilter {
                     $ServiceObject.Name -eq $mockFailedService.Name
                 }
+            }
+
+            Should-Invoke -CommandName Set-SqlDscStartupParameter -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceObject.Name -eq $mockFirstService.Name -and ($TraceFlag -join ',') -eq '1117,3226,4199'
             }
 
             Should-NotInvoke -CommandName Get-SqlDscTraceFlag -ParameterFilter {

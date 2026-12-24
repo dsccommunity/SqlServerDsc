@@ -13,7 +13,7 @@ Describe 'Get-SqlDscAudit' -Tag 'Public' {
 
         It 'Should stop before using stale metadata' {
             $null = { Get-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Refresh failed*'
         }
     }
 

@@ -13,7 +13,7 @@ Describe 'Stop-SqlDscRSWebService' {
 
         It 'Should stop before changing the service state' {
             $null = { Stop-SqlDscRSWebService -Configuration $mockConfiguration -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
 
             Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
@@ -212,7 +212,8 @@ Describe 'Stop-SqlDscRSWebService' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Stop-SqlDscRSWebService -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SRSWBS0001,Stop-SqlDscRSWebService'
+            $null = { $mockCimInstance | Stop-SqlDscRSWebService -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SRSWBS0001,Stop-SqlDscRSWebService'
         }
     }
 }

@@ -4,19 +4,22 @@ param ()
 Describe 'Remove-SqlDscRole' -Tag 'Public' {
     Context 'When the Roles collection cannot refresh' {
         BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServers = @($mockServer, $mockNextServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
 
             $mockCachedObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockFirstServer, 'Sales')
             $mockNextObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockNextServer, 'Sales')
             $mockServer.Roles['Sales'] = $mockCachedObject
+            $mockFirstServer.Roles['Sales'] = $mockFirstObject
             $mockNextServer.Roles['Sales'] = $mockNextObject
 
-            foreach ($object in @($mockCachedObject, $mockNextObject))
+            foreach ($mockObject in @($mockFirstObject, $mockCachedObject, $mockNextObject))
             {
-                Add-Member -InputObject $object -NotePropertyName MockWrites -NotePropertyValue 0
-                Add-Member -InputObject $object -MemberType ScriptMethod -Name Drop -Force -Value {
+                Add-Member -InputObject $mockObject -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockObject -MemberType ScriptMethod -Name Drop -Force -Value {
                     $this.MockWrites++
                 }
             }
@@ -24,20 +27,34 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
             Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
+            Add-Member -InputObject $mockFirstServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
             Add-Member -InputObject $mockNextServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
                 return
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server' {
-            $records = @($mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
             $mockCachedObject.MockWrites | Should-Be 0
             $mockNextObject.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 0
         }
     }
 

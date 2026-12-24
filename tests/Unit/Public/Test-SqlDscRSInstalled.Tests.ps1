@@ -44,33 +44,27 @@ Describe 'Test-SqlDscRSInstalled' {
         }
 
         It 'Should report the read error and return false' {
-            $records = @(Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeFalse
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be 'Access denied'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Access denied'
+            $mockResult[1] | Should-BeFalse
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Get-RegistryPropertyValue
         }
 
-        It 'Should pass the original exception to a guarded caller' {
-            $failure = $null
-            $result = $null
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Test-SqlDscRSInstalled -InstanceName 'SSRS' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Get-RegistryPropertyValue

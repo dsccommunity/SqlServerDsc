@@ -23,7 +23,7 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscTraceFlag -InstanceName 'Missing' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

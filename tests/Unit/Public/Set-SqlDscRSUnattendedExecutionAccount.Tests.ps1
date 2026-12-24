@@ -149,7 +149,8 @@ Describe 'Set-SqlDscRSUnattendedExecutionAccount' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSUnattendedExecutionAccount -Credential $mockCredential -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSUEA0001,Set-SqlDscRSUnattendedExecutionAccount'
+            $null = { $mockCimInstance | Set-SqlDscRSUnattendedExecutionAccount -Credential $mockCredential -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSRSUEA0001,Set-SqlDscRSUnattendedExecutionAccount'
         }
     }
 

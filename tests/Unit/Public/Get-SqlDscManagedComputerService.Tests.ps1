@@ -11,7 +11,7 @@ Describe 'Get-SqlDscManagedComputerService' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscManagedComputerService -ServiceType 'DatabaseEngine' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

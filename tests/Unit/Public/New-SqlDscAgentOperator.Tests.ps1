@@ -16,23 +16,17 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
             Mock -CommandName Get-AgentOperatorObject
         }
 
-        It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
-            $operatorError = $null
-            $operatorOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the invalid arguments with ErrorAction Stop' {
+            $mockOperatorOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 @($mockServer, $mockServer) | New-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $operatorOutput.Add($_) }
-            }
-            catch [System.ArgumentException]
-            {
-                $operatorError = $_
-            }
+                    ForEach-Object -Process { $mockOperatorOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-            $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
-            $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
-            $operatorOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentOperator'
+            $mockError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
+            $mockOperatorOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Get-AgentOperatorObject
             $mockServer.JobServer.MockOperatorMethodCreateCalled | Should-Be 0
         }
@@ -340,7 +334,7 @@ Describe 'New-SqlDscAgentOperator' -Tag 'Public' {
         It 'Should propagate the lookup error and skip creation' {
             $lookupError = {
                 New-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -EmailAddress 'test@contoso.com' -Refresh -Force
-            } | Should-Throw -ExceptionMessage 'Access denied'
+            } | Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Access denied'
 
             $lookupError.Exception | Should-HaveType ([System.UnauthorizedAccessException])
             $mockServerObject.JobServer.MockOperatorMethodCreateCalled | Should-Be 0

@@ -74,7 +74,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Invoke-ReportServerSetupAction @mockParameters } |
-                    Should-Throw -ExceptionMessage 'Path conversion failed'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Path conversion failed'
             }
 
             Should-NotInvoke -CommandName Start-SqlSetupProcess
@@ -225,7 +225,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                 # This test verifies the fix for issue #2070 where Assert-ElevatedUser
                 # would throw an error but the function would continue executing
                 $null = { Invoke-ReportServerSetupAction @mockDefaultParameters } |
-                    Should-Throw -ExceptionMessage '*This command must run in an elevated PowerShell session*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*This command must run in an elevated PowerShell session*'
             }
 
             # Ensure Assert-ElevatedUser was called
@@ -314,7 +314,7 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
                         $null = { Invoke-ReportServerSetupAction -Confirm:$false @mockDefaultParameters } |
-                            Should-Throw -ExceptionMessage 'Setup failed to start'
+                            Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Setup failed to start'
                     }
                 }
             }

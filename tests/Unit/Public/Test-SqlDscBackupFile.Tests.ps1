@@ -118,14 +118,13 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
         }
 
         It 'Should report the setup failure and verify only the next server' {
-            $records = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be $FailureMessage
-            $result.Count | Should-Be 2
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeTrue
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $FailureMessage
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
 
             Should-Invoke -CommandName New-Object -Exactly -Times 2 -Scope It -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
@@ -140,22 +139,18 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
             $mockNextRestore.MockSqlVerifyServer | Should-Be $mockNextServerObject
         }
 
-        It 'Should let a guarded caller catch the setup failure before verification' {
-            $caughtError = $null
-            $result = [System.Collections.Generic.List[System.Object]]::new()
+        It 'Should report the setup failure before verification' {
+            $mockResult = [System.Collections.Generic.List[System.Object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $result.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
 
-            $caughtError.Exception.GetBaseException().Message | Should-Be $FailureMessage
-            $result.Count | Should-Be 0
+            $mockError.Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be $FailureMessage
+            $mockResult.Count | Should-Be 0
 
             Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
@@ -197,7 +192,7 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
             $result = @(Test-SqlDscBackupFile @parameters)
 
             $result.Count | Should-Be 1
-            ($result[0] -is [System.Boolean]) | Should-BeTrue
+            $result[0] | Should-HaveType ([System.Boolean])
             $result[0] | Should-Be $VerifyResult
             $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
             $mockRestore.MockSqlVerifyCalled | Should-Be 1
@@ -227,16 +222,15 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
         }
 
         It 'Should report the verification failure and verify the next server' {
-            $records = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
-            $commandErrors[0].TargetObject | Should-Be $mockBackupFile
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be $mockVerificationError
-            $result.Count | Should-Be 2
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeTrue
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $mockResult[0].TargetObject | Should-Be $mockBackupFile
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $mockVerificationError
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
 
             $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
             $mockRestore.MockSqlVerifyCalled | Should-Be 1
@@ -246,24 +240,18 @@ Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
             $mockNextRestore.MockSqlVerifyServer | Should-Be $mockNextServerObject
         }
 
-        It 'Should let a guarded caller catch the verification failure' {
-            $caughtError = $null
-            $result = [System.Collections.Generic.List[System.Object]]::new()
+        It 'Should report the verification failure' {
+            $mockResult = [System.Collections.Generic.List[System.Object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $result.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $caughtError.FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
-            $caughtError.TargetObject | Should-Be $mockBackupFile
-            $caughtError.Exception.GetBaseException().Message | Should-Be $mockVerificationError
-            $result.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $mockError.TargetObject | Should-Be $mockBackupFile
+            $mockError.Exception.GetBaseException().Message | Should-Be $mockVerificationError
+            $mockResult.Count | Should-Be 0
 
             $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
             $mockRestore.MockSqlVerifyCalled | Should-Be 1

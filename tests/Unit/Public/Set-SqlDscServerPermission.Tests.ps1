@@ -36,53 +36,68 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         }
 
         It 'Should report the read failure with no output or changes' {
-            $records = @(Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.InnerException |
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.InnerException |
                 Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
-            $commandErrors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
+            $mockResult[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
             Should-NotInvoke -CommandName Grant-SqlDscServerPermission
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should let a typed catch handle the read failure with ErrorAction Stop' {
-            $permissionError = $null
-            $permissionOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the read failure with ErrorAction Stop' {
+            $mockPermissionOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $permissionOutput.Add($_) }
-            }
-            catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
-            {
-                $permissionError = $_
-            }
+                    ForEach-Object -Process { $mockPermissionOutput.Add($_) }
+            } | Should-Throw
 
-            $permissionError.Exception.GetBaseException().Message | Should-Be $mockFailureMessage
-            $permissionOutput.Count | Should-Be 0
+            $mockError.Exception.InnerException | Should-HaveType ([Microsoft.SqlServer.Management.Smo.FailedOperationException])
+            $mockError.Exception.GetBaseException().Message | Should-Be $mockFailureMessage
+            $mockPermissionOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Grant-SqlDscServerPermission
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should grant the requested permission only to the next principal after its successful empty read' {
-            $mockOtherPrincipal = $PrincipalType::new($mockServer, 'Reader')
-            $principals = @($mockPrincipal, $mockOtherPrincipal)
+        It 'Should grant only to the first and third principals by default' {
+            $mockFirstPrincipal = $PrincipalType::new($mockServer, 'Writer')
+            $mockThirdPrincipal = $PrincipalType::new($mockServer, 'Reader')
+            $mockPrincipals = @($mockFirstPrincipal, $mockPrincipal, $mockThirdPrincipal)
 
-            $records = @($principals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
-            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.InnerException.Message | Should-Be $mockFailureMessage
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                ($Login.Name -eq 'Writer' -or $ServerRole.Name -eq 'Writer') -and $Permission -contains 'ConnectSql'
+            }
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
                 ($Login.Name -eq 'Reader' -or $ServerRole.Name -eq 'Reader') -and $Permission -contains 'ConnectSql'
+            }
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should skip the third principal with ErrorAction Stop' {
+            $mockFirstPrincipal = $PrincipalType::new($mockServer, 'Writer')
+            $mockThirdPrincipal = $PrincipalType::new($mockServer, 'Reader')
+            $mockPrincipals = @($mockFirstPrincipal, $mockPrincipal, $mockThirdPrincipal)
+
+            $mockError = {
+                $mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.Exception.InnerException.Message | Should-Be $mockFailureMessage
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                ($Login.Name -eq 'Writer' -or $ServerRole.Name -eq 'Writer') -and $Permission -contains 'ConnectSql'
             }
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
@@ -107,14 +122,19 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             Mock -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should skip changes for the affected login and reconcile the next login' {
-            $records = @(@($mockLogin, $mockOtherLogin) | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should grant only to the first and third principals by default' {
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Writer')
+            $mockPrincipals = @($mockFirstLogin, $mockLogin, $mockOtherLogin)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be 'Permission conversion failed'
-            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Permission conversion failed'
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Login.Name -eq 'Writer' -and $Permission -contains 'ConnectSql'
+            }
             Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Login.Name -eq 'Reader' -and $Permission -contains 'ConnectSql'
             }
@@ -122,11 +142,18 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should propagate the failure with ErrorAction Stop' {
-            $null = { Set-SqlDscServerPermission -Login $mockLogin -Grant 'ConnectSql' -Force -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage 'Permission conversion failed'
+        It 'Should skip the third principal with ErrorAction Stop' {
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Writer')
+            $mockPrincipals = @($mockFirstLogin, $mockLogin, $mockOtherLogin)
 
-            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            $null = {
+                $mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Permission conversion failed'
+
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Login.Name -eq 'Writer' -and $Permission -contains 'ConnectSql'
+            }
             Should-NotInvoke -CommandName Deny-SqlDscServerPermission
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
@@ -254,6 +281,7 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
         Context 'When the <Operation> mutation fails' -ForEach $mutationFailureCases {
             BeforeAll {
                 $principals = @(
+                    $PrincipalType::new($mockServer, 'Writer')
                     $PrincipalType::new($mockServer, 'Operator')
                     $PrincipalType::new($mockServer, 'Reader')
                 )
@@ -265,6 +293,7 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
                 $lastPermissionIndex = [System.Array]::IndexOf($orderedPermissions, $FailedPermission)
                 $operatorMutations = @($orderedPermissions[0..$lastPermissionIndex] |
                     ForEach-Object -Process { "Operator $_" })
+                $mockWriterMutations = $orderedPermissions | ForEach-Object -Process { "Writer $_" }
                 $readerMutations = $orderedPermissions | ForEach-Object -Process { "Reader $_" }
 
                 Mock -CommandName $MutationCommand -ParameterFilter {
@@ -288,42 +317,26 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
                 }
             }
 
-            It 'Should report the failure and reconcile the next principal' {
-                $permissionOutput = @(
-                    $principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'SilentlyContinue' -ErrorVariable permissionErrors
-                )
+            It 'Should apply all changes to the first and third principals only' {
+                $mockResult = @($principals | Set-SqlDscServerPermission @permissionParameters 2>&1)
 
-                $permissionOutput.Count | Should-Be 0
-                # ErrorVariable also captures errors handled inside the command and its mocks.
-                $reportedErrors = @($permissionErrors | Where-Object -FilterScript {
-                    $_.InvocationInfo.MyCommand.Name -eq 'Set-SqlDscServerPermission'
-                })
-                $reportedErrors.Count | Should-Be 1
-                ($reportedErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
-                $reportedErrors[0].TargetObject | Should-Be 'Operator'
-                [System.Object]::ReferenceEquals($reportedErrors[0].Exception.InnerException, $mockCause) | Should-BeTrue
-                $mockMutations | Should-BeCollection ($operatorMutations + $readerMutations)
+                $mockResult.Count | Should-Be 1
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+                $mockResult[0].TargetObject | Should-Be 'Operator'
+                $mockResult[0].Exception.InnerException | Should-BeSame $mockCause
+                $mockMutations | Should-BeCollection ($mockWriterMutations + $operatorMutations + $readerMutations)
             }
 
-            It 'Should let a typed catch handle the failure and skip remaining mutations with ErrorAction Stop' {
-                $permissionError = $null
-                $permissionOutput = [System.Collections.Generic.List[object]]::new()
+            It 'Should skip remaining changes and the third principal with ErrorAction Stop' {
+                $mockError = {
+                    $principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop'
+                } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-                try
-                {
-                    $principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $permissionOutput.Add($_) }
-                }
-                catch [System.InvalidOperationException]
-                {
-                    $permissionError = $_
-                }
-
-                ($permissionError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
-                $permissionError.TargetObject | Should-Be 'Operator'
-                [System.Object]::ReferenceEquals($permissionError.Exception.InnerException, $mockCause) | Should-BeTrue
-                $permissionOutput.Count | Should-Be 0
-                $mockMutations | Should-BeCollection $operatorMutations
+                ($mockError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+                $mockError.TargetObject | Should-Be 'Operator'
+                $mockError.Exception.InnerException | Should-BeSame $mockCause
+                $mockMutations | Should-BeCollection ($mockWriterMutations + $operatorMutations)
             }
         }
     }

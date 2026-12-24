@@ -11,10 +11,12 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscAgentAlertProperty -ServerObject $mockServer -Name 'Sales' -Severity 16 -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscAgentAlertProperty -ServerObject $mockServer -Name 'Sales' -Severity 16 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -155,37 +157,29 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should report an error and return false with <ComparisonDescription>' -ForEach $invalidComparisons {
-            $records = @(Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeFalse
-            $commandErrors.Count | Should-Be 1
-            $errorRecord = $commandErrors[0]
-            $errorRecord.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
-            $errorRecord.Exception | Should-HaveType ([System.ArgumentException])
-            $errorRecord.Exception.Message | Should-BeLikeString $ExpectedMessage
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
+            $mockResult[0].Exception | Should-HaveType ([System.ArgumentException])
+            $mockResult[0].Exception.Message | Should-BeLikeString $ExpectedMessage
+            $mockResult[1] | Should-BeFalse
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockAlert.UserData.Count | Should-Be 0
         }
 
         It 'Should throw with ErrorAction Stop and <ComparisonDescription>' -ForEach $invalidComparisons {
-            $errorRecord = $null
-            $output = [System.Collections.Generic.List[System.Object]]::new()
+            $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-            try
-            {
+            $mockError = {
                 Test-SqlDscAgentAlertProperty @alertParameters @ComparisonParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.ArgumentException]
-            {
-                $errorRecord = $_
-            }
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-            $errorRecord.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
-            $errorRecord.Exception.Message | Should-BeLikeString $ExpectedMessage
-            $output.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,Test-SqlDscAgentAlertProperty'
+            $mockError.Exception.Message | Should-BeLikeString $ExpectedMessage
+            $mockOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockAlert.UserData.Count | Should-Be 0
         }

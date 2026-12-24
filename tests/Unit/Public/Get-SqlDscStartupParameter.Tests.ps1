@@ -17,20 +17,13 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
             Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should let the caller catch the elevation error with ErrorAction Stop' {
-            $caughtError = $null
+        It 'Should report the elevation error with ErrorAction Stop' {
+            $mockError = {
+                Get-SqlDscStartupParameter -InstanceName 'Named' -ErrorAction 'Stop'
+            } | Should-Throw
 
-            try
-            {
-                $null = Get-SqlDscStartupParameter -InstanceName 'Named' -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $caughtError = $_
-            }
-
-            $caughtError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Get-SqlDscStartupParameter'
-            $caughtError.Exception | Should-Be $mockElevationError.Exception
+            $mockError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Get-SqlDscStartupParameter'
+            $mockError.Exception | Should-Be $mockElevationError.Exception
             Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
         }
     }
@@ -45,7 +38,7 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscStartupParameter -InstanceName 'Named' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -131,22 +124,15 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
             Mock -CommandName Assert-ElevatedUser
         }
 
-        It 'Should let the caller catch the service type error with ErrorAction Stop' {
-            $caughtError = $null
+        It 'Should report the service type error with ErrorAction Stop' {
+            $mockError = {
+                Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'Stop'
+            } | Should-Throw
 
-            try
-            {
-                $null = Get-SqlDscStartupParameter -ServiceObject $mockServiceObject -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $caughtError = $_
-            }
-
-            $caughtError.FullyQualifiedErrorId | Should-Be 'AMST0001,Get-SqlDscStartupParameter'
-            $caughtError.Exception.Message | Should-Be $mockErrorMessage
-            $caughtError.CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $caughtError.TargetObject | Should-Be $mockServiceObject
+            $mockError.FullyQualifiedErrorId | Should-Be 'AMST0001,Get-SqlDscStartupParameter'
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockError.TargetObject | Should-Be $mockServiceObject
         }
 
         Context 'When passing the value SilentlyContinue for parameter ErrorAction' {

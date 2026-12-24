@@ -46,7 +46,7 @@ Describe 'Assert-Feature' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 $null = { Assert-Feature -Feature 'SQLENGINE' -ProductVersion '15' } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

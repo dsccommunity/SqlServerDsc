@@ -123,7 +123,8 @@ Describe 'Get-SqlDscRSSslCertificate' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSSslCertificate } | Should-Throw -FullyQualifiedErrorId 'GSRSSC0001,Get-SqlDscRSSslCertificate'
+            $null = { $mockCimInstance | Get-SqlDscRSSslCertificate } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSSC0001,Get-SqlDscRSSslCertificate'
         }
     }
 

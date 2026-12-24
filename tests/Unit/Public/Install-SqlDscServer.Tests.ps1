@@ -900,22 +900,16 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 }
             }
 
-            It 'Should let the caller catch the original error with ErrorAction Stop' {
-                $setupError = $null
-                $setupOutput = [System.Collections.Generic.List[object]]::new()
+            It 'Should report the original error with ErrorAction Stop' {
+                $mockSetupOutput = [System.Collections.Generic.List[object]]::new()
 
-                try
-                {
+                $mockError = {
                     Install-SqlDscServer @setupParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $setupOutput.Add($_) }
-                }
-                catch
-                {
-                    $setupError = $_
-                }
+                        ForEach-Object -Process { $mockSetupOutput.Add($_) }
+                } | Should-Throw
 
-                $setupError.FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
-                $setupOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
+                $mockSetupOutput.Count | Should-Be 0
                 Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
@@ -942,23 +936,17 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                 }
             }
 
-            It 'Should let a typed catch handle the launch error with ErrorAction Stop' {
-                $setupError = $null
-                $setupOutput = [System.Collections.Generic.List[object]]::new()
+            It 'Should report the launch error with ErrorAction Stop' {
+                $mockSetupOutput = [System.Collections.Generic.List[object]]::new()
 
-                try
-                {
+                $mockError = {
                     Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $setupOutput.Add($_) }
-                }
-                catch [System.IO.IOException]
-                {
-                    $setupError = $_
-                }
+                        ForEach-Object -Process { $mockSetupOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.IO.IOException])
 
-                $setupError.FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
-                $setupError.Exception.Message | Should-Be 'Setup failed to start.'
-                $setupOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
+                $mockError.Exception.Message | Should-Be 'Setup failed to start.'
+                $mockSetupOutput.Count | Should-Be 0
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
             }
         }

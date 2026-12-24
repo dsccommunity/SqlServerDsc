@@ -10,55 +10,56 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
 
         It 'Should propagate the lookup error' {
             $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
         }
     }
 
     Context 'When the Logins collection cannot refresh' {
-        BeforeAll {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockCachedLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Sales')
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockFirstServer, 'Sales')
             $mockHealthyLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockHealthyServer, 'Sales')
             $mockServer.Logins['Sales'] = $mockCachedLogin
+            $mockFirstServer.Logins['Sales'] = $mockFirstLogin
             $mockHealthyServer.Logins['Sales'] = $mockHealthyLogin
 
             Add-Member -InputObject $mockServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
 
+            Add-Member -InputObject $mockFirstServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
             Add-Member -InputObject $mockHealthyServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
                 return
             }
-            $mockServers = @($mockServer, $mockHealthyServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should report the failure and only return the login from the next server' {
-            $records = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockHealthyLogin
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstLogin
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockHealthyLogin
         }
 
-        It 'Should let a guarded caller catch the refresh failure before any output' {
-            $refreshError = $null
-            $loginOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $loginOutput.Add($_) }
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $refreshError = $_
-            }
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $loginOutput.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstLogin
         }
 
         It 'Should return the cached login on an ordinary read' {

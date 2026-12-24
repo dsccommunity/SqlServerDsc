@@ -2,20 +2,46 @@
 param ()
 
 Describe 'Enable-SqlDscAudit' -Tag 'Public' {
-    Context 'When the named audit is missing on the first server' {
-        It 'Should enable the audit on the second server once' {
-            $mockServerWithoutAudit = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithoutAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
-            $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
-            $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
-            $mockAudit.UserData = 0
-            $mockAudit | Add-Member -MemberType ScriptMethod -Name Enable -Value { $this.UserData++ }
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
 
-            $null = @($mockServerWithoutAudit, $mockServerWithAudit) |
-                Enable-SqlDscAudit -Name 'Sales' -Force -ErrorAction 'Continue' 2>$null
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockFirstServer, 'Sales')
+            $mockFirstServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockFirstAudit }
+            $mockThirdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockThirdServer, 'Sales')
+            $mockThirdServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockThirdAudit }
+            $mockSecondServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
 
-            $mockAudit.UserData | Should-Be 1
+            foreach ($mockAudit in @($mockFirstAudit, $mockThirdAudit))
+            {
+                Add-Member -InputObject $mockAudit -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Enable -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Enable-SqlDscAudit -Name 'Sales' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockFirstAudit.MockWrites | Should-Be 1
+            $mockThirdAudit.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Enable-SqlDscAudit -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.TargetObject | Should-Be 'Sales'
+            $mockFirstAudit.MockWrites | Should-Be 1
+            $mockThirdAudit.MockWrites | Should-Be 0
         }
     }
 

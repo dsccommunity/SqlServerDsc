@@ -126,24 +126,18 @@ Describe 'Get-SqlDscRSUrlReservation' {
             }
         }
 
-        It 'Should preserve the invocation exception for a guarded caller' {
-            $reservationError = $null
-            $reservationOutput = [System.Collections.Generic.List[System.Object]]::new()
+        It 'Should preserve the invocation exception with ErrorAction Stop' {
+            $mockReservationOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-            try
-            {
+            $mockError = {
                 Get-SqlDscRSUrlReservation -Configuration $mockCimInstance -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $reservationOutput.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $reservationError = $_
-            }
+                    ForEach-Object -Process { $mockReservationOutput.Add($_) }
+            } | Should-Throw
 
-            $reservationOutput.Count | Should-Be 0
-            $reservationError.FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
-            $reservationError.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
-            $reservationError.Exception.InnerException.Message | Should-Be $mockInvocationException.Message
+            $mockReservationOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $mockError.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
+            $mockError.Exception.InnerException.Message | Should-Be $mockInvocationException.Message
         }
     }
 }

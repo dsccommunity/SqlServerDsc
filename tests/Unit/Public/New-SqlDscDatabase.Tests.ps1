@@ -33,19 +33,30 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
     Context 'When the Databases collection cannot refresh' {
         BeforeAll {
             Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' } -MockWith {
+                if ($ArgumentList[0] -eq $mockFirstServer)
+                {
+                    return $mockFirstObject
+                }
+
                 return $mockNewObject
             }
         }
 
         BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServers = @($mockServer, $mockNextServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
 
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
             $mockNewObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
-            Add-Member -InputObject $mockNewObject -NotePropertyName MockWrites -NotePropertyValue 0
-            Add-Member -InputObject $mockNewObject -MemberType ScriptMethod -Name Create -Force -Value {
-                $this.MockWrites++
+
+            foreach ($mockObject in @($mockFirstObject, $mockNewObject))
+            {
+                Add-Member -InputObject $mockObject -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockObject -MemberType ScriptMethod -Name Create -Force -Value {
+                    $this.MockWrites++
+                }
             }
 
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
@@ -53,17 +64,39 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server' {
-            $records = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNewObject
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNewObject
+            $mockFirstObject.MockWrites | Should-Be 1
             $mockNewObject.MockWrites | Should-Be 1
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockServer
+            }
             Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockNextServer
+            }
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockNewObject.MockWrites | Should-Be 0
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockServer
             }
         }
     }
@@ -561,21 +594,16 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
                 Force        = $true
                 ErrorAction  = 'Stop'
             }
-            $result = @()
-            $commandError = $null
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = New-SqlDscDatabase @parameters -OutVariable +result
-            }
-            catch [System.InvalidOperationException]
-            {
-                $commandError = $_
-            }
+            $mockError = {
+                New-SqlDscDatabase @parameters |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $commandError.FullyQualifiedErrorId | Should-Be 'NSD0002,New-SqlDscDatabase'
-            $commandError.Exception.GetBaseException().Message | Should-Be $ExpectedMessage
-            $result.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'NSD0002,New-SqlDscDatabase'
+            $mockError.Exception.GetBaseException().Message | Should-Be $ExpectedMessage
+            $mockResult.Count | Should-Be 0
             $mockDatabase.FileGroups.AddCalls | Should-Be $ExpectedAddCalls
             $mockDatabase.FileGroups.Count | Should-Be 1
             $mockDatabase.FileGroups[0].Name | Should-Be 'PRIMARY'

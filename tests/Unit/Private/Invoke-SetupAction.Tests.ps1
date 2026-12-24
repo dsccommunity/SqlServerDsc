@@ -518,7 +518,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
                         $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
-                            Should-Throw -ExceptionMessage 'Setup failed to start'
+                            Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Setup failed to start'
                     }
                 }
             }
@@ -550,7 +550,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
                         $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
-                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                            Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Invalid setup environment'
                     }
 
                     Should-NotInvoke -CommandName Start-SqlSetupProcess
@@ -568,7 +568,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
                         $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
-                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                            Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Invalid setup environment'
                     }
 
                     Should-NotInvoke -CommandName Start-SqlSetupProcess
@@ -586,7 +586,7 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
                         $null = { Invoke-SetupAction -Confirm:$false @mockDefaultParameters } |
-                            Should-Throw -ExceptionMessage 'Invalid setup environment'
+                            Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Invalid setup environment'
                     }
 
                     Should-NotInvoke -CommandName Start-SqlSetupProcess

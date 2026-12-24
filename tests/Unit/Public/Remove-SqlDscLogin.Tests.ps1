@@ -12,6 +12,62 @@ class RemoveSqlDscLoginTestDbException : System.Data.Common.DbException
 }
 
 Describe 'Remove-SqlDscLogin' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockFirstServer, 'Sales')
+            $mockThirdLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockThirdServer, 'Sales')
+
+            foreach ($mockLogin in @($mockFirstLogin, $mockThirdLogin))
+            {
+                Add-Member -InputObject $mockLogin -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockLogin -MemberType ScriptMethod -Name Drop -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Mock -CommandName Get-SqlDscLogin -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstLogin
+                }
+
+                return $mockThirdLogin
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Remove-SqlDscLogin -Name 'Sales' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-SqlDscLogin -Exactly -Times 3 -Scope It
+            $mockFirstLogin.MockWrites | Should-Be 1
+            $mockThirdLogin.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers | Remove-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-SqlDscLogin -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-SqlDscLogin -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstLogin.MockWrites | Should-Be 1
+            $mockThirdLogin.MockWrites | Should-Be 0
+        }
+    }
+
     BeforeDiscovery {
         $mockRemovalFailures = @(
             @{
@@ -96,6 +152,13 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
                 }
             }
 
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockFirstServer, 'FirstLogin')
+            Add-Member -InputObject $mockFirstLogin -NotePropertyName MockDropCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockFirstLogin -MemberType ScriptMethod -Name Drop -Force -Value {
+                $this.MockDropCalls += 1
+            }
+
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockNextServer, 'OtherLogin')
             Add-Member -InputObject $mockNextLogin -NotePropertyName MockDropCalls -NotePropertyValue 0
@@ -103,7 +166,7 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
                 $this.MockDropCalls += 1
             }
 
-            $mockPipelineInput = @($mockFailingLogin, $mockNextLogin)
+            $mockPipelineInput = @($mockFirstLogin, $mockFailingLogin, $mockNextLogin)
             $mockParameters = @{
                 KillActiveSessions = $true
                 Force              = $true
@@ -111,42 +174,47 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
         }
 
         It 'Should report the failure and remove the next login' {
-            $records = @($mockPipelineInput | Remove-SqlDscLogin @mockParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockPipelineInput | Remove-SqlDscLogin @mockParameters 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException() | Should-Be $mockException
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException() | Should-Be $mockException
             $mockServerObject.MockKilledSessions.Count | Should-Be $ExpectedKillCalls
+            $mockFirstLogin.MockDropCalls | Should-Be 1
             $mockFailingLogin.MockDropCalls | Should-Be $ExpectedDropCalls
             $mockNextLogin.MockDropCalls | Should-Be 1
 
             if ($MockFailedOperation -eq 'Drop')
             {
-                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
-                $commandErrors[0].Exception.Message | Should-BeLikeString "*$($mockDropMessage -f $mockFailingLogin.Name)*"
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
+                $mockResult[0].Exception.Message | Should-BeLikeString "*$($mockDropMessage -f $mockFailingLogin.Name)*"
             }
         }
 
         It 'Should report the failure to the caller and skip the next login with ErrorAction Stop' {
-            $caughtError = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
             $ErrorActionPreference = 'Continue'
             $ConfirmPreference = 'High'
 
-            try
-            {
+            $mockError = {
                 $mockPipelineInput | Remove-SqlDscLogin @mockParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.Management.Automation.MethodInvocationException], [System.InvalidOperationException]
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw
+
+            $mockExpectedType = if ($MockFailedOperation -eq 'Drop')
             {
-                $caughtError = $_
+                [System.InvalidOperationException]
+            }
+            else
+            {
+                [System.Management.Automation.MethodInvocationException]
             }
 
-            $caughtError.Exception.GetBaseException() | Should-Be $mockException
-            $output.Count | Should-Be 0
+            $mockError.Exception | Should-HaveType $mockExpectedType
+            $mockError.Exception.GetBaseException() | Should-Be $mockException
+            $mockOutput.Count | Should-Be 0
             $mockServerObject.MockKilledSessions.Count | Should-Be $ExpectedKillCalls
+            $mockFirstLogin.MockDropCalls | Should-Be 1
             $mockFailingLogin.MockDropCalls | Should-Be $ExpectedDropCalls
             $mockNextLogin.MockDropCalls | Should-Be 0
             $ErrorActionPreference | Should-Be 'Continue'
@@ -154,7 +222,7 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
 
             if ($MockFailedOperation -eq 'Drop')
             {
-                $caughtError.FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
+                $mockError.FullyQualifiedErrorId | Should-Be 'RSDL0001,Remove-SqlDscLogin'
             }
         }
     }
@@ -169,7 +237,7 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
 
         It 'Should stop before using stale metadata' {
             $null = { Remove-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Refresh failed*'
         }
     }
 

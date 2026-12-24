@@ -44,20 +44,15 @@ Describe 'New-SqlDscDataFile' -Tag 'Public' {
                 PassThru  = $true
                 Force     = $true
             }
-            $result = @()
-            $commandError = $null
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = New-SqlDscDataFile @parameters -ErrorAction 'Stop' -OutVariable +result
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $commandError = $_
-            }
+            $mockError = {
+                New-SqlDscDataFile @parameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $commandError.Exception.GetBaseException().Message | Should-Be 'Data file addition failed'
-            $result.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Data file addition failed'
+            $mockResult.Count | Should-Be 0
             $mockGroup.Files.AddCalls | Should-Be 1
             $mockGroup.Files.Count | Should-Be 0
         }

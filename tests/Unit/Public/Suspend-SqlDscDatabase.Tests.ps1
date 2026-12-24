@@ -10,6 +10,69 @@
 param ()
 
 Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockThirdDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockThirdServer, 'Sales')
+
+            foreach ($mockDatabase in @($mockFirstDatabase, $mockThirdDatabase))
+            {
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetOffline -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstDatabase
+                }
+
+                return $mockThirdDatabase
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Suspend-SqlDscDatabase -Name 'Sales' -Force -PassThru 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            $mockResult[2] | Should-BeSame $mockThirdDatabase
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 3 -Scope It
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockThirdDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $null = {
+                $mockServers | Suspend-SqlDscDatabase -Name 'Sales' -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-SqlDscDatabase -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockThirdDatabase.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -20,40 +83,58 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Suspend-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
     Context 'When the database refresh fails after a successful write' {
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockFailedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
             $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
-            $mockDatabases = @($mockDatabase, $mockNextDatabase)
+            $mockDatabases = @($mockFirstDatabase, $mockFailedDatabase, $mockNextDatabase)
 
-            foreach ($database in $mockDatabases)
+            foreach ($mockDatabase in $mockDatabases)
             {
-                Add-Member -InputObject $database -NotePropertyName MockWrites -NotePropertyValue 0
-                Add-Member -InputObject $database -MemberType ScriptMethod -Name SetOffline -Force -Value {
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetOffline -Force -Value {
                     $this.MockWrites++
                 }
             }
 
-            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+            Add-Member -InputObject $mockFailedDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should report the failure, suppress stale output and process the next database' {
-            $records = @($mockDatabases | Suspend-SqlDscDatabase -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third databases after the second refresh fails' {
+            $mockResult = @($mockDatabases | Suspend-SqlDscDatabase -Force -PassThru 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextDatabase
-            $mockDatabase.MockWrites | Should-Be 1
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
             $mockNextDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should skip the third write after the second refresh fails with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockDatabases | Suspend-SqlDscDatabase -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 
@@ -317,7 +398,8 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should throw a terminating error when SetOffline fails' {
-            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to take database*offline*'
+            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Failed to take database*offline*'
         }
 
         It 'Should throw a terminating error when KillAllProcesses fails' {
@@ -326,7 +408,8 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
                 throw 'Failed to kill processes'
             } -Force
 
-            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force -Confirm:$false } | Should-Throw -ExceptionMessage '*Failed to kill processes*'
+            $null = { Suspend-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -Force -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Failed to kill processes*'
         }
     }
 }

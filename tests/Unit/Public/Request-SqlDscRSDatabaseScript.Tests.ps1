@@ -50,13 +50,14 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         )
     }
 
-    Context 'When <Scenario> for the first configuration' -ForEach $serviceFailures {
+    Context 'When <Scenario> for the second configuration' -ForEach $serviceFailures {
         BeforeAll {
             $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance'; ServiceName = 'FirstService' }
                 [PSCustomObject] @{ InstanceName = 'FailedInstance'; ServiceName = 'FailedService' }
                 [PSCustomObject] @{ InstanceName = 'NextInstance'; ServiceName = 'RunningService' }
             )
-            $commandParameters = @{ DatabaseName = 'ReportServer' }
+            $mockCommandParameters = @{ DatabaseName = 'ReportServer' }
 
             Mock -CommandName Get-Service -MockWith {
                 return [PSCustomObject] @{ Status = 'Running' }
@@ -82,47 +83,54 @@ Describe 'Request-SqlDscRSDatabaseScript' {
             }
         }
 
-        It 'Should report the service error and process the next configuration' {
-            $records = @($mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be 'CREATE DATABASE [NextInstance]'
-            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 1 -Scope It
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[1].FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+            $mockResult[2] | Should-Be 'CREATE DATABASE [NextInstance]'
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should let the caller catch the service error with ErrorAction Stop' {
-            $caughtError = $null
-            $guardedOutput = @()
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = $mockConfigurations |
-                    Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-            }
-            catch
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
 
-            ($caughtError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
-            $guardedOutput.Count | Should-Be 0
-            Should-NotInvoke -CommandName Get-OperatingSystem
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            ($mockError.FullyQualifiedErrorId -split ',')[0] | Should-Be $ErrorId
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
-    Context 'When the operating system language lookup fails for the first configuration' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance'; ServiceName = 'ReportServer' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance'; ServiceName = 'ReportServer' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance'; ServiceName = 'ReportServer' }
+            )
 
-            $commandParameters = @{
+            $mockCommandParameters = @{
                 DatabaseName = 'ReportServer'
             }
 
@@ -135,39 +143,54 @@ Describe 'Request-SqlDscRSDatabaseScript' {
 
         BeforeEach {
             $mockLookupState = @{ Count = 0 }
+
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
+            }
         }
 
-        It 'Should report the language error and process the next configuration' {
-            $records = @($mockConfigurations | Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-BeSame $mockFailure
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be 'CREATE DATABASE [NextInstance]'
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2] | Should-Be 'CREATE DATABASE [NextInstance]'
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
-            $caughtError = $null
-            $guardedOutput = @()
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = $mockConfigurations |
-                    Request-SqlDscRSDatabaseScript @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $caughtError.Exception | Should-BeSame $mockFailure
-            $guardedOutput.Count | Should-Be 0
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -357,7 +380,8 @@ Describe 'Request-SqlDscRSDatabaseScript' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } | Should-Throw -FullyQualifiedErrorId 'RSRDBS0001,Request-SqlDscRSDatabaseScript'
+            $null = { $mockCimInstance | Request-SqlDscRSDatabaseScript -DatabaseName 'ReportServer' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'RSRDBS0001,Request-SqlDscRSDatabaseScript'
         }
     }
 }

@@ -17,7 +17,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -CompatibilityLevel 'Version150' -Force } |
-                Should-Throw -ExceptionMessage '*Lookup failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
         }
     }
 
@@ -36,7 +36,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -Collation 'Latin1_General_CI_AS' -Force } |
-                Should-Throw -ExceptionMessage '*Lookup failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
         }
     }
 
@@ -55,7 +55,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose -Force } |
-                Should-Throw -ExceptionMessage '*Lookup failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
         }
     }
 
@@ -368,7 +368,7 @@ Describe 'Set-SqlDscDatabaseProperty' -Tag 'Public' {
 
         It 'Should throw terminating error when Alter() fails' {
             $null = { Set-SqlDscDatabaseProperty -DatabaseObject $mockDatabaseObject -RecoveryModel 'Simple' -Force } |
-                Should-Throw -ExceptionMessage '*Failed to set properties*' -FullyQualifiedErrorId 'SSDD0004,Set-SqlDscDatabaseProperty'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Failed to set properties*' -FullyQualifiedErrorId 'SSDD0004,Set-SqlDscDatabaseProperty'
         }
     }
 

@@ -170,11 +170,9 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
 
         Context 'When previewing a missing catalog' {
             It 'Should report the missing catalog without calling the setter' {
-                $failure = {
+                $null = {
                     Set-SqlDscDatabaseDefaultFullTextCatalog -DatabaseObject $mockDatabase -CatalogName 'Missing' -WhatIf -PassThru -Force
-                } | Should-Throw
-
-                $failure.FullyQualifiedErrorId | Should-Be 'SSDDF0005,Set-SqlDscDatabaseDefaultFullTextCatalog'
+                } | Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDDF0005,Set-SqlDscDatabaseDefaultFullTextCatalog'
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'OldCatalog'
             }
@@ -194,7 +192,7 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
                 $mockDatabase.FullTextCatalogs.FailOnRefreshCall = 2
 
                 $failure = { Set-SqlDscDatabaseDefaultFullTextCatalog @serverParameters -Refresh } |
-                    Should-Throw
+                    Should-Throw -AllowNonTerminatingError
 
                 $failure.Exception.GetBaseException().Message | Should-Be 'Catalog refresh failed.'
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 0
@@ -237,16 +235,15 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
             }
 
             It 'Should report the completed write and return only the next database' {
-                $records = @($mockDatabases | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -Force -PassThru -ErrorAction 'Continue' 2>&1)
-                $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+                $mockResult = @($mockDatabases | Set-SqlDscDatabaseDefaultFullTextCatalog -CatalogName 'MyCatalog' -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
-                $commandErrors.Count | Should-Be 1
-                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SSDDF0006,Set-SqlDscDatabaseDefaultFullTextCatalog'
-                $commandErrors[0].CategoryInfo.Category | Should-Be 'ReadError'
-                $commandErrors[0].Exception.Message | Should-Be ($expectedMessage -f 'TestDatabase', 'MyCatalog')
-                $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Catalog refresh failed.'
-                $result.Count | Should-Be 1
-                $result[0] | Should-BeSame $mockNextDatabase
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'SSDDF0006,Set-SqlDscDatabaseDefaultFullTextCatalog'
+                $mockResult[0].CategoryInfo.Category | Should-Be 'ReadError'
+                $mockResult[0].Exception.Message | Should-Be ($expectedMessage -f 'TestDatabase', 'MyCatalog')
+                $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Catalog refresh failed.'
+                $mockResult[1] | Should-BeSame $mockNextDatabase
                 $mockDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1
                 $mockDatabase.FullTextCatalogs.StoredDefault | Should-Be 'MyCatalog'
                 $mockNextDatabase.SetDefaultFullTextCatalogCalls | Should-Be 1

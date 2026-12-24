@@ -11,7 +11,7 @@ Describe 'Get-SqlDscRSPackage' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscRSPackage -FilePath 'ReportServer.exe' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

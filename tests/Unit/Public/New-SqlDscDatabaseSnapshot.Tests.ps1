@@ -64,10 +64,11 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
 
     Context 'When <MockFailure> reports a <MockErrorKind> error' -ForEach $mockFailureCases {
         BeforeAll {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new('First')
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Unavailable')
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new('Available')
 
-            foreach ($server in @($mockServer, $mockNextServer))
+            foreach ($server in @($mockFirstServer, $mockServer, $mockNextServer))
             {
                 $server | Add-Member -NotePropertyName EngineEdition -NotePropertyValue 'Standard'
                 $server | Add-Member -NotePropertyName Edition -NotePropertyValue 'Developer Edition'
@@ -76,7 +77,7 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
 
             $mockSourceDatabases = @{}
 
-            foreach ($server in @($mockServer, $mockNextServer))
+            foreach ($server in @($mockFirstServer, $mockServer, $mockNextServer))
             {
                 $mockSourceDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($server, 'Source')
                 $mockFileGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockSourceDatabase, 'PRIMARY')
@@ -104,6 +105,7 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
                 SECONDARY = New-SqlDscFileGroup -Name 'SECONDARY' -Files @($mockDataFileSpecs.Secondary) -AsSpec
             }
 
+            $mockFirstSnapshot = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Snapshot')
             $mockSnapshot = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Snapshot')
             $mockFailureRecord = [System.Management.Automation.ErrorRecord]::new(
                 [System.InvalidOperationException]::new(
@@ -166,19 +168,23 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             }
 
             Mock -CommandName New-SqlDscDatabase -MockWith {
+                if ($ServerObject.Name -eq 'First')
+                {
+                    return $mockFirstSnapshot
+                }
+
                 return $mockSnapshot
             }
         }
 
         It 'Should report the original error without a snapshot' {
-            $records = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer @snapshotParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer @snapshotParameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
-            $commandErrors[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
-            ($commandErrors[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $mockResult[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($mockResult[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
 
             if ($MockFailure -eq 'source lookup')
             {
@@ -189,45 +195,54 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             Should-NotInvoke -CommandName New-SqlDscDatabase
         }
 
-        It 'Should create only the snapshot for the next server in the pipeline' {
-            $records = @(@($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @(
+                @($mockFirstServer, $mockServer, $mockNextServer) |
+                    New-SqlDscDatabaseSnapshot @snapshotParameters 2>&1
+            )
 
-            $result.Count | Should-Be 1
-            $result[0].Parent | Should-Be $mockNextServer
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstSnapshot
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $mockResult[1].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($mockResult[1].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            $mockResult[2] | Should-BeSame $mockSnapshot
+            Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerObject.Name -eq 'First' -and $FileGroup[0].Files[0].Name -eq 'Source'
+            }
             Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' }
             Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerObject.Name -eq 'Available' -and $FileGroup[0].Files[0].Name -eq 'Source'
             }
         }
 
-        It 'Should let a typed catch handle the original error with ErrorAction Stop' {
-            $records = @(
-                try
-                {
-                    @($mockServer, $mockNextServer) | New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Stop'
-                }
-                catch [System.InvalidOperationException]
-                {
-                    $_
-                }
-            )
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            $records.Count | Should-Be 1
-            $records[0].Exception.Message | Should-Be $mockFailureRecord.Exception.Message
-            $records[0].Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
-            ($records[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            $mockError = {
+                @($mockFirstServer, $mockServer, $mockNextServer) |
+                    New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.Exception.Message | Should-Be $mockFailureRecord.Exception.Message
+            $mockError.Exception.InnerException | Should-Be $mockFailureRecord.Exception.InnerException
+            ($mockError.FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'MockSnapshotDependencyFailed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstSnapshot
+            Should-Invoke -CommandName New-SqlDscDatabase -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerObject.Name -eq 'First' -and $FileGroup[0].Files[0].Name -eq 'Source'
+            }
+            Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Unavailable' }
             Should-NotInvoke -CommandName Get-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Available' }
+            Should-NotInvoke -CommandName New-SqlDscDatabase -ParameterFilter { $ServerObject.Name -eq 'Available' }
 
             if ($MockFailure -eq 'source lookup')
             {
-                Should-NotInvoke -CommandName New-SqlDscDataFile
-                Should-NotInvoke -CommandName New-SqlDscFileGroup
+                Should-Invoke -CommandName New-SqlDscDataFile -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times 1 -Scope It
             }
-
-            Should-NotInvoke -CommandName New-SqlDscDatabase
         }
     }
 
@@ -287,23 +302,23 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
         }
 
         It 'Should report the failure and create only the snapshot for the available server' {
-            $results = @(@($mockUnavailableServer, $mockAvailableServer) |
+            $mockResult = @(@($mockUnavailableServer, $mockAvailableServer) |
                 New-SqlDscDatabaseSnapshot -Name 'Snapshot' -DatabaseName 'Source' -Force -ErrorAction 'Continue' 2>&1)
 
-            $results.Count | Should-Be 2
-            ($results[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
 
             if ($Failure -eq 'getter error')
             {
-                $results[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
+                $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
             }
             else
             {
-                $results[0].CategoryInfo.Category | Should-Be 'InvalidData'
-                ($results[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
+                $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidData'
+                ($mockResult[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
             }
 
-            $results[1] | Should-BeSame $mockSnapshot
+            $mockResult[1] | Should-BeSame $mockSnapshot
             Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 2 -Scope It
             Should-Invoke -CommandName New-SqlDscDataFile -Exactly -Times $ExpectedSpecs -Scope It
             Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times ($ExpectedSpecs + 1) -Scope It
@@ -377,19 +392,19 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
         }
 
         It 'Should report the failure before constructing any specifications' {
-            $results = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer -Name 'Snapshot' -DatabaseName 'Source' -Force -ErrorAction 'Continue' 2>&1)
+            $mockResult = @(New-SqlDscDatabaseSnapshot -ServerObject $mockServer -Name 'Snapshot' -DatabaseName 'Source' -Force -ErrorAction 'Continue' 2>&1)
 
-            $results.Count | Should-Be 1
-            ($results[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
 
             if ($Failure -eq 'getter error')
             {
-                $results[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
+                $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockGetterException
             }
             else
             {
-                ($results[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'NSDS0005'
-                $results[0].CategoryInfo.Category | Should-Be 'InvalidData'
+                ($mockResult[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'NSDS0005'
+                $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidData'
             }
 
             Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 1 -Scope It

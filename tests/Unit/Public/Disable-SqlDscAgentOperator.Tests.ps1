@@ -2,6 +2,56 @@
 param ()
 
 Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockFirstServer.JobServer, 'Sales')
+            $mockThirdOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockThirdServer.JobServer, 'Sales')
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstOperator
+                }
+
+                return $mockThirdOperator
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 3 -Scope It
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-AgentOperatorObject -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+        }
+    }
+
     Context 'When command has correct parameter sets' {
         It 'Should have exactly two parameter sets' {
             (Get-Command -Name 'Disable-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
@@ -187,7 +237,7 @@ Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
 
         It 'Should throw terminating error when disabling fails' {
             $null = { Disable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
-                Should-Throw -ExceptionMessage "*Failed to disable SQL Agent Operator 'TestOperator'*"
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage "*Failed to disable SQL Agent Operator 'TestOperator'*"
         }
     }
 }

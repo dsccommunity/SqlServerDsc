@@ -12,7 +12,7 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Remove-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -26,7 +26,7 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Remove-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Refresh failed*'
         }
     }
 

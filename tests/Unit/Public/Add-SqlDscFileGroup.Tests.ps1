@@ -81,8 +81,9 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
-            $mockFailedGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'FailedGroup')
-            $mockNextGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'NextGroup')
+            $mockFirstGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'FirstGroup')
+            $mockSecondGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'SecondGroup')
+            $mockThirdGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'ThirdGroup')
 
             Add-Member -InputObject $mockDatabase.FileGroups -NotePropertyName AddCalls -NotePropertyValue 0
             Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Add -Force -Value {
@@ -90,7 +91,7 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
 
                 $this.AddCalls++
 
-                if ($fileGroup.Name -eq 'FailedGroup')
+                if ($this.AddCalls -eq 2)
                 {
                     throw [System.InvalidOperationException]::new('File group addition failed')
                 }
@@ -99,60 +100,64 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
             }
         }
 
-        It 'Should return only the independent file group that was added' {
-            $records = @(@($mockFailedGroup, $mockNextGroup) | Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should add and return only the first and third file groups from the pipeline by default' {
+            $mockResult = @(
+                @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup) |
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru 2>&1
+            )
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextGroup
-            $mockDatabase.FileGroups.AddCalls | Should-Be 2
-            $mockDatabase.FileGroups.Count | Should-Be 1
-            $mockDatabase.FileGroups[0] | Should-BeSame $mockNextGroup
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult[2] | Should-BeSame $mockThirdGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 3
+            $mockDatabase.FileGroups.Count | Should-Be 2
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups[1] | Should-BeSame $mockThirdGroup
         }
 
-        It 'Should add the remaining file group from an array after an addition failure' {
-            $parameters = @{
+        It 'Should add and return only the first and third file groups from an array by default' {
+            $mockParameters = @{
                 Database  = $mockDatabase
-                FileGroup = @($mockFailedGroup, $mockNextGroup)
+                FileGroup = @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup)
                 PassThru  = $true
             }
 
-            $records = @(Add-SqlDscFileGroup @parameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Add-SqlDscFileGroup @mockParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextGroup
-            $mockDatabase.FileGroups.AddCalls | Should-Be 2
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult[2] | Should-BeSame $mockThirdGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 3
+            $mockDatabase.FileGroups.Count | Should-Be 2
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups[1] | Should-BeSame $mockThirdGroup
         }
 
-        It 'Should let a guarded caller catch the first failure without adding the next file group' {
-            $result = @()
-            $commandError = $null
+        It 'Should keep only the first file group and skip the third with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = @($mockFailedGroup, $mockNextGroup) |
-                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Stop' -OutVariable +result
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $commandError = $_
-            }
+            $mockError = {
+                @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup) |
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $commandError.Exception.GetBaseException().Message | Should-Be 'File group addition failed'
-            $result.Count | Should-Be 0
-            $mockDatabase.FileGroups.AddCalls | Should-Be 1
-            $mockDatabase.FileGroups.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 2
+            $mockDatabase.FileGroups.Count | Should-Be 1
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
         }
 
         It 'Should skip addition and PassThru output with WhatIf' {
-            $result = @(Add-SqlDscFileGroup -Database $mockDatabase -FileGroup $mockFailedGroup -PassThru -WhatIf)
+            $mockResult = @(Add-SqlDscFileGroup -Database $mockDatabase -FileGroup $mockFirstGroup -PassThru -WhatIf)
 
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 0
             $mockDatabase.FileGroups.AddCalls | Should-Be 0
         }
     }

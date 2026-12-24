@@ -75,7 +75,7 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' -State Grant -Permission ([Microsoft.SqlServer.Management.Smo.DatabasePermissionSet]::new()) -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

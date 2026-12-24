@@ -34,19 +34,22 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the Databases collection cannot refresh' {
         BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServers = @($mockServer, $mockNextServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
 
             $mockCachedObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
             $mockNextObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
             $mockServer.Databases.Add($mockCachedObject)
+            $mockFirstServer.Databases.Add($mockFirstObject)
             $mockNextServer.Databases.Add($mockNextObject)
 
-            foreach ($object in @($mockCachedObject, $mockNextObject))
+            foreach ($mockObject in @($mockFirstObject, $mockCachedObject, $mockNextObject))
             {
-                Add-Member -InputObject $object -NotePropertyName MockWrites -NotePropertyValue 0
-                Add-Member -InputObject $object -MemberType ScriptMethod -Name Drop -Force -Value {
+                Add-Member -InputObject $mockObject -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockObject -MemberType ScriptMethod -Name Drop -Force -Value {
                     $this.MockWrites++
                 }
             }
@@ -56,15 +59,26 @@ Describe 'Remove-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server' {
-            $records = @($mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
             $mockCachedObject.MockWrites | Should-Be 0
             $mockNextObject.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Remove-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 0
         }
     }
 

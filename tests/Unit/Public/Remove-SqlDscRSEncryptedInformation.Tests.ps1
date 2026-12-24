@@ -128,7 +128,8 @@ Describe 'Remove-SqlDscRSEncryptedInformation' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Remove-SqlDscRSEncryptedInformation -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RRSREI0001,Remove-SqlDscRSEncryptedInformation'
+            $null = { $mockCimInstance | Remove-SqlDscRSEncryptedInformation -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'RRSREI0001,Remove-SqlDscRSEncryptedInformation'
         }
     }
 

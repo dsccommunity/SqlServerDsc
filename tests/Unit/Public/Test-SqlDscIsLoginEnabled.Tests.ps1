@@ -13,16 +13,15 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
         }
 
         It 'Should report the error and test the second server' {
-            $records = @($mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales' -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales' -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].TargetObject | Should-Be 'Sales'
-            $result.Count | Should-Be 2
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeTrue
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
         }
     }
 
@@ -35,10 +34,12 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 

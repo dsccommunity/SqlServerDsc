@@ -17,20 +17,13 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should let the caller catch the elevation error with ErrorAction Stop' {
-            $caughtError = $null
+        It 'Should report the elevation error with ErrorAction Stop' {
+            $mockError = {
+                Set-SqlDscStartupParameter -TraceFlag 222 -Force -ErrorAction 'Stop'
+            } | Should-Throw
 
-            try
-            {
-                $null = Set-SqlDscStartupParameter -TraceFlag 222 -Force -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $caughtError = $_
-            }
-
-            $caughtError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
-            $caughtError.Exception | Should-Be $mockElevationError.Exception
+            $mockError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
+            $mockError.Exception | Should-Be $mockElevationError.Exception
             Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
             Should-NotInvoke -CommandName Get-StartupLogRegistry
         }
@@ -46,7 +39,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -157,7 +150,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 $mockRegistry.ChangeAfterRepair = $true
 
                 $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
-                    Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
 
                 $mockRegistry.Terminated | Should-BeTrue
                 $mockRegistry.Reads | Should-Be 3
@@ -193,7 +186,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.Terminated = $false
 
             $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
-                Should-Throw -ExceptionMessage '*SSDSP0003*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*SSDSP0003*'
 
             $mockRegistry.Writes | Should-Be 0
             $mockRegistry.Repairs | Should-Be 0
@@ -333,8 +326,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             }
         }
 
-        It 'Should let the caller catch the service type error with ErrorAction Stop' {
-            $caughtError = $null
+        It 'Should report the service type error with ErrorAction Stop' {
             $setStartupParameters = @{
                 ServiceObject = $mockServiceObject
                 TraceFlag     = 222
@@ -342,19 +334,14 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 ErrorAction   = 'Stop'
             }
 
-            try
-            {
-                $null = Set-SqlDscStartupParameter @setStartupParameters
-            }
-            catch
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                Set-SqlDscStartupParameter @setStartupParameters
+            } | Should-Throw
 
-            $caughtError.FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
-            $caughtError.Exception.Message | Should-Be $mockErrorMessage
-            $caughtError.CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $caughtError.TargetObject | Should-Be $mockServiceObject
+            $mockError.FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockError.TargetObject | Should-Be $mockServiceObject
             Should-NotInvoke -CommandName Get-StartupLogRegistry
             $mockServiceObject.StartupParameters | Should-BeString -CaseSensitive $mockStartupParameters
             $mockServiceObject.UserData.AlterCalls | Should-Be 0

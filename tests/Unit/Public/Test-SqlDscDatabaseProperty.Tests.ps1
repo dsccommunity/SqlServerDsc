@@ -312,15 +312,14 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should report the error and return false' {
-            $records = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -AutoClose:$false -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].TargetObject | Should-Be 'Sales'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeFalse
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDD0001'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -333,10 +332,12 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -606,19 +607,18 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should report the error and return false for <Scenario>' -ForEach $missingPropertyCases {
-            $records = @(Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' @PropertyParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Test-SqlDscDatabaseProperty -ServerObject $mockServerObject -Name 'MinimalDatabase' @PropertyParameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeFalse
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].CategoryInfo.Category | Should-Be 'InvalidArgument'
-            $commandErrors[0].TargetObject | Should-Be 'Size'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $mockResult[0].TargetObject | Should-Be 'Size'
+            $mockResult[1] | Should-BeFalse
         }
 
-        It 'Should let a guarded caller catch the missing property error with ErrorAction Stop' {
+        It 'Should report the missing property error with ErrorAction Stop' {
             $parameters = @{
                 ServerObject = $mockServerObject
                 Name         = 'MinimalDatabase'
@@ -626,54 +626,45 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
                 Size         = 50
                 ErrorAction  = 'Stop'
             }
-            $caughtError = $null
 
-            try
-            {
-                $null = Test-SqlDscDatabaseProperty @parameters
-            }
-            catch
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                Test-SqlDscDatabaseProperty @parameters
+            } | Should-Throw
 
-            $caughtError.FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
-            $caughtError.Exception.Message | Should-Be $expectedMessage
-            $caughtError.CategoryInfo.Category | Should-Be 'InvalidArgument'
-            $caughtError.TargetObject | Should-Be 'Size'
+            $mockError.FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $mockError.Exception.Message | Should-Be $expectedMessage
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $mockError.TargetObject | Should-Be 'Size'
         }
 
         It 'Should return false and capture the error for an unavailable property with <Scenario>' -ForEach $mixedPropertyCases {
-            $parameters = @{
-                ServerObject  = $mockServerObject
-                Name          = 'MinimalDatabase'
-                Size          = 50
-                Collation     = $ExpectedCollation
-                ErrorAction   = 'SilentlyContinue'
-                ErrorVariable = 'propertyErrors'
+            $mockParameters = @{
+                ServerObject = $mockServerObject
+                Name         = 'MinimalDatabase'
+                Size         = 50
+                Collation    = $ExpectedCollation
             }
 
-            $result = @(Test-SqlDscDatabaseProperty @parameters)
+            $mockResult = @(Test-SqlDscDatabaseProperty @mockParameters 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeFalse
-            $propertyErrors.Count | Should-Be 1
-            $propertyErrors[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
-            $propertyErrors[0].TargetObject | Should-Be 'Size'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSDDP0001,Test-SqlDscDatabaseProperty'
+            $mockResult[0].TargetObject | Should-Be 'Size'
+            $mockResult[1] | Should-BeFalse
         }
 
         It 'Should return an independent result for the next database object' {
             $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'NextDatabase')
             $mockNextDatabase | Add-Member -MemberType 'NoteProperty' -Name 'Size' -Value 50
 
-            $records = @($mockDatabase, $mockNextDatabase | Test-SqlDscDatabaseProperty -Size 50 -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockDatabase, $mockNextDatabase | Test-SqlDscDatabaseProperty -Size 50 -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 2
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeTrue
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
         }
     }
 

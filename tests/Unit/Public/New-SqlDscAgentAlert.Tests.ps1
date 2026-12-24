@@ -12,7 +12,7 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { New-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Severity 16 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -31,31 +31,24 @@ Describe 'New-SqlDscAgentAlert' -Tag 'Public' {
             Mock -CommandName Get-AgentAlertObject
         }
 
-        It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
-            $alertError = $null
-            $alertOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the invalid arguments with ErrorAction Stop' {
+            $mockAlertOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 @($mockServer, $mockServer) | New-SqlDscAgentAlert @alertParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $alertOutput.Add($_) }
-            }
-            catch [System.ArgumentException]
-            {
-                $alertError = $_
-            }
+                    ForEach-Object -Process { $mockAlertOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-            $alertError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
-            $alertError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
-            $alertOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
+            $mockError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
+            $mockAlertOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
         }
 
         It 'Should reject invalid arguments before receiving pipeline input' {
-            $failure = { @() | New-SqlDscAgentAlert @alertParameters } | Should-Throw
-
-            $failure.FullyQualifiedErrorId | Should-Be 'Parameters,New-SqlDscAgentAlert'
+            $null = { @() | New-SqlDscAgentAlert @alertParameters } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'Parameters,New-SqlDscAgentAlert'
             Should-NotInvoke -CommandName Get-AgentAlertObject
             $mockServer.JobServer.MockAlertMethodCreateCalled | Should-Be 0
         }

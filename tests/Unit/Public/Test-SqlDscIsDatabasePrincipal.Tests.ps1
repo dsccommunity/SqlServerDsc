@@ -66,16 +66,16 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
             $mockAvailableServer.Databases.Add($mockDatabase)
             $mockServers = @($mockServerWithFailedGetter, $mockServerWithFailedIndexer, $mockAvailableServer)
 
-            $records = @($mockServers | Test-SqlDscIsDatabasePrincipal -Name 'Sales' -DatabaseName 'Inventory' -ExcludeRoles -ExcludeApplicationRoles -ErrorAction 'Continue' 2>&1)
-            $lookupErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Test-SqlDscIsDatabasePrincipal -Name 'Sales' -DatabaseName 'Inventory' -ExcludeRoles -ExcludeApplicationRoles -ErrorAction 'Continue' 2>&1)
 
-            $lookupErrors.Count | Should-Be 2
-            $lookupErrors[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
-            $lookupErrors[1].Exception.GetBaseException() | Should-BeSame $mockIndexerError
-            $result.Count | Should-Be 3
-            $result[0] | Should-BeFalse
-            $result[1] | Should-BeFalse
-            $result[2] | Should-BeTrue
+            $mockResult.Count | Should-Be 5
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[2].Exception.GetBaseException() | Should-BeSame $mockIndexerError
+            $mockResult[3] | Should-BeFalse
+            $mockResult[4] | Should-BeTrue
             $mockUnavailableCollection.NamedLookupCalls | Should-Be 0
             $mockServerWithFailedIndexer.Databases.NamedLookupCalls | Should-Be 1
             $mockAvailableServer.Databases.NamedLookupCalls | Should-Be 1
@@ -144,10 +144,12 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         }
 
         It 'Should report a missing prerequisite and return false' {
-            $result = Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'SilentlyContinue' -ErrorVariable databaseErrors
+            $mockResult = @(Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' 2>&1)
 
-            $result | Should-BeFalse
-            $databaseErrors[-1].FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSDISO0001,Test-SqlDscIsDatabasePrincipal'
+            $mockResult[1] | Should-BeFalse
         }
 
         It 'Should throw the database error with ErrorAction Stop' {

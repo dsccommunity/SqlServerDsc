@@ -12,7 +12,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Login' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -26,7 +26,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Role' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

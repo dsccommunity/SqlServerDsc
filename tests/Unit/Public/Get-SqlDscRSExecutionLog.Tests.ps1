@@ -11,21 +11,16 @@ Describe 'Get-SqlDscRSExecutionLog' {
             Mock -CommandName Invoke-SqlDscQuery
         }
 
-        It 'Should pass the original exception to a guarded caller' {
-            $failure = $null
-            $result = $null
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $result = Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force -ErrorAction 'Stop'
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $failure.Exception.Message | Should-Be 'Access denied'
-            $result | Should-BeNull
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
 
             Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }
@@ -51,9 +46,8 @@ Describe 'Get-SqlDscRSExecutionLog' {
         }
 
         It 'Should report incomplete database settings without querying the log' {
-            $failure = { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force } | Should-Throw
-
-            $failure.FullyQualifiedErrorId | Should-Be 'GSRSEL0002,Get-SqlDscRSExecutionLog'
+            $null = { Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSEL0002,Get-SqlDscRSExecutionLog'
 
             Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }
@@ -349,10 +343,12 @@ Describe 'Get-SqlDscRSExecutionLog' {
         }
 
         It 'Should write an error and return null' {
-            $result = Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force -ErrorAction SilentlyContinue -ErrorVariable testError 3>&1 4>&1 5>&1 6>&1
+            $mockResult = @(Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force 2>&1 3>&1 4>&1 5>&1 6>&1)
 
-            $result | Should-BeFalsy
-            $testError | Should-BeTruthy
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSRSEL0001,Get-SqlDscRSExecutionLog'
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Connection failed'
 
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 1
         }

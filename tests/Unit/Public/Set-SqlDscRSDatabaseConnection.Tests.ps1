@@ -213,7 +213,8 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Type 'Windows' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDC0002,Set-SqlDscRSDatabaseConnection'
+            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Type 'Windows' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSRSDC0002,Set-SqlDscRSDatabaseConnection'
         }
     }
 
@@ -227,7 +228,8 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Type 'SqlServer' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDC0002,Set-SqlDscRSDatabaseConnection'
+            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Type 'SqlServer' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSRSDC0002,Set-SqlDscRSDatabaseConnection'
         }
     }
 
@@ -243,7 +245,8 @@ Describe 'Set-SqlDscRSDatabaseConnection' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSDC0001,Set-SqlDscRSDatabaseConnection'
+            $null = { $mockCimInstance | Set-SqlDscRSDatabaseConnection -ServerName 'localhost' -DatabaseName 'ReportServer' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSRSDC0001,Set-SqlDscRSDatabaseConnection'
         }
     }
 

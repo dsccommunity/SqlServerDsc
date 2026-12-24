@@ -134,22 +134,18 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                 }
             }
 
-            It 'Should let a guarded caller catch the error without an exit code' {
-                $records = @(
-                    try
-                    {
-                        Install-SqlDscReportingService @setupParameters @Options -ErrorAction 'Stop'
-                    }
-                    catch
-                    {
-                        $_
-                    }
-                )
+            It 'Should report the error without an exit code' {
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-                $records.Count | Should-Be 1
-                $records[0].Exception | Should-HaveType $ExceptionType
-                $records[0].Exception.Message | Should-BeLikeString $MessagePattern
-                ($records[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ErrorId
+                $mockError = {
+                    Install-SqlDscReportingService @setupParameters @Options -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.Exception | Should-HaveType $ExceptionType
+                $mockError.Exception.Message | Should-BeLikeString $MessagePattern
+                ($mockError.FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ErrorId
                 Should-NotInvoke -CommandName Format-Path
                 Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
@@ -163,21 +159,17 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                 }
             }
 
-            It 'Should let a guarded caller catch the launch failure and its cause without an exit code' {
-                $records = @(
-                    try
-                    {
-                        Install-SqlDscReportingService @setupParameters -ErrorAction 'Stop'
-                    }
-                    catch [System.InvalidOperationException]
-                    {
-                        $_
-                    }
-                )
+            It 'Should report the launch failure and its cause without an exit code' {
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-                $records.Count | Should-Be 1
-                $records[0].Exception.Message | Should-Be 'Setup failed to start'
-                $records[0].Exception.InnerException.NativeErrorCode | Should-Be 2
+                $mockError = {
+                    Install-SqlDscReportingService @setupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.Exception.Message | Should-Be 'Setup failed to start'
+                $mockError.Exception.InnerException.NativeErrorCode | Should-Be 2
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
             }
         }

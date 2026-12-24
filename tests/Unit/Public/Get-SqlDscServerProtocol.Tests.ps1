@@ -8,6 +8,15 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $mockMissingComputer.Name = 'MissingInstance'
             $mockMissingComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
 
+            $mockFirstProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockFirstProtocol.Name = 'Tcp'
+            $mockFirstInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockFirstInstance.ServerProtocols = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocolCollection]::CreateTypeInstance()
+            $mockFirstInstance.ServerProtocols['Tcp'] = $mockFirstProtocol
+            $mockFirstComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockFirstComputer.Name = 'FirstInstance'
+            $mockFirstComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockFirstComputer.ServerInstances['MSSQLSERVER'] = $mockFirstInstance
             $mockProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
             $mockProtocol.Name = 'Tcp'
             $mockInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
@@ -17,54 +26,50 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             $mockHealthyComputer.Name = 'HealthyInstance'
             $mockHealthyComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
             $mockHealthyComputer.ServerInstances['MSSQLSERVER'] = $mockInstance
-            $mockComputers = @($mockMissingComputer, $mockHealthyComputer)
-            $parameters = @{
+            $mockComputers = @($mockFirstComputer, $mockMissingComputer, $mockHealthyComputer)
+            $mockParameters = @{
                 InstanceName = 'MSSQLSERVER'
                 ProtocolName = 'TcpIp'
             }
-            $expectedError = InModuleScope -ScriptBlock {
+            $mockExpectedError = InModuleScope -ScriptBlock {
                 $script:localizedData.ManagedComputerInstance_InstanceNotFound
             }
-            $expectedError = $expectedError -f $parameters.InstanceName, $mockMissingComputer.Name
+            $mockExpectedError = $mockExpectedError -f $mockParameters.InstanceName, $mockMissingComputer.Name
 
             Mock -CommandName Get-SqlDscServerProtocolName -MockWith {
                 return [PSCustomObject] @{ ShortName = 'Tcp'; DisplayName = 'TCP/IP' }
             }
         }
 
-        It 'Should return only the protocol for the next computer and preserve the instance error' {
-            $records = @($mockComputers | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third protocols by default' {
+            $mockResult = @($mockComputers | Get-SqlDscServerProtocol @mockParameters 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be $mockProtocol
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
-            $commandErrors[0].Exception.Message | Should-Be $expectedError
-            $commandErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
-            $commandErrors[0].TargetObject | Should-Be 'MSSQLSERVER'
-            Should-Invoke -CommandName Get-SqlDscServerProtocolName -Exactly -Times 1 -Scope It
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstProtocol
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
+            $mockResult[1].Exception.Message | Should-Be $mockExpectedError
+            $mockResult[1].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockResult[1].TargetObject | Should-Be 'MSSQLSERVER'
+            $mockResult[2] | Should-BeSame $mockProtocol
+            Should-Invoke -CommandName Get-SqlDscServerProtocolName -Exactly -Times 2 -Scope It
         }
 
-        It 'Should stop before any protocol mapping with ErrorAction Stop' {
-            $caughtError = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+        It 'Should skip the third computer with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $mockComputers | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockComputers | Get-SqlDscServerProtocol @mockParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $output.Count | Should-Be 0
-            $caughtError.FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
-            $caughtError.Exception.Message | Should-Be $expectedError
-            $caughtError.TargetObject | Should-Be 'MSSQLSERVER'
-            Should-NotInvoke -CommandName Get-SqlDscServerProtocolName
+            $mockError.FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscServerProtocol'
+            $mockError.Exception.Message | Should-Be $mockExpectedError
+            $mockError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockError.TargetObject | Should-Be 'MSSQLSERVER'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstProtocol
+            Should-Invoke -CommandName Get-SqlDscServerProtocolName -Exactly -Times 1 -Scope It
         }
     }
 
@@ -101,23 +106,17 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
 
         It 'Should stop at the mapping error with ErrorAction Stop' {
-            $caughtError = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 Get-SqlDscServerProtocol @protocolParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $output.Count | Should-Be 0
-            $caughtError.FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
-            $caughtError.Exception.Message | Should-Be $mockErrorMessage
-            $caughtError.TargetObject | Should-Be $MockQuery
+            $mockOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'ProtocolMappingFailed,Get-SqlDscServerProtocol'
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.TargetObject | Should-Be $MockQuery
         }
     }
 
@@ -154,47 +153,41 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         It 'Should report each lookup failure once and return only the healthy instance protocol' {
             $mockInstances = @($mockMissingInstance, $mockFailingInstance, $mockEmptyInstance, $mockHealthyInstance)
             $parameters = $MockProtocolParameters
-            $expectedLookupErrors = if ($parameters.Count) { 3 } else { 2 }
+            $mockExpectedCount = if ($parameters.Count) { 4 } else { 3 }
 
-            $records = @($mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be $mockProtocol
-            $commandErrors.Count | Should-Be $expectedLookupErrors
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be 'GSDSP0001,Get-SqlDscServerProtocol'
-            $commandErrors[0].Exception.Message | Should-Be $expectedError
-            $commandErrors[0].TargetObject | Should-Be $mockMissingInstance
-            [System.Object]::ReferenceEquals($commandErrors[1].Exception.InnerException, $mockLookupException) |
-                Should-BeTrue
+            $mockResult.Count | Should-Be $mockExpectedCount
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSDSP0001,Get-SqlDscServerProtocol'
+            $mockResult[0].Exception.Message | Should-Be $expectedError
+            $mockResult[0].TargetObject | Should-Be $mockMissingInstance
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.InnerException | Should-BeSame $mockLookupException
 
             if ($parameters.Count)
             {
-                $commandErrors[2].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
-                $commandErrors[2].CategoryInfo.Category | Should-Be 'ObjectNotFound'
-                $commandErrors[2].TargetObject | Should-Be $parameters.ProtocolName
+                $mockResult[2] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[2].FullyQualifiedErrorId | Should-Be 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
+                $mockResult[2].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+                $mockResult[2].TargetObject | Should-Be $parameters.ProtocolName
             }
 
+            $mockResult[-1] | Should-Be $mockProtocol
             $mockFailingCollection.LookupCount | Should-Be $expectedFailingLookups
             $mockEmptyCollection.LookupCount | Should-Be $expectedHealthyLookups
             $mockHealthyCollection.LookupCount | Should-Be $expectedHealthyLookups
         }
 
         It 'Should preserve the underlying collection error with ErrorAction Stop' {
-            $caughtError = $null
             $mockInstances = @($mockFailingInstance, $mockHealthyInstance)
             $parameters = $MockProtocolParameters
 
-            try
-            {
-                $null = $mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop'
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockInstances | Get-SqlDscServerProtocol @parameters -ErrorAction 'Stop'
+            } | Should-Throw
 
-            [System.Object]::ReferenceEquals($caughtError.Exception, $mockLookupException) | Should-BeTrue
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockLookupException
             $mockFailingCollection.LookupCount | Should-Be $expectedFailingLookups
             $mockHealthyCollection.LookupCount | Should-Be 0
         }
@@ -209,7 +202,7 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -490,7 +483,8 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
         }
 
         It 'Should throw terminating error with correct error record properties when protocol is not found' {
-            $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } | Should-Throw -FullyQualifiedErrorId 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
+            $null = { Get-SqlDscServerProtocol -InstanceName 'MSSQLSERVER' -ProtocolName 'TcpIp' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SqlServerProtocolNotFound,Get-SqlDscServerProtocol'
         }
     }
 

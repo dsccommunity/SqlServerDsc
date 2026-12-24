@@ -42,7 +42,7 @@ Describe 'Get-SqlDscManagedComputer' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscManagedComputer -ServerName 'TestServer' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

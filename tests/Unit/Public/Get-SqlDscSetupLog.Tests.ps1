@@ -43,23 +43,17 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
             Mock -CommandName Get-Content
         }
 
-        It 'Should let a typed catch handle the access error without reading a summary' {
-            $failure = $null
+        It 'Should report the access error without reading a summary' {
             $result = @(
-                try
-                {
+                $mockError = {
                     Get-SqlDscSetupLog -Path $SearchPath -ErrorAction 'Stop'
-                }
-                catch [System.UnauthorizedAccessException]
-                {
-                    $failure = $_
-                }
+                } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
             )
 
-            $failure.FullyQualifiedErrorId | Should-Be 'SetupLogSearchDenied,Get-SqlDscSetupLog'
-            $failure.Exception.Message | Should-Be 'Access denied during discovery'
-            $failure.CategoryInfo.Category | Should-Be 'PermissionDenied'
-            $failure.TargetObject | Should-Be $SearchPath
+            $mockError.FullyQualifiedErrorId | Should-Be 'SetupLogSearchDenied,Get-SqlDscSetupLog'
+            $mockError.Exception.Message | Should-Be 'Access denied during discovery'
+            $mockError.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $mockError.TargetObject | Should-Be $SearchPath
             $result | Should-BeCollection -Count 0
 
             Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
@@ -100,23 +94,17 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
             }
         }
 
-        It 'Should let a typed catch handle the access error without emitting any part of the summary' {
-            $failure = $null
+        It 'Should report the access error without emitting any part of the summary' {
             $result = @(
-                try
-                {
+                $mockError = {
                     Get-SqlDscSetupLog -Path $TestDrive -ErrorAction 'Stop'
-                }
-                catch [System.UnauthorizedAccessException]
-                {
-                    $failure = $_
-                }
+                } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
             )
 
-            $failure.FullyQualifiedErrorId | Should-Be 'SetupLogReadDenied,Get-SqlDscSetupLog'
-            $failure.Exception.Message | Should-Be 'Access denied while reading the summary'
-            $failure.CategoryInfo.Category | Should-Be 'PermissionDenied'
-            $failure.TargetObject | Should-Be 'C:\SQL\Setup Bootstrap\Log\Summary.txt'
+            $mockError.FullyQualifiedErrorId | Should-Be 'SetupLogReadDenied,Get-SqlDscSetupLog'
+            $mockError.Exception.Message | Should-Be 'Access denied while reading the summary'
+            $mockError.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $mockError.TargetObject | Should-Be 'C:\SQL\Setup Bootstrap\Log\Summary.txt'
             $result | Should-BeCollection -Count 0
 
             Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It

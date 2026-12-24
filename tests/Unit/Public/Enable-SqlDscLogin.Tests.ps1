@@ -17,25 +17,49 @@ Describe 'Enable-SqlDscLogin' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Enable-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
-    Context 'When the named login is missing on the first server' {
-        It 'Should enable the login on the second server once' {
-            $mockServerWithoutLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServerWithLogin = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerWithLogin, 'Sales')
-            $mockServerWithLogin.Logins.Add('Sales', $mockLogin)
-            $script:mockMethodEnableWasRun = 0
-            Add-Member -InputObject $mockLogin -MemberType ScriptMethod -Name Enable -Force -Value {
-                $script:mockMethodEnableWasRun++
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockFirstServer, 'Sales')
+            $mockFirstServer.Logins.Add('Sales', $mockFirstLogin)
+            $mockThirdLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockThirdServer, 'Sales')
+            $mockThirdServer.Logins.Add('Sales', $mockThirdLogin)
+
+            foreach ($mockLogin in @($mockFirstLogin, $mockThirdLogin))
+            {
+                Add-Member -InputObject $mockLogin -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockLogin -MemberType ScriptMethod -Name Enable -Force -Value {
+                    $this.MockWrites++
+                }
             }
+        }
 
-            @($mockServerWithoutLogin, $mockServerWithLogin) |
-                Enable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Continue' 2>$null
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Enable-SqlDscLogin -Name 'Sales' -Force 2>&1)
 
-            $script:mockMethodEnableWasRun | Should-Be 1
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockFirstLogin.MockWrites | Should-Be 1
+            $mockThirdLogin.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Enable-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.TargetObject | Should-Be 'Sales'
+            $mockFirstLogin.MockWrites | Should-Be 1
+            $mockThirdLogin.MockWrites | Should-Be 0
         }
     }
 
@@ -149,7 +173,8 @@ Describe 'Enable-SqlDscLogin' -Tag 'Public' {
             }
 
             It 'Should throw a terminating error when login is not found' {
-                $null = { Enable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } | Should-Throw
+                $null = { Enable-SqlDscLogin -ServerObject $mockServerObject -Name 'NonExistent' -Force } |
+                    Should-Throw -AllowNonTerminatingError
 
                 Should-Invoke -CommandName Get-SqlDscLogin -Exactly -ParameterFilter {
                     $ServerObject -eq $mockServerObject -and $Name -eq 'NonExistent'

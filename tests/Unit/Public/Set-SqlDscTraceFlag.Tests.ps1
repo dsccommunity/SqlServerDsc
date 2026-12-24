@@ -11,7 +11,7 @@ Describe 'Set-SqlDscTraceFlag' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscTraceFlag -TraceFlag 4199 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

@@ -3,27 +3,54 @@ param ()
 
 Describe 'Set-SqlDscAudit' -Tag 'Public' {
     Context 'When refreshing the audit fails' {
-        BeforeAll {
+        BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockThirdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudits = @($mockFirstAudit, $mockAudit, $mockThirdAudit)
+
+            foreach ($mockItem in $mockAudits)
+            {
+                $mockItem.UserData = 0
+                $mockItem | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value { $this.UserData++ }
+                $mockItem | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value { return }
+            }
+
             Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw 'Refresh failed'
             }
         }
 
-        It 'Should report the refresh failure and leave the audit unchanged' {
-            $records = @(Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should alter only the first and third audits by default' {
+            $mockResult = @($mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockThirdAudit
             $mockAudit.QueueDelay | Should-BeNull
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 0
+            $mockThirdAudit.UserData | Should-Be 1
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should skip the third audit with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockAudit.QueueDelay | Should-BeNull
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 0
+            $mockThirdAudit.UserData | Should-Be 0
         }
     }
 
@@ -50,6 +77,12 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
     Context 'When changing <Change> fails' -ForEach $alterCases {
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockFirstAudit.UserData = 0
+            $mockFirstAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.UserData += 1
+            }
+
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
             $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
             $mockAudit.UserData = 0
@@ -69,34 +102,35 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next audit' {
-            $records = @(@($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return the first and third audits by default' {
+            $mockResult = @(
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) |
+                    Set-SqlDscAudit @Desired -Force -PassThru 2>&1
+            )
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
-            $result.Count | Should-Be 1
-            $result[0].Name | Should-Be 'Inventory'
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $mockResult[2] | Should-BeSame $mockNextAudit
+            $mockFirstAudit.UserData | Should-Be 1
             $mockAudit.UserData | Should-Be 1
             $mockNextAudit.UserData | Should-Be 1
         }
 
-        It 'Should stop at the failed alteration with ErrorAction Stop' {
-            $failure = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+        It 'Should skip the third audit with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                @($mockAudit, $mockNextAudit) | Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) |
+                    Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $failure.Exception.GetBaseException().Message | Should-Be 'Audit update failed'
-            $output.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockFirstAudit.UserData | Should-Be 1
             $mockAudit.UserData | Should-Be 1
             $mockNextAudit.UserData | Should-Be 0
         }
@@ -111,31 +145,23 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         }
 
         It 'Should report the failed assignment without altering or returning the audit' {
-            $records = @(Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
             $mockAudit.UserData | Should-Be 0
         }
 
         It 'Should propagate the property assignment error with ErrorAction Stop' {
-            $failure = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.Management.Automation.SetValueInvocationException]
-            {
-                $failure = $_
-            }
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.SetValueInvocationException])
 
-            $failure.Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
-            $output.Count | Should-Be 0
+            $mockOutput.Count | Should-Be 0
             $mockAudit.UserData | Should-Be 0
         }
     }
@@ -154,38 +180,70 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         }
     }
 
-    Context 'When the named audit is missing on the first server' {
+    Context 'When the named audit is missing on the second server' {
         BeforeAll {
             $mockServerWithoutAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockServerWithoutAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockFirstServer, 'Sales')
+            $mockFirstServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockFirstAudit }
+            $mockFirstAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData++ }
             $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
             $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
             $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData++ }
-            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Audit_Missing }) -f 'Sales'
+            $mockExpectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Audit_Missing }) -f 'Sales'
 
             Mock -CommandName New-SqlDscAudit
         }
 
         BeforeEach {
+            $mockFirstAudit.UserData = 0
+            $mockFirstAudit.QueueDelay = 1000
             $mockAudit.UserData = 0
             $mockAudit.QueueDelay = 1000
         }
 
-        It 'Should report the missing audit and update the second server' {
-            $records = @(@($mockServerWithoutAudit, $mockServerWithAudit) |
-                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @(
+                @($mockFirstServer, $mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru 2>&1
+            )
 
-            $commandErrors.Count | Should-Be 1
-            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
-            $commandErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].TargetObject | Should-Be 'Sales'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockAudit
-            $mockAudit.QueueDelay | Should-Be 2000
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[1].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $mockResult[1].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockResult[1].Exception.Message | Should-Be $mockExpectedMessage
+            $mockResult[1].TargetObject | Should-Be 'Sales'
+            $mockResult[2] | Should-BeSame $mockAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockFirstAudit.QueueDelay | Should-Be 2000
             $mockAudit.UserData | Should-Be 1
+            $mockAudit.QueueDelay | Should-Be 2000
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                @($mockFirstServer, $mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            ($mockError.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $mockError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockError.Exception.Message | Should-Be $mockExpectedMessage
+            $mockError.TargetObject | Should-Be 'Sales'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockFirstAudit.QueueDelay | Should-Be 2000
+            $mockAudit.UserData | Should-Be 0
+            $mockAudit.QueueDelay | Should-Be 1000
             Should-NotInvoke -CommandName New-SqlDscAudit
         }
     }
@@ -1297,13 +1355,28 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
     BeforeDiscovery {
         $replacementFailures = @(
-            @{ FailureStage = 'conversion'; ExpectedRemovalCalls = 0; ExpectedCreationCalls = 1 }
-            @{ FailureStage = 'removal'; ExpectedRemovalCalls = 1; ExpectedCreationCalls = 1 }
-            @{ FailureStage = 'creation'; ExpectedRemovalCalls = 1; ExpectedCreationCalls = 2 }
+            @{
+                MockFailureStage          = 'conversion'
+                MockExpectedRemovalCalls  = 0
+                MockCreationCalls         = 2
+                MockCreationCallsWithStop = 1
+            }
+            @{
+                MockFailureStage          = 'removal'
+                MockExpectedRemovalCalls  = 1
+                MockCreationCalls         = 2
+                MockCreationCallsWithStop = 1
+            }
+            @{
+                MockFailureStage          = 'creation'
+                MockExpectedRemovalCalls  = 1
+                MockCreationCalls         = 3
+                MockCreationCallsWithStop = 2
+            }
         )
     }
 
-    Context 'When GUID replacement fails during <FailureStage>' -ForEach $replacementFailures {
+    Context 'When GUID replacement fails during <MockFailureStage>' -ForEach $replacementFailures {
         BeforeAll {
             Mock -CommandName ConvertTo-AuditNewParameterSet -MockWith {
                 if ($AuditObject.UserData.FailureStage -eq 'conversion')
@@ -1334,13 +1407,15 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
 
         BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer | Add-Member -NotePropertyName FailCreation -NotePropertyValue ($FailureStage -eq 'creation')
+            $mockServer | Add-Member -NotePropertyName FailCreation -NotePropertyValue ($MockFailureStage -eq 'creation')
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockFirstAudit.UserData = @{ FailureStage = ''; RemovalCalls = 0 }
             $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
-            $mockAudit.UserData = @{ FailureStage = $FailureStage; RemovalCalls = 0 }
+            $mockAudit.UserData = @{ FailureStage = $MockFailureStage; RemovalCalls = 0 }
             $mockNextAudit.UserData = @{ FailureStage = ''; RemovalCalls = 0 }
 
-            foreach ($audit in @($mockAudit, $mockNextAudit))
+            foreach ($audit in @($mockFirstAudit, $mockAudit, $mockNextAudit))
             {
                 $audit | Add-Member -MemberType ScriptMethod -Name DropIfExists -Value {
                     $this.UserData.RemovalCalls += 1
@@ -1361,48 +1436,40 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next replacement' {
-            $records = @(@($mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should replace the first and third audits by default' {
+            $mockResult = @(@($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
-            $result.Count | Should-Be 1
-            $result[0].Name | Should-Be 'Inventory'
-            $result[0].QueueDelay | Should-Be 2000
-            $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
+            $mockResult.Count | Should-Be 3
+            $mockResult[0].Name | Should-Be 'Billing'
+            $mockResult[0].QueueDelay | Should-Be 2000
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be "Audit $MockFailureStage failed"
+            $mockResult[2].Name | Should-Be 'Inventory'
+            $mockResult[2].QueueDelay | Should-Be 2000
+            $mockFirstAudit.UserData.RemovalCalls | Should-Be 1
+            $mockAudit.UserData.RemovalCalls | Should-Be $MockExpectedRemovalCalls
             $mockNextAudit.UserData.RemovalCalls | Should-Be 1
-            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $ExpectedCreationCalls -Scope It
+            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $MockCreationCalls -Scope It
         }
 
-        It 'Should stop replacement at the failed operation with ErrorAction Stop' {
-            $failure = $null
-            $output = [System.Collections.Generic.List[object]]::new()
+        It 'Should skip the third replacement with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                @($mockAudit, $mockNextAudit) |
-                    Set-SqlDscAudit @replacementParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $output.Add($_) }
-            }
-            catch [System.InvalidOperationException], [System.Management.Automation.MethodInvocationException]
-            {
-                $failure = $_
-            }
+            $mockError = {
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
 
-            $failure.Exception.GetBaseException().Message | Should-Be "Audit $FailureStage failed"
-            $output.Count | Should-Be 0
-            $mockAudit.UserData.RemovalCalls | Should-Be $ExpectedRemovalCalls
+            $mockError.Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+            $mockError.Exception.GetBaseException().Message | Should-Be "Audit $MockFailureStage failed"
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].Name | Should-Be 'Billing'
+            $mockResult[0].QueueDelay | Should-Be 2000
+            $mockFirstAudit.UserData.RemovalCalls | Should-Be 1
+            $mockAudit.UserData.RemovalCalls | Should-Be $MockExpectedRemovalCalls
             $mockNextAudit.UserData.RemovalCalls | Should-Be 0
-
-            if ($FailureStage -eq 'creation')
-            {
-                Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times 1 -Scope It
-            }
-            else
-            {
-                Should-NotInvoke -CommandName New-SqlDscAudit
-            }
+            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $MockCreationCallsWithStop -Scope It
         }
     }
 

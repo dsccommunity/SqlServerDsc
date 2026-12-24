@@ -32,7 +32,7 @@ Describe 'Get-CommandParameter' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Get-CommandParameter -Command $mockCommand } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

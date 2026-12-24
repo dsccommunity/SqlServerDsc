@@ -2,6 +2,60 @@
 param ()
 
 Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockFirstServer.JobServer, 'Sales')
+            $mockThirdOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockThirdServer.JobServer, 'Sales')
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstOperator
+                }
+
+                return $mockThirdOperator
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @(
+                $mockServers |
+                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force 2>&1
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 3 -Scope It
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers |
+                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-AgentOperatorObject -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+        }
+    }
+
     Context 'When command has correct parameter sets' {
         It 'Should have exactly two parameter sets' {
             (Get-Command -Name 'Set-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
@@ -98,23 +152,17 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         Context 'When no settable property is specified' {
-            It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
-                $operatorError = $null
-                $operatorOutput = [System.Collections.Generic.List[object]]::new()
+            It 'Should report the invalid arguments with ErrorAction Stop' {
+                $mockOperatorOutput = [System.Collections.Generic.List[object]]::new()
 
-                try
-                {
+                $mockError = {
                     @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $operatorOutput.Add($_) }
-                }
-                catch [System.ArgumentException]
-                {
-                    $operatorError = $_
-                }
+                        ForEach-Object -Process { $mockOperatorOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-                $operatorError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
-                $operatorError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
-                $operatorOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
+                $mockError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
+                $mockOperatorOutput.Count | Should-Be 0
                 Should-NotInvoke -CommandName Get-AgentOperatorObject
                 $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
             }

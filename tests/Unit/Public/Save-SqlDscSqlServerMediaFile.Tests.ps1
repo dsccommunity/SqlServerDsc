@@ -228,25 +228,19 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
             }
         }
 
-        It 'Should let a guarded caller catch the failure without receiving a file' {
-            $mediaError = $null
-            $mediaOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the failure without receiving a file' {
+            $mockMediaOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 Save-SqlDscSqlServerMediaFile @mediaParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $mediaOutput.Add($_) }
-            }
-            catch
-            {
-                $mediaError = $_
-            }
+                    ForEach-Object -Process { $mockMediaOutput.Add($_) }
+            } | Should-Throw
 
-            $mediaOutput.Count | Should-Be 0
+            $mockMediaOutput.Count | Should-Be 0
 
             if ($ErrorId)
             {
-                $mediaError.FullyQualifiedErrorId | Should-Be "$ErrorId,Save-SqlDscSqlServerMediaFile"
+                $mockError.FullyQualifiedErrorId | Should-Be "$ErrorId,Save-SqlDscSqlServerMediaFile"
 
                 if ($ErrorId -eq 'SSDSSM0003')
                 {
@@ -254,9 +248,9 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                         $script:localizedData.Save_SqlDscSqlServerMediaFile_DownloaderExitFailed
                     }
                     [System.String]::IsNullOrEmpty($message) | Should-BeFalse
-                    $mediaError.Exception.Message | Should-Be ($message -f $ExitCode)
-                    $mediaError.CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
-                    $mediaError.TargetObject | Should-Be $mockDownloader
+                    $mockError.Exception.Message | Should-Be ($message -f $ExitCode)
+                    $mockError.CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
+                    $mockError.TargetObject | Should-Be $mockDownloader
                     Should-Invoke -CommandName Start-Process -Exactly -Times 1 -Scope It
                 }
                 elseif ($ErrorId -eq 'SSDSSM0004')
@@ -264,15 +258,15 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                     $message = InModuleScope -ScriptBlock {
                         $script:localizedData.Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload
                     }
-                    $mediaError.Exception | Should-HaveType ([System.IO.FileNotFoundException])
+                    $mockError.Exception | Should-HaveType ([System.IO.FileNotFoundException])
                     [System.String]::IsNullOrEmpty($message) | Should-BeFalse
-                    $mediaError.Exception.Message | Should-Be ($message -f $mockStagingPath)
+                    $mockError.Exception.Message | Should-Be ($message -f $mockStagingPath)
                 }
             }
             else
             {
-                $mediaError.Exception | Should-HaveType ([System.IO.IOException])
-                $mediaError.Exception.Message | Should-Be $primaryMockError.Message
+                $mockError.Exception | Should-HaveType ([System.IO.IOException])
+                $mockError.Exception.Message | Should-Be $primaryMockError.Message
             }
 
             if ($MockFailure -eq 'DownloadAndCleanup')
@@ -280,7 +274,7 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
                 $cleanupMessage = InModuleScope -ScriptBlock {
                     $script:localizedData.Save_SqlDscSqlServerMediaFile_CleanupFailed
                 }
-                $mediaError.ErrorDetails.Message | Should-Be ($cleanupMessage -f $mockMediaError.Message, $mockStagingPath, $mockCleanupError.Message)
+                $mockError.ErrorDetails.Message | Should-Be ($cleanupMessage -f $mockMediaError.Message, $mockStagingPath, $mockCleanupError.Message)
             }
 
             foreach ($command in $Skipped)

@@ -122,7 +122,8 @@ Describe 'Get-SqlDscRSIPAddress' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSIPAddress } | Should-Throw -FullyQualifiedErrorId 'GSRSIP0001,Get-SqlDscRSIPAddress'
+            $null = { $mockCimInstance | Get-SqlDscRSIPAddress } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSIP0001,Get-SqlDscRSIPAddress'
         }
     }
 

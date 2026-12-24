@@ -3,49 +3,51 @@ param ()
 
 Describe 'Get-SqlDscDatabase' -Tag 'Public' {
     Context 'When the Databases collection cannot refresh' {
-        BeforeAll {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockCachedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
             $mockHealthyDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockHealthyServer, 'Sales')
             $mockServer.Databases.Add($mockCachedDatabase)
+            $mockFirstServer.Databases.Add($mockFirstDatabase)
             $mockHealthyServer.Databases.Add($mockHealthyDatabase)
 
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
 
-            $mockServers = @($mockServer, $mockHealthyServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should report the failure and only return the database from the next server' {
-            $records = @($mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockHealthyDatabase
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockHealthyDatabase
+            $mockFirstDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
             $mockCachedDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
             $mockHealthyDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
         }
 
-        It 'Should let a guarded caller catch the refresh failure before any output' {
-            $refreshError = $null
-            $databaseOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $databaseOutput.Add($_) }
-            }
-            catch [System.Management.Automation.MethodInvocationException]
-            {
-                $refreshError = $_
-            }
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
 
-            $refreshError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $databaseOutput.Count | Should-Be 0
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockCachedDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockHealthyDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
         }
 
         It 'Should return the cached database on an ordinary read' {
@@ -162,14 +164,14 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockFailedReadServer.MockDatabasesException = $mockGetterError
             $mockServers = @($mockFailedReadServer, $mockFailedLookupServer, $mockServerObject)
 
-            $records = @($mockServers | Get-SqlDscDatabase -Name 'TestDatabase' -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Get-SqlDscDatabase -Name 'TestDatabase' -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 2
-            $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
-            $commandErrors[1].Exception.GetBaseException() | Should-BeSame $mockIndexerError
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockDatabase
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockGetterError
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException() | Should-BeSame $mockIndexerError
+            $mockResult[2] | Should-BeSame $mockDatabase
             $mockUnavailableCollection.NamedLookupCalls | Should-Be 0
             $mockFailedLookupServer.Databases.NamedLookupCalls | Should-Be 1
             $mockServerObject.Databases.NamedLookupCalls | Should-Be 1
@@ -185,10 +187,11 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
                 ErrorAction  = 'Continue'
             }
 
-            $records = @(Get-SqlDscDatabase @parameters 2>&1)
+            $mockResult = @(Get-SqlDscDatabase @parameters 2>&1)
 
-            $records.Count | Should-Be 1
-            $records[0].Exception.GetBaseException() | Should-BeSame $lookupException
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException() | Should-BeSame $lookupException
             $mockServerObject.Databases.RefreshCalls | Should-Be 1
             $mockServerObject.Databases.NamedLookupCalls | Should-Be 1
             $mockDatabase.IsAccessibleCalls | Should-Be 0
@@ -196,22 +199,46 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
     }
 
     Context 'When a database accessibility check fails' {
-        It 'Should report the failure and only return the next database' {
-            $mockMaster.MockIsAccessibleException = [System.InvalidOperationException]::new('Accessibility check failed')
+        BeforeEach {
+            $mockThirdDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'Archive')
+            $mockServerObject.Databases.Add($mockThirdDatabase)
+            $mockDatabase.MockIsAccessibleException = [System.InvalidOperationException]::new('Accessibility check failed')
+        }
 
-            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third databases by default' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockMaster.MockIsAccessibleException
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockDatabase
-            $mockMaster.IsAccessibleCalls | Should-Be 1
-            $mockMaster.FileGroups.RefreshChildObjectsCalls | Should-Be 0
-            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockDatabase.MockIsAccessibleException
+            $mockResult[1] | Should-BeSame $mockMaster
+            $mockResult[2] | Should-BeSame $mockThirdDatabase
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
             $mockDatabase.IsAccessibleCalls | Should-Be 1
-            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
-            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.IsAccessibleCalls | Should-Be 1
+            $mockThirdDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
+
+        It 'Should skip the third database and return no partial list with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockDatabase.MockIsAccessibleException
+            $mockResult.Count | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.IsAccessibleCalls | Should-Be 1
+            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.IsAccessibleCalls | Should-Be 0
+            $mockThirdDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
     }
 
@@ -224,10 +251,12 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When a required <Target> refresh fails' -ForEach $databaseRefreshTargets {
         BeforeEach {
-            $mockRefreshObject = $mockMaster
+            $mockThirdDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'Archive')
+            $mockServerObject.Databases.Add($mockThirdDatabase)
+            $mockRefreshObject = $mockDatabase
             if ($RefreshObject -eq 'FileGroups')
             {
-                $mockRefreshObject = $mockMaster.FileGroups
+                $mockRefreshObject = $mockDatabase.FileGroups
             }
 
             Add-Member -InputObject $mockRefreshObject -MemberType ScriptMethod -Name Refresh -Force -Value {
@@ -235,35 +264,73 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should report the failure and only return the next database' {
-            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third databases by default' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockDatabase
-            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[1] | Should-BeSame $mockMaster
+            $mockResult[2] | Should-BeSame $mockThirdDatabase
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
+
+        It 'Should skip the third database and return no partial list with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
     }
 
     Context 'When reading the filegroup collection fails' {
-        It 'Should report the getter exception and only return the next database' {
-            $mockFileGroups = $mockMaster.FileGroups
-            $mockMaster.MockFileGroupsException = [System.InvalidOperationException]::new('Filegroup lookup failed')
+        BeforeEach {
+            $mockThirdDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServerObject, 'Archive')
+            $mockServerObject.Databases.Add($mockThirdDatabase)
+            $mockFileGroups = $mockDatabase.FileGroups
+            $mockDatabase.MockFileGroupsException = [System.InvalidOperationException]::new('Filegroup lookup failed')
+        }
 
-            $records = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should return only the first and third databases by default' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be $mockMaster.MockFileGroupsException.Message
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockDatabase
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $mockDatabase.MockFileGroupsException.Message
+            $mockResult[1] | Should-BeSame $mockMaster
+            $mockResult[2] | Should-BeSame $mockThirdDatabase
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
             $mockFileGroups.RefreshChildObjectsCalls | Should-Be 0
-            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
-            $mockDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
-            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 1
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+        }
+
+        It 'Should skip the third database and return no partial list with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be $mockDatabase.MockFileGroupsException.Message
+            $mockResult.Count | Should-Be 0
+            $mockMaster.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 1
+            $mockFileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FileGroups.RefreshChildObjectsCalls | Should-Be 0
+            $mockThirdDatabase.FullTextCatalogs.RefreshChildObjectsCalls | Should-Be 0
         }
     }
 

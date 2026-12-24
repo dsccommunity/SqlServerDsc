@@ -168,7 +168,7 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
 
             $result.Count | Should-Be 2
             $result[0] | Should-BeNull
-            [System.Object]::ReferenceEquals($result[1], $mockCaseInsensitiveAlert) | Should-BeTrue
+            $result[1] | Should-BeSame $mockCaseInsensitiveAlert
             $mockCaseSensitiveServer.JobServer.Alerts.MockNamedLookupCount | Should-Be 1
             $mockCaseInsensitiveServer.JobServer.Alerts.MockNamedLookupCount | Should-Be 1
         }
@@ -196,35 +196,37 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockException = [System.InvalidOperationException]::new("$Member read failed")
             . $SetException
+
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockFirstServer.JobServer, 'TestAlert')
+            $mockThirdAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockThirdServer.JobServer, 'TestAlert')
+            $mockFirstServer.JobServer.Alerts.Add($mockFirstAlert)
+            $mockThirdServer.JobServer.Alerts.Add($mockThirdAlert)
+            $mockServers = @($mockFirstServer, $mockServer, $mockThirdServer)
         }
 
-        It 'Should report the read failure and return only the alert from the next server' {
-            $mockAvailableServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockAlert = [Microsoft.SqlServer.Management.Smo.Agent.Alert]::new($mockAvailableServer.JobServer, 'TestAlert')
-            $mockAvailableServer.JobServer.Alerts.Add($mockAlert)
-            $mockServers = @($mockServer, $mockAvailableServer)
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' 2>&1)
 
-            $result = @($mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' -ErrorAction 'Continue' 2>&1)
-
-            $result.Count | Should-Be 2
-            ($result[0] -is [System.Management.Automation.ErrorRecord]) | Should-BeTrue
-            [System.Object]::ReferenceEquals($result[0].Exception.InnerException, $mockException) | Should-BeTrue
-            [System.Object]::ReferenceEquals($result[1], $mockAlert) | Should-BeTrue
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAlert
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.InnerException | Should-BeSame $mockException
+            $mockResult[2] | Should-BeSame $mockThirdAlert
         }
 
-        It 'Should expose the cause to a typed catch with ErrorAction Stop' {
-            $caughtException = $null
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = Get-SqlDscAgentAlert -ServerObject $mockServer -Name 'TestAlert' -ErrorAction 'Stop'
-            }
-            catch [System.InvalidOperationException]
-            {
-                $caughtException = $_.Exception
-            }
+            $mockError = {
+                $mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
 
-            [System.Object]::ReferenceEquals($caughtException.InnerException, $mockException) | Should-BeTrue
+            $mockError.Exception.InnerException | Should-BeSame $mockException
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAlert
         }
     }
 

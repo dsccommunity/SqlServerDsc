@@ -40,9 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     use the `mock` prefix to reduce name collisions. Added templates for
     parameter set counts and syntax on both _PowerShell_ editions, the
     default set, pipeline input by value, confirmation impact, allowed values,
-    ranges, and declared output types.
+    ranges, and declared output types. The skill now recommends built-in
+    _Pester_ commands for equivalent checks. It explains how to distinguish
+    errors that stop a command by default from those that stop it only with
+    **-ErrorAction** `Stop`. The style checker flags manual error handling
+    in unit tests.
   - Added regression tests that check which operations run after an error,
     which objects the commands return, and how they handle later inputs.
+    For independent inputs, the tests simulate a failure on the second
+    of three items. They check that commands process the third item by
+    default and skip it with `-ErrorAction Stop`. The tests use
+    `Should-Throw` to check terminating errors. They check the order of
+    results and non-terminating errors when processing multiple inputs.
+    Each _Reporting Services_ test file now sets up its own language
+    lookup failure in the context that needs it.
     CI runs the unit tests on both _Windows PowerShell_ 5.1 and _PowerShell_ 7.
     Unit tests check the number of parameter sets, the declared default
     set, and which parameters accept pipeline input by value in each set.

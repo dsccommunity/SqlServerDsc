@@ -76,22 +76,17 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should report the original error without importing a module' {
-                $result = @(
-                    try
-                    {
-                        Import-SqlDscPreferredModule -Force -ErrorAction 'Stop'
-                    }
-                    catch
-                    {
-                        $_
-                    }
-                )
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-                $result.Count | Should-Be 1
-                $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
-                ($result[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
-                $result[0].Exception.Message | Should-Be $expectedMessage
-                $result[0].Exception.GetBaseException() | Should-Be $mockModuleError.Exception
+                $mockError = {
+                    Import-SqlDscPreferredModule -Force -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
+
+                $mockOutput.Count | Should-Be 0
+                ($mockError.FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ExpectedErrorId
+                $mockError.Exception.Message | Should-Be $expectedMessage
+                $mockError.Exception.GetBaseException() | Should-Be $mockModuleError.Exception
 
                 Should-NotInvoke -CommandName $MockSkippedCommand
                 Should-NotInvoke -CommandName Import-Module
@@ -122,7 +117,7 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
 
             It 'Should stop before importing' {
                 $null = { Import-SqlDscPreferredModule } |
-                    Should-Throw -ExceptionMessage 'Push failed'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Push failed'
 
                 Should-NotInvoke -CommandName Import-Module
             }
@@ -153,20 +148,15 @@ Describe 'Import-SqlDscPreferredModule' -Tag 'Public' {
             }
 
             It 'Should restore the location and preserve the import exception' {
-                $result = @(
-                    try
-                    {
-                        Import-SqlDscPreferredModule -ErrorAction 'Stop'
-                    }
-                    catch [System.InvalidOperationException]
-                    {
-                        $_
-                    }
-                )
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-                $result.Count | Should-Be 1
-                $result[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
-                $result[0].Exception.Message | Should-Be 'Import failed'
+                $mockError = {
+                    Import-SqlDscPreferredModule -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.Exception.Message | Should-Be 'Import failed'
                 (Get-Location).Path | Should-Be $previousLocation
             }
         }

@@ -58,23 +58,18 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
             Mock -CommandName ConvertTo-RedactedText
         }
 
-        It 'Should let a typed catch handle the connection error with ErrorAction Stop' {
-            $records = @(
-                try
-                {
-                    Invoke-SqlDscQuery @mockQueryParameters -ErrorAction 'Stop'
-                }
-                catch [System.InvalidOperationException]
-                {
-                    $_
-                }
-            )
+        It 'Should report the connection error with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
 
-            $records.Count | Should-Be 1
-            $records[0].Exception | Should-HaveType ([System.InvalidOperationException])
-            $records[0].Exception.Message | Should-Be 'Connection failed'
-            $records[0].Exception.InnerException | Should-HaveType ([System.TimeoutException])
-            ($records[0].FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'CS0002'
+            $mockError = {
+                Invoke-SqlDscQuery @mockQueryParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockOutput.Count | Should-Be 0
+            $mockError.Exception.Message | Should-Be 'Connection failed'
+            $mockError.Exception.InnerException | Should-HaveType ([System.TimeoutException])
+            ($mockError.FullyQualifiedErrorId -split ',', 2)[0] | Should-Be 'CS0002'
 
             Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName ConvertTo-RedactedText
@@ -91,7 +86,7 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Invoke-SqlDscQuery -ServerObject $mockServer -Query 'SELECT 1' -RedactText '1' -DatabaseName 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -519,19 +514,19 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 $mockQueryState.Failure = $mockFailure
                 $mockServers = @($mockServer, $mockNextServer)
 
-                $records = @($mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 -ErrorAction 'Continue' 2>&1)
-                $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+                $mockResult = @($mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 -ErrorAction 'Continue' 2>&1)
 
-                $commandErrors.Count | Should-Be 1
-                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
-                $commandErrors[0].TargetObject | Should-Be 'Sales'
-                $commandErrors[0].Exception.Message | Should-BeLikeString '*Query failed*'
-                $commandErrors[0].Exception.GetBaseException() | Should-BeSame $mockFailureCause
-                $commandErrors[0].ToString() | Should-NotMatchString $mockSensitiveText
-                $result.Count | Should-Be $MockWithResultsCallCount
+                $mockResult.Count | Should-Be (1 + $MockWithResultsCallCount)
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
+                $mockResult[0].TargetObject | Should-Be 'Sales'
+                $mockResult[0].Exception.Message | Should-BeLikeString '*Query failed*'
+                $mockResult[0].Exception.GetBaseException() | Should-BeSame $mockFailureCause
+                $mockResult[0].ToString() | Should-NotMatchString $mockSensitiveText
+
                 if ($MockPassThru)
                 {
-                    $result[0] | Should-BeSame $mockNextQueryState.DataSet
+                    $mockResult[1] | Should-BeSame $mockNextQueryState.DataSet
                 }
 
                 $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
@@ -544,25 +539,19 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
                 $mockNextServer.ConnectionContext.StatementTimeout | Should-Be $MockNextTimeout
             }
 
-            It 'Should restore the failed server timeout before a caller catches the query failure' {
+            It 'Should restore the failed server timeout on query failure' {
                 $mockQueryState.Failure = $mockFailure
                 $mockServers = @($mockServer, $mockNextServer)
-                $caughtError = $null
-                $result = [System.Collections.Generic.List[System.Object]]::new()
+                $mockResult = [System.Collections.Generic.List[System.Object]]::new()
 
-                try
-                {
+                $mockError = {
                     $mockServers | Invoke-SqlDscQuery @mockQueryParameters -StatementTimeout 42 -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $result.Add($_) }
-                }
-                catch [System.Management.Automation.ActionPreferenceStopException]
-                {
-                    $caughtError = $_
-                }
+                        ForEach-Object -Process { $mockResult.Add($_) }
+                } | Should-Throw
 
-                $caughtError.FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
-                $caughtError.Exception.GetBaseException() | Should-BeSame $mockFailureCause
-                $result.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'ISDQ0001,Invoke-SqlDscQuery'
+                $mockError.Exception.GetBaseException() | Should-BeSame $mockFailureCause
+                $mockResult.Count | Should-Be 0
                 $mockQueryState.NonQueryCalls | Should-Be $MockNonQueryCallCount
                 $mockQueryState.WithResultsCalls | Should-Be $MockWithResultsCallCount
                 $mockQueryState.Timeout | Should-Be 42

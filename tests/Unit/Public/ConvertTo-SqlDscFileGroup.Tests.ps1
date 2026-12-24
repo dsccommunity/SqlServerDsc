@@ -117,20 +117,15 @@ Describe 'ConvertTo-SqlDscFileGroup' -Tag 'Public' {
                 FileGroupSpec  = $fileGroupSpec
                 ErrorAction    = 'Stop'
             }
-            $result = @()
-            $commandError = $null
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = ConvertTo-SqlDscFileGroup @parameters -OutVariable +result
-            }
-            catch [System.InvalidOperationException]
-            {
-                $commandError = $_
-            }
+            $mockError = {
+                ConvertTo-SqlDscFileGroup @parameters |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $commandError.Exception.Message | Should-Be 'Data file conversion failed'
-            $result.Count | Should-Be 0
+            $mockError.Exception.Message | Should-Be 'Data file conversion failed'
+            $mockResult.Count | Should-Be 0
             $mockDatabase.FileGroups.Count | Should-Be 0
             Should-Invoke -CommandName ConvertTo-SqlDscDataFile -Exactly -Times 1 -Scope It -ParameterFilter {
                 $DataFileSpec.Name -eq 'PrimaryFile'

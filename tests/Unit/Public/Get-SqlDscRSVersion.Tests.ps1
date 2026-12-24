@@ -120,10 +120,11 @@ Describe 'Get-SqlDscRSVersion' {
                 CurrentVersion = $null
             }
 
-            $mockConfiguration | Get-SqlDscRSVersion -ErrorVariable mockErrorVariable -ErrorAction 'SilentlyContinue'
+            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion 2>&1)
 
-            $mockErrorVariable | Should-BeCollection -Count 1
-            $mockErrorVariable[0].FullyQualifiedErrorId | Should-Be 'GSRSV0001,Get-SqlDscRSVersion'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSRSV0001,Get-SqlDscRSVersion'
         }
 
         It 'Should write an error when CurrentVersion is empty' {
@@ -131,10 +132,11 @@ Describe 'Get-SqlDscRSVersion' {
                 CurrentVersion = ''
             }
 
-            $mockConfiguration | Get-SqlDscRSVersion -ErrorVariable mockErrorVariable -ErrorAction 'SilentlyContinue'
+            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion 2>&1)
 
-            $mockErrorVariable | Should-BeCollection -Count 1
-            $mockErrorVariable[0].FullyQualifiedErrorId | Should-Be 'GSRSV0001,Get-SqlDscRSVersion'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSRSV0001,Get-SqlDscRSVersion'
         }
     }
 

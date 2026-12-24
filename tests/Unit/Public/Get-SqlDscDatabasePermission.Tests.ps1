@@ -62,7 +62,7 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

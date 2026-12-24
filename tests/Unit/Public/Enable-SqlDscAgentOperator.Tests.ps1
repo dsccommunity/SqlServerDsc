@@ -2,19 +2,42 @@
 param ()
 
 Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
-    Context 'When the named operator is missing on the first server' {
-        It 'Should enable the operator on the second server once' {
-            $mockServerWithoutOperator = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServerWithOperator = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockServerWithOperator.JobServer, 'Sales')
-            $mockServerWithOperator.JobServer.Operators.Add($mockOperator)
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
 
-            $null = @($mockServerWithoutOperator, $mockServerWithOperator) |
-                Enable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>$null
+            $mockFirstOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockFirstServer.JobServer, 'Sales')
+            $mockFirstServer.JobServer.Operators.Add($mockFirstOperator)
+            $mockThirdOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockThirdServer.JobServer, 'Sales')
+            $mockThirdServer.JobServer.Operators.Add($mockThirdOperator)
+        }
 
-            $mockServerWithoutOperator.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
-            $mockServerWithOperator.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
-            $mockOperator.Enabled | Should-BeTrue
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Enable-SqlDscAgentOperator -Name 'Sales' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockFirstOperator.Enabled | Should-BeTrue
+            $mockThirdOperator.Enabled | Should-BeTrue
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Enable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.TargetObject | Should-Be 'Sales'
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockFirstOperator.Enabled | Should-BeTrue
         }
     }
 
@@ -194,7 +217,7 @@ Describe 'Enable-SqlDscAgentOperator' -Tag 'Public' {
 
         It 'Should throw terminating error when enabling fails' {
             $null = { Enable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
-                Should-Throw -ExceptionMessage "*Failed to enable SQL Agent Operator 'TestOperator'*"
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage "*Failed to enable SQL Agent Operator 'TestOperator'*"
         }
     }
 }

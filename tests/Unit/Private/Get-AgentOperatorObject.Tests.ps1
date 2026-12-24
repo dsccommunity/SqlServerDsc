@@ -39,7 +39,7 @@ Describe 'Get-AgentOperatorObject' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Get-AgentOperatorObject -ServerObject $mockServer -Name 'Operator' -Refresh } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

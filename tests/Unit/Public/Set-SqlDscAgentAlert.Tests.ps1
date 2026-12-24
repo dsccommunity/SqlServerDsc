@@ -12,7 +12,7 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Severity 16 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -56,27 +56,21 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         Context 'When Severity and MessageId are both specified' {
-            It 'Should let a typed catch handle the invalid arguments with ErrorAction Stop' {
-                $alertError = $null
-                $alertOutput = [System.Collections.Generic.List[object]]::new()
+            It 'Should report the invalid arguments with ErrorAction Stop' {
+                $mockAlertOutput = [System.Collections.Generic.List[object]]::new()
                 $invalidParameters = @{
                     Severity  = 12
                     MessageId = 50001
                 }
 
-                try
-                {
+                $mockError = {
                     @($inputObject, $inputObject) | Set-SqlDscAgentAlert @alertParameters @invalidParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $alertOutput.Add($_) }
-                }
-                catch [System.ArgumentException]
-                {
-                    $alertError = $_
-                }
+                        ForEach-Object -Process { $mockAlertOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.ArgumentException])
 
-                $alertError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
-                $alertError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
-                $alertOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
+                $mockError.Exception.Message | Should-BeLikeString '*(DRC0010)*'
+                $mockAlertOutput.Count | Should-Be 0
                 Should-NotInvoke -CommandName Get-AgentAlertObject
                 $mockJobServer.MockAlertMethodAlterCalled | Should-Be 0
             }
@@ -103,9 +97,8 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
         }
 
         It 'Should reject the shared arguments before receiving pipeline input' {
-            $failure = { @() | Set-SqlDscAgentAlert -Name 'Sales' -Severity 12 -MessageId 50001 -Force -PassThru } | Should-Throw
-
-            $failure.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentAlert'
+            $null = { @() | Set-SqlDscAgentAlert -Name 'Sales' -Severity 12 -MessageId 50001 -Force -PassThru } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'Parameters,Set-SqlDscAgentAlert'
             Should-NotInvoke -CommandName Get-AgentAlertObject
         }
     }
@@ -120,7 +113,7 @@ Describe 'Set-SqlDscAgentAlert' -Tag 'Public' {
 
         It 'Should stop before using stale metadata' {
             $null = { Set-SqlDscAgentAlert -ServerObject $mockServer -Name 'Sales' -Refresh -Severity 16 -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Refresh failed*'
         }
     }
 

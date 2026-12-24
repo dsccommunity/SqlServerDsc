@@ -38,31 +38,61 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
         }
 
         BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
-            $mockServers = @($mockServer, $mockNextServer)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
 
             $mockCachedObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
             $mockNextObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
             $mockServer.Databases.Add($mockCachedObject)
+            $mockFirstServer.Databases.Add($mockFirstObject)
             $mockNextServer.Databases.Add($mockNextObject)
 
             $mockBackup = [Microsoft.SqlServer.Management.Smo.Backup]::new()
+            $mockBackupServers = [System.Collections.Generic.List[object]]::new()
+            Add-Member -InputObject $mockBackup -MemberType ScriptMethod -Name SqlBackup -Force -Value {
+                param ($mockTargetServer)
+
+                $mockBackupServers.Add($mockTargetServer)
+            }
 
             Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should skip the write on the failed server and process the next server' {
-            $records = @($mockServers | Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process the first and third servers by default' {
+            $mockResult = @(
+                $mockServers |
+                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force 2>&1
+            )
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockNextObject
-            $mockBackup.MockSqlBackupCalled | Should-Be 1
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextObject
+            $mockBackupServers.Count | Should-Be 2
+            $mockBackupServers[0] | Should-BeSame $mockFirstServer
+            $mockBackupServers[1] | Should-BeSame $mockNextServer
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers |
+                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockBackupServers.Count | Should-Be 1
+            $mockBackupServers[0] | Should-BeSame $mockFirstServer
         }
     }
 

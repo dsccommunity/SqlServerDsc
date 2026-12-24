@@ -347,11 +347,12 @@ Describe 'Restart-SqlDscRSService' {
 
     Context 'When <FailedOperation> fails for the main service' -ForEach $restartFailures {
         BeforeAll {
+            $mockFirstConfiguration = [PSCustomObject] @{ ServiceName = 'FirstService' }
             $mockFailedConfiguration = [PSCustomObject] @{ ServiceName = 'SQLServerReportingServices' }
             $mockHealthyConfiguration = [PSCustomObject] @{ ServiceName = 'PowerBIReportServer' }
-            $mockConfigurations = @($mockFailedConfiguration, $mockHealthyConfiguration)
+            $mockConfigurations = @($mockFirstConfiguration, $mockFailedConfiguration, $mockHealthyConfiguration)
             $mockRestartException = [System.InvalidOperationException]::new('Service operation failed')
-            $restartParameters = @{
+            $mockRestartParameters = @{
                 Force    = $true
                 PassThru = $true
                 WaitTime = 30
@@ -423,39 +424,36 @@ Describe 'Restart-SqlDscRSService' {
             $mockOperations = [System.Collections.Generic.List[string]]::new()
         }
 
-        It 'Should report the failure and restart the next configuration in the pipeline' {
-            $records = @($mockConfigurations | Restart-SqlDscRSService @restartParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should restart the first and third services by default' {
+            $mockResult = @($mockConfigurations | Restart-SqlDscRSService @mockRestartParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-Be $mockRestartException
-            $commandErrors[0].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
-            $result.Count | Should-Be 1
-            $result[0] | Should-Be $mockHealthyConfiguration
-
-            $expectedOperations = "$ExpectedFailedOperations, Stop PowerBIReportServer, Wait 30, " +
-                'Start PowerBIReportServer, Start PowerBIReportServer-RunningDependent'
-            $mockOperations -join ', ' | Should-Be $expectedOperations
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-Be $mockRestartException
+            $mockResult[1].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $mockResult[2] | Should-BeSame $mockHealthyConfiguration
+            $mockExpectedOperations = 'Stop FirstService, Wait 30, Start FirstService, Start FirstService-RunningDependent, ' +
+                $ExpectedFailedOperations +
+                ', Stop PowerBIReportServer, Wait 30, Start PowerBIReportServer, Start PowerBIReportServer-RunningDependent'
+            $mockOperations -join ', ' | Should-Be $mockExpectedOperations
         }
 
-        It 'Should let a typed catch handle the failure and stop the pipeline with ErrorAction Stop' {
-            $errorRecord = $null
-            $restartOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should skip the third service with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $mockConfigurations | Restart-SqlDscRSService @restartParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $restartOutput.Add($_) }
-            }
-            catch [System.InvalidOperationException]
-            {
-                $errorRecord = $_
-            }
+            $mockError = {
+                $mockConfigurations | Restart-SqlDscRSService @mockRestartParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
 
-            $errorRecord.Exception | Should-Be $mockRestartException
-            $errorRecord.FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
-            $restartOutput.Count | Should-Be 0
-            $mockOperations -join ', ' | Should-Be $ExpectedFailedOperations
+            $mockError.Exception | Should-Be $mockRestartException
+            $mockError.FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockExpectedOperations = 'Stop FirstService, Wait 30, Start FirstService, Start FirstService-RunningDependent, ' +
+                $ExpectedFailedOperations
+            $mockOperations -join ', ' | Should-Be $mockExpectedOperations
         }
     }
 

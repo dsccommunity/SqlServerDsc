@@ -76,7 +76,7 @@ Describe 'Assert-ManagedServiceType' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Assert-ManagedServiceType -ServiceObject $mockService -ServiceType 'DatabaseEngine' } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

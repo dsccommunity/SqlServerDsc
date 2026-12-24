@@ -2,11 +2,16 @@
 param ()
 
 Describe 'Set-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails for the first configuration' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            . "$PSScriptRoot/../../TestHelpers/Initialize-ReportingServicesLanguageTest.ps1"
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance' }
+            )
 
-            $commandParameters = @{
+            $mockCommandParameters = @{
                 Application     = 'ReportServerWebService'
                 CertificateHash = 'AABBCCDD'
                 PassThru        = $true
@@ -18,39 +23,54 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
 
         BeforeEach {
             $mockLookupState = @{ Count = 0 }
+
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
+            }
         }
 
-        It 'Should report the language error and process the next configuration' {
-            $records = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+        It 'Should process only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @mockCommandParameters 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].Exception | Should-BeSame $mockFailure
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockConfigurations[1]
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2] | Should-BeSame $mockConfigurations[2]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
             Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
             }
         }
 
-        It 'Should let a typed catch handle the language error with ErrorAction Stop' {
-            $caughtError = $null
-            $guardedOutput = @()
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
-                $null = $mockConfigurations |
-                    Set-SqlDscRSSslCertificateBinding @commandParameters -ErrorAction 'Stop' -OutVariable guardedOutput
-            }
-            catch [System.UnauthorizedAccessException]
-            {
-                $caughtError = $_
-            }
+            $mockError = {
+                $mockConfigurations | Set-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
 
-            $caughtError.Exception | Should-BeSame $mockFailure
-            $guardedOutput.Count | Should-Be 0
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -74,10 +94,12 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
         )
     }
 
-    Context 'When <FailedMethod> fails on the first configuration' -ForEach $bindingFailures {
+    Context 'When <FailedMethod> fails on the second configuration in the pipeline' -ForEach $bindingFailures {
         BeforeAll {
+            $mockFirstConfiguration = [PSCustomObject] @{ InstanceName = 'First' }
             $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            $mockSecondConfiguration = [PSCustomObject] @{ InstanceName = 'PBIRS' }
+            $mockThirdConfiguration = [PSCustomObject] @{ InstanceName = 'PBIRS' }
+            $mockConfigurations = @($mockFirstConfiguration, $mockConfiguration, $mockThirdConfiguration)
             $mockCalls = [System.Collections.Generic.List[System.String]]::new()
             $mockFailure = [System.InvalidOperationException]::new('The CIM method failed.')
             $bindingParameters = @{
@@ -113,51 +135,59 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should report the error and return no configuration' {
-            $records = @(Set-SqlDscRSSslCertificateBinding @bindingParameters -Configuration $mockConfiguration -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @(Set-SqlDscRSSslCertificateBinding @bindingParameters -Configuration $mockConfiguration -ErrorAction 'Continue' 2>&1)
 
-            $result.Count | Should-Be 0
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
-            $commandErrors[0].TargetObject | Should-BeSame $mockConfiguration
-            $commandErrors[0].Exception.GetType() | Should-Be ([System.Exception])
-            $commandErrors[0].Exception.InnerException | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $mockResult[0].TargetObject | Should-BeSame $mockConfiguration
+            $mockResult[0].Exception.GetType() | Should-Be ([System.Exception])
+            $mockResult[0].Exception.InnerException | Should-BeSame $mockFailure
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should let the caller catch the error with ErrorAction Stop' {
-            $caughtError = $null
-            $configurationOutput = [System.Collections.Generic.List[System.Object]]::new()
+        It 'Should update only the first and third configurations by default' {
+            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @bindingParameters 2>&1)
 
-            try
-            {
-                $mockConfiguration, $mockSecondConfiguration |
-                    Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $configurationOutput.Add($_) }
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $mockResult[1].Exception.InnerException | Should-BeSame $mockFailure
+            $mockResult[2] | Should-BeSame $mockThirdConfiguration
+            $mockExpectedCalls = 'First ListSSLCertificateBindings, First RemoveSSLCertificateBindings, First CreateSSLCertificateBinding, ' +
+                $Calls +
+                ', PBIRS ListSSLCertificateBindings, PBIRS RemoveSSLCertificateBindings, PBIRS CreateSSLCertificateBinding'
+            ($mockCalls -join ', ') | Should-Be $mockExpectedCalls
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'First' -and $MethodName -eq 'CreateSSLCertificateBinding' -and
+                    $Arguments.Application -eq 'ReportServerWebService' -and $Arguments.CertificateHash -eq 'aabbccdd' -and
+                    $Arguments.IPAddress -eq '0.0.0.0' -and $Arguments.Port -eq 443 -and $Arguments.Lcid -eq 1033
             }
-            catch [System.Exception]
-            {
-                $caughtError = $_
-            }
-
-            $configurationOutput.Count | Should-Be 0
-            $caughtError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
-            $caughtError.Exception.InnerException | Should-BeSame $mockFailure
-            ($mockCalls -join ', ') | Should-Be $Calls
-        }
-
-        It 'Should replace the binding on the second configuration' {
-            $records = @($mockConfiguration, $mockSecondConfiguration | Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
-
-            $result.Count | Should-Be 1
-            $result[0] | Should-BeSame $mockSecondConfiguration
-            $commandErrors.Count | Should-Be 1
-            $commandErrors[0].FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
-            $expectedCalls = "$Calls, PBIRS ListSSLCertificateBindings, PBIRS RemoveSSLCertificateBindings, PBIRS CreateSSLCertificateBinding"
-            ($mockCalls -join ', ') | Should-Be $expectedCalls
             Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $CimInstance.InstanceName -eq 'PBIRS' -and $MethodName -eq 'CreateSSLCertificateBinding' -and
+                    $Arguments.Application -eq 'ReportServerWebService' -and $Arguments.CertificateHash -eq 'aabbccdd' -and
+                    $Arguments.IPAddress -eq '0.0.0.0' -and $Arguments.Port -eq 443 -and $Arguments.Lcid -eq 1033
+            }
+        }
+
+        It 'Should skip the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockConfigurations | Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be "$ErrorId,Set-SqlDscRSSslCertificateBinding"
+            $mockError.Exception.InnerException | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockExpectedCalls = 'First ListSSLCertificateBindings, First RemoveSSLCertificateBindings, First CreateSSLCertificateBinding, ' +
+                $Calls
+            ($mockCalls -join ', ') | Should-Be $mockExpectedCalls
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'First' -and $MethodName -eq 'CreateSSLCertificateBinding' -and
                     $Arguments.Application -eq 'ReportServerWebService' -and $Arguments.CertificateHash -eq 'aabbccdd' -and
                     $Arguments.IPAddress -eq '0.0.0.0' -and $Arguments.Port -eq 443 -and $Arguments.Lcid -eq 1033
             }

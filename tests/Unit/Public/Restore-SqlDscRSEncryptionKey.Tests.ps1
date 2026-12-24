@@ -125,7 +125,8 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                     [PSCustomObject] @{ InstanceName = 'SecondInstance' }
                 )
 
-                $failure = { $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters } | Should-Throw
+                $failure = { $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters } |
+                    Should-Throw -AllowNonTerminatingError
 
                 $failure.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
                 $failure.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
@@ -148,27 +149,21 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
                 }
             }
 
-            It 'Should let a guarded caller catch the failure without restoring the key' {
-                $restoreError = $null
-                $output = [System.Collections.Generic.List[System.Object]]::new()
+            It 'Should report the failure without restoring the key' {
+                $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-                try
-                {
+                $mockError = {
                     Restore-SqlDscRSEncryptionKey @restoreParameters -Configuration $mockConfiguration -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $output.Add($_) }
-                }
-                catch
-                {
-                    $restoreError = $_
-                }
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
 
-                $output.Count | Should-Be 0
-                $restoreError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-                $restoreError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+                $mockOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
 
                 if ($ExpectedCleanupError)
                 {
-                    $restoreError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                    $mockError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
                 }
 
                 Should-NotInvoke -CommandName Invoke-RsCimMethod
@@ -197,36 +192,29 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             }
 
             It 'Should report the first failure and return only the second configuration' {
-                $records = @($configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Continue' 2>&1)
-                $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+                $mockResult = @($configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Continue' 2>&1)
 
-                $result.Count | Should-Be 1
-                $result[0] | Should-Be $configurations[1]
-                $commandErrors.Count | Should-Be 1
-                $commandErrors[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-                $commandErrors[0].Exception.InnerException.Message | Should-Be 'Provider failed'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockResult[0].Exception.InnerException.Message | Should-Be 'Provider failed'
+                $mockResult[1] | Should-Be $configurations[1]
 
                 Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It
                 Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 2 -Scope It
             }
 
             It 'Should stop before the second configuration with ErrorAction Stop' {
-                $restoreError = $null
-                $output = [System.Collections.Generic.List[System.Object]]::new()
+                $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-                try
-                {
+                $mockError = {
                     $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Stop' |
-                        ForEach-Object -Process { $output.Add($_) }
-                }
-                catch
-                {
-                    $restoreError = $_
-                }
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
 
-                $output.Count | Should-Be 0
-                $restoreError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-                $restoreError.Exception.InnerException.Message | Should-Be 'Provider failed'
+                $mockOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockError.Exception.InnerException.Message | Should-Be 'Provider failed'
 
                 Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
                 Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It

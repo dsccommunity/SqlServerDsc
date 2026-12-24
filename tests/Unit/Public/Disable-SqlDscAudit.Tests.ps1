@@ -2,6 +2,62 @@
 param ()
 
 Describe 'Disable-SqlDscAudit' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockFirstServer, 'Sales')
+            $mockThirdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockThirdServer, 'Sales')
+
+            foreach ($mockAudit in @($mockFirstAudit, $mockThirdAudit))
+            {
+                Add-Member -InputObject $mockAudit -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Disable -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstAudit
+                }
+
+                return $mockThirdAudit
+            }
+        }
+
+        It 'Should process the first and third servers by default' {
+            $mockResult = @($mockServers | Disable-SqlDscAudit -Name 'Sales' -Force 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-SqlDscAudit -Exactly -Times 3 -Scope It
+            $mockFirstAudit.MockWrites | Should-Be 1
+            $mockThirdAudit.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers | Disable-SqlDscAudit -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-SqlDscAudit -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-SqlDscAudit -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstAudit.MockWrites | Should-Be 1
+            $mockThirdAudit.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When Get-SqlDscAudit fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -12,7 +68,7 @@ Describe 'Disable-SqlDscAudit' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Disable-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 

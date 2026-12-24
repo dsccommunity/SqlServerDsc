@@ -286,7 +286,7 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
 
             $permissionError = $permissionErrors[-1]
             ($permissionError.FullyQualifiedErrorId -split ',')[-1] | Should-Be 'Test-SqlDscServerPermission'
-            [object]::ReferenceEquals($permissionError.Exception.GetBaseException(), $mockFailure) | Should-BeTrue
+            $permissionError.Exception.GetBaseException() | Should-BeSame $mockFailure
             $result.Count | Should-Be 2
             $result[0] | Should-BeFalse
             $result[1] | Should-BeTrue
@@ -306,22 +306,16 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
             Should-NotInvoke -CommandName ConvertTo-Json
         }
 
-        It 'Should let a typed catch handle the original error before producing output or comparing the next login' {
-            $permissionError = $null
-            $permissionOutput = [System.Collections.Generic.List[object]]::new()
+        It 'Should report the original error before producing output or comparing the next login' {
+            $mockPermissionOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 $mockLogins | Test-SqlDscServerPermission -Grant -Permission @() -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $permissionOutput.Add($_) }
-            }
-            catch [Microsoft.SqlServer.Management.Smo.FailedOperationException]
-            {
-                $permissionError = $_
-            }
+                    ForEach-Object -Process { $mockPermissionOutput.Add($_) }
+            } | Should-Throw
 
-            [object]::ReferenceEquals($permissionError.Exception.GetBaseException(), $mockFailure) | Should-BeTrue
-            $permissionOutput.Count | Should-Be 0
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockFailure
+            $mockPermissionOutput.Count | Should-Be 0
             Should-NotInvoke -CommandName Test-SqlDscIsLogin -ParameterFilter { $Name -eq 'NextLogin' }
 
             if ($ExpectedConversionCalls)

@@ -15,7 +15,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
-                Should-Throw -ExceptionMessage 'Audit construction failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Audit construction failed'
         }
     }
 
@@ -37,7 +37,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
-                Should-Throw -ExceptionMessage '*Audit creation failed*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Audit creation failed*'
         }
     }
 
@@ -51,7 +51,7 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { New-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -LogType 'ApplicationLog' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -1038,25 +1038,19 @@ Describe 'New-SqlDscAudit' -Tag 'Public' {
         It 'Should report the audit name and skip creation <Scenario>' -ForEach $callerDatabaseNames {
             $databaseName = $CallerDatabaseName
             $mockAudit.UserData = 0
-            $auditError = $null
-            $auditOutput = [System.Collections.Generic.List[object]]::new()
+            $mockAuditOutput = [System.Collections.Generic.List[object]]::new()
 
-            try
-            {
+            $mockError = {
                 New-SqlDscAudit @auditParameters -ErrorAction 'Stop' |
-                    ForEach-Object -Process { $auditOutput.Add($_) }
-            }
-            catch
-            {
-                $auditError = $_
-            }
+                    ForEach-Object -Process { $mockAuditOutput.Add($_) }
+            } | Should-Throw
 
-            $auditError.FullyQualifiedErrorId | Should-Be 'NSDA0001,New-SqlDscAudit'
-            $auditError.CategoryInfo.Category | Should-Be 'InvalidOperation'
-            $auditError.TargetObject | Should-BeString -CaseSensitive 'Log1'
-            $auditError.Exception.GetType() | Should-Be ([System.Exception])
-            $auditError.Exception.Message | Should-BeString -CaseSensitive ($expectedMessage -f 'Log1')
-            $auditOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'NSDA0001,New-SqlDscAudit'
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockError.TargetObject | Should-BeString -CaseSensitive 'Log1'
+            $mockError.Exception.GetType() | Should-Be ([System.Exception])
+            $mockError.Exception.Message | Should-BeString -CaseSensitive ($expectedMessage -f 'Log1')
+            $mockAuditOutput.Count | Should-Be 0
 
             Should-Invoke -CommandName Get-SqlDscAudit -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerObject -eq $mockServerObject -and $Name -eq 'Log1'

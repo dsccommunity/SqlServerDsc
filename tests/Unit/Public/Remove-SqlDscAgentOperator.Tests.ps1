@@ -20,14 +20,13 @@ Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
         }
 
         It 'Should report the error and remove the operator from the second server' {
-            $records = @($mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
-            $commandErrors, $result = $records.Where({ $_ -is [System.Management.Automation.ErrorRecord] }, 'Split')
+            $mockResult = @($mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
 
-            $commandErrors.Count | Should-Be 1
-            ($commandErrors[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
-            $commandErrors[0].Exception.Message | Should-Be $expectedMessage
-            $commandErrors[0].TargetObject | Should-Be 'Sales'
-            $result.Count | Should-Be 0
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].TargetObject | Should-Be 'Sales'
             $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 1
         }
     }
