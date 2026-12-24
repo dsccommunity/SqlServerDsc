@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlDatabase_
+  - Set **Refresh** to `$true` to refresh cached database information before
+    checking the current state.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Get-SqlDscRSSetupConfiguration`
   - Use **RegistryOnly** to read the installation settings without querying
     the report server WMI provider. The command returns `$null` for

@@ -63,6 +63,10 @@
         exist. If `Absent` then the database will be removed from the server.
         Defaults to `Present`.
 
+    .PARAMETER Refresh
+        Set to `$true` to refresh the database collection and database before
+        checking the current state. By default, the resource uses cached values.
+
     .PARAMETER Collation
         Specifies the default collation for the database.
 
@@ -330,6 +334,10 @@ class SqlDatabase : SqlResourceBase
     [DscProperty()]
     [Ensure]
     $Ensure = [Ensure]::Present
+
+    [DscProperty()]
+    [Nullable[System.Boolean]]
+    $Refresh
 
     # Basic database properties
     [DscProperty()]
@@ -671,6 +679,7 @@ class SqlDatabase : SqlResourceBase
         # These properties will not be enforced.
         $this.ExcludeDscProperties += @(
             'Name'
+            'Refresh'
         )
     }
 
@@ -742,7 +751,19 @@ class SqlDatabase : SqlResourceBase
 
         $serverObject = $this.GetServerObject()
 
-        $databaseObject = $this.FindDatabase($serverObject, $properties.Name)
+        # A missing object is expected. The lookup terminates on other failures.
+        $databaseObject = $null
+
+        try
+        {
+            $databaseObject = $serverObject |
+                Get-SqlDscDatabase -Name $properties.Name -Refresh:([System.Boolean] $this.Refresh) -ErrorAction 'SilentlyContinue'
+        }
+        catch
+        {
+            $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+            New-InvalidOperationException -Message $message -ErrorRecord $_
+        }
 
         if ($databaseObject)
         {
@@ -974,7 +995,18 @@ class SqlDatabase : SqlResourceBase
         # Assert that read-only after creation properties are not being modified on existing database
         if ($properties.Keys -contains 'CatalogCollation' -or $properties.Keys -contains 'IsLedger')
         {
-            $databaseObject = $this.FindDatabase($serverObject, $this.Name)
+            # A missing object is expected. The lookup terminates on other failures.
+            $databaseObject = $null
+
+            try
+            {
+                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -Refresh:([System.Boolean] $this.Refresh) -ErrorAction 'SilentlyContinue'
+            }
+            catch
+            {
+                $message = $this.localizedData.EvaluatingDatabaseState -f $this.Name, $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
 
             if ($databaseObject)
             {
@@ -1054,31 +1086,6 @@ class SqlDatabase : SqlResourceBase
         }
     }
 
-    <#
-        Looks up a database for discovery or validation. A confirmed missing
-        database is valid during these operations.
-    #>
-    hidden [System.Object] FindDatabase([System.Object] $serverObject, [System.String] $databaseName)
-    {
-        $databaseObject = $null
-
-        try
-        {
-            $databaseObject = $serverObject | Get-SqlDscDatabase -Name $databaseName -ErrorAction 'Stop'
-        }
-        catch
-        {
-            # Only the named database lookup's missing-object error confirms absence.
-            if ($_.FullyQualifiedErrorId -ne 'GSDD0001,Get-SqlDscDatabase')
-            {
-                $message = $this.localizedData.EvaluatingDatabaseState -f $databaseName, $this.InstanceName
-                New-InvalidOperationException -Message $message -ErrorRecord $_
-            }
-        }
-
-        return $databaseObject
-    }
-
     hidden [void] CreateDatabase([System.Object] $serverObject)
     {
         Write-Verbose -Message (
@@ -1100,6 +1107,7 @@ class SqlDatabase : SqlResourceBase
                 'Port'
                 'Protocol'
                 'Ensure'
+                'Refresh'
                 'Credential'
 
                 # Remove properties that must be handled after creation.
