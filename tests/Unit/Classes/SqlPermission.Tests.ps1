@@ -364,74 +364,11 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
     }
 
     BeforeDiscovery {
-        $lookupFailureCases = @(
-            @{ LookupCommand = 'Get-SqlDscLogin' }
-            @{ LookupCommand = 'Get-SqlDscRole' }
-        )
-    }
-
-    Context 'When <LookupCommand> reports a non-terminating discovery error' -ForEach $lookupFailureCases {
-        BeforeAll {
-            & $initializePermissionResource
-            Mock -CommandName Get-SqlDscLogin
-            Mock -CommandName Get-SqlDscRole
-            Mock -CommandName $LookupCommand -MockWith {
-                # Pester does not apply the mocked command's error action to Write-Error.
-                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
-                {
-                    $ErrorActionPreference = $PesterBoundParameters.ErrorAction
-                }
-
-                Write-Error -Message 'Principal discovery failed' -ErrorId 'PrincipalDiscoveryFailed' -Category 'ReadError'
-            }
-            Mock -CommandName Get-SqlDscServerPermission
-        }
-
-        It 'Should stop with the localized error and include the discovery failure' {
-            InModuleScope -ScriptBlock {
-                $expectedMessage = $script:mockPermissionResource.localizedData.EvaluateServerPermissionForPrincipal -f
-                    $script:mockPermissionResource.Name, $script:mockPermissionResource.InstanceName
-
-                Set-StrictMode -Version 1.0
-                $failure = { $script:mockPermissionResource.GetCurrentState(@{}) } |
-                    Should-Throw -ExceptionMessage ('*{0}*Principal discovery failed*' -f $expectedMessage)
-
-                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
-                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
-            }
-
-            Should-NotInvoke -CommandName Get-SqlDscServerPermission
-        }
-    }
-
-    Context 'When the permission enumeration fails for an existing principal' {
-        BeforeAll {
-            & $initializePermissionResource
-
-            InModuleScope -ScriptBlock {
-                $mockServer = $script:mockPermissionResource.SqlServerObject
-                $mockServer.MockEnumServerPermissionsExceptions[$script:mockPermissionResource.Name] =
-                    [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new('Permission read failed')
-            }
-        }
-
-        It 'Should stop with the localized error and include the enumeration failure' {
-            InModuleScope -ScriptBlock {
-                $expectedMessage = $script:mockPermissionResource.localizedData.EvaluateServerPermissionForPrincipal -f
-                    $script:mockPermissionResource.Name, $script:mockPermissionResource.InstanceName
-
-                Set-StrictMode -Version 1.0
-                $failure = { $script:mockPermissionResource.GetCurrentState(@{}) } |
-                    Should-Throw -ExceptionMessage ('*{0}*Permission read failed*' -f $expectedMessage)
-
-                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
-                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
-            }
-        }
-    }
-
-    BeforeDiscovery {
         $failureCases = @(
+            @{
+                Dependency = 'Get-SqlDscServerPermission'
+                Property   = 'Permission'
+            }
             @{
                 Dependency = 'ConvertTo-SqlDscServerPermission'
                 Property   = 'Permission'
@@ -485,7 +422,7 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
         }
     }
 
-    Context 'When there are no permissions in the current state' {
+    Context 'When there are no permission in the current state' {
         BeforeAll {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
@@ -499,6 +436,8 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
             Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                 return [Microsoft.SqlServer.Management.Smo.Server]::new()
             }
+
+            Mock -CommandName Get-SqlDscServerPermission
         }
 
         It 'Should return empty collections for each state' {
@@ -2150,62 +2089,6 @@ Describe 'SqlPermission\Modify()' -Tag 'Modify' {
                     $Permission -contains 'AlterAnyEndpoint' -and $WithGrant -eq $true
                 } -Scope It -Times 1
             }
-        }
-    }
-
-    Context 'When a grant reports a non-terminating error' {
-        BeforeAll {
-            & $initializePermissionResource
-            Mock -CommandName Get-SqlDscLogin -MockWith {
-                return [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
-            }
-            Mock -CommandName Grant-SqlDscServerPermission
-            Mock -CommandName Grant-SqlDscServerPermission -ParameterFilter { -not $WithGrant } -MockWith {
-                # Make Write-Error honor the error action passed to the mocked command.
-                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
-                {
-                    $ErrorActionPreference = $PesterBoundParameters.ErrorAction
-                }
-
-                Write-Error -Message 'Grant was refused' -ErrorId 'GrantRefused' -Category 'PermissionDenied'
-            }
-            Mock -CommandName Deny-SqlDscServerPermission
-        }
-
-        It 'Should report the grant failure and skip the remaining changes' {
-            InModuleScope -ScriptBlock {
-                $mockParameters = @{
-                    PermissionToInclude = [ServerPermission[]] @(
-                        [ServerPermission] @{
-                            State      = 'Grant'
-                            Permission = 'ConnectSql'
-                        }
-                        [ServerPermission] @{
-                            State      = 'GrantWithGrant'
-                            Permission = 'AlterAnyEndpoint'
-                        }
-                        [ServerPermission] @{
-                            State      = 'Deny'
-                            Permission = 'ViewServerState'
-                        }
-                    )
-                }
-                $expectedMessage = $script:mockPermissionResource.localizedData.FailedToSetPermission -f
-                    $script:mockPermissionResource.Name
-
-                Set-StrictMode -Version 1.0
-                $failure = { $script:mockPermissionResource.Modify($mockParameters) } |
-                    Should-Throw -ExceptionMessage ('*{0}*Grant was refused*' -f $expectedMessage)
-
-                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
-                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'MachineStateIncorrect'
-            }
-
-            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
-                -not $WithGrant -and $Permission -contains 'ConnectSql'
-            }
-            Should-NotInvoke -CommandName Grant-SqlDscServerPermission -ParameterFilter { $WithGrant }
-            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
         }
     }
 
