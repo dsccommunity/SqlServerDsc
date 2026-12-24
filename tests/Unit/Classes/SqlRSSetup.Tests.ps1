@@ -259,7 +259,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
         }
     }
 
-    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+    Context 'When Action is <Action> and Installed is <Installed>' -ForEach $setupCases {
         BeforeAll {
             & $initializeSetupCase -SetupCase $_
         }
@@ -808,7 +808,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
         }
     }
 
-    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+    Context 'When Action is <Action> and Installed is <Installed>' -ForEach $setupCases {
         BeforeAll {
             & $initializeSetupCase -SetupCase $_
         }
@@ -914,7 +914,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When Action is <Action> and Installed is <Installed>' -Tag 'Lifecycle' -ForEach $setupCases {
+    Context 'When Action is <Action> and Installed is <Installed>' -ForEach $setupCases {
         BeforeAll {
             & $initializeSetupCase -SetupCase $_
         }
@@ -962,7 +962,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the edition provider is unavailable for <InstanceName> <Action> with VersionUpgrade=<VersionUpgrade>' -Tag 'Lifecycle' -ForEach $maintenanceCases {
+    Context 'When the edition provider is unavailable for <InstanceName> <Action> with VersionUpgrade=<VersionUpgrade>' -ForEach $maintenanceCases {
         BeforeAll {
             & $initializeMockSetup
 
@@ -1023,7 +1023,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the installed version is older than the requested upgrade' -Tag 'Lifecycle' {
+    Context 'When the installed version is older than the requested upgrade' {
         BeforeAll {
             & $initializeMockSetup
 
@@ -1067,7 +1067,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When setup discovery fails before <Action>' -Tag 'Lifecycle' -ForEach $setupActions {
+    Context 'When setup discovery fails before <Action>' -ForEach $setupActions {
         BeforeAll {
             & $initializeMockSetup
 
@@ -1100,7 +1100,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the installed version is invalid for a requested upgrade' -Tag 'Lifecycle' {
+    Context 'When the installed version is invalid for a requested upgrade' {
         BeforeAll {
             & $initializeMockSetup
 

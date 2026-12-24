@@ -277,7 +277,7 @@ Describe 'SqlAgentAlert\Get()' -Tag 'Get' {
         }
     }
 
-    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
         }
@@ -372,7 +372,7 @@ Describe 'SqlAgentAlert\Test()' -Tag 'Test' {
         }
     }
 
-    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
         }
@@ -501,7 +501,7 @@ Describe 'SqlAgentAlert\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the alert is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
 
@@ -536,7 +536,7 @@ Describe 'SqlAgentAlert\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the alert collection is unavailable' -Tag 'Lifecycle' {
+    Context 'When the alert collection is unavailable' {
         It 'Should stop Set before Modify' {
             InModuleScope -ScriptBlock {
                 $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
