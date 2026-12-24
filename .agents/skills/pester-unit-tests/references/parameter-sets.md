@@ -21,7 +21,7 @@ directly with the literal string for that edition.
 
 Replace `Get-ExampleEndpoint` in `Describe` and `BeforeAll` with the
 command under test. _Pester_ reads the `Describe` name during discovery.
-Both `It` blocks use `$commandName` from `BeforeAll` during the run.
+Both `It` blocks use `$mockCommandName` from `BeforeAll` during the run.
 
 Use **-Skip** to run each block only on its edition.
 
@@ -29,7 +29,7 @@ Use **-Skip** to run each block only on its edition.
 ```powershell
 Describe 'Get-ExampleEndpoint' {
     BeforeAll {
-        $commandName = 'Get-ExampleEndpoint'
+        $mockCommandName = 'Get-ExampleEndpoint'
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
@@ -42,7 +42,7 @@ Describe 'Get-ExampleEndpoint' {
             MockExpectedParameters = '-Id <int> [-Port <ushort>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name $commandName).ParameterSets |
+        $result = (Get-Command -Name $mockCommandName).ParameterSets |
             Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
@@ -63,7 +63,7 @@ Describe 'Get-ExampleEndpoint' {
             MockExpectedParameters = '-Id <int> [-Port <uint16>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name $commandName).ParameterSets |
+        $result = (Get-Command -Name $mockCommandName).ParameterSets |
             Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
