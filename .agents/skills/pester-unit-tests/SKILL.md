@@ -65,6 +65,19 @@ use static analysis and report what you skipped and why.
    choose a clear form compatible with the project's Pester version and
    treat it as a choice, not a repository requirement.
 
+## Test variable names
+
+Prefix variables you create in unit tests with `mock`, even when the
+test uses no `Mock` command. This reduces the risk of a name collision
+with a variable in the code under test or in _Pester_.
+
+Use names such as `$mockCommandName` and `$script:mockCallCount`. For
+**-ForEach** data, use keys such as `MockExpectedParameters` because
+_Pester_ exposes each key as a variable. Keep the original names of
+variables supplied by _PowerShell_ or _Pester_ and of parameters bound
+by the mocked command. For example, in a **-ParameterFilter** block,
+compare `$Name` with `$mockExpectedName`.
+
 ## Test readability
 
 Prioritize readability over the Don't Repeat Yourself (DRY) principle.

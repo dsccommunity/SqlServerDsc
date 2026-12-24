@@ -42,15 +42,15 @@ Describe 'Get-ExampleEndpoint' {
             MockExpectedParameters = '-Id <int> [-Port <ushort>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name $mockCommandName).ParameterSets |
+        $mockParameterSet = (Get-Command -Name $mockCommandName).ParameterSets |
             Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
@@ -63,15 +63,15 @@ Describe 'Get-ExampleEndpoint' {
             MockExpectedParameters = '-Id <int> [-Port <uint16>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name $mockCommandName).ParameterSets |
+        $mockParameterSet = (Get-Command -Name $mockCommandName).ParameterSets |
             Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 }
 ```
