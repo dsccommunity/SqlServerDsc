@@ -63,7 +63,15 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
             Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                 [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
                 $ErrorActionPreference = $PesterBoundParameters.ErrorAction
-                Write-Error -Message 'Connection failed' -ErrorId 'CS0002' -Category InvalidOperation
+                $mockErrorParameters = @{
+                    Exception         = [System.InvalidOperationException]::new('Connection failed')
+                    Message           = 'The connection timed out.'
+                    RecommendedAction = 'Check the SQL Server port.'
+                    ErrorId           = 'CS0002'
+                    Category          = 'InvalidOperation'
+                }
+
+                Write-Error @mockErrorParameters
             }
         }
 
@@ -74,16 +82,17 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
                     ServerName   = 'sql-host'
                     InstanceName = 'NamedInstance'
                 }
-                $expectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
-                    'SqlDatabase', 'sql-host', 'NamedInstance', 'Connection failed'
+                $mockExpectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                    'SqlDatabase', 'sql-host', 'NamedInstance', 'The connection timed out.'
                 )
 
                 Set-StrictMode -Version 1.0
-                $failure = { $mockResource.GetServerObject() } | Should-Throw
+                $mockFailure = { $mockResource.GetServerObject() } | Should-Throw -AllowNonTerminatingError
 
-                ($failure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
-                $failure.ErrorDetails.Message | Should-Be $expectedMessage
-                $failure.Exception.Message | Should-BeLikeString '*Connection failed*'
+                ($mockFailure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
+                $mockFailure.ErrorDetails.Message | Should-Be $mockExpectedMessage
+                $mockFailure.ErrorDetails.RecommendedAction | Should-Be 'Check the SQL Server port.'
+                $mockFailure.Exception.Message | Should-BeLikeString '*Connection failed*'
                 $mockResource.SqlServerObject | Should-BeNull
             }
         }

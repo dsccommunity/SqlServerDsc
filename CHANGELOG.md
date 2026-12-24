@@ -220,6 +220,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - DSC resources skip changes when they cannot read an object's state.
     They can still create an object if they confirm it is missing.
+    If a SQL Server connection fails, the resource keeps any recommended
+    action from the original error.
     Expected missing audits, databases, and Agent operators no longer cause
     a preference error in _Windows PowerShell 5.1_.
     _SqlPermission_ checks for a server role if it finds no matching login.

@@ -139,7 +139,14 @@ class SqlResourceBase : ResourceBase
                     $this.InstanceName,
                     $_
                 )
-                $_.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+                $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                if ($null -ne $_.ErrorDetails)
+                {
+                    $details.RecommendedAction = $_.ErrorDetails.RecommendedAction
+                }
+
+                $_.ErrorDetails = $details
 
                 # Throw the updated record so PowerShell keeps its error details.
                 throw $_
