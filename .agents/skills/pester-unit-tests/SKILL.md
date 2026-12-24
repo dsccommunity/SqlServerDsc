@@ -85,10 +85,9 @@ Repeat code, including entire `It` blocks, when that makes each scenario
 easier to understand on its own. Keep the inputs, the call, and the
 expected result together so the reader can see what differs between cases.
 
-Use one parameter set test for both _PowerShell_ editions when the
-expected strings match. When they differ, use the
-[parameter set template](references/parameter-sets.md) to show each
-edition's expected value in its own `It` block.
+Use the [parameter set templates](references/parameter-sets.md) to write
+or review tests for command syntax, the default parameter set, and pipeline
+input by value.
 
 ## Decide what belongs in `Pester.BeforeContainer.ps1`
 

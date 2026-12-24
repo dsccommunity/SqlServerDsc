@@ -3,7 +3,7 @@
 ## Choose the test cases
 
 Check `(Get-Command -Name 'Get-ExampleEndpoint').ParameterSets.Name` for
-the command under test. Use the same set names in both **-ForEach** arrays.
+the command under test. Use the same set names in each **-ForEach** array.
 
 - If the command has no named sets, use one entry with
   `MockParameterSetName = '__AllParameterSets'`.
@@ -12,7 +12,12 @@ the command under test. Use the same set names in both **-ForEach** arrays.
   shared parameters in each applicable expectation. For example, **Port**
   belongs to both `ByName` and `ById` below.
 
-## Test multiple named sets
+## Check the syntax of each parameter set
+
+Use one `It` block without **-Skip** when the expected syntax is the same
+on both _PowerShell_ editions. When the syntax differs, use a separate
+`It` block for each edition. Keep the default set and pipeline tests
+outside the edition-specific blocks so they run once on each edition.
 
 In this example, **Port** has type `System.UInt16`. For the same command,
 `Get-Command` displays `<ushort>` in _PowerShell_ 7 and `<uint16>` in
@@ -81,3 +86,57 @@ Describe 'Get-ExampleEndpoint' {
 
 On each edition, check that the cases for that edition pass and that
 _Pester_ skips the matching cases for the other edition.
+
+## Check the default parameter set once per command
+
+If the command declares a default parameter set, add this `It` block to
+the same `Describe`. Replace the command name and `ByName` with the expected
+values. The default applies to the whole command.
+
+<!-- markdownlint-disable MD013 -->
+```powershell
+It 'Should use ByName as the default parameter set' {
+    (Get-Command -Name 'Get-ExampleEndpoint').DefaultParameterSet | Should-Be 'ByName'
+}
+```
+<!-- markdownlint-enable MD013 -->
+
+## Check pipeline input by value for each parameter set
+
+If the command accepts pipeline input by value, add this `It` block to
+the same `Describe`. Include one case per set. List all parameters that
+accept input by value in `MockExpectedPipelineParameters`. Use `@()` for
+a set that accepts none.
+
+Read `ValueFromPipeline` from the selected set. Comparing the complete
+list catches missing and unexpected pipeline parameters. The order of
+the names does not matter. `ValueFromPipelineByPropertyName` is a separate
+setting.
+
+<!-- markdownlint-disable MD013 -->
+```powershell
+It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+    @{
+        MockCommandName                = 'Get-ExampleEndpoint'
+        MockParameterSetName           = 'ByName'
+        MockExpectedPipelineParameters = @('Name')
+    }
+    @{
+        MockCommandName                = 'Get-ExampleEndpoint'
+        MockParameterSetName           = 'ById'
+        MockExpectedPipelineParameters = @('Id')
+    }
+) {
+    $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+        Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+    $mockPipelineParameters = @(
+        $mockParameterSet.Parameters |
+            Where-Object -FilterScript { $_.ValueFromPipeline } |
+            Select-Object -ExpandProperty Name
+    )
+
+    Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+}
+```
+<!-- markdownlint-enable MD013 -->
