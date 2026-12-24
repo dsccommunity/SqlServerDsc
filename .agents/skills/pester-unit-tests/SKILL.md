@@ -65,10 +65,22 @@ use static analysis and report what you skipped and why.
    choose a clear form compatible with the project's Pester version and
    treat it as a choice, not a repository requirement.
 
+## Test readability
+
+Prioritize readability over the Don't Repeat Yourself (DRY) principle.
+Repeat code, including entire `It` blocks, when that makes each scenario
+easier to understand on its own. Keep the inputs, the call, and the
+expected result together so the reader can see what differs between cases.
+
+Use one parameter set test for both _PowerShell_ editions when the
+expected strings match. When they differ, use the
+[parameter set template](references/parameter-sets.md) to show each
+edition's expected value in its own `It` block.
+
 ## Decide what belongs in `Pester.BeforeContainer.ps1`
 
-Keep setup and cleanup in the test file by default. A few repeated lines
-are fine. Share a step when it makes the tests easier to follow or keeps
+Keep setup and cleanup in the test file by default.
+Share a step when it makes the tests easier to follow or keeps
 repeated operations in the correct order. If sharing would require switches
 or branches for individual files, keep those differences in the test files.
 
@@ -103,6 +115,10 @@ Compare the code paths with the cases and apply the
 [unit test scope](#unit-test-scope) to assertions, including those in helpers.
 Report missing cases and unnecessary checks separately from style issues.
 For a style change, also report any change to what passes.
+
+Apply the [test readability](#test-readability) guidance to repeated code.
+Accept duplication that keeps scenarios self-contained. Recommend a helper
+only if you can explain what it makes easier to read or maintain.
 
 Give the rule, line numbers, and recommended correction for each confirmed
 issue. Group repeated findings. State which checks ran and which you
