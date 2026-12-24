@@ -92,7 +92,7 @@ BeforeAll {
                 }
             }
 
-            Mock -CommandName Get-RSSetupInstance -MockWith {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 return [PSCustomObject] @{
                     InstanceName  = 'SSRS'
                     InstallFolder = 'C:\Program Files\SSRS'
@@ -102,7 +102,7 @@ BeforeAll {
         else
         {
             Mock -CommandName Get-SqlDscInstalledInstance
-            Mock -CommandName Get-RSSetupInstance
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
         }
 
         InModuleScope -Parameters $SetupCase -ScriptBlock {
@@ -280,8 +280,8 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                 }
             }
 
-            Should-Invoke -CommandName Get-RSSetupInstance -Exactly -Times 1 -Scope It -ParameterFilter {
-                $Property -eq 'InstallFolder'
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                ($Property -join ',') -eq 'InstanceName,InstallFolder'
             }
         }
     }
@@ -305,9 +305,43 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
             }
         }
 
+        Context 'When checking both the edition and the product version' {
+            BeforeAll {
+                Mock -CommandName Get-FileProductVersion -MockWith {
+                    return [System.Version] '16.0.2.0'
+                }
+
+                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                    return @{
+                        EditionID      = 2176971986
+                        ProductVersion = '16.0.1.0'
+                    }
+                }
+
+                Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
+                    return @{ Edition = 'Developer' }
+                }
+            }
+
+            It 'Should read both settings once and require the version upgrade' {
+                InModuleScope -ScriptBlock {
+                    $script:mockSetup.EditionUpgrade = $true
+                    $script:mockSetup.VersionUpgrade = $true
+
+                    Set-StrictMode -Version 1.0
+                    $script:mockSetup.Test() | Should-BeFalse
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'SSRS' -and 'EditionID' -in $Property -and 'ProductVersion' -in $Property
+                }
+                Should-Invoke -CommandName ConvertTo-SqlDscEditionName -Exactly -Times 1 -Scope It
+            }
+        }
+
         Context 'When checking the edition' {
             BeforeAll {
-                Mock -CommandName Get-RSSetupInstance -MockWith {
+                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                     return @{ EditionId = 2176971986 }
                 }
             }
@@ -335,7 +369,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
 
             Context 'When the provider returns no EditionID' {
                 BeforeAll {
-                    Mock -CommandName Get-RSSetupInstance -MockWith {
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                         return @{ EditionID = $null }
                     }
 
@@ -353,8 +387,8 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                     }
 
                     Should-NotInvoke -CommandName ConvertTo-SqlDscEditionName
-                    Should-Invoke -CommandName Get-RSSetupInstance -Exactly -Times 1 -Scope It -ParameterFilter {
-                        $Property -eq 'EditionID'
+                    Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                        ($Property -join ',') -eq 'EditionID'
                     }
                 }
             }
@@ -377,7 +411,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
 
             Context 'When the installed configuration cannot be read' {
                 BeforeAll {
-                    Mock -CommandName Get-RSSetupInstance -MockWith {
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                         throw 'Configuration unavailable'
                     }
                 }
@@ -418,7 +452,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
             Context 'When the installation media returns no product version' {
                 BeforeAll {
                     Mock -CommandName Get-FileProductVersion
-                    Mock -CommandName Get-RSSetupInstance
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration
                 }
 
                 It 'Should stop before comparing the installed version' {
@@ -429,7 +463,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         $null = { $script:mockSetup.Test() } | Should-Throw -ExceptionMessage ("*{0}*" -f $expectedMessage)
                     }
 
-                    Should-NotInvoke -CommandName Get-RSSetupInstance
+                    Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
                 }
             }
 
@@ -439,7 +473,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                         return [System.Version] '16.0.1000'
                     }
 
-                    Mock -CommandName Get-RSSetupInstance -MockWith {
+                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                         throw 'Configuration unavailable'
                     }
                 }
@@ -586,7 +620,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                     return [System.Version] '9.9.99'
                 }
 
-                Mock -CommandName Get-RSSetupInstance -MockWith {
+                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                     return [System.Collections.Hashtable] @{
                         InstanceName   = 'SSRS'
                         ProductVersion = '9.9.99'
@@ -721,7 +755,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                     return [System.Version] '9.9.99'
                 }
 
-                Mock -CommandName Get-RSSetupInstance -MockWith {
+                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                     return [System.Collections.Hashtable] @{
                         InstanceName   = 'SSRS'
                         ProductVersion = '5.5.0'
@@ -749,7 +783,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
                 throw 'Access denied'
             }
 
-            Mock -CommandName Get-RSSetupInstance -MockWith {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 return @{
                     InstanceName  = 'SSRS'
                     InstallFolder = 'C:\Program Files\SSRS'
@@ -768,8 +802,8 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
             }
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
-            Should-Invoke -CommandName Get-RSSetupInstance -Exactly -Times 1 -Scope It -ParameterFilter {
-                $Property -eq 'InstallFolder'
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
+                ($Property -join ',') -eq 'InstanceName,InstallFolder'
             }
         }
     }
@@ -795,7 +829,7 @@ Describe 'SqlRSSetup\Test()' -Tag 'Test' {
             }
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
-            Should-NotInvoke -CommandName Get-RSSetupInstance
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
     }
 }
@@ -910,7 +944,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
             }
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
-            Should-NotInvoke -CommandName Get-RSSetupInstance
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
     }
 
@@ -1047,7 +1081,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
                 throw 'Access denied'
             }
 
-            Mock -CommandName Get-RSSetupInstance
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
         }
 
         It 'Should stop Set before Modify' {
@@ -1061,7 +1095,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
             }
 
             Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
-            Should-NotInvoke -CommandName Get-RSSetupInstance
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
             Should-NotInvoke -CommandName Set-DscMachineRebootRequired
         }
     }
@@ -1082,7 +1116,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
                 }
             }
 
-            Mock -CommandName Get-RSSetupInstance -MockWith {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 return @{
                     ProductVersion = 'unknown'
                 }
@@ -1115,7 +1149,7 @@ Describe 'SqlRSSetup\Set()' -Tag 'Set' {
 Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
     Context 'When the setup configuration cannot be read' {
         BeforeAll {
-            Mock -CommandName Get-RSSetupInstance -MockWith {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 throw 'Lookup failed'
             }
         }
@@ -1139,7 +1173,7 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
                 }
             }
 
-            Mock -CommandName Get-RSSetupInstance
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
         }
 
         It 'Should return the correct values' {
@@ -1156,7 +1190,7 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
                 $currentState.InstanceName | Should-BeFalsy
             }
 
-            Should-Invoke -CommandName Get-RSSetupInstance -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Scope It -Times 1
         }
     }
 

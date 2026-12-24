@@ -19,7 +19,7 @@
         This parameter accepts pipeline input.
 
     .EXAMPLE
-        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' | Get-SqlDscRSWebPortalApplicationName
+        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion' | Get-SqlDscRSWebPortalApplicationName
 
         Returns 'ReportServerWebApp' or 'ReportManager' based on the SQL Server
         version, using pipeline input from the setup configuration object.

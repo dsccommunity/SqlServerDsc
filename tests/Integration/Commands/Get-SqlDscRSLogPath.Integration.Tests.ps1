@@ -2,6 +2,15 @@
 param ()
 
 Describe 'Get-SqlDscRSLogPath' {
+    Context 'When the setup configuration contains the log path' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
+        It 'Should return the selected log path from the pipeline' {
+            $result = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'ErrorDumpDirectory' -ErrorAction 'Stop' |
+                Get-SqlDscRSLogPath -ErrorAction 'Stop'
+
+            $result | Should-Be 'C:\Program Files\SSRS\SSRS\LogFiles'
+        }
+    }
+
     Context 'When getting the log path for SQL Server Reporting Services instance' -Tag @('Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
         It 'Should return the correct log path for SSRS instance' {
             $result = Get-SqlDscRSLogPath -InstanceName 'SSRS' -ErrorAction 'Stop'

@@ -11,7 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscRSVersion`
+  - Use **InstanceName** or **InstanceId** to read the report server version
+    from the registry. Use **AllowMissing** if the version is optional.
+- `Get-SqlDscRSLogPath`
+  - Use the **ErrorDumpDirectory** value from a setup object without reading
+    the registry again.
 - `Get-SqlDscRSSetupConfiguration`
+  - Use **Property** to return one or more setup properties without reading
+    unrelated settings.
+    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
   - Use **RegistryOnly** to read the installation settings without querying
     the report server WMI provider. The command returns `$null` for
     `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.

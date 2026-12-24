@@ -147,6 +147,10 @@ Describe 'Get-SqlDscRSConfiguration' {
 
     Context 'When getting configuration with explicit version' {
         BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] '15.0.1103.41'
+            }
+
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName                 = 'SSRS'
                 DatabaseServerName           = 'localhost'
@@ -174,13 +178,16 @@ Describe 'Get-SqlDscRSConfiguration' {
         It 'Should skip registry reads' {
             $null = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -Version 15
 
-            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
-            Should-NotInvoke -CommandName Get-RegistryPropertyValue
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
         }
     }
 
     Context 'When getting configuration with auto-detected version' {
         BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] '15.0.1103.41'
+            }
+
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName          = 'SSRS'
                 DatabaseServerName    = 'localhost'
@@ -198,10 +205,9 @@ Describe 'Get-SqlDscRSConfiguration' {
             $result | Should-BeTruthy
             $result.InstanceName | Should-Be 'SSRS'
 
-            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -ParameterFilter {
+            Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -ParameterFilter {
                 $InstanceName -eq 'SSRS'
             } -Times 1 -Scope It
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 $ClassName -eq 'MSReportServer_ConfigurationSetting' -and

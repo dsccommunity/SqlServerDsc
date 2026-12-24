@@ -36,7 +36,10 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
                     $ClassName,
 
                     [System.String]
-                    $Namespace
+                    $Namespace,
+
+                    [System.String]
+                    $Filter
                 )
 
                 $PSCmdlet.ThrowTerminatingError(
@@ -66,7 +69,7 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         @{
             MockCommandName        = 'Get-SqlDscRSSetupConfiguration'
             MockParameterSetName   = '__AllParameterSets'
-            MockExpectedParameters = '[[-InstanceName] <string>] [-RegistryOnly] [<CommonParameters>]'
+            MockExpectedParameters = '[[-InstanceName] <string>] [[-Property] <string[]>] [-RegistryOnly] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -78,6 +81,24 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
 
         $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
         $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Get-SqlDscRSSetupConfiguration'
+            MockParameterName  = 'Property'
+            MockExpectedValues = @(
+                'InstanceName', 'InstallFolder', 'ServiceName', 'ErrorDumpDirectory',
+                'CurrentVersion', 'CustomerFeedback', 'EnableErrorReporting', 'ProductVersion',
+                'VirtualRootServer', 'ConfigFilePath', 'EditionID', 'EditionName',
+                'IsSharePointIntegrated', 'InstanceId'
+            )
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
     }
 
     It 'Should declare the expected output types' {
@@ -231,6 +252,33 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
             }
         }
 
+        Context 'When requesting only registration properties' {
+            It 'Should return the requested fields for each instance without reading setup settings' {
+                $mockResult = Get-SqlDscRSSetupConfiguration -Property 'InstanceId', 'InstanceName'
+
+                $mockResult.InstanceName | Should-BeCollection -Expected @('SSRS', 'PBIRS')
+                Should-BeCollection -Actual $mockResult[0].PSObject.Properties.Name -Expected @('InstanceId', 'InstanceName')
+                Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+                Should-NotInvoke -CommandName Get-RegistryPropertyValue
+                Should-NotInvoke -CommandName Get-CimInstance
+            }
+        }
+
+        Context 'When requesting registry properties from different keys' {
+            It 'Should read each selected setting once per instance and skip CIM' {
+                $mockResult = Get-SqlDscRSSetupConfiguration -Property 'ProductVersion', 'ErrorDumpDirectory', 'ServiceName', 'productversion'
+
+                Should-BeCollection -Actual $mockResult[0].PSObject.Properties.Name -Expected @(
+                    'ProductVersion', 'ErrorDumpDirectory', 'ServiceName'
+                )
+                $mockResult[0].ProductVersion | Should-Be $mockProductVersion
+                $mockResult[0].ErrorDumpDirectory | Should-Be $mockErrorDumpDirectory
+                $mockResult[1].ServiceName | Should-Be $mockServiceName
+                Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 6 -Scope It
+                Should-NotInvoke -CommandName Get-CimInstance
+            }
+        }
+
         It 'Should return all Reporting Services instances' {
             # Execute the command
             $result = Get-SqlDscRSSetupConfiguration
@@ -309,6 +357,54 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
                     Version                = '15.0.1.0'
                     InstanceId             = 'SSRS'
                 }
+            }
+        }
+
+        Context 'When requesting only the edition ID' {
+            It 'Should read the version for the CIM namespace and return only EditionID' {
+                $mockResult = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'EditionID'
+
+                $mockResult.PSObject.Properties.Name | Should-Be 'EditionID'
+                $mockResult.EditionID | Should-Be 2176971986
+                Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Namespace -eq 'root\Microsoft\SqlServer\ReportServer\RS_SSRS\v15' -and
+                    $ClassName -eq 'MSReportServer_Instance' -and $Filter -eq "InstanceId='SSRS'"
+                }
+            }
+        }
+
+        Context 'When requesting the current version and multiple CIM properties' {
+            BeforeAll {
+                Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                    return [System.Version] '15.0.1.0'
+                }
+            }
+
+            It 'Should reuse the version and query CIM once' {
+                $mockProperties = @('EditionName', 'CurrentVersion', 'IsSharePointIntegrated')
+                $mockResult = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property $mockProperties
+
+                Should-BeCollection -Actual $mockResult.PSObject.Properties.Name -Expected $mockProperties
+                $mockResult.EditionName | Should-Be 'SQL Server Developer'
+                $mockResult.CurrentVersion | Should-Be '15.0.1.0'
+                $mockResult.IsSharePointIntegrated | Should-BeFalse
+                Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceId -eq 'SSRS' -and $AllowMissing
+                }
+                Should-NotInvoke -CommandName Get-RegistryPropertyValue
+                Should-Invoke -CommandName Get-CimInstance -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When requesting a CIM property with RegistryOnly' {
+            It 'Should return the selected property as null without reading the version or querying CIM' {
+                $mockResult = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'EditionName' -RegistryOnly
+
+                $mockResult.PSObject.Properties.Name | Should-Be 'EditionName'
+                $mockResult.EditionName | Should-BeNull
+                Should-NotInvoke -CommandName Get-RegistryPropertyValue
+                Should-NotInvoke -CommandName Get-CimInstance
             }
         }
 

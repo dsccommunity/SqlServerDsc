@@ -48,11 +48,10 @@ Describe 'Get-SqlDscRSConfiguration' {
 
     Context 'When getting configuration with explicit version' -Tag @('Integration_SQL2019_RS') {
         It 'Should return the configuration CIM instance when version is specified' {
-            # Get version from setup configuration
-            $setupConfig = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS'
-            $version = ([System.Version] $setupConfig.CurrentVersion).Major
+            $version = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'CurrentVersion' -ErrorAction 'Stop' |
+                Get-SqlDscRSVersion -ErrorAction 'Stop'
 
-            $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -Version $version
+            $result = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -Version $version.Major -ErrorAction 'Stop'
 
             $result | Should-BeTruthy
             $result.InstanceName | Should-Be 'SSRS'

@@ -236,31 +236,21 @@ Describe 'Get-SqlDscRSLogPath' {
                 ServiceName        = 'SQLServerReportingServices'
             }
 
-            Mock -CommandName Get-RegistryPropertyValue -MockWith {
-                return $mockLogPath
-            } -ParameterFilter {
-                $Path -eq $mockRegistryPath -and $Name -eq 'ErrorDumpDir' -and $AllowMissing
-            }
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
         }
 
-        It 'Should return the log file path when piping configuration' {
-            $result = $mockConfiguration | Get-SqlDscRSLogPath
+        It 'Should use the supplied log path from the pipeline' {
+            $mockResult = $mockConfiguration | Get-SqlDscRSLogPath
 
-            $result | Should-Be $mockLogPath
-
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
-
-            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
+            $mockResult | Should-Be $mockLogPath
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
 
-        It 'Should work with Configuration parameter passed directly' {
-            $result = Get-SqlDscRSLogPath -Configuration $mockConfiguration
+        It 'Should use a selected log path without an instance name' {
+            $mockResult = Get-SqlDscRSLogPath -Configuration ([PSCustomObject] @{ ErrorDumpDirectory = $mockLogPath })
 
-            $result | Should-Be $mockLogPath
-
-            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
-
-            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Scope It -Times 1
+            $mockResult | Should-Be $mockLogPath
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
     }
 }

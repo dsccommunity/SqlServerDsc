@@ -266,26 +266,53 @@ class SqlRSSetup : ResourceBase
             $inDesiredState = -not $baseTestResult
         }
 
-        <#
-            The product version is evaluated if action is Install, instance is
-            installed and VersionUpgrade is set to $true.
-        #>
-        if ($this.Action -eq 'Install' -and $baseTestResult)
+        if ($this.Action -eq 'Install' -and $baseTestResult -and ($this.EditionUpgrade -or $this.VersionUpgrade))
         {
+            $setupProperties = @()
+
             if ($this.EditionUpgrade)
             {
-                $currentState = $null
+                $setupProperties += 'EditionID'
+            }
 
+            $fileVersion = $null
+
+            if ($this.VersionUpgrade)
+            {
                 try
                 {
-                    $currentState = Get-RSSetupInstance -InstanceName $this.InstanceName -Property 'EditionID' -ErrorAction 'Stop'
+                    $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
                 }
                 catch
                 {
-                    $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                    $message = $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
                     New-InvalidOperationException -Message $message -ErrorRecord $_
                 }
 
+                if ($null -eq $fileVersion)
+                {
+                    New-InvalidResultException -Message (
+                        $this.localizedData.CannotDetermineMediaVersion -f $this.MediaPath
+                    )
+                }
+
+                $setupProperties += 'ProductVersion'
+            }
+
+            $currentState = $null
+
+            try
+            {
+                $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -Property $setupProperties -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if ($this.EditionUpgrade)
+            {
                 if ($null -eq $currentState -or [System.String]::IsNullOrWhiteSpace($currentState.EditionId))
                 {
                     New-InvalidResultException -Message (
@@ -321,37 +348,6 @@ class SqlRSSetup : ResourceBase
 
             if ($this.VersionUpgrade)
             {
-                $fileVersion = $null
-
-                try
-                {
-                    $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
-                }
-                catch
-                {
-                    $message = $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
-                    New-InvalidOperationException -Message $message -ErrorRecord $_
-                }
-
-                if ($null -eq $fileVersion)
-                {
-                    New-InvalidResultException -Message (
-                        $this.localizedData.CannotDetermineMediaVersion -f $this.MediaPath
-                    )
-                }
-
-                $currentState = $null
-
-                try
-                {
-                    $currentState = Get-RSSetupInstance -InstanceName $this.InstanceName -Property 'ProductVersion' -ErrorAction 'Stop'
-                }
-                catch
-                {
-                    $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
-                    New-InvalidOperationException -Message $message -ErrorRecord $_
-                }
-
                 $installedVersion = $null
 
                 if ($null -eq $currentState -or -not [System.Version]::TryParse($currentState.ProductVersion, [ref] $installedVersion))
@@ -429,7 +425,7 @@ class SqlRSSetup : ResourceBase
             }
             else
             {
-                $rsConfiguration = Get-RSSetupInstance @lookupParameters -Property 'InstallFolder'
+                $rsConfiguration = Get-SqlDscRSSetupConfiguration @lookupParameters -Property 'InstanceName', 'InstallFolder'
             }
         }
         catch

@@ -15,20 +15,23 @@
     .PARAMETER SetupConfiguration
         Specifies the setup configuration object for the Reporting Services
         instance. This can be obtained using `Get-SqlDscRSSetupConfiguration`.
-        This parameter accepts pipeline input.
+        Include InstanceName, InstanceId, and CurrentVersion. This parameter
+        accepts pipeline input.
 
     .EXAMPLE
-        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' | Get-SqlDscRSUrl
+        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'InstanceName', 'InstanceId', 'CurrentVersion' |
+            Get-SqlDscRSUrl
 
         Gets the Report Server URLs for the Reporting Services instance 'SSRS'.
 
     .EXAMPLE
-        Get-SqlDscRSSetupConfiguration | Get-SqlDscRSUrl
+        Get-SqlDscRSSetupConfiguration -Property 'InstanceName', 'InstanceId', 'CurrentVersion' | Get-SqlDscRSUrl
 
         Gets the Report Server URLs for all Reporting Services instances.
 
     .EXAMPLE
-        $urls = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' | Get-SqlDscRSUrl
+        $urls = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'InstanceName', 'InstanceId', 'CurrentVersion' |
+            Get-SqlDscRSUrl
         $urls | Where-Object -FilterScript { $_.ApplicationName -eq 'ReportServerWebService' }
 
         Gets only the ReportServerWebService URLs for the instance 'SSRS'.
@@ -82,9 +85,16 @@ function Get-SqlDscRSUrl
             $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        # Construct the CIM namespace for MSReportServer_Instance
-        $version = ([System.Version] $SetupConfiguration.CurrentVersion).Major
-        $namespace = 'root\Microsoft\SqlServer\ReportServer\RS_{0}\v{1}' -f $instanceName, $version
+        try
+        {
+            $version = Get-SqlDscRSVersion -Configuration $SetupConfiguration -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
+        $namespace = 'root\Microsoft\SqlServer\ReportServer\RS_{0}\v{1}' -f $instanceName, $version.Major
 
         try
         {

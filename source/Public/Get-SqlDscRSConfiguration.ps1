@@ -116,33 +116,32 @@ function Get-SqlDscRSConfiguration
 
         try
         {
-            $rsSetupConfiguration = Get-RSSetupInstance -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
+            $currentVersion = Get-SqlDscRSVersion -InstanceName $InstanceName -ErrorAction 'Stop'
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            # Keep the configuration command's error ID for a missing or invalid version.
+            if ($_.FullyQualifiedErrorId -ne 'GSRSV0001,Get-SqlDscRSVersion')
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_VersionNotFound -f $InstanceName
+
+            $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCD0002' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
+
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        if (-not $rsSetupConfiguration)
+        if ($null -eq $currentVersion)
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_InstanceNotFound -f $InstanceName
 
             $exception = New-Exception -Message $errorMessage
 
             $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCD0001' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
-
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
-        $currentVersion = $null
-
-        if (-not [System.Version]::TryParse($rsSetupConfiguration.CurrentVersion, [ref] $currentVersion))
-        {
-            $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_VersionNotFound -f $InstanceName
-
-            $exception = New-Exception -Message $errorMessage
-
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCD0002' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
 
             $PSCmdlet.ThrowTerminatingError($errorRecord)
         }

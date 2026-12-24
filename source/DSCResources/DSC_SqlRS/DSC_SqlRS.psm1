@@ -75,7 +75,7 @@ function Get-TargetResource
 
     try
     {
-        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
     }
     catch
     {
@@ -340,14 +340,34 @@ function Set-TargetResource
         $Encrypt
     )
 
-    $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'SilentlyContinue'
+    try
+    {
+        $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
+    }
+    catch
+    {
+        New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+    }
+
+    if ($null -eq $rsSetupConfiguration)
+    {
+        New-ObjectNotFoundException -Message ($script:localizedData.ReportingServicesNotFound -f $InstanceName)
+    }
+
+    try
+    {
+        $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
+        $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -Version $sqlVersion.Major -ErrorAction 'Stop'
+    }
+    catch
+    {
+        New-InvalidOperationException -Message ($script:localizedData.GetConfiguration -f $InstanceName) -ErrorRecord $_
+    }
 
     if ($null -ne $rsConfiguration)
     {
         try
         {
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
-            $sqlVersion = $rsSetupConfiguration | Get-SqlDscRSVersion -ErrorAction 'Stop'
             $reportsApplicationName = $rsSetupConfiguration | Get-SqlDscRSWebPortalApplicationName -ErrorAction 'Stop'
         }
         catch
@@ -648,7 +668,7 @@ function Set-TargetResource
                 $restartReportingService = $false
 
                 # Refresh the configuration after restart
-                $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+                $rsConfiguration = Get-SqlDscRSConfiguration -InstanceName $InstanceName -Version $sqlVersion.Major -ErrorAction 'Stop'
 
                 <#
                     Only execute InitializeReportServer if SetDatabaseConnection hasn't
@@ -1014,7 +1034,7 @@ function Test-TargetResource
         # An installed instance still needs catalog checks before initialization.
         try
         {
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'CurrentVersion' -ErrorAction 'Stop'
         }
         catch
         {

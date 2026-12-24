@@ -178,10 +178,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         $mockGetCimInstance_ConfigurationSetting_NamedInstance = {
             return @(
                 (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value $mockReportingServicesDatabaseName -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $mockDynamicIsInitialized -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
@@ -202,10 +199,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         }
 
         $mockGetCimInstance_ConfigurationSetting_DefaultInstance = {
-            return New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                'MSReportServer_ConfigurationSetting'
-                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-            ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
+            return [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value $mockReportingServicesDatabaseName -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockDefaultInstanceName -PassThru |
@@ -276,7 +270,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
             }
 
             Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                $RegistryOnly
+                ($Property -join ',') -eq 'CurrentVersion'
             }
         }
 
@@ -569,10 +563,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         $mockGetCimInstance_ConfigurationSetting_NamedInstance = {
             return @(
                 (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value 'ReportServer' -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseLogonType' -Value 2 -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
@@ -595,10 +586,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         }
 
         $mockGetCimInstance_ConfigurationSetting_DefaultInstance = {
-            return New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                'MSReportServer_ConfigurationSetting'
-                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-            ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
+            return [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockDefaultInstanceName -PassThru |
@@ -674,6 +662,26 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         }
     }
 
+    Context 'When the instance is still missing at setup' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
+            Mock -CommandName Get-SqlDscRSConfiguration
+        }
+
+        It 'Should stop before querying the report server' {
+            InModuleScope -ScriptBlock {
+                $mockMessage = $script:localizedData.ReportingServicesNotFound -f 'SSRS'
+
+                Set-StrictMode -Version 1.0
+                $null = { Set-TargetResource -InstanceName 'SSRS' -DatabaseServerName 'SERVER' -DatabaseInstanceName 'MSSQLSERVER' } |
+                    Should-Throw -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
+            Should-NotInvoke -CommandName Set-SqlDscRSDatabaseConnection
+        }
+    }
+
     Context 'When the registry cannot supply the version for setup' -Tag 'RegistryOnly' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
@@ -746,7 +754,11 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $RegistryOnly
+                    ($Property -join ',') -eq 'CurrentVersion'
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSConfiguration -Exactly -Times 2 -Scope It -ParameterFilter {
+                    $Version -eq $TestCaseVersion
                 }
 
                 Should-Invoke -CommandName Enable-SqlDscRsSecureConnection -Exactly -Scope It -Times 1
@@ -1354,10 +1366,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $mockGetCimInstance_ConfigurationSetting_ServiceNameNull = {
                         return @(
                             (
-                                New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                                    'MSReportServer_ConfigurationSetting'
-                                    'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v14/Admin'
-                                ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                                [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'VirtualDirectoryReportServer' -Value '' -PassThru |
@@ -1409,10 +1418,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 It 'Should throw the correct error message when ServiceName is empty' {
                     Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
                         return (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                                'MSReportServer_ConfigurationSetting'
-                                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v14/Admin'
-                            ) | Add-Member -MemberType NoteProperty -Name 'ServiceName' -Value '' -PassThru -Force
+                            [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'ServiceName' -Value '' -PassThru -Force
                         )
                     }
 
@@ -1945,10 +1951,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 }
 
                 return (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2019/v15/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $script:mockDynamicIsInitialized -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'VirtualDirectoryReportServer' -Value $mockVirtualDirectoryReportServerName -PassThru |
@@ -2136,7 +2139,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                 }
 
                 Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $RegistryOnly
+                    ($Property -join ',') -eq 'CurrentVersion'
                 }
             }
         }
@@ -2694,8 +2697,7 @@ Describe 'SqlRS catalog convergence' {
     }
 
     BeforeEach {
-        $script:statefulRsConfiguration = New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList 'MSReportServer_ConfigurationSetting', 'root/Microsoft/SQLServer/ReportServer/RS_SSRS/v15/Admin'
-        $properties = @{
+        $script:statefulRsConfiguration = [PSCustomObject] @{
             InstanceName = 'SSRS'
             DatabaseServerName = 'SERVER'
             DatabaseName = 'OldCatalog'
@@ -2706,10 +2708,6 @@ Describe 'SqlRS catalog convergence' {
             SecureConnectionLevel = 0
             VirtualDirectoryReportServer = 'ReportServer'
             VirtualDirectoryReportManager = 'Reports'
-        }
-        foreach ($key in $properties.Keys)
-        {
-            $script:statefulRsConfiguration | Add-Member -MemberType NoteProperty -Name $key -Value $properties[$key]
         }
     }
 

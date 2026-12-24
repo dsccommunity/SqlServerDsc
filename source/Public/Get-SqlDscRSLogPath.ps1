@@ -9,8 +9,9 @@
         from the instance's setup configuration, which contains the LogFiles folder
         where service logs, portal logs, and memory dumps are stored.
 
-        The command reads the path from the registry. It reports a read error and
-        continues with any remaining pipeline inputs by default.
+        The command uses ErrorDumpDirectory if the input object includes it.
+        Otherwise, the command reads the path from the registry. If a read
+        fails, the command reports the error and continues with the next input.
 
         The returned path can be used with `Get-ChildItem` and `Get-Content` to
         access and read the log files.
@@ -26,10 +27,9 @@
         Server. This parameter is mandatory when not passing a configuration object.
 
     .PARAMETER Configuration
-        Specifies the `MSReportServer_ConfigurationSetting` CIM instance for
-        the Reporting Services instance. This can be obtained using the
-        `Get-SqlDscRSConfiguration` command. This parameter accepts pipeline
-        input.
+        Supply a configuration from `Get-SqlDscRSConfiguration` or
+        `Get-SqlDscRSSetupConfiguration`. Include ErrorDumpDirectory to
+        use the supplied path or InstanceName to look up the path.
 
     .EXAMPLE
         Get-SqlDscRSLogPath -InstanceName 'SSRS'
@@ -63,6 +63,16 @@
 
         Gets the most recent web service log file and displays the last 100 lines.
 
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -Property 'ErrorDumpDirectory' | Get-SqlDscRSLogPath
+
+        Get the log folders for all instances with one setup query.
+
+    .INPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        Accepts a setup configuration from `Get-SqlDscRSSetupConfiguration`.
+
     .INPUTS
         `Microsoft.Management.Infrastructure.CimInstance`
 
@@ -92,33 +102,43 @@ function Get-SqlDscRSLogPath
 
     process
     {
+        $setupConfiguration = $null
+
         if ($PSCmdlet.ParameterSetName -eq 'ByConfiguration')
         {
             $InstanceName = $Configuration.InstanceName
+
+            if ($Configuration.PSObject.Properties['ErrorDumpDirectory'])
+            {
+                $setupConfiguration = $Configuration
+            }
         }
 
-        Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_GettingPath -f $InstanceName)
-
-        try
+        if ($null -eq $setupConfiguration)
         {
-            $setupConfiguration = Get-RSSetupInstance -InstanceName $InstanceName -Property 'ErrorDumpDirectory' -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.WriteError($_)
-            return
-        }
+            Write-Verbose -Message ($script:localizedData.Get_SqlDscRSLogPath_GettingPath -f $InstanceName)
 
-        if (-not $setupConfiguration)
-        {
-            $errorMessage = $script:localizedData.Get_SqlDscRSLogPath_InstanceNotFound -f $InstanceName
+            try
+            {
+                $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'ErrorDumpDirectory' -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return
+            }
 
-            $exception = New-Exception -Message $errorMessage
+            if (-not $setupConfiguration)
+            {
+                $errorMessage = $script:localizedData.Get_SqlDscRSLogPath_InstanceNotFound -f $InstanceName
 
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSLP0001' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
+                $exception = New-Exception -Message $errorMessage
 
-            $PSCmdlet.WriteError($errorRecord)
-            return
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSLP0001' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
+
+                $PSCmdlet.WriteError($errorRecord)
+                return
+            }
         }
 
         if ([System.String]::IsNullOrWhiteSpace($setupConfiguration.ErrorDumpDirectory))
