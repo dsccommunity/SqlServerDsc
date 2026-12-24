@@ -20,42 +20,83 @@ Describe 'Get-SqlDscAgentOperator' -Tag 'Public' {
     }
 
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Get-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'All'
-                ExpectedParameters = '-ServerObject <Server> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscAgentOperator'
+                MockParameterSetName   = 'All'
+                MockExpectedParameters = '-ServerObject <Server> [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByName'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscAgentOperator'
+                MockParameterSetName   = 'ByName'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscAgentOperator').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject accept pipeline input' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should use All as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscAgentOperator').DefaultParameterSet | Should-Be 'All'
         }
 
-        It 'Should have Name as a mandatory parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscAgentOperator').Parameters['Name']
-            $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should-BeTrue
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscAgentOperator'
+                MockParameterSetName           = 'All'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscAgentOperator'
+                MockParameterSetName           = 'ByName'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types for parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName         = 'Get-SqlDscAgentOperator'
+                MockParameterSetName    = 'All'
+                MockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Agent.Operator[]')
+            }
+            @{
+                MockCommandName         = 'Get-SqlDscAgentOperator'
+                MockParameterSetName    = 'ByName'
+                MockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Agent.Operator')
+            }
+        ) {
+            $mockOutputTypes = @(
+                (Get-Command -Name $MockCommandName).ScriptBlock.Attributes |
+                    Where-Object -FilterScript {
+                        $_ -is [System.Management.Automation.OutputTypeAttribute] -and
+                        $_.ParameterSetName -contains $MockParameterSetName
+                    } |
+                    ForEach-Object -Process { $_.Type.Name }
+            )
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $MockExpectedOutputTypes -IgnoreOrder
         }
     }
 

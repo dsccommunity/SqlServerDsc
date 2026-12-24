@@ -49,33 +49,65 @@ Describe 'Get-SqlDscStartupParameter' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Get-SqlDscStartupParameter').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = 'ByServiceObject'
+            MockCommandName        = 'Get-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServiceObject'
             MockExpectedParameters = '-ServiceObject <Service> [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'ByServerName'
+            MockCommandName        = 'Get-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServerName'
             MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscStartupParameter').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use ByServerName as the default parameter set' {
+        (Get-Command -Name 'Get-SqlDscStartupParameter').DefaultParameterSet | Should-Be 'ByServerName'
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SqlDscStartupParameter'
+            MockParameterSetName           = 'ByServiceObject'
+            MockExpectedPipelineParameters = @('ServiceObject')
+        }
+        @{
+            MockCommandName                = 'Get-SqlDscStartupParameter'
+            MockParameterSetName           = 'ByServerName'
+            MockExpectedPipelineParameters = @()
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscStartupParameter').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('StartupParameters') -IgnoreOrder
     }
 
     Context 'When passing $null as ServiceObject' {

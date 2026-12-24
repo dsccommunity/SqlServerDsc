@@ -9,7 +9,51 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-# This test is skipped on Linux and macOS due to it is missing CIM Instance.
+Describe 'SqlServerDsc.Common\Restart-SqlClusterService' -Tag 'RestartSqlClusterService' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Restart-SqlClusterService').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
+            @{
+                MockCommandName        = 'Restart-SqlClusterService'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-InstanceName] <string> [[-Timeout] <uint>] [[-OwnerNode] <string[]>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+            @{
+                MockCommandName        = 'Restart-SqlClusterService'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-InstanceName] <string> [[-Timeout] <uint32>] [[-OwnerNode] <string[]>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+}
+
+# The cluster operations require CIM on Windows.
 Describe 'SqlServerDsc.Common\Restart-SqlClusterService' -Tag 'RestartSqlClusterService' -Skip:($IsLinux -or $IsMacOS) {
     Context 'When not clustered instance is found' {
         BeforeAll {

@@ -42,50 +42,61 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Test-SqlDscIsLoginEnabled').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            ExpectedParameterSetName = 'ServerObject'
-            ExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [<CommonParameters>]'
-        },
+            MockCommandName        = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName   = 'ServerObject'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [<CommonParameters>]'
+        }
         @{
-            ExpectedParameterSetName = 'LoginObject'
-            ExpectedParameters = '-LoginObject <Login> [<CommonParameters>]'
+            MockCommandName        = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName   = 'LoginObject'
+            MockExpectedParameters = '-LoginObject <Login> [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').ParameterSets |
-            Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-        $result.ParameterListAsString | Should-Be $ExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have ServerObject parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['ServerObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName           = 'LoginObject'
+            MockExpectedPipelineParameters = @('LoginObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
     }
 
-    It 'Should have Name parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['Name']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscIsLoginEnabled').OutputType.Name)
 
-    It 'Should have LoginObject parameter as mandatory in LoginObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['LoginObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
-
-    It 'Should have ServerObject parameter accept pipeline input' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['ServerObject']
-        ($parameterInfo.Attributes.ValueFromPipeline -or $parameterInfo.Attributes.ValueFromPipelineByPropertyName) | Should-BeTrue
-    }
-
-    It 'Should have LoginObject parameter accept pipeline input' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['LoginObject']
-        ($parameterInfo.Attributes.ValueFromPipeline -or $parameterInfo.Attributes.ValueFromPipelineByPropertyName) | Should-BeTrue
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
     }
 
     Context 'When using parameter set ServerObject' {

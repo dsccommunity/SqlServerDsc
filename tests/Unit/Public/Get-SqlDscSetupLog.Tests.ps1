@@ -341,27 +341,33 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set __AllParameterSets' {
-            $result = (Get-Command -Name 'Get-SqlDscSetupLog').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq '__AllParameterSets' } |
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscSetupLog').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Get-SqlDscSetupLog'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[[-Path] <String>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be '__AllParameterSets'
-            $result.ParameterListAsString | Should-Be '[[-Path] <String>] [<CommonParameters>]'
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Path as an optional parameter' {
-            $commandInfo = Get-Command -Name 'Get-SqlDscSetupLog'
-            $commandInfo.Parameters['Path'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscSetupLog').OutputType.Name)
 
-        It 'Should have the correct output type' {
-            $commandInfo = Get-Command -Name 'Get-SqlDscSetupLog'
-            $commandInfo.OutputType.Name | Should-ContainCollection 'System.String[]'
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String[]') -IgnoreOrder
         }
     }
 }

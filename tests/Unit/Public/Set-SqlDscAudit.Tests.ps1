@@ -190,73 +190,275 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly twelve parameter sets' {
+        (Get-Command -Name 'Set-SqlDscAudit').ParameterSets.Count | Should-Be 12
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObject'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSize'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithMaxFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithMaxRolloverFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSizeAndMaxFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSizeAndMaxRolloverFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObject'
             MockExpectedParameters = '-AuditObject <Audit> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSize'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithMaxFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithMaxRolloverFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSizeAndMaxFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSizeAndMaxRolloverFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Set-SqlDscAudit').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { Format-TestParameterSet -ParameterSet $_ }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObject'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSize'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithMaxFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithMaxRolloverFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSizeAndMaxFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObject'
+            MockExpectedParameters = '-AuditObject <Audit> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSize'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithMaxFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithMaxRolloverFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSizeAndMaxFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSize'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithMaxFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSizeAndMaxFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObject'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSize'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithMaxFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSizeAndMaxFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscAudit').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Set-SqlDscAudit'
+            MockParameterName  = 'OnFailure'
+            MockExpectedValues = @('Continue', 'FailOperation', 'Shutdown')
+        }
+        @{
+            MockCommandName    = 'Set-SqlDscAudit'
+            MockParameterName  = 'MaximumFileSizeUnit'
+            MockExpectedValues = @('Megabyte', 'Gigabyte', 'Terabyte')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Set-SqlDscAudit'
+            MockParameterName = 'MaximumRolloverFiles'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscAudit').OutputType.Name)
+        $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Audit')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
     }
 
     Context 'When setting an audit by an ServerObject' {

@@ -3,30 +3,134 @@
 param ()
 
 Describe 'Initialize-SqlDscFailoverCluster' -Tag 'Public' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Initialize-SqlDscFailoverCluster').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Initialize-SqlDscFailoverCluster'
             MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-MediaPath] <string> [-InstanceName] <string> [-Features] <string[]> [[-UpdateSource] <string>] [[-InstallSharedDir] <string>] [[-InstallSharedWowDir] <string>] [[-InstanceDir] <string>] [[-InstanceId] <string>] [[-PBEngSvcAccount] <string>] [[-PBEngSvcPassword] <securestring>] [[-PBEngSvcStartupType] <string>] [[-PBStartPortRange] <ushort>] [[-PBEndPortRange] <ushort>] [[-ProductKey] <string>] [[-AgtSvcAccount] <string>] [[-AgtSvcPassword] <securestring>] [[-ASSvcAccount] <string>] [[-ASSvcPassword] <securestring>] [[-SqlSvcAccount] <string>] [[-SqlSvcPassword] <securestring>] [[-FileStreamLevel] <ushort>] [[-FileStreamShareName] <string>] [[-ISSvcAccount] <string>] [[-ISSvcPassword] <securestring>] [[-ISSvcStartupType] <string>] [[-RsInstallMode] <string>] [[-RSSvcAccount] <string>] [[-RSSvcPassword] <securestring>] [[-RSSvcStartupType] <string>] [[-Timeout] <uint>] -AcceptLicensingTerms [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-PBScaleOut] [-ProductCoveredBySA] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Initialize-SqlDscFailoverCluster').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { Format-TestParameterSet -ParameterSet $_ }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Initialize-SqlDscFailoverCluster'
+            MockParameterSetName   = '__AllParameterSets'
+            # cSpell: disable-next
+            MockExpectedParameters = '[-MediaPath] <string> [-InstanceName] <string> [-Features] <string[]> [[-UpdateSource] <string>] [[-InstallSharedDir] <string>] [[-InstallSharedWowDir] <string>] [[-InstanceDir] <string>] [[-InstanceId] <string>] [[-PBEngSvcAccount] <string>] [[-PBEngSvcPassword] <securestring>] [[-PBEngSvcStartupType] <string>] [[-PBStartPortRange] <uint16>] [[-PBEndPortRange] <uint16>] [[-ProductKey] <string>] [[-AgtSvcAccount] <string>] [[-AgtSvcPassword] <securestring>] [[-ASSvcAccount] <string>] [[-ASSvcPassword] <securestring>] [[-SqlSvcAccount] <string>] [[-SqlSvcPassword] <securestring>] [[-FileStreamLevel] <uint16>] [[-FileStreamShareName] <string>] [[-ISSvcAccount] <string>] [[-ISSvcPassword] <securestring>] [[-ISSvcStartupType] <string>] [[-RsInstallMode] <string>] [[-RSSvcAccount] <string>] [[-RSSvcPassword] <securestring>] [[-RSSvcStartupType] <string>] [[-Timeout] <uint32>] -AcceptLicensingTerms [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-PBScaleOut] [-ProductCoveredBySA] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Initialize-SqlDscFailoverCluster').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName  = 'Features'
+            MockExpectedValues = @(
+                'SQL'
+                'SQLEngine'
+                'Replication'
+                'FullText'
+                'DQ'
+                'PolyBase'
+                'PolyBaseCore'
+                'PolyBaseJava'
+                'AdvancedAnalytics'
+                'SQL_INST_MR'
+                'SQL_INST_MPY'
+                'SQL_INST_JAVA'
+                'AS'
+                'RS'
+                'RS_SHP'
+                'RS_SHPWFE'
+                'DQC'
+                'IS'
+                'IS_Master'
+                'IS_Worker'
+                'MDS'
+                'SQL_SHARED_MPY'
+                'SQL_SHARED_MR'
+                'Tools'
+                'BC'
+                'Conn'
+                'DREPLAY_CTLR'
+                'DREPLAY_CLT'
+                'SNAC_SDK'
+                'SDK'
+                'LocalDB'
+                'AZUREEXTENSION'
+            )
+        }
+        @{
+            MockCommandName    = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName  = 'PBEngSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName  = 'ISSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName  = 'RsInstallMode'
+            MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+        }
+        @{
+            MockCommandName    = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName  = 'RSSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Initialize-SqlDscFailoverCluster'
+            MockParameterName = 'FileStreamLevel'
+            MockMinimum       = 0
+            MockMaximum       = 3
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
     }
 
     Context 'When setup action is ''PrepareFailoverCluster''' {

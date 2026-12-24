@@ -40,6 +40,27 @@ AfterAll {
 }
 
 Describe 'Get-OperatingSystem' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-OperatingSystem').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-OperatingSystem').OutputType.Name)
+                $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimInstance')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When the CIM query fails' {
         BeforeAll {
             $mockAccessError = [System.Management.Automation.ErrorRecord]::new(

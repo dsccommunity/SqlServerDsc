@@ -69,46 +69,54 @@ Describe 'Get-SqlDscRSConfiguration' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSConfiguration').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters       = '[-InstanceName] <string> [[-Version] <int>] [[-RetryCount] <int>] [[-RetryDelaySeconds] <int>] [-SkipRetry] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSConfiguration'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-InstanceName] <string> [[-Version] <int>] [[-RetryCount] <int>] [[-RetryDelaySeconds] <int>] [-SkipRetry] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSConfiguration').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have RetryCount as a non-mandatory Int32 parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['RetryCount']
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Get-SqlDscRSConfiguration'
+                MockParameterName = 'RetryCount'
+                MockMinimum       = 1
+                MockMaximum       = 2147483646
+            }
+            @{
+                MockCommandName   = 'Get-SqlDscRSConfiguration'
+                MockParameterName = 'RetryDelaySeconds'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
 
-            $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should-BeFalse
-
-            $defaultValue = $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.PSDefaultValueAttribute] }).Value
-
-            # Check via reflection since default values are set in the param block
-            $functionInfo = Get-Command -Name 'Get-SqlDscRSConfiguration'
-            $functionInfo.Parameters['RetryCount'].ParameterType | Should-Be ([System.Int32])
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
         }
 
-        It 'Should have RetryDelaySeconds as a non-mandatory Int32 parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['RetryDelaySeconds']
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSConfiguration').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimInstance')
 
-            $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should-BeFalse
-            $parameterInfo.ParameterType | Should-Be ([System.Int32])
-        }
-
-        It 'Should have SkipRetry as a switch parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['SkipRetry']
-
-            $parameterInfo.SwitchParameter | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 

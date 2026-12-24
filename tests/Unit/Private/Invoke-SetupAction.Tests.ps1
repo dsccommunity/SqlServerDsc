@@ -3,106 +3,432 @@
 param ()
 
 Describe 'Invoke-SetupAction' -Tag 'Private' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly sixteen parameter sets' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'Invoke-SetupAction').ParameterSets.Count | Should-Be 16
+        }
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
-            MockParameterSetName = 'Install'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Install'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <ushort>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint>] [-SqlMaxMemory <uint>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'InstallRole'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallRole'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -Role <string> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-InstanceName <string>] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-Features <string[]>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-FarmAccount <string>] [-FarmPassword <securestring>] [-Passphrase <securestring>] [-FarmAdminiPort <ushort>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-AddCurrentUserAsSqlAdmin] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <ushort>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint>] [-SqlMaxMemory <uint>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'InstallAzureArcAgent'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallAzureArcAgent'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -AzureSubscriptionId <string> -AzureResourceGroup <string> -AzureRegion <string> -AzureTenantId <string> -AzureServicePrincipal <string> -AzureServicePrincipalSecret <securestring> [-AzureArcProxy <string>] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'UsingConfigurationFile'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'UsingConfigurationFile'
             # cSpell: disable-next
             MockExpectedParameters = '-ConfigurationFile <string> -MediaPath <string> [-AgtSvcPassword <securestring>] [-ASSvcPassword <securestring>] [-SqlSvcPassword <securestring>] [-ISSvcPassword <securestring>] [-RSSvcPassword <securestring>] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Uninstall'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Uninstall'
             # cSpell: disable-next
             MockExpectedParameters = '-Uninstall -MediaPath <string> -InstanceName <string> -Features <string[]> [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'PrepareImage'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'PrepareImage'
             # cSpell: disable-next
             MockExpectedParameters = '-PrepareImage -AcceptLicensingTerms -MediaPath <string> -Features <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'CompleteImage'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'CompleteImage'
             # cSpell: disable-next
             MockExpectedParameters = '-CompleteImage -AcceptLicensingTerms -MediaPath <string> [-InstanceName <string>] [-Enu] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Upgrade'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Upgrade'
             # cSpell: disable-next
             MockExpectedParameters = '-Upgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstanceDir <string>] [-InstanceId <string>] [-ProductKey <string>] [-BrowserSvcStartupType <string>] [-FTUpgradeOption <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-AllowUpgradeForSSRSSharePointMode] [-AllowDqRemoval] [-FailoverClusterRollOwnership <ushort>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'EditionUpgrade'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'EditionUpgrade'
             # cSpell: disable-next
             MockExpectedParameters = '-EditionUpgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -ProductKey <string> [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Repair'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Repair'
             # cSpell: disable-next
             MockExpectedParameters = '-Repair -MediaPath <string> -InstanceName <string> [-Enu] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'RebuildDatabase'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'RebuildDatabase'
             # cSpell: disable-next
             MockExpectedParameters = '-RebuildDatabase -MediaPath <string> -InstanceName <string> -SqlSysAdminAccounts <string[]> [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'InstallFailoverCluster'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallFailoverCluster'
             # cSpell: disable-next
             MockExpectedParameters = '-InstallFailoverCluster -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> -InstallSqlDataDir <string> -SqlSysAdminAccounts <string[]> -FailoverClusterNetworkName <string> -FailoverClusterIPAddresses <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-FailoverClusterGroup <string>] [-FailoverClusterDisks <string[]>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'PrepareFailoverCluster'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'PrepareFailoverCluster'
             # cSpell: disable-next
             MockExpectedParameters = '-PrepareFailoverCluster -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'CompleteFailoverCluster'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'CompleteFailoverCluster'
             # cSpell: disable-next
             MockExpectedParameters = '-CompleteFailoverCluster -MediaPath <string> -InstanceName <string> -InstallSqlDataDir <string> -SqlSysAdminAccounts <string[]> -FailoverClusterNetworkName <string> -FailoverClusterIPAddresses <string[]> [-Enu] [-ProductKey <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-RsInstallMode <string>] [-FailoverClusterGroup <string>] [-FailoverClusterDisks <string[]>] [-ConfirmIPDependencyChange] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'AddNode'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'AddNode'
             # cSpell: disable-next
             MockExpectedParameters = '-AddNode -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -FailoverClusterIPAddresses <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-ConfirmIPDependencyChange] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'RemoveNode'
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'RemoveNode'
             # cSpell: disable-next
             MockExpectedParameters = '-RemoveNode -MediaPath <string> -InstanceName <string> [-ConfirmIPDependencyChange] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
         InModuleScope -Parameters $_ -ScriptBlock {
-            $result = (Get-Command -Name 'Invoke-SetupAction').ParameterSets |
-                Where-Object -FilterScript {
-                    $_.Name -eq $mockParameterSetName
-                } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
-                    @{
-                        Name = 'ParameterSetName'
-                        Expression = { $_.Name }
-                    },
-                    @{
-                        Name = 'ParameterListAsString'
-                        Expression = { Format-TestParameterSet -ParameterSet $_ }
-                    }
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $MockParameterSetName
-            $result.ParameterListAsString | Should-Be $MockExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Install'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <uint16>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint32>] [-SqlMaxMemory <uint32>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallRole'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -Role <string> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-InstanceName <string>] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-Features <string[]>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-FarmAccount <string>] [-FarmPassword <securestring>] [-Passphrase <securestring>] [-FarmAdminiPort <uint16>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-AddCurrentUserAsSqlAdmin] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <uint16>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint32>] [-SqlMaxMemory <uint32>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallAzureArcAgent'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -AzureSubscriptionId <string> -AzureResourceGroup <string> -AzureRegion <string> -AzureTenantId <string> -AzureServicePrincipal <string> -AzureServicePrincipalSecret <securestring> [-AzureArcProxy <string>] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'UsingConfigurationFile'
+            # cSpell: disable-next
+            MockExpectedParameters = '-ConfigurationFile <string> -MediaPath <string> [-AgtSvcPassword <securestring>] [-ASSvcPassword <securestring>] [-SqlSvcPassword <securestring>] [-ISSvcPassword <securestring>] [-RSSvcPassword <securestring>] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Uninstall'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Uninstall -MediaPath <string> -InstanceName <string> -Features <string[]> [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'PrepareImage'
+            # cSpell: disable-next
+            MockExpectedParameters = '-PrepareImage -AcceptLicensingTerms -MediaPath <string> -Features <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'CompleteImage'
+            # cSpell: disable-next
+            MockExpectedParameters = '-CompleteImage -AcceptLicensingTerms -MediaPath <string> [-InstanceName <string>] [-Enu] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Upgrade'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Upgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstanceDir <string>] [-InstanceId <string>] [-ProductKey <string>] [-BrowserSvcStartupType <string>] [-FTUpgradeOption <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-AllowUpgradeForSSRSSharePointMode] [-AllowDqRemoval] [-FailoverClusterRollOwnership <uint16>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'EditionUpgrade'
+            # cSpell: disable-next
+            MockExpectedParameters = '-EditionUpgrade -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -ProductKey <string> [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'Repair'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Repair -MediaPath <string> -InstanceName <string> [-Enu] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'RebuildDatabase'
+            # cSpell: disable-next
+            MockExpectedParameters = '-RebuildDatabase -MediaPath <string> -InstanceName <string> -SqlSysAdminAccounts <string[]> [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'InstallFailoverCluster'
+            # cSpell: disable-next
+            MockExpectedParameters = '-InstallFailoverCluster -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> -InstallSqlDataDir <string> -SqlSysAdminAccounts <string[]> -FailoverClusterNetworkName <string> -FailoverClusterIPAddresses <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-FailoverClusterGroup <string>] [-FailoverClusterDisks <string[]>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'PrepareFailoverCluster'
+            # cSpell: disable-next
+            MockExpectedParameters = '-PrepareFailoverCluster -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'CompleteFailoverCluster'
+            # cSpell: disable-next
+            MockExpectedParameters = '-CompleteFailoverCluster -MediaPath <string> -InstanceName <string> -InstallSqlDataDir <string> -SqlSysAdminAccounts <string[]> -FailoverClusterNetworkName <string> -FailoverClusterIPAddresses <string[]> [-Enu] [-ProductKey <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlUserDbLogDir <string>] [-RsInstallMode <string>] [-FailoverClusterGroup <string>] [-FailoverClusterDisks <string[]>] [-ConfirmIPDependencyChange] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'AddNode'
+            # cSpell: disable-next
+            MockExpectedParameters = '-AddNode -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -FailoverClusterIPAddresses <string[]> [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-ConfirmIPDependencyChange] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-SetupAction'
+            MockParameterSetName   = 'RemoveNode'
+            # cSpell: disable-next
+            MockExpectedParameters = '-RemoveNode -MediaPath <string> -InstanceName <string> [-ConfirmIPDependencyChange] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockCmdletBinding = (Get-Command -Name 'Invoke-SetupAction').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'Features'
+            MockExpectedValues = @(
+                'SQL'
+                'SQLEngine'
+                'Replication'
+                'FullText'
+                'DQ'
+                'PolyBase'
+                'PolyBaseCore'
+                'PolyBaseJava'
+                'AdvancedAnalytics'
+                'SQL_INST_MR'
+                'SQL_INST_MPY'
+                'SQL_INST_JAVA'
+                'AS'
+                'RS'
+                'RS_SHP'
+                'RS_SHPWFE'
+                'DQC'
+                'IS'
+                'IS_Master'
+                'IS_Worker'
+                'MDS'
+                'SQL_SHARED_MPY'
+                'SQL_SHARED_MR'
+                'Tools'
+                'BC'
+                'Conn'
+                'DREPLAY_CTLR'
+                'DREPLAY_CLT'
+                'SNAC_SDK'
+                'SDK'
+                'LocalDB'
+                'AZUREEXTENSION'
+            )
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'Role'
+            MockExpectedValues = @('ALLFeatures_WithDefaults', 'SPI_AS_NewFarm', 'SPI_AS_ExistingFarm')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'PBEngSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'PBDMSSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'AgtSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'ASServerMode'
+            MockExpectedValues = @('Multidimensional', 'PowerPivot', 'Tabular')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'ASSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'BrowserSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'FTUpgradeOption'
+            MockExpectedValues = @('Rebuild', 'Reset', 'Import')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'SecurityMode'
+            MockExpectedValues = @('SQL')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'SqlSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'ISSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'RsInstallMode'
+            MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+        }
+        @{
+            MockCommandName    = 'Invoke-SetupAction'
+            MockParameterName  = 'RSSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'FarmAdminiPort'
+            MockMinimum       = 0
+            MockMaximum       = 65536
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlTempDbFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlTempDbFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlTempDbLogFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlTempDbLogFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlMaxDop'
+            MockMinimum       = 0
+            MockMaximum       = 32767
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlMinMemory'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'SqlMaxMemory'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'FileStreamLevel'
+            MockMinimum       = 0
+            MockMaximum       = 3
+        }
+        @{
+            MockCommandName   = 'Invoke-SetupAction'
+            MockParameterName = 'FailoverClusterRollOwnership'
+            MockMinimum       = 0
+            MockMaximum       = 2
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
         }
     }
 

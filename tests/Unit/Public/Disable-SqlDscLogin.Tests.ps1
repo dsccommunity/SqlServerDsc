@@ -21,40 +21,62 @@ Describe 'Disable-SqlDscLogin' -Tag 'Public' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Disable-SqlDscLogin').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            ExpectedParameterSetName = 'ServerObject'
-            ExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
-        },
+            MockCommandName        = 'Disable-SqlDscLogin'
+            MockParameterSetName   = 'ServerObject'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
         @{
-            ExpectedParameterSetName = 'LoginObject'
-            ExpectedParameters = '-LoginObject <Login> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            MockCommandName        = 'Disable-SqlDscLogin'
+            MockParameterSetName   = 'LoginObject'
+            MockExpectedParameters = '-LoginObject <Login> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Disable-SqlDscLogin').ParameterSets |
-            Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-        $result.ParameterListAsString | Should-Be $ExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have ServerObject parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Disable-SqlDscLogin').Parameters['ServerObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Disable-SqlDscLogin'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Disable-SqlDscLogin'
+            MockParameterSetName           = 'LoginObject'
+            MockExpectedPipelineParameters = @('LoginObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
     }
 
-    It 'Should have Name parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Disable-SqlDscLogin').Parameters['Name']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Disable-SqlDscLogin').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-    It 'Should have LoginObject parameter as mandatory in LoginObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Disable-SqlDscLogin').Parameters['LoginObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
     }
 
     Context 'When using parameter set ServerObject' {

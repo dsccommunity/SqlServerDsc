@@ -146,33 +146,104 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Add-SqlDscTraceFlag').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
-            MockParameterSetName = 'ByServiceObject'
+            MockCommandName        = 'Add-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServiceObject'
             MockExpectedParameters = '-ServiceObject <Service> -TraceFlag <uint[]> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'ByServerName'
+            MockCommandName        = 'Add-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServerName'
             MockExpectedParameters = '-TraceFlag <uint[]> [-ServerName <string>] [-InstanceName <string>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Add-SqlDscTraceFlag').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { Format-TestParameterSet -ParameterSet $_ }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Add-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServiceObject'
+            MockExpectedParameters = '-ServiceObject <Service> -TraceFlag <uint32[]> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Add-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServerName'
+            MockExpectedParameters = '-TraceFlag <uint32[]> [-ServerName <string>] [-InstanceName <string>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use ByServerName as the default parameter set' {
+        (Get-Command -Name 'Add-SqlDscTraceFlag').DefaultParameterSet | Should-Be 'ByServerName'
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Add-SqlDscTraceFlag'
+            MockParameterSetName           = 'ByServiceObject'
+            MockExpectedPipelineParameters = @('ServiceObject')
+        }
+        @{
+            MockCommandName                = 'Add-SqlDscTraceFlag'
+            MockParameterSetName           = 'ByServerName'
+            MockExpectedPipelineParameters = @()
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Add-SqlDscTraceFlag').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Add-SqlDscTraceFlag'
+            MockParameterName = 'TraceFlag'
+            MockMinimum       = 1.0
+            MockMaximum       = 4294967295.0
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
     }
 
     Context 'When passing $null as ServiceObject' {

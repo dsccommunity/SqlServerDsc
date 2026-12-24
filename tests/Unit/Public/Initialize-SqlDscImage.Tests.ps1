@@ -3,50 +3,104 @@
 param ()
 
 Describe 'Initialize-SqlDscImage' -Tag 'Public' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Initialize-SqlDscImage').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Initialize-SqlDscImage'
             MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-MediaPath] <string> [-Features] <string[]> [[-UpdateSource] <string>] [[-InstallSharedDir] <string>] [[-InstallSharedWowDir] <string>] [[-InstanceDir] <string>] [[-InstanceId] <string>] [[-PBEngSvcAccount] <string>] [[-PBEngSvcPassword] <securestring>] [[-PBEngSvcStartupType] <string>] [[-PBStartPortRange] <ushort>] [[-PBEndPortRange] <ushort>] [[-Timeout] <uint>] -AcceptLicensingTerms [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-PBScaleOut] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Initialize-SqlDscImage').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $MockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { Format-TestParameterSet -ParameterSet $_ }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    Context 'When validating parameter properties' {
-        It 'Should have AcceptLicensingTerms as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Initialize-SqlDscImage').Parameters['AcceptLicensingTerms']
-
-            $parameterInfo.Attributes.Mandatory | Should-BeTrue
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Initialize-SqlDscImage'
+            MockParameterSetName   = '__AllParameterSets'
+            # cSpell: disable-next
+            MockExpectedParameters = '[-MediaPath] <string> [-Features] <string[]> [[-UpdateSource] <string>] [[-InstallSharedDir] <string>] [[-InstallSharedWowDir] <string>] [[-InstanceDir] <string>] [[-InstanceId] <string>] [[-PBEngSvcAccount] <string>] [[-PBEngSvcPassword] <securestring>] [[-PBEngSvcStartupType] <string>] [[-PBStartPortRange] <uint16>] [[-PBEndPortRange] <uint16>] [[-Timeout] <uint32>] -AcceptLicensingTerms [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-PBScaleOut] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
 
-        It 'Should have MediaPath as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Initialize-SqlDscImage').Parameters['MediaPath']
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
 
-            $parameterInfo.Attributes.Mandatory | Should-BeTrue
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Initialize-SqlDscImage').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Initialize-SqlDscImage'
+            MockParameterName  = 'Features'
+            MockExpectedValues = @(
+                'SQL'
+                'SQLEngine'
+                'Replication'
+                'FullText'
+                'DQ'
+                'PolyBase'
+                'PolyBaseCore'
+                'PolyBaseJava'
+                'AdvancedAnalytics'
+                'SQL_INST_MR'
+                'SQL_INST_MPY'
+                'SQL_INST_JAVA'
+                'AS'
+                'RS'
+                'RS_SHP'
+                'RS_SHPWFE'
+                'DQC'
+                'IS'
+                'IS_Master'
+                'IS_Worker'
+                'MDS'
+                'SQL_SHARED_MPY'
+                'SQL_SHARED_MR'
+                'Tools'
+                'BC'
+                'Conn'
+                'DREPLAY_CTLR'
+                'DREPLAY_CLT'
+                'SNAC_SDK'
+                'SDK'
+                'LocalDB'
+                'AZUREEXTENSION'
+            )
         }
-
-        It 'Should have Features as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Initialize-SqlDscImage').Parameters['Features']
-
-            $parameterInfo.Attributes.Mandatory | Should-BeTrue
+        @{
+            MockCommandName    = 'Initialize-SqlDscImage'
+            MockParameterName  = 'PBEngSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
         }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
     }
 
     Context 'When setup action is ''PrepareImage''' {

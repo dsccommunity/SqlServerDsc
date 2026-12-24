@@ -495,78 +495,89 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
     }
 
     Context 'When testing parameter sets' {
-        It 'Should have the correct parameters in parameter set ByServerName' -ForEach @(
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerProtocol').ParameterSets.Count | Should-Be 3
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerName'
-                ExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-ProtocolName <string>] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscServerProtocol'
+                MockParameterSetName   = 'ByServerName'
+                MockExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-ProtocolName <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscServerProtocol'
+                MockParameterSetName   = 'ByManagedComputerObject'
+                MockExpectedParameters = '-InstanceName <string> -ManagedComputerObject <ManagedComputer> [-ProtocolName <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscServerProtocol'
+                MockParameterSetName   = 'ByManagedComputerInstanceObject'
+                MockExpectedParameters = '-ManagedComputerInstanceObject <ServerInstance> [-ProtocolName <string>] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocol').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set ByManagedComputerObject' -ForEach @(
+        It 'Should use ByServerName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerProtocol').DefaultParameterSet | Should-Be 'ByServerName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByManagedComputerObject'
-                ExpectedParameters = '-InstanceName <string> -ManagedComputerObject <ManagedComputer> [-ProtocolName <string>] [<CommonParameters>]'
+                MockCommandName                = 'Get-SqlDscServerProtocol'
+                MockParameterSetName           = 'ByServerName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerProtocol'
+                MockParameterSetName           = 'ByManagedComputerObject'
+                MockExpectedPipelineParameters = @('ManagedComputerObject')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerProtocol'
+                MockParameterSetName           = 'ByManagedComputerInstanceObject'
+                MockExpectedPipelineParameters = @('ManagedComputerInstanceObject')
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocol').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have the correct parameters in parameter set ByManagedComputerInstanceObject' -ForEach @(
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByManagedComputerInstanceObject'
-                ExpectedParameters = '-ManagedComputerInstanceObject <ServerInstance> [-ProtocolName <string>] [<CommonParameters>]'
+                MockCommandName    = 'Get-SqlDscServerProtocol'
+                MockParameterName  = 'ProtocolName'
+                MockExpectedValues = @('TcpIp', 'NamedPipes', 'SharedMemory')
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocol').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have InstanceName as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocol').Parameters['InstanceName']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscServerProtocol').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol')
 
-        It 'Should have ProtocolName as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocol').Parameters['ProtocolName']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
-
-        It 'Should have ServerName as an optional parameter in ByServerName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocol').Parameters['ServerName']
-            $parameterSetAttribute = $parameterInfo.Attributes | Where-Object -FilterScript { $_.ParameterSetName -eq 'ByServerName' }
-            $parameterSetAttribute.Mandatory | Should-BeFalse
-        }
-
-        It 'Should have ManagedComputerObject as a pipeline parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocol').Parameters['ManagedComputerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-NotContainCollection $false
-        }
-
-        It 'Should have ManagedComputerInstanceObject as a pipeline parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocol').Parameters['ManagedComputerInstanceObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-NotContainCollection $false
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

@@ -140,110 +140,74 @@ Describe 'New-SqlDscDataFile' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set Standard' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'New-SqlDscDataFile').ParameterSets.Count | Should-Be 3
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'Standard'
-                ExpectedParameters = '-FileGroup <FileGroup> -Name <string> -FileName <string> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'New-SqlDscDataFile'
+                MockParameterSetName   = 'Standard'
+                MockExpectedParameters = '-FileGroup <FileGroup> -Name <string> -FileName <string> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'New-SqlDscDataFile'
+                MockParameterSetName   = 'FromSpec'
+                MockExpectedParameters = '-FileGroup <FileGroup> -DataFileSpec <DatabaseFileSpec> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'New-SqlDscDataFile'
+                MockParameterSetName   = 'AsSpec'
+                MockExpectedParameters = '-Name <string> -FileName <string> -AsSpec [-Size <double>] [-MaxSize <double>] [-Growth <double>] [-GrowthType <string>] [-IsPrimaryFile] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'New-SqlDscDataFile').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set FromSpec' -ForEach @(
+        It 'Should use Standard as the default parameter set' {
+            (Get-Command -Name 'New-SqlDscDataFile').DefaultParameterSet | Should-Be 'Standard'
+        }
+
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'New-SqlDscDataFile').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'FromSpec'
-                ExpectedParameters = '-FileGroup <FileGroup> -DataFileSpec <DatabaseFileSpec> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName    = 'New-SqlDscDataFile'
+                MockParameterName  = 'GrowthType'
+                MockExpectedValues = @('KB', 'MB', 'Percent')
             }
         ) {
-            $result = (Get-Command -Name 'New-SqlDscDataFile').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have the correct parameters in parameter set AsSpec' -ForEach @(
-            @{
-                ExpectedParameterSetName = 'AsSpec'
-                ExpectedParameters = '-Name <string> -FileName <string> -AsSpec [-Size <double>] [-MaxSize <double>] [-Growth <double>] [-GrowthType <string>] [-IsPrimaryFile] [-WhatIf] [-Confirm] [<CommonParameters>]'
-            }
-        ) {
-            $result = (Get-Command -Name 'New-SqlDscDataFile').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'New-SqlDscDataFile').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.DataFile', 'DatabaseFileSpec')
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-
-        It 'Should have FileGroup as a mandatory parameter in Standard parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['FileGroup']
-            $standardSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'Standard' }
-            $standardSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have FileGroup as a mandatory parameter in FromSpec parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['FileGroup']
-            $fromSpecSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'FromSpec' }
-            $fromSpecSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have Name as a mandatory parameter in Standard parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['Name']
-            $standardSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'Standard' }
-            $standardSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have Name as a mandatory parameter in AsSpec parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['Name']
-            $asSpecSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'AsSpec' }
-            $asSpecSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have FileName as a mandatory parameter in Standard parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['FileName']
-            $standardSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'Standard' }
-            $standardSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have FileName as a mandatory parameter in AsSpec parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['FileName']
-            $asSpecSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'AsSpec' }
-            $asSpecSetAttribute.Mandatory | Should-BeTrue
-        }
-
-        It 'Should have DataFileSpec as a mandatory parameter in FromSpec parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['DataFileSpec']
-            $fromSpecSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'FromSpec' }
-            $fromSpecSetAttribute.Mandatory | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
 
         It 'Should have ValidateNotNull attribute on DataFileSpec parameter' {
             $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['DataFileSpec']
             $validateNotNullAttribute = $parameterInfo.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateNotNullAttribute] }
             $validateNotNullAttribute | Should-BeTruthy
-        }
-
-        It 'Should have AsSpec as a mandatory parameter in AsSpec parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDataFile').Parameters['AsSpec']
-            $asSpecSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'AsSpec' }
-            $asSpecSetAttribute.Mandatory | Should-BeTrue
         }
     }
 

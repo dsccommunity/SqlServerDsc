@@ -68,46 +68,58 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Get-SqlDscLogin').ParameterSets.Count | Should-Be 1
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = '__AllParameterSets'
+            MockCommandName        = 'Get-SqlDscLogin'
+            MockParameterSetName   = '__AllParameterSets'
             MockExpectedParameters = '[-ServerObject] <Server> [[-Name] <string>] [-Refresh] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscLogin').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have the correct parameter metadata for ServerObject, Name, and Refresh' {
-        $cmd = Get-Command -Name 'Get-SqlDscLogin'
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SqlDscLogin'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-        # Test ServerObject parameter
-        $cmd.Parameters['ServerObject'].ParameterType.FullName | Should-Be 'Microsoft.SqlServer.Management.Smo.Server'
-        $cmd.Parameters['ServerObject'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        $cmd.Parameters['ServerObject'].Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
 
-        # Test Name parameter
-        $cmd.Parameters['Name'].ParameterType.FullName | Should-Be 'System.String'
-        $cmd.Parameters['Name'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
 
-        # Test Refresh parameter
-        $cmd.Parameters['Refresh'].ParameterType.FullName | Should-Be 'System.Management.Automation.SwitchParameter'
-        $cmd.Parameters['Refresh'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscLogin').OutputType.Name)
+        $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Login[]')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+    }
+
+    It 'Should use the SMO Server type for ServerObject' {
+        $mockServerParameter = (Get-Command -Name 'Get-SqlDscLogin').Parameters['ServerObject']
+
+        $mockServerParameter.ParameterType.FullName | Should-Be 'Microsoft.SqlServer.Management.Smo.Server'
     }
 
     Context 'When the named login is missing' {

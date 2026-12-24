@@ -95,37 +95,87 @@ Describe 'Invoke-SqlDscQuery' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Invoke-SqlDscQuery').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
+            MockCommandName        = 'Invoke-SqlDscQuery'
             MockParameterSetName   = 'ByServerName'
             # cSpell: disable-next
             MockExpectedParameters = '-DatabaseName <string> -Query <string> [-ServerName <string>] [-InstanceName <string>] [-Credential <pscredential>] [-LoginType <string>] [-Encrypt] [-PassThru] [-StatementTimeout <int>] [-RedactText <string[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Invoke-SqlDscQuery'
             MockParameterSetName   = 'ByServerObject'
             # cSpell: disable-next
             MockExpectedParameters = '-ServerObject <Server> -DatabaseName <string> -Query <string> [-PassThru] [-StatementTimeout <int>] [-RedactText <string[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Invoke-SqlDscQuery').ParameterSets
-
-        $result = $result |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use ByServerName as the default parameter set' {
+        (Get-Command -Name 'Invoke-SqlDscQuery').DefaultParameterSet | Should-Be 'ByServerName'
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Invoke-SqlDscQuery'
+            MockParameterSetName           = 'ByServerName'
+            MockExpectedPipelineParameters = @()
+        }
+        @{
+            MockCommandName                = 'Invoke-SqlDscQuery'
+            MockParameterSetName           = 'ByServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Invoke-SqlDscQuery').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Invoke-SqlDscQuery'
+            MockParameterName  = 'LoginType'
+            MockExpectedValues = @('Integrated', 'WindowsUser', 'SqlLogin')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Invoke-SqlDscQuery').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Data.DataSet') -IgnoreOrder
     }
 
     Context 'When executing a query that cannot return any results' {

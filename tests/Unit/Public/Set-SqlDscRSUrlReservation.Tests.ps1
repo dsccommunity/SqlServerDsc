@@ -124,38 +124,85 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
     }
 
     Context 'When validating parameter sets' {
-        BeforeAll {
-            $command = Get-Command -Name 'Set-SqlDscRSUrlReservation'
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Set-SqlDscRSUrlReservation').ParameterSets.Count | Should-Be 2
         }
 
-        It 'Should have the correct parameters in parameter set Set' {
-            $expectedParameters = '-Configuration <Object> -Application <string> -UrlString <string[]> [-Lcid <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Set-SqlDscRSUrlReservation'
+                MockParameterSetName   = 'Set'
+                MockExpectedParameters = '-Configuration <Object> -Application <string> -UrlString <string[]> [-Lcid <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Set-SqlDscRSUrlReservation'
+                MockParameterSetName   = 'Recreate'
+                MockExpectedParameters = '-Configuration <Object> -RecreateExisting [-Lcid <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
 
-            $result = $command.ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq 'Set' } |
-                Select-Object -Property @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
-
-            $result.ParameterListAsString | Should-Be $expectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set Recreate' {
-            $expectedParameters = '-Configuration <Object> -RecreateExisting [-Lcid <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
-
-            $result = $command.ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq 'Recreate' } |
-                Select-Object -Property @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
-
-            $result.ParameterListAsString | Should-Be $expectedParameters
+        It 'Should use Set as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscRSUrlReservation').DefaultParameterSet | Should-Be 'Set'
         }
 
-        It 'Should have Set as the default parameter set' {
-            $command.DefaultParameterSet | Should-Be 'Set'
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscRSUrlReservation'
+                MockParameterSetName           = 'Set'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscRSUrlReservation'
+                MockParameterSetName           = 'Recreate'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscRSUrlReservation').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-SqlDscRSUrlReservation'
+                MockParameterName  = 'Application'
+                MockExpectedValues = @('ReportServerWebService', 'ReportServerWebApp', 'ReportManager')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscRSUrlReservation').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
         }
     }
 

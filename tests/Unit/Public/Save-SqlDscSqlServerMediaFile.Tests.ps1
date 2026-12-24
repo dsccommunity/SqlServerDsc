@@ -493,21 +493,64 @@ Describe 'Save-SqlDscSqlServerMediaFile' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Save-SqlDscSqlServerMediaFile').ParameterSets.Count | Should-Be 1
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = '__AllParameterSets'
+            MockCommandName        = 'Save-SqlDscSqlServerMediaFile'
+            MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-Url] <string> [-DestinationPath] <FileInfo> [[-FileName] <string>] [[-Language] <string>] [-Quiet] [-Force] [-SkipExecution] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Save-SqlDscSqlServerMediaFile').ParameterSets |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
             Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Save-SqlDscSqlServerMediaFile').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Save-SqlDscSqlServerMediaFile'
+            MockParameterName  = 'Language'
+            MockExpectedValues = @(
+                'zh-CN'
+                'zh-TW'
+                'en-US'
+                'fr-FR'
+                'de-DE'
+                'it-IT'
+                'ja-JP'
+                'ko-KR'
+                'pt-BR'
+                'ru-RU'
+                'es-ES'
+            )
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Save-SqlDscSqlServerMediaFile').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.IO.FileInfo') -IgnoreOrder
     }
 }

@@ -31,50 +31,62 @@ Describe 'Remove-SqlDscAgentAlert' -Tag 'Public' {
     }
 
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Remove-SqlDscAgentAlert').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscAgentAlert'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'AlertObject'
-                ExpectedParameters = '-AlertObject <Alert> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscAgentAlert'
+                MockParameterSetName   = 'AlertObject'
+                MockExpectedParameters = '-AlertObject <Alert> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Remove-SqlDscAgentAlert').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentAlert').Parameters['ServerObject']
-            $serverObjectParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $serverObjectParameterSet.IsMandatory | Should-BeTrue
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have AlertObject as a mandatory parameter in AlertObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentAlert').Parameters['AlertObject']
-            $alertObjectParameterSet = $parameterInfo.ParameterSets['AlertObject']
-            $alertObjectParameterSet.IsMandatory | Should-BeTrue
-        }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Remove-SqlDscAgentAlert'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Remove-SqlDscAgentAlert'
+                MockParameterSetName           = 'AlertObject'
+                MockExpectedPipelineParameters = @('AlertObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-        It 'Should support ShouldProcess' {
-            $commandInfo = Get-Command -Name 'Remove-SqlDscAgentAlert'
-            $commandInfo.Parameters.ContainsKey('WhatIf') | Should-BeTrue
-            $commandInfo.Parameters.ContainsKey('Confirm') | Should-BeTrue
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
         It 'Should have ConfirmImpact set to High' {
-            $commandInfo = Get-Command -Name 'Remove-SqlDscAgentAlert'
-            $commandInfo.Parameters['WhatIf'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should-BeTruthy
-            $commandInfo.Parameters['Confirm'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } | Should-BeTruthy
+            $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscAgentAlert').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 

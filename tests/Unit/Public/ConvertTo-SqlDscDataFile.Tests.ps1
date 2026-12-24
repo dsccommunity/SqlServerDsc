@@ -77,23 +77,34 @@ Describe 'ConvertTo-SqlDscDataFile' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        BeforeAll {
-            $commandInfo = Get-Command -Name 'ConvertTo-SqlDscDataFile'
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'ConvertTo-SqlDscDataFile').ParameterSets.Count | Should-Be 1
         }
 
-        It 'Should have FileGroupObject as a mandatory parameter' {
-            $parameterInfo = $commandInfo.Parameters['FileGroupObject']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'ConvertTo-SqlDscDataFile'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-FileGroupObject] <FileGroup> [-DataFileSpec] <DatabaseFileSpec> [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have DataFileSpec as a mandatory parameter' {
-            $parameterInfo = $commandInfo.Parameters['DataFileSpec']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'ConvertTo-SqlDscDataFile').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.DataFile')
 
-        It 'Should have OutputType set to Microsoft.SqlServer.Management.Smo.DataFile' {
-            $commandInfo.OutputType.Name | Should-ContainCollection 'Microsoft.SqlServer.Management.Smo.DataFile'
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

@@ -3,6 +3,65 @@
 param ()
 
 Describe 'Assert-ManagedServiceType' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Assert-ManagedServiceType').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Assert-ManagedServiceType'
+                MockParameterName  = 'ServiceType'
+                MockExpectedValues = @(
+                    'DatabaseEngine'
+                    'SqlServerAgent'
+                    'Search'
+                    'IntegrationServices'
+                    'AnalysisServices'
+                    'ReportingServices'
+                    'SQLServerBrowser'
+                    'NotificationServices'
+                )
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Assert-ManagedServiceType'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServiceObject')
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+    }
+
     Context 'When the service type cannot be converted' {
         BeforeAll {
             Mock -CommandName ConvertFrom-ManagedServiceType -MockWith {

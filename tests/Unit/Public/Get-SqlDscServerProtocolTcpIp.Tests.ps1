@@ -389,52 +389,66 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
     }
 
     Context 'When testing parameter sets' {
-        It 'Should have the correct parameters in parameter set ByServerName' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerName'
-                ExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-IpAddressGroup <string>] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName   = 'ByServerName'
+                MockExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-IpAddressGroup <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName   = 'ByServerProtocolObject'
+                MockExpectedParameters = '-ServerProtocolObject <ServerProtocol> [-IpAddressGroup <string>] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set ByServerProtocolObject' -ForEach @(
+        It 'Should use ByServerName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').DefaultParameterSet | Should-Be 'ByServerName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerProtocolObject'
-                ExpectedParameters = '-ServerProtocolObject <ServerProtocol> [-IpAddressGroup <string>] [<CommonParameters>]'
+                MockCommandName                = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName           = 'ByServerName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName           = 'ByServerProtocolObject'
+                MockExpectedPipelineParameters = @('ServerProtocolObject')
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have InstanceName as a mandatory parameter in ByServerName set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['InstanceName']
-            $parameterSetAttribute = $parameterInfo.Attributes | Where-Object -FilterScript { $_.ParameterSetName -eq 'ByServerName' }
-            $parameterSetAttribute.Mandatory | Should-BeTrue
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress')
 
-        It 'Should have IpAddressGroup as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['IpAddressGroup']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
-
-        It 'Should have ServerProtocolObject as a pipeline parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['ServerProtocolObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-NotContainCollection $false
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

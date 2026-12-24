@@ -157,25 +157,60 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have Database as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['Database'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Add-SqlDscFileGroup').ParameterSets.Count | Should-Be 1
         }
 
-        It 'Should have FileGroup as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Add-SqlDscFileGroup'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Database] <Database> [-FileGroup] <FileGroup[]> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have PassThru as an optional parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['PassThru'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Add-SqlDscFileGroup'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('FileGroup')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have FileGroup parameter accept pipeline input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Add-SqlDscFileGroup').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        It 'Should have FileGroup parameter accept array input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].ParameterType.Name | Should-Be 'FileGroup[]'
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Add-SqlDscFileGroup').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.FileGroup[]')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

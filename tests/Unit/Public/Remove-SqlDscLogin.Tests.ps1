@@ -173,94 +173,69 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Remove-SqlDscLogin').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = 'ServerObject'
+            MockCommandName        = 'Remove-SqlDscLogin'
+            MockParameterSetName   = 'ServerObject'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> [-KillActiveSessions] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'LoginObject'
+            MockCommandName        = 'Remove-SqlDscLogin'
+            MockParameterSetName   = 'LoginObject'
             MockExpectedParameters = '-LoginObject <Login> [-KillActiveSessions] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Remove-SqlDscLogin').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have the correct command metadata' {
-        $command = Get-Command -Name 'Remove-SqlDscLogin'
-
-        $cmdletBindingAttribute = $command.ScriptBlock.Attributes |
-            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
-
-        $cmdletBindingAttribute.SupportsShouldProcess | Should-BeTrue
-        $cmdletBindingAttribute.ConfirmImpact | Should-Be 'High'
-    }
-
-    It 'Should have correct parameter attributes for parameter set <ParameterSetName>' -ForEach @(
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
         @{
-            ParameterSetName = 'ServerObject'
-            ExpectedParameterTests = @(
-                @{ ParameterName = 'ServerObject'; IsMandatory = $true; ValueFromPipeline = $true }
-                @{ ParameterName = 'Name'; IsMandatory = $true; ValueFromPipeline = $false }
-                @{ ParameterName = 'Refresh'; IsMandatory = $false; ValueFromPipeline = $false; ShouldExist = $true }
-            )
+            MockCommandName                = 'Remove-SqlDscLogin'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
         }
         @{
-            ParameterSetName = 'LoginObject'
-            ExpectedParameterTests = @(
-                @{ ParameterName = 'LoginObject'; IsMandatory = $true; ValueFromPipeline = $true }
-                @{ ParameterName = 'Refresh'; IsMandatory = $false; ValueFromPipeline = $false; ShouldExist = $false }
-            )
+            MockCommandName                = 'Remove-SqlDscLogin'
+            MockParameterSetName           = 'LoginObject'
+            MockExpectedPipelineParameters = @('LoginObject')
         }
     ) {
-        $command = Get-Command -Name 'Remove-SqlDscLogin'
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-        # Helper function to get parameter attribute for a specific parameter set
-        $getParameterAttribute = {
-            param($ParameterName, $ParameterSetName)
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
 
-            $parameter = $command.Parameters[$ParameterName]
-            if ($null -eq $parameter) {
-                return $null
-            }
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
 
-            $parameterAttribute = $parameter.Attributes |
-                Where-Object -FilterScript {
-                    $_ -is [System.Management.Automation.ParameterAttribute] -and
-                    ($_.ParameterSetName -eq $ParameterSetName -or $_.ParameterSetName -eq '__AllParameterSets')
-                } |
-                Select-Object -First 1
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscLogin').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            return $parameterAttribute
-        }
+        $mockCmdletBinding.SupportsShouldProcess | Should-BeTrue
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
 
-        foreach ($parameterTest in $ExpectedParameterTests) {
-            $parameterAttribute = & $getParameterAttribute -ParameterName $parameterTest.ParameterName -ParameterSetName $ParameterSetName
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Remove-SqlDscLogin').OutputType.Name)
 
-            if ($parameterTest.ContainsKey('ShouldExist') -and $parameterTest.ShouldExist -eq $false) {
-                $parameterAttribute | Should-BeFalsy -Because "Parameter '$($parameterTest.ParameterName)' should not exist in parameter set '$ParameterSetName'"
-            } else {
-                $parameterAttribute | Should-BeTruthy -Because "Parameter '$($parameterTest.ParameterName)' should exist in parameter set '$ParameterSetName'"
-                $parameterAttribute.Mandatory | Should-Be $parameterTest.IsMandatory -Because "Parameter '$($parameterTest.ParameterName)' mandatory setting should be $($parameterTest.IsMandatory) in parameter set '$ParameterSetName'"
-                $parameterAttribute.ValueFromPipeline | Should-Be $parameterTest.ValueFromPipeline -Because "Parameter '$($parameterTest.ParameterName)' ValueFromPipeline setting should be $($parameterTest.ValueFromPipeline) in parameter set '$ParameterSetName'"
-            }
-        }
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Void') -IgnoreOrder
     }
 
     Context 'When removing a login by ServerObject' {

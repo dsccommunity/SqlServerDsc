@@ -59,49 +59,73 @@ Describe 'Resume-SqlDscDatabase' -Tag 'Public' {
     }
 
     Context 'When the command has proper parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Resume-SqlDscDatabase').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Resume-SqlDscDatabase'
+                MockParameterSetName   = 'ServerObjectSet'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters = '-DatabaseObject <Database> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Resume-SqlDscDatabase'
+                MockParameterSetName   = 'DatabaseObjectSet'
+                MockExpectedParameters = '-DatabaseObject <Database> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Resume-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
-
-    Context 'When verifying parameter properties' {
-        BeforeAll {
-            $command = Get-Command -Name 'Resume-SqlDscDatabase'
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter in ServerObjectSet' {
-            $parameterInfo = $command.Parameters['ServerObject']
-
-            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should-BeTrue
+        It 'Should use ServerObjectSet as the default parameter set' {
+            (Get-Command -Name 'Resume-SqlDscDatabase').DefaultParameterSet | Should-Be 'ServerObjectSet'
         }
 
-        It 'Should have Name as a mandatory parameter in ServerObjectSet' {
-            $parameterInfo = $command.Parameters['Name']
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Resume-SqlDscDatabase'
+                MockParameterSetName           = 'ServerObjectSet'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Resume-SqlDscDatabase'
+                MockParameterSetName           = 'DatabaseObjectSet'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $parameterInfo.ParameterSets['ServerObjectSet'].IsMandatory | Should-BeTrue
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObjectSet' {
-            $parameterInfo = $command.Parameters['DatabaseObject']
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Resume-SqlDscDatabase').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            $parameterInfo.ParameterSets['DatabaseObjectSet'].IsMandatory | Should-BeTrue
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Resume-SqlDscDatabase').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 

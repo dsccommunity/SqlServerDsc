@@ -68,6 +68,59 @@ Describe 'Get-RSSetupInstance' {
         }
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-RSSetupInstance').ParameterSets.Count | Should-Be 2
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-RSSetupInstance'
+                MockParameterName  = 'Property'
+                MockExpectedValues = @(
+                    'InstallFolder'
+                    'ErrorDumpDirectory'
+                    'ConfigFilePath'
+                    'CurrentVersion'
+                    'ProductVersion'
+                    'EditionID'
+                )
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-RSSetupInstance').OutputType.Name)
+                $mockExpectedOutputTypes = @('System.Management.Automation.PSObject')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
+    It 'Should use ByInstanceName as the default parameter set' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'Get-RSSetupInstance').DefaultParameterSet | Should-Be 'ByInstanceName'
+        }
+    }
+
     Context 'When reading the edition ID' {
         BeforeAll {
             Mock -CommandName Get-CimInstance -MockWith {

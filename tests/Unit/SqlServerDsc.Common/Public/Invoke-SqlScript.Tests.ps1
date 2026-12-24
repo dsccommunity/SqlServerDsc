@@ -22,6 +22,71 @@ Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
         }
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Invoke-SqlScript').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
+            @{
+                MockCommandName        = 'Invoke-SqlScript'
+                MockParameterSetName   = 'File'
+                MockExpectedParameters = '-ServerInstance <string> -InputFile <string> [-Credential <pscredential>] [-QueryTimeout <uint>] [-Variable <string[]>] [-DisableVariables <bool>] [-Encrypt <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Invoke-SqlScript'
+                MockParameterSetName   = 'Query'
+                MockExpectedParameters = '-ServerInstance <string> -Query <string> [-Credential <pscredential>] [-QueryTimeout <uint>] [-Variable <string[]>] [-DisableVariables <bool>] [-Encrypt <string>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+            @{
+                MockCommandName        = 'Invoke-SqlScript'
+                MockParameterSetName   = 'File'
+                MockExpectedParameters = '-ServerInstance <string> -InputFile <string> [-Credential <pscredential>] [-QueryTimeout <uint32>] [-Variable <string[]>] [-DisableVariables <bool>] [-Encrypt <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Invoke-SqlScript'
+                MockParameterSetName   = 'Query'
+                MockExpectedParameters = '-ServerInstance <string> -Query <string> [-Credential <pscredential>] [-QueryTimeout <uint32>] [-Variable <string[]>] [-DisableVariables <bool>] [-Encrypt <string>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Invoke-SqlScript'
+                MockParameterName  = 'Encrypt'
+                MockExpectedValues = @('Mandatory', 'Optional', 'Strict')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+    }
+
     Context 'Invoke-SqlScript fails to import SQLPS module' {
         BeforeAll {
             $throwMessage = 'Failed to import SQLPS module.'

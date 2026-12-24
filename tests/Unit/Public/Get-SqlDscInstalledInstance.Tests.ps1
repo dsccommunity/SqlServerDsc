@@ -27,29 +27,45 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Get-SqlDscInstalledInstance').ParameterSets.Count | Should-Be 1
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
+            MockCommandName        = 'Get-SqlDscInstalledInstance'
             MockParameterSetName   = '__AllParameterSets'
             MockExpectedParameters = '[[-InstanceName] <string>] [[-ServiceType] <string[]>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscInstalledInstance').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Get-SqlDscInstalledInstance'
+            MockParameterName  = 'ServiceType'
+            MockExpectedValues = @('DatabaseEngine', 'AnalysisServices', 'ReportingServices')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscInstalledInstance').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object[]') -IgnoreOrder
     }
 
     Context 'When the first SQL Server installation has not created the Instance Names key' {

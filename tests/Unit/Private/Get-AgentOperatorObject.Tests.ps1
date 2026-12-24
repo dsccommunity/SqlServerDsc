@@ -3,6 +3,27 @@
 param ()
 
 Describe 'Get-AgentOperatorObject' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-AgentOperatorObject').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-AgentOperatorObject').OutputType.Name)
+                $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Agent.Operator')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When refreshing the operators fails' {
         It 'Should propagate the failure' {
             InModuleScope -ScriptBlock {

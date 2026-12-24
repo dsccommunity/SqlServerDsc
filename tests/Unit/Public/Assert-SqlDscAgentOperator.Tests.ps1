@@ -7,6 +7,47 @@ Describe 'Assert-SqlDscAgentOperator' -Tag 'Public' {
         $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
     }
 
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Assert-SqlDscAgentOperator').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName        = 'Assert-SqlDscAgentOperator'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-ServerObject] <Server> [-Name] <string> [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Assert-SqlDscAgentOperator'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
     Context 'When operator exists' {
         BeforeAll {
             Mock -CommandName Get-AgentOperatorObject -MockWith {

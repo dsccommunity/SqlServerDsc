@@ -625,86 +625,119 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set ServerObject' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters       = '-ServerObject <Server> -Name <string> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Restore-SqlDscDatabase'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Restore-SqlDscDatabase'
+                MockParameterSetName   = 'DatabaseObject'
+                MockExpectedParameters = '-DatabaseObject <Database> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set DatabaseObject' -ForEach @(
+        It 'Should use ServerObject as the default parameter set' {
+            (Get-Command -Name 'Restore-SqlDscDatabase').DefaultParameterSet | Should-Be 'ServerObject'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'DatabaseObject'
-                ExpectedParameters       = '-DatabaseObject <Database> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName                = 'Restore-SqlDscDatabase'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Restore-SqlDscDatabase'
+                MockParameterSetName           = 'DatabaseObject'
+                MockExpectedPipelineParameters = @('DatabaseObject')
             }
         ) {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have default parameter set as ServerObject' {
-            $result = Get-Command -Name 'Restore-SqlDscDatabase'
-            $result.DefaultParameterSet | Should-Be 'ServerObject'
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Restore-SqlDscDatabase').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
 
-        It 'Should have RestoreType parameter with valid values' {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['RestoreType']
-            $result.Attributes.ValidValues | Should-ContainCollection 'Full'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Differential'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Log'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Files'
-        }
-
-        It 'Should have BlockSize parameter with valid values' {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['BlockSize']
-            $result.Attributes.ValidValues | Should-ContainCollection 512
-            $result.Attributes.ValidValues | Should-ContainCollection 1024
-            $result.Attributes.ValidValues | Should-ContainCollection 65536
-        }
-
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['ServerObject']
-            $parameterSetInfo = $parameterInfo.ParameterSets['ServerObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['Name']
-            $parameterSetInfo = $parameterInfo.ParameterSets['ServerObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have BackupFile as a mandatory parameter in all parameter sets' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['BackupFile']
-
-            foreach ($parameterSet in $parameterInfo.ParameterSets.Keys)
-            {
-                $parameterInfo.ParameterSets[$parameterSet].IsMandatory | Should-BeTrue -Because "BackupFile should be mandatory in parameter set '$parameterSet'"
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Restore-SqlDscDatabase'
+                MockParameterName  = 'RestoreType'
+                MockExpectedValues = @('Full', 'Differential', 'Log', 'Files')
             }
+            @{
+                MockCommandName    = 'Restore-SqlDscDatabase'
+                MockParameterName  = 'BlockSize'
+                MockExpectedValues = @('512', '1024', '2048', '4096', '8192', '16384', '32768', '65536')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['DatabaseObject']
-            $parameterSetInfo = $parameterInfo.ParameterSets['DatabaseObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'FileNumber'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'BufferCount'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'MaxTransferSize'
+                MockMinimum       = 1
+                MockMaximum       = 4194304
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Restore-SqlDscDatabase').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

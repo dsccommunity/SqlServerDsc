@@ -27,33 +27,41 @@ Describe 'Get-SqlDscTraceFlag' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Get-SqlDscTraceFlag').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = 'ByServiceObject'
+            MockCommandName        = 'Get-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServiceObject'
             MockExpectedParameters = '-ServiceObject <Service> [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'ByServerName'
+            MockCommandName        = 'Get-SqlDscTraceFlag'
+            MockParameterSetName   = 'ByServerName'
             MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscTraceFlag').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use ByServerName as the default parameter set' {
+        (Get-Command -Name 'Get-SqlDscTraceFlag').DefaultParameterSet | Should-Be 'ByServerName'
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscTraceFlag').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.UInt32[]') -IgnoreOrder
     }
 
     Context 'When passing $null as ServiceObject' {

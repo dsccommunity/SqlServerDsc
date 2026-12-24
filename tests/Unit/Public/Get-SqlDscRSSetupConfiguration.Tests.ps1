@@ -63,21 +63,33 @@ Describe 'Get-SqlDscRSSetupConfiguration' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Get-SqlDscRSSetupConfiguration').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            ExpectedParameterSetName = '__AllParameterSets'
-            ExpectedParameters       = '[[-InstanceName] <string>] [-RegistryOnly] [<CommonParameters>]'
+            MockCommandName        = 'Get-SqlDscRSSetupConfiguration'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[[-InstanceName] <string>] [-RegistryOnly] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscRSSetupConfiguration').ParameterSets |
-            Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-        $result.ParameterListAsString | Should-Be $ExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSSetupConfiguration').OutputType.Name)
+        $mockExpectedOutputTypes = @('System.Management.Automation.PSObject[]')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
     }
 
     Context 'When getting all Reporting Services instances' {

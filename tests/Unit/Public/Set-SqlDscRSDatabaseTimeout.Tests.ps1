@@ -3,209 +3,103 @@ param ()
 
 Describe 'Set-SqlDscRSDatabaseTimeout' {
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'Set-SqlDscRSDatabaseTimeout').ParameterSets.Count | Should-Be 3
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'LogonTimeout'
-                ExpectedParameters = '-Configuration <Object> -LogonTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName   = 'LogonTimeout'
+                MockExpectedParameters = '-Configuration <Object> -LogonTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'QueryTimeout'
-                ExpectedParameters = '-Configuration <Object> -QueryTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName   = 'QueryTimeout'
+                MockExpectedParameters = '-Configuration <Object> -QueryTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'BothTimeouts'
-                ExpectedParameters = '-Configuration <Object> -LogonTimeout <int> -QueryTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName   = 'BothTimeouts'
+                MockExpectedParameters = '-Configuration <Object> -LogonTimeout <int> -QueryTimeout <int> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscRSDatabaseTimeout').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have LogonTimeout as the default parameter set' {
-            $commandMetadata = Get-Command -Name 'Set-SqlDscRSDatabaseTimeout'
-
-            $commandMetadata.DefaultParameterSet | Should-Be 'LogonTimeout'
-        }
-    }
-
-    Context 'When validating parameter attributes' {
-        BeforeAll {
-            $commandMetadata = Get-Command -Name 'Set-SqlDscRSDatabaseTimeout'
+        It 'Should use LogonTimeout as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscRSDatabaseTimeout').DefaultParameterSet | Should-Be 'LogonTimeout'
         }
 
-        Context 'When validating the Configuration parameter' {
-            BeforeAll {
-                $configurationParameter = $commandMetadata.Parameters['Configuration']
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName           = 'LogonTimeout'
+                MockExpectedPipelineParameters = @('Configuration')
             }
+            @{
+                MockCommandName                = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName           = 'QueryTimeout'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterSetName           = 'BothTimeouts'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            It 'Should have Mandatory set to True in all parameter sets' {
-                $configurationParameter.Attributes.Mandatory | Should-ContainCollection $true
-            }
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
 
-            It 'Should have ValueFromPipeline set to True' {
-                $configurationParameter.Attributes.ValueFromPipeline | Should-ContainCollection $true
-            }
-
-            It 'Should have the expected parameter type' {
-                $configurationParameter.ParameterType.Name | Should-Be 'Object'
-            }
-
-            It 'Should be a member of LogonTimeout parameter set' {
-                $configurationParameter.ParameterSets.Keys | Should-ContainCollection 'LogonTimeout'
-            }
-
-            It 'Should be a member of QueryTimeout parameter set' {
-                $configurationParameter.ParameterSets.Keys | Should-ContainCollection 'QueryTimeout'
-            }
-
-            It 'Should be a member of BothTimeouts parameter set' {
-                $configurationParameter.ParameterSets.Keys | Should-ContainCollection 'BothTimeouts'
-            }
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        Context 'When validating the LogonTimeout parameter' {
-            BeforeAll {
-                $logonTimeoutParameter = $commandMetadata.Parameters['LogonTimeout']
-            }
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscRSDatabaseTimeout').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            It 'Should have the expected parameter type' {
-                $logonTimeoutParameter.ParameterType.Name | Should-Be 'Int32'
-            }
-
-            It 'Should be a member of LogonTimeout parameter set' {
-                $logonTimeoutParameter.ParameterSets.Keys | Should-ContainCollection 'LogonTimeout'
-            }
-
-            It 'Should be a member of BothTimeouts parameter set' {
-                $logonTimeoutParameter.ParameterSets.Keys | Should-ContainCollection 'BothTimeouts'
-            }
-
-            It 'Should not be a member of QueryTimeout parameter set' {
-                $logonTimeoutParameter.ParameterSets.Keys | Should-NotContainCollection 'QueryTimeout'
-            }
-
-            It 'Should be mandatory in LogonTimeout parameter set' {
-                $logonTimeoutParameter.ParameterSets['LogonTimeout'].IsMandatory | Should-BeTrue
-            }
-
-            It 'Should be mandatory in BothTimeouts parameter set' {
-                $logonTimeoutParameter.ParameterSets['BothTimeouts'].IsMandatory | Should-BeTrue
-            }
-
-            It 'Should have ValidateRange attribute with minimum 0' {
-                $validateRangeAttribute = $logonTimeoutParameter.Attributes |
-                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
-
-                $validateRangeAttribute.MinRange | Should-Be 0
-            }
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        Context 'When validating the QueryTimeout parameter' {
-            BeforeAll {
-                $queryTimeoutParameter = $commandMetadata.Parameters['QueryTimeout']
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterName = 'LogonTimeout'
+                MockMinimum       = 0
+                MockMaximum       = 2147483647
             }
-
-            It 'Should have the expected parameter type' {
-                $queryTimeoutParameter.ParameterType.Name | Should-Be 'Int32'
+            @{
+                MockCommandName   = 'Set-SqlDscRSDatabaseTimeout'
+                MockParameterName = 'QueryTimeout'
+                MockMinimum       = 0
+                MockMaximum       = 2147483647
             }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
 
-            It 'Should be a member of QueryTimeout parameter set' {
-                $queryTimeoutParameter.ParameterSets.Keys | Should-ContainCollection 'QueryTimeout'
-            }
-
-            It 'Should be a member of BothTimeouts parameter set' {
-                $queryTimeoutParameter.ParameterSets.Keys | Should-ContainCollection 'BothTimeouts'
-            }
-
-            It 'Should not be a member of LogonTimeout parameter set' {
-                $queryTimeoutParameter.ParameterSets.Keys | Should-NotContainCollection 'LogonTimeout'
-            }
-
-            It 'Should be mandatory in QueryTimeout parameter set' {
-                $queryTimeoutParameter.ParameterSets['QueryTimeout'].IsMandatory | Should-BeTrue
-            }
-
-            It 'Should be mandatory in BothTimeouts parameter set' {
-                $queryTimeoutParameter.ParameterSets['BothTimeouts'].IsMandatory | Should-BeTrue
-            }
-
-            It 'Should have ValidateRange attribute with minimum 0' {
-                $validateRangeAttribute = $queryTimeoutParameter.Attributes |
-                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
-
-                $validateRangeAttribute.MinRange | Should-Be 0
-            }
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
         }
 
-        Context 'When validating the PassThru parameter' {
-            BeforeAll {
-                $passThruParameter = $commandMetadata.Parameters['PassThru']
-            }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscRSDatabaseTimeout').OutputType.Name)
 
-            It 'Should have Mandatory set to False' {
-                $passThruParameter.Attributes.Mandatory | Should-ContainCollection $false
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $passThruParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $passThruParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-        }
-
-        Context 'When validating the Force parameter' {
-            BeforeAll {
-                $forceParameter = $commandMetadata.Parameters['Force']
-            }
-
-            It 'Should have Mandatory set to False' {
-                $forceParameter.Attributes.Mandatory | Should-ContainCollection $false
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $forceParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $forceParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-        }
-
-        Context 'When validating the WhatIf parameter' {
-            BeforeAll {
-                $whatIfParameter = $commandMetadata.Parameters['WhatIf']
-            }
-
-            It 'Should have Mandatory set to False' {
-                @($false, $null) | Should-ContainCollection ($whatIfParameter.Attributes.Mandatory)
-            }
-
-            It 'Should have the expected parameter type' {
-                $whatIfParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-        }
-
-        Context 'When validating the Confirm parameter' {
-            BeforeAll {
-                $confirmParameter = $commandMetadata.Parameters['Confirm']
-            }
-
-            It 'Should have Mandatory set to False' {
-                @($false, $null) | Should-ContainCollection ($confirmParameter.Attributes.Mandatory)
-            }
-
-            It 'Should have the expected parameter type' {
-                $confirmParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
         }
     }
 

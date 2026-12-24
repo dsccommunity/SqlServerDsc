@@ -37,14 +37,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the `pester-unit-tests` skill to cover acceptance criteria and
     test reviews. Clarified which checks belong in unit and integration tests.
     Added guidance on when to repeat test code for readability and how to
-    use the `mock` prefix to reduce name collisions. Added a parameter set
-    template for both _PowerShell_ editions.
+    use the `mock` prefix to reduce name collisions. Added templates for
+    parameter set counts and syntax on both _PowerShell_ editions, the
+    default set, pipeline input by value, confirmation impact, allowed values,
+    ranges, and declared output types.
   - Added regression tests that check which operations run after an error,
     which objects the commands return, and how they handle later inputs.
     CI runs the unit tests on both _Windows PowerShell_ 5.1 and _PowerShell_ 7.
-    Parameter tests now set the command name once in `BeforeAll`.
-    Parameter set tests check the unsigned integer type names that each
-    edition displays and skip the cases for the other edition.
+    Unit tests check the number of parameter sets, the declared default
+    set, and which parameters accept pipeline input by value in each set.
+    Public command tests check each set's syntax on both _PowerShell_
+    editions. Removed duplicate checks for parameter names, types, and
+    mandatory or optional status.
+    Tests for commands, private functions, and resource functions also
+    check confirmation impact, allowed values, ranges, and declared output
+    types where applicable.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.

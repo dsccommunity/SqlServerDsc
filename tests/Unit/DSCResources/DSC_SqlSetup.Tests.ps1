@@ -52,6 +52,602 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlSetup command metadata' {
+    Context 'When checking Get-TargetResource metadata' -Tag 'Get' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-TargetResource'
+                MockParameterName  = 'Action'
+                MockExpectedValues = @(
+                    'Install'
+                    'Upgrade'
+                    'InstallFailoverCluster'
+                    'AddNode'
+                    'PrepareFailoverCluster'
+                    'CompleteFailoverCluster'
+                )
+            }
+            @{
+                MockCommandName    = 'Get-TargetResource'
+                MockParameterName  = 'RSInstallMode'
+                MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' -Tag 'Test' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Action'
+                MockExpectedValues = @(
+                    'Install'
+                    'Upgrade'
+                    'InstallFailoverCluster'
+                    'AddNode'
+                    'PrepareFailoverCluster'
+                    'CompleteFailoverCluster'
+                )
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'SecurityMode'
+                MockExpectedValues = @('SQL')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'RSInstallMode'
+                MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'ASServerMode'
+                MockExpectedValues = @('MULTIDIMENSIONAL', 'TABULAR', 'POWERPIVOT')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'SqlSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'AgtSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'IsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'AsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'RsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'BrowserSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' -Tag 'Set' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Action'
+                MockExpectedValues = @(
+                    'Install'
+                    'Upgrade'
+                    'InstallFailoverCluster'
+                    'AddNode'
+                    'PrepareFailoverCluster'
+                    'CompleteFailoverCluster'
+                )
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'SecurityMode'
+                MockExpectedValues = @('SQL')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'RSInstallMode'
+                MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'ASServerMode'
+                MockExpectedValues = @('MULTIDIMENSIONAL', 'TABULAR', 'POWERPIVOT')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'SqlSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'AgtSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'IsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'AsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'RsSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'BrowserSvcStartupType'
+                MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-ServiceAccountParameters metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-ServiceAccountParameters').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-ServiceAccountParameters'
+                MockParameterName  = 'ServiceType'
+                MockExpectedValues = @('SQL', 'AGT', 'IS', 'RS', 'AS', 'FT')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-ServiceAccountParameters').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-InstalledSharedFeatures metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-InstalledSharedFeatures').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-InstalledSharedFeatures').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String[]') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-FullInstanceId metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-FullInstanceId').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-FullInstanceId').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlEngineProperties metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlEngineProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SqlEngineProperties').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-IsReplicationFeatureInstalled metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-IsReplicationFeatureInstalled').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-IsReplicationFeatureInstalled').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-IsDQComponentInstalled metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-IsDQComponentInstalled').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-IsDQComponentInstalled').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-InstanceProgramPath metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-InstanceProgramPath').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-InstanceProgramPath').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-ServiceNamesForInstance metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-ServiceNamesForInstance').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-ServiceNamesForInstance').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-TempDbProperties metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TempDbProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TempDbProperties').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlRoleMembers metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlRoleMembers').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SqlRoleMembers').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object[]') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlClusterProperties metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlClusterProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SqlClusterProperties').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-AnalysisServicesClusterProperties metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-AnalysisServicesClusterProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-AnalysisServicesClusterProperties').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-ServiceProperties metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-ServiceProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-ServiceProperties').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-IsSsmsInstalled metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-IsSsmsInstalled').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-IsSsmsInstalled').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-IsSsmsAdvancedInstalled metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-IsSsmsAdvancedInstalled').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-IsSsmsAdvancedInstalled').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlSharedPaths metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlSharedPaths').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SqlSharedPaths').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-FirstPathValueFromRegistryPath metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-FirstPathValueFromRegistryPath').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When checking ConvertTo-Decimal metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'ConvertTo-Decimal').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'ConvertTo-Decimal').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.UInt32') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-IPAddress metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-IPAddress').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+}
+
 Describe 'SqlSetup\Get-TargetResource' -Tag 'Get' {
     BeforeAll {
         <#

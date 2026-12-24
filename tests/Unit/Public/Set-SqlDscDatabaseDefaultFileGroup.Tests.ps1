@@ -65,33 +65,93 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly four parameter sets' {
+            (Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').ParameterSets.Count | Should-Be 4
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName   = 'ServerObjectSet'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ServerObjectSetFileStream'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileStreamFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName   = 'ServerObjectSetFileStream'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -DefaultFileStreamFileGroup <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters = '-DatabaseObject <Database> -DefaultFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName   = 'DatabaseObjectSet'
+                MockExpectedParameters = '-DatabaseObject <Database> -DefaultFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'DatabaseObjectSetFileStream'
-                ExpectedParameters = '-DatabaseObject <Database> -DefaultFileStreamFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName   = 'DatabaseObjectSetFileStream'
+                MockExpectedParameters = '-DatabaseObject <Database> -DefaultFileStreamFileGroup <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should use ServerObjectSet as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').DefaultParameterSet | Should-Be 'ServerObjectSet'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName           = 'ServerObjectSet'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName           = 'ServerObjectSetFileStream'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName           = 'DatabaseObjectSet'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFileGroup'
+                MockParameterSetName           = 'DatabaseObjectSetFileStream'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscDatabaseDefaultFileGroup').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 

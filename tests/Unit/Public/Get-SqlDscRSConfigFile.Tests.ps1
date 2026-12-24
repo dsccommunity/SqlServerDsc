@@ -78,59 +78,75 @@ Describe 'Get-SqlDscRSConfigFile' {
     }
 
     Context 'When parameter validation' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'Get-SqlDscRSConfigFile').ParameterSets.Count | Should-Be 3
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByInstanceName'
-                ExpectedParameters = '-InstanceName <string> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName   = 'ByInstanceName'
+                MockExpectedParameters = '-InstanceName <string> [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByConfiguration'
-                ExpectedParameters = '-SetupConfiguration <Object> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName   = 'ByConfiguration'
+                MockExpectedParameters = '-SetupConfiguration <Object> [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByPath'
-                ExpectedParameters = '-Path <string> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName   = 'ByPath'
+                MockExpectedParameters = '-Path <string> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSConfigFile').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ByInstanceName as the default parameter set' {
-            $command = Get-Command -Name 'Get-SqlDscRSConfigFile'
-
-            $command.DefaultParameterSet | Should-Be 'ByInstanceName'
+        It 'Should use ByInstanceName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSConfigFile').DefaultParameterSet | Should-Be 'ByInstanceName'
         }
 
-        It 'Should have InstanceName as a mandatory parameter in the ByInstanceName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfigFile').Parameters['InstanceName']
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName           = 'ByInstanceName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName           = 'ByConfiguration'
+                MockExpectedPipelineParameters = @('SetupConfiguration')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscRSConfigFile'
+                MockParameterSetName           = 'ByPath'
+                MockExpectedPipelineParameters = @()
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $parameterInfo.Attributes.Where({$_.ParameterSetName -eq 'ByInstanceName'}).Mandatory | Should-BeTrue
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have SetupConfiguration as a mandatory parameter in the ByConfiguration parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfigFile').Parameters['SetupConfiguration']
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSConfigFile').OutputType.Name)
 
-            $parameterInfo.Attributes.Where({$_.ParameterSetName -eq 'ByConfiguration'}).Mandatory | Should-BeTrue
-        }
-
-        It 'Should accept SetupConfiguration parameter from pipeline' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfigFile').Parameters['SetupConfiguration']
-
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
-        }
-
-        It 'Should have Path as a mandatory parameter in the ByPath parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfigFile').Parameters['Path']
-
-            $parameterInfo.Attributes.Where({$_.ParameterSetName -eq 'ByPath'}).Mandatory | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Xml.XmlDocument') -IgnoreOrder
         }
     }
 

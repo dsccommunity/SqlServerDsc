@@ -118,6 +118,84 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
     }
 
     # Skipping on Linux and macOS because they do not support Windows Authentication.
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Connect-Sql').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
+        @{
+            MockCommandName        = 'Connect-Sql'
+            MockParameterSetName   = 'SqlServer'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Connect-Sql'
+            MockParameterSetName   = 'SqlServerWithCredential'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Connect-Sql'
+            MockParameterSetName   = 'SqlServer'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Connect-Sql'
+            MockParameterSetName   = 'SqlServerWithCredential'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use SqlServer as the default parameter set' {
+        (Get-Command -Name 'Connect-Sql').DefaultParameterSet | Should-Be 'SqlServer'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Connect-Sql'
+            MockParameterName  = 'LoginType'
+            MockExpectedValues = @('WindowsUser', 'SqlLogin')
+        }
+        @{
+            MockCommandName    = 'Connect-Sql'
+            MockParameterName  = 'Protocol'
+            MockExpectedValues = @('tcp', 'np', 'lpc')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Connect-Sql').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
+    }
+
     Context 'When connecting to the default instance using integrated Windows Authentication' -Skip:($IsLinux -or $IsMacOS) {
         BeforeEach {
             $mockExpectedDatabaseEngineServer = 'TestServer'

@@ -3,62 +3,52 @@ param ()
 
 Describe 'Set-SqlDscConfigurationOption' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Set-SqlDscConfigurationOption').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-ServerObject] <Server> [-Name] <string> [-Value] <int> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscConfigurationOption'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [-Name] <string> [-Value] <int> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscConfigurationOption').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscConfigurationOption').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Name as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscConfigurationOption').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscConfigurationOption'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-        It 'Should have Value as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscConfigurationOption').Parameters['Value']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
 
-        It 'Should have Force as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscConfigurationOption').Parameters['Force']
-            $parameterInfo.Attributes.Mandatory | Should-NotContainCollection $true
-        }
-
-        It 'Should have ServerObject accepting pipeline input' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscConfigurationOption').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
-        }
-
-        It 'Should support ShouldProcess' {
-            $commandInfo = Get-Command -Name 'Set-SqlDscConfigurationOption'
-            $commandInfo.Parameters.ContainsKey('WhatIf') | Should-BeTrue
-            $commandInfo.Parameters.ContainsKey('Confirm') | Should-BeTrue
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
         It 'Should have ConfirmImpact set to High' {
-            $commandInfo = Get-Command -Name 'Set-SqlDscConfigurationOption'
-            # For functions with ShouldProcess, we check if CmdletBinding attribute has ConfirmImpact
-            $function = Get-Item "Function:\Set-SqlDscConfigurationOption"
-            $attributes = $function.ScriptBlock.Attributes
-            $cmdletBindingAttribute = $attributes | Where-Object { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
-            $cmdletBindingAttribute.ConfirmImpact | Should-Be 'High'
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscConfigurationOption').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 

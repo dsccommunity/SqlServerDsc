@@ -60,40 +60,67 @@ Describe 'Get-SqlDscRSExecutionLog' {
     }
 
     Context 'When parameter validation' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSExecutionLog').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-InstanceName] <string> [[-StartTime] <datetime>] [[-EndTime] <datetime>] [[-UserName] <string>] [[-ReportPath] <string>] [[-MaxRows] <int>] [[-Credential] <pscredential>] [[-LoginType] <string>] [[-StatementTimeout] <int>] [-Encrypt] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSExecutionLog'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-InstanceName] <string> [[-StartTime] <datetime>] [[-EndTime] <datetime>] [[-UserName] <string>] [[-ReportPath] <string>] [[-MaxRows] <int>] [[-Credential] <pscredential>] [[-LoginType] <string>] [[-StatementTimeout] <int>] [-Encrypt] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSExecutionLog').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have InstanceName as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSExecutionLog').Parameters['InstanceName']
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Get-SqlDscRSExecutionLog').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
 
-        It 'Should have MaxRows with a default value of 1000' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSExecutionLog').Parameters['MaxRows']
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-SqlDscRSExecutionLog'
+                MockParameterName  = 'LoginType'
+                MockExpectedValues = @('Integrated', 'WindowsUser', 'SqlLogin')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
 
-            # Find the default value by examining parameter attributes or testing the command
-            $parameterInfo | Should-BeTruthy
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have LoginType with a default value of Integrated' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSExecutionLog').Parameters['LoginType']
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Get-SqlDscRSExecutionLog'
+                MockParameterName = 'MaxRows'
+                MockMinimum       = 0
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
 
-            $parameterInfo | Should-BeTruthy
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSExecutionLog').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Data.DataRow') -IgnoreOrder
         }
     }
 
@@ -142,13 +169,15 @@ Describe 'Get-SqlDscRSExecutionLog' {
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -Scope It -Times 1
         }
 
-        It 'Should pass the correct parameters to Invoke-SqlDscQuery' {
+        It 'Should pass the default query parameters to Invoke-SqlDscQuery' {
             Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force
 
             Should-Invoke -CommandName Invoke-SqlDscQuery -Exactly -ParameterFilter {
                 $ServerName -eq 'localhost' -and
                 $InstanceName -eq 'MSSQLSERVER' -and
                 $DatabaseName -eq 'ReportServer' -and
+                $Query -match 'TOP \(1000\)' -and
+                -not $PesterBoundParameters.ContainsKey('LoginType') -and
                 $PassThru -eq $true -and
                 $Force -eq $true
             } -Scope It -Times 1

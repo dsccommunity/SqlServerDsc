@@ -2,6 +2,49 @@
 param ()
 
 Describe 'Get-SMOModuleCalculatedVersion' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SMOModuleCalculatedVersion').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SMOModuleCalculatedVersion').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
+            }
+        }
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SMOModuleCalculatedVersion'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('PSModuleInfo')
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+    }
+
     Context 'When passing in SQLServer module' {
         It 'Should return the correct version' {
             InModuleScope -ScriptBlock {

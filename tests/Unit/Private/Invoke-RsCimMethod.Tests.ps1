@@ -47,6 +47,35 @@ AfterAll {
 }
 
 Describe 'Invoke-RsCimMethod' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Invoke-RsCimMethod').ParameterSets.Count | Should-Be 2
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Invoke-RsCimMethod').OutputType.Name)
+                $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimMethodResult')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
+    It 'Should use Retry as the default parameter set' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'Invoke-RsCimMethod').DefaultParameterSet | Should-Be 'Retry'
+        }
+    }
+
     Context 'When waiting for a retry fails' {
         BeforeAll {
             Mock -CommandName Invoke-CimMethod -MockWith {

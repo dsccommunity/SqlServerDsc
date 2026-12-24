@@ -81,41 +81,115 @@ Describe 'Invoke-ReportServerSetupAction' -Tag 'Private' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly three parameter sets' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'Invoke-ReportServerSetupAction').ParameterSets.Count | Should-Be 3
+        }
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
-            MockParameterSetName = 'Install'
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Install'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> [-ProductKey <string>] [-EditionUpgrade] [-Edition <string>] [-LogPath <string>] [-InstallFolder <string>] [-SuppressRestart] [-Timeout <uint>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Uninstall'
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Uninstall'
             # cSpell: disable-next
             MockExpectedParameters = '-Uninstall -MediaPath <string> [-LogPath <string>] [-SuppressRestart] [-Timeout <uint>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Repair'
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Repair'
             # cSpell: disable-next
             MockExpectedParameters = '-Repair -AcceptLicensingTerms -MediaPath <string> [-ProductKey <string>] [-EditionUpgrade] [-Edition <string>] [-LogPath <string>] [-InstallFolder <string>] [-SuppressRestart] [-Timeout <uint>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
         InModuleScope -Parameters $_ -ScriptBlock {
-            $result = (Get-Command -Name 'Invoke-ReportServerSetupAction').ParameterSets |
-                Where-Object -FilterScript {
-                    $_.Name -eq $mockParameterSetName
-                } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
-                    @{
-                        Name = 'ParameterSetName'
-                        Expression = { $_.Name }
-                    },
-                    @{
-                        Name = 'ParameterListAsString'
-                        Expression = { Format-TestParameterSet -ParameterSet $_ }
-                    }
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $MockParameterSetName
-            $result.ParameterListAsString | Should-Be $MockExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Install'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> [-ProductKey <string>] [-EditionUpgrade] [-Edition <string>] [-LogPath <string>] [-InstallFolder <string>] [-SuppressRestart] [-Timeout <uint32>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Uninstall'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Uninstall -MediaPath <string> [-LogPath <string>] [-SuppressRestart] [-Timeout <uint32>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Invoke-ReportServerSetupAction'
+            MockParameterSetName   = 'Repair'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Repair -AcceptLicensingTerms -MediaPath <string> [-ProductKey <string>] [-EditionUpgrade] [-Edition <string>] [-LogPath <string>] [-InstallFolder <string>] [-SuppressRestart] [-Timeout <uint32>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockCmdletBinding = (Get-Command -Name 'Invoke-ReportServerSetupAction').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Invoke-ReportServerSetupAction'
+            MockParameterName  = 'Edition'
+            MockExpectedValues = @('Developer', 'Evaluation', 'ExpressAdvanced')
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+    }
+
+    It 'Should declare the expected output types' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockOutputTypes = @((Get-Command -Name 'Invoke-ReportServerSetupAction').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Int32') -IgnoreOrder
         }
     }
 

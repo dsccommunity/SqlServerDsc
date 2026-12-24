@@ -263,70 +263,74 @@ Describe 'Set-SqlDscDatabaseDefaultFullTextCatalog' -Tag 'Public' {
         }
     }
 
-    BeforeDiscovery {
-        $parameterSetCases = @(
-            @{
-                ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> -CatalogName <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
-            }
-            @{
-                ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters = '-DatabaseObject <Database> -CatalogName <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
-            }
-        )
-    }
-
     Context 'When validating parameters' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach $parameterSetCases {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFullTextCatalog'
+                MockParameterSetName   = 'ServerObjectSet'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -CatalogName <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Set-SqlDscDatabaseDefaultFullTextCatalog'
+                MockParameterSetName   = 'DatabaseObjectSet'
+                MockExpectedParameters = '-DatabaseObject <Database> -CatalogName <string> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have CatalogName as a mandatory parameter' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $catalogNameParam = $command.Parameters['CatalogName']
-
-            $catalogNameParam | Should-BeTruthy
-            $catalogNameParam.ParameterType.Name | Should-Be 'String'
-
-            # Check if parameter is mandatory in at least one parameter set
-            $mandatoryInAnySets = $catalogNameParam.Attributes |
-                Where-Object -FilterScript { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.Mandatory }
-
-            $mandatoryInAnySets | Should-BeTruthy
+        It 'Should use ServerObjectSet as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').DefaultParameterSet | Should-Be 'ServerObjectSet'
         }
 
-        It 'Should support ShouldProcess (WhatIf and Confirm)' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should-ContainCollection 'WhatIf'
-            $command.Parameters.Keys | Should-ContainCollection 'Confirm'
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFullTextCatalog'
+                MockParameterSetName           = 'ServerObjectSet'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefaultFullTextCatalog'
+                MockParameterSetName           = 'DatabaseObjectSet'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Force parameter to bypass confirmation' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should-ContainCollection 'Force'
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        It 'Should have PassThru parameter to return the database object' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog'
-            $command.Parameters.Keys | Should-ContainCollection 'PassThru'
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
 
-        It 'Should have ServerObject as a mandatory parameter in ServerObjectSet' {
-            $param = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').Parameters['ServerObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObjectSet' }).Mandatory | Should-BeTrue
-        }
-
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObjectSet' {
-            $param = (Get-Command -Name 'Set-SqlDscDatabaseDefaultFullTextCatalog').Parameters['DatabaseObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObjectSet' }).Mandatory | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }
