@@ -129,60 +129,75 @@ Describe 'Get-SqlDscServerProtocolName' -Tag 'Public' {
     }
 
     Context 'When testing parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly four parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets.Count | Should-Be 4
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByProtocolName'
-                ExpectedParameters = '-ProtocolName <string> [<CommonParameters>]'
-            },
+                MockCommandName        = 'Get-SqlDscServerProtocolName'
+                MockParameterSetName   = 'ByProtocolName'
+                MockExpectedParameters = '-ProtocolName <string> [<CommonParameters>]'
+            }
             @{
-                ExpectedParameterSetName = 'ByDisplayName'
-                ExpectedParameters = '-DisplayName <string> [<CommonParameters>]'
-            },
+                MockCommandName        = 'Get-SqlDscServerProtocolName'
+                MockParameterSetName   = 'ByDisplayName'
+                MockExpectedParameters = '-DisplayName <string> [<CommonParameters>]'
+            }
             @{
-                ExpectedParameterSetName = 'ByShortName'
-                ExpectedParameters = '-ShortName <string> [<CommonParameters>]'
-            },
+                MockCommandName        = 'Get-SqlDscServerProtocolName'
+                MockParameterSetName   = 'ByShortName'
+                MockExpectedParameters = '-ShortName <string> [<CommonParameters>]'
+            }
             @{
-                ExpectedParameterSetName = 'All'
-                ExpectedParameters = '[-All] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscServerProtocolName'
+                MockParameterSetName   = 'All'
+                MockExpectedParameters = '[-All] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ProtocolName as a mandatory parameter in ByProtocolName parameter set' {
-            $parameterSets = (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets
-            $byProtocolNameSet = $parameterSets | Where-Object -FilterScript { $_.Name -eq 'ByProtocolName' }
-            $protocolNameParam = $byProtocolNameSet.Parameters | Where-Object -FilterScript { $_.Name -eq 'ProtocolName' }
-            $protocolNameParam.IsMandatory | Should-BeTrue
+        It 'Should use All as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolName').DefaultParameterSet | Should-Be 'All'
         }
 
-        It 'Should have DisplayName as a mandatory parameter in ByDisplayName parameter set' {
-            $parameterSets = (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets
-            $byDisplayNameSet = $parameterSets | Where-Object -FilterScript { $_.Name -eq 'ByDisplayName' }
-            $displayNameParam = $byDisplayNameSet.Parameters | Where-Object -FilterScript { $_.Name -eq 'DisplayName' }
-            $displayNameParam.IsMandatory | Should-BeTrue
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-SqlDscServerProtocolName'
+                MockParameterName  = 'ProtocolName'
+                MockExpectedValues = @('TcpIp', 'NamedPipes', 'SharedMemory')
+            }
+            @{
+                MockCommandName    = 'Get-SqlDscServerProtocolName'
+                MockParameterName  = 'DisplayName'
+                MockExpectedValues = @('TCP/IP', 'Named Pipes', 'Shared Memory')
+            }
+            @{
+                MockCommandName    = 'Get-SqlDscServerProtocolName'
+                MockParameterName  = 'ShortName'
+                MockExpectedValues = @('Tcp', 'Np', 'Sm')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have ShortName as a mandatory parameter in ByShortName parameter set' {
-            $parameterSets = (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets
-            $byShortNameSet = $parameterSets | Where-Object -FilterScript { $_.Name -eq 'ByShortName' }
-            $shortNameParam = $byShortNameSet.Parameters | Where-Object -FilterScript { $_.Name -eq 'ShortName' }
-            $shortNameParam.IsMandatory | Should-BeTrue
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscServerProtocolName').OutputType.Name)
+            $mockExpectedOutputTypes = @('System.Management.Automation.PSCustomObject')
 
-        It 'Should have All as an optional parameter in All parameter set' {
-            $parameterSets = (Get-Command -Name 'Get-SqlDscServerProtocolName').ParameterSets
-            $allSet = $parameterSets | Where-Object -FilterScript { $_.Name -eq 'All' }
-            $allParam = $allSet.Parameters | Where-Object -FilterScript { $_.Name -eq 'All' }
-            $allParam.IsMandatory | Should-BeFalse
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

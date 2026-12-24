@@ -216,7 +216,8 @@ function Set-SqlDscDatabaseDefaultFullTextCatalog
                     $errorMessage = $script:localizedData.DatabaseDefaultFullTextCatalog_RefreshAfterSetFailed -f $sqlDatabaseObject.Name, $CatalogName
                     $exception = New-Exception -Message $errorMessage -ErrorRecord $_
                     $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDDF0006' -ErrorCategory 'ReadError' -TargetObject $sqlDatabaseObject
-                    $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    $PSCmdlet.WriteError($errorRecord)
+                    return
                 }
 
                 Write-Debug -Message ($script:localizedData.DatabaseDefaultFullTextCatalog_Updated -f $sqlDatabaseObject.Name, $CatalogName)

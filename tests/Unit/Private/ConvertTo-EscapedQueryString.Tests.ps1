@@ -2,6 +2,26 @@
 param ()
 
 Describe 'ConvertTo-EscapedQueryString' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'ConvertTo-EscapedQueryString').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'ConvertTo-EscapedQueryString').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When escaping an argument fails' {
         BeforeAll {
             Mock -CommandName ConvertTo-SqlString -MockWith {
@@ -13,7 +33,7 @@ Describe 'ConvertTo-EscapedQueryString' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 $null = { ConvertTo-EscapedQueryString -Query 'SELECT {0}' -Argument 'Test' } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

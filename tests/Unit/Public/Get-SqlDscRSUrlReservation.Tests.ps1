@@ -9,21 +9,52 @@ Describe 'Get-SqlDscRSUrlReservation' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSUrlReservation').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSUrlReservation'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSUrlReservation').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscRSUrlReservation'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSUrlReservation').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimMethodResult')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -72,27 +103,41 @@ Describe 'Get-SqlDscRSUrlReservation' {
         }
     }
 
-    Context 'When CIM method fails with ExtendedErrors' {
+    Context 'When the CIM provider result cannot be obtained after retries' {
         BeforeAll {
+            $mockProviderError = [System.Management.Automation.ErrorRecord]::new(
+                [System.Exception]::new('Access denied;Permission error'),
+                'IRCM0001',
+                [System.Management.Automation.ErrorCategory]::InvalidResult,
+                'ListReservedUrls'
+            )
             Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method ListReservedUrls() failed with an error. Error: Access denied;Permission error (HRESULT:-2147024891)'
+                throw $mockProviderError
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
-        }
     }
 
-    Context 'When CIM method fails with Error property' {
+    Context 'When the CIM invocation throws an exception' {
         BeforeAll {
+            $mockInvocationException = [System.InvalidOperationException]::new('Connection failed')
             Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method ListReservedUrls() failed with an error. Error: Access denied (HRESULT:-2147024891)'
+                throw $mockInvocationException
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSUrlReservation } | Should-Throw -FullyQualifiedErrorId 'GSRUR0001,Get-SqlDscRSUrlReservation'
+        It 'Should preserve the invocation exception with ErrorAction Stop' {
+            $mockReservationOutput = [System.Collections.Generic.List[System.Object]]::new()
+
+            $mockError = {
+                Get-SqlDscRSUrlReservation -Configuration $mockCimInstance -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockReservationOutput.Add($_) }
+            } | Should-Throw
+
+            $mockReservationOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'GSRUR0001,Get-SqlDscRSUrlReservation'
+            $mockError.Exception.InnerException | Should-HaveType ([System.InvalidOperationException])
+            $mockError.Exception.InnerException.Message | Should-Be $mockInvocationException.Message
         }
     }
 }

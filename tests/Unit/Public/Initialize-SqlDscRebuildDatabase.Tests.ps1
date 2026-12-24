@@ -3,30 +3,86 @@
 param ()
 
 Describe 'Initialize-SqlDscRebuildDatabase' -Tag 'Public' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Initialize-SqlDscRebuildDatabase').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Initialize-SqlDscRebuildDatabase'
             MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-MediaPath] <string> [-InstanceName] <string> [[-SAPwd] <securestring>] [[-SqlCollation] <string>] [-SqlSysAdminAccounts] <string[]> [[-SqlTempDbDir] <string>] [[-SqlTempDbLogDir] <string>] [[-SqlTempDbFileCount] <ushort>] [[-SqlTempDbFileSize] <ushort>] [[-SqlTempDbFileGrowth] <ushort>] [[-SqlTempDbLogFileSize] <ushort>] [[-SqlTempDbLogFileGrowth] <ushort>] [[-Timeout] <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Initialize-SqlDscRebuildDatabase').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Initialize-SqlDscRebuildDatabase'
+            MockParameterSetName   = '__AllParameterSets'
+            # cSpell: disable-next
+            MockExpectedParameters = '[-MediaPath] <string> [-InstanceName] <string> [[-SAPwd] <securestring>] [[-SqlCollation] <string>] [-SqlSysAdminAccounts] <string[]> [[-SqlTempDbDir] <string>] [[-SqlTempDbLogDir] <string>] [[-SqlTempDbFileCount] <uint16>] [[-SqlTempDbFileSize] <uint16>] [[-SqlTempDbFileGrowth] <uint16>] [[-SqlTempDbLogFileSize] <uint16>] [[-SqlTempDbLogFileGrowth] <uint16>] [[-Timeout] <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Initialize-SqlDscRebuildDatabase').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Initialize-SqlDscRebuildDatabase'
+            MockParameterName = 'SqlTempDbFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Initialize-SqlDscRebuildDatabase'
+            MockParameterName = 'SqlTempDbFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+        @{
+            MockCommandName   = 'Initialize-SqlDscRebuildDatabase'
+            MockParameterName = 'SqlTempDbLogFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Initialize-SqlDscRebuildDatabase'
+            MockParameterName = 'SqlTempDbLogFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
     }
 
     Context 'When setup action is ''RebuildDatabase''' {

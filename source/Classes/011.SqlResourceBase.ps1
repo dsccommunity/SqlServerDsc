@@ -133,7 +133,23 @@ class SqlResourceBase : ResourceBase
             }
             catch
             {
-                throw
+                $message = $this.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                    $this.GetType().Name,
+                    $this.ServerName,
+                    $this.InstanceName,
+                    $_
+                )
+                $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                if ($null -ne $_.ErrorDetails)
+                {
+                    $details.RecommendedAction = $_.ErrorDetails.RecommendedAction
+                }
+
+                $_.ErrorDetails = $details
+
+                # Throw the updated record so PowerShell keeps its error details.
+                throw $_
             }
         }
 

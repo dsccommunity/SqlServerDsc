@@ -23,6 +23,102 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlMaxDop command metadata' {
+    Context 'When checking Get-TargetResource metadata' -Tag 'Get' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' -Tag 'Test' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' -Tag 'Set' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlDscDynamicMaxDop metadata' -Tag 'Helper' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlDscDynamicMaxDop').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+}
+
 Describe 'SqlMaxDop\Get-TargetResource' -Tag 'Get' {
     BeforeAll {
         InModuleScope -ScriptBlock {
@@ -227,7 +323,7 @@ Describe 'SqlMaxDop\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.MaxDop = 4
                     $mockTestTargetResourceParameters.DynamicAlloc =  $true
 
-                    $mockErrorMessage = '{0} (Parameter ''MaxDop'')' -f $script:localizedData.MaxDopParamMustBeNull
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxDopParamMustBeNull, 'MaxDop').Message
 
                     $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
                 }
@@ -367,7 +463,7 @@ Describe 'SqlMaxDop\Set-TargetResource' -Tag 'Set' {
                 $mockSetTargetResourceParameters.MaxDop = 4
                 $mockSetTargetResourceParameters.DynamicAlloc =  $true
 
-                $mockErrorMessage = '{0} (Parameter ''MaxDop'')' -f $script:localizedData.MaxDopParamMustBeNull
+                $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.MaxDopParamMustBeNull, 'MaxDop').Message
 
                 $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage)
             }

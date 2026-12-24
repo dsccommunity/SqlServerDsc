@@ -188,8 +188,43 @@ stages:
               testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
               testRunTitle: 'HQRM'
 
+      - job: Test_Unit_WindowsPowerShell
+        displayName: 'Unit (Windows PowerShell 5.1)'
+        pool:
+          vmImage: 'windows-latest'
+        variables:
+          SqlServerDscCI: true
+        steps:
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download Build Artifact'
+            inputs:
+              buildType: 'current'
+              artifactName: $(buildArtifactName)
+              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
+          - powershell: |
+              ./build.ps1 -Tasks noop
+              $PSVersionTable.PSVersion
+
+              $pesterConfig = New-PesterConfiguration
+              $pesterConfig.Run.Path = 'tests/Unit'
+              $pesterConfig.Run.Throw = $true
+              $pesterConfig.Output.Verbosity = 'Detailed'
+              $pesterConfig.TestResult.Enabled = $true
+              $pesterConfig.TestResult.OutputFormat = 'NUnitXml'
+              $pesterConfig.TestResult.OutputPath = './$(buildFolderName)/$(testResultFolderName)/NUnit_WindowsPowerShell.xml'
+              Invoke-Pester -Configuration $pesterConfig
+            displayName: 'Run Unit Test in Windows PowerShell 5.1'
+          - task: PublishTestResults@2
+            displayName: 'Publish Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'NUnit'
+              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit_WindowsPowerShell.xml'
+              testRunTitle: 'Unit (Windows PowerShell 5.1)'
+              failTaskOnMissingResultsFile: true
+
       - job: Test_Unit
-        displayName: 'Unit'
+        displayName: 'Unit (PowerShell 7)'
         pool:
           vmImage: 'windows-latest'
         timeoutInMinutes: '0'
@@ -216,7 +251,7 @@ stages:
             inputs:
               testResultsFormat: 'NUnit'
               testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Unit (Windows Server)'
+              testRunTitle: 'Unit (PowerShell 7 on Windows Server)'
           - task: PublishPipelineArtifact@1
             displayName: 'Publish Test Artifact'
             condition: succeededOrFailed()
@@ -572,6 +607,8 @@ stages:
                   'tests/Integration/Commands/Get-SqlDscInstalledInstance.Integration.Tests.ps1'
                   'tests/Integration/Commands/Get-SqlDscRSPackage.Integration.Tests.ps1'
                   'tests/Integration/Commands/Get-SqlDscRSSetupConfiguration.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Get-SqlDscRSVersion.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Get-SqlDscRSWebPortalApplicationName.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscRSInstalled.Integration.Tests.ps1'
                   'tests/Integration/Commands/Request-SqlDscRSDatabaseScript.Integration.Tests.ps1'
                   'tests/Integration/Commands/Request-SqlDscRSDatabaseRightsScript.Integration.Tests.ps1'
@@ -681,6 +718,8 @@ stages:
                   'tests/Integration/Commands/Get-SqlDscInstalledInstance.Integration.Tests.ps1'
                   'tests/Integration/Commands/Get-SqlDscRSPackage.Integration.Tests.ps1'
                   'tests/Integration/Commands/Get-SqlDscRSSetupConfiguration.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Get-SqlDscRSVersion.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Get-SqlDscRSWebPortalApplicationName.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscRSInstalled.Integration.Tests.ps1'
                   'tests/Integration/Commands/Request-SqlDscRSDatabaseScript.Integration.Tests.ps1'
                   'tests/Integration/Commands/Request-SqlDscRSDatabaseRightsScript.Integration.Tests.ps1'

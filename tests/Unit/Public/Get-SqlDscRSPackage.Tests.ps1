@@ -11,7 +11,7 @@ Describe 'Get-SqlDscRSPackage' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscRSPackage -FilePath 'ReportServer.exe' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -128,41 +128,34 @@ Describe 'Get-SqlDscRSPackage' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set __AllParameterSets' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSPackage').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-FilePath] <String> [-Force] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSPackage'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-FilePath] <String> [-Force] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSPackage').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters' {
-            $commandInfo = Get-Command -Name 'Get-SqlDscRSPackage'
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSPackage').OutputType.Name)
+            $mockExpectedOutputTypes = @('System.Diagnostics.FileVersionInfo')
 
-            $commandInfo.Parameters['FilePath'] | Should-BeTruthy
-            $commandInfo.Parameters['Force'] | Should-BeTruthy
-        }
-
-        It 'Should have FilePath as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSPackage').Parameters['FilePath']
-            $allParameterSets = $parameterInfo.ParameterSets['__AllParameterSets']
-            $allParameterSets.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have Force as a non-mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSPackage').Parameters['Force']
-            $allParameterSets = $parameterInfo.ParameterSets['__AllParameterSets']
-            $allParameterSets.IsMandatory | Should-BeFalse
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

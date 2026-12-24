@@ -32,15 +32,72 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the Databases collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' } -MockWith {
+                if ($ArgumentList[0] -eq $mockFirstServer)
+                {
+                    return $mockFirstObject
+                }
+
+                return $mockNewObject
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { New-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockNewObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+
+            foreach ($mockObject in @($mockFirstObject, $mockNewObject))
+            {
+                Add-Member -InputObject $mockObject -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockObject -MemberType ScriptMethod -Name Create -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNewObject
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockNewObject.MockWrites | Should-Be 1
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockServer
+            }
+            Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockNextServer
+            }
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockNewObject.MockWrites | Should-Be 0
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' -and $ArgumentList[0] -eq $mockServer
+            }
         }
     }
 
@@ -246,90 +303,103 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set Database' -ForEach @(
-            @{
-                ExpectedParameterSetName = 'Database'
-                ExpectedCoreParameters = @('ServerObject', 'Name', 'Collation', 'CatalogCollation', 'CompatibilityLevel', 'RecoveryModel', 'OwnerName', 'IsLedger', 'FileGroup', 'Force', 'Refresh')
-            }
-        ) {
-            $parameterSet = (Get-Command -Name 'New-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName }
-
-            $parameterSet | Should-BeTruthy
-            $parameterSet.Name | Should-Be $ExpectedParameterSetName
-
-            # Verify core parameters are present
-            foreach ($paramName in $ExpectedCoreParameters)
-            {
-                $parameterSet.Parameters.Name | Should-ContainCollection $paramName -Because "Parameter '$paramName' should be in the $ExpectedParameterSetName parameter set"
-            }
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'New-SqlDscDatabase').ParameterSets.Count | Should-Be 2
         }
 
-        It 'Should have additional database property parameters in Database parameter set' -ForEach @(
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                PropertyType = 'SwitchParameter'
-                SampleParameters = @('AutoClose', 'AutoShrink', 'ReadOnly', 'Trustworthy', 'EncryptionEnabled')
+                MockCommandName        = 'New-SqlDscDatabase'
+                MockParameterSetName   = 'Database'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Collation <string>] [-CatalogCollation <CatalogCollationType>] [-CompatibilityLevel <string>] [-RecoveryModel <string>] [-OwnerName <string>] [-IsLedger] [-AcceleratedRecoveryEnabled] [-AnsiNullDefault] [-AnsiNullsEnabled] [-AnsiPaddingEnabled] [-AnsiWarningsEnabled] [-ArithmeticAbortEnabled] [-AutoClose] [-AutoCreateIncrementalStatisticsEnabled] [-AutoCreateStatisticsEnabled] [-AutoShrink] [-AutoUpdateStatisticsAsync] [-AutoUpdateStatisticsEnabled] [-BrokerEnabled] [-ChangeTrackingAutoCleanUp] [-ChangeTrackingEnabled] [-CloseCursorsOnCommitEnabled] [-ConcatenateNullYieldsNull] [-DatabaseOwnershipChaining] [-DataRetentionEnabled] [-DateCorrelationOptimization] [-EncryptionEnabled] [-HonorBrokerPriority] [-IsFullTextEnabled] [-IsParameterizationForced] [-IsReadCommittedSnapshotOn] [-IsSqlDw] [-IsVarDecimalStorageFormatEnabled] [-LegacyCardinalityEstimation <DatabaseScopedConfigurationOnOff>] [-LegacyCardinalityEstimationForSecondary <DatabaseScopedConfigurationOnOff>] [-LocalCursorsDefault] [-NestedTriggersEnabled] [-NumericRoundAbortEnabled] [-ParameterSniffing <DatabaseScopedConfigurationOnOff>] [-ParameterSniffingForSecondary <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixes <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixesForSecondary <DatabaseScopedConfigurationOnOff>] [-QuotedIdentifiersEnabled] [-ReadOnly] [-RecursiveTriggersEnabled] [-RemoteDataArchiveEnabled] [-RemoteDataArchiveUseFederatedServiceAccount] [-TemporalHistoryRetentionEnabled] [-TransformNoiseWords] [-Trustworthy] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-MaxSizeInBytes <double>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-ContainmentType <ContainmentType>] [-DelayedDurability <DelayedDurability>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-PageVerify <PageVerify>] [-UserAccess <DatabaseUserAccess>] [-FileGroup <DatabaseFileGroupSpec[]>] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                PropertyType = 'Integer'
-                SampleParameters = @('MaxDop', 'TargetRecoveryTime', 'DefaultLanguage')
-            }
-            @{
-                PropertyType = 'String'
-                SampleParameters = @('PrimaryFilePath', 'FilestreamDirectoryName')
-            }
-            @{
-                PropertyType = 'Enum'
-                SampleParameters = @('ContainmentType', 'DelayedDurability', 'PageVerify', 'UserAccess')
+                MockCommandName        = 'New-SqlDscDatabase'
+                MockParameterSetName   = 'Snapshot'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -DatabaseSnapshotBaseName <string> [-FileGroup <DatabaseFileGroupSpec[]>] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $databaseParameterSet = (Get-Command -Name 'New-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq 'Database' }
-
-            foreach ($paramName in $SampleParameters)
-            {
-                $databaseParameterSet.Parameters.Name | Should-ContainCollection $paramName -Because "$PropertyType parameter '$paramName' should be available in the Database parameter set"
-            }
-        }
-
-        It 'Should have the correct parameters in parameter set Snapshot' -ForEach @(
-            @{
-                ExpectedParameterSetName = 'Snapshot'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> -DatabaseSnapshotBaseName <string> [-FileGroup <DatabaseFileGroupSpec[]>] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
-            }
-        ) {
-            $result = (Get-Command -Name 'New-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDatabase').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should use Database as the default parameter set' {
+            (Get-Command -Name 'New-SqlDscDatabase').DefaultParameterSet | Should-Be 'Database'
         }
 
-        It 'Should have Name as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDatabase').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'New-SqlDscDatabase'
+                MockParameterSetName           = 'Database'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'New-SqlDscDatabase'
+                MockParameterSetName           = 'Snapshot'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have DatabaseSnapshotBaseName as a mandatory parameter in Snapshot parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDatabase').Parameters['DatabaseSnapshotBaseName']
-            $snapshotSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'Snapshot' }
-            $snapshotSetAttribute.Mandatory | Should-BeTrue
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'New-SqlDscDatabase').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        It 'Should have IsLedger as a parameter in Database parameter set' {
-            $parameterInfo = (Get-Command -Name 'New-SqlDscDatabase').Parameters['IsLedger']
-            $databaseSetAttribute = $parameterInfo.Attributes | Where-Object { $_.ParameterSetName -eq 'Database' }
-            $databaseSetAttribute | Should-BeTruthy
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'New-SqlDscDatabase'
+                MockParameterName  = 'CompatibilityLevel'
+                MockExpectedValues = @(
+                    'Version80'
+                    'Version90'
+                    'Version100'
+                    'Version110'
+                    'Version120'
+                    'Version130'
+                    'Version140'
+                    'Version150'
+                    'Version160'
+                    'Version170'
+                )
+            }
+            @{
+                MockCommandName    = 'New-SqlDscDatabase'
+                MockParameterName  = 'RecoveryModel'
+                MockExpectedValues = @('Simple', 'Full', 'BulkLogged')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'New-SqlDscDatabase').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -451,6 +521,98 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             $result.DatabaseSnapshotBaseName | Should-Be 'SourceDatabase'
             Should-Invoke -CommandName 'New-SqlDscFileGroup' -Exactly -Scope It -Times 1
             Should-Invoke -CommandName 'Add-SqlDscFileGroup' -Exactly -Scope It -Times 1
+        }
+    }
+
+    BeforeDiscovery {
+        $fileGroupFailureCases = @(
+            @{
+                Failure          = 'conversion'
+                ExpectedMessage  = 'File group conversion failed'
+                ExpectedAddCalls = 1
+            }
+            @{
+                Failure          = 'addition'
+                ExpectedMessage  = 'File group addition failed'
+                ExpectedAddCalls = 2
+            }
+        )
+    }
+
+    Context 'When the <Failure> of a required file group fails' -ForEach $fileGroupFailureCases {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $fileGroupSpecs = @(
+                (New-SqlDscFileGroup -Name 'PRIMARY' -AsSpec)
+                (New-SqlDscFileGroup -Name 'FailedGroup' -AsSpec)
+                (New-SqlDscFileGroup -Name 'NextGroup' -AsSpec)
+            )
+
+            Add-Member -InputObject $mockDatabase -NotePropertyName CreateCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Create -Force -Value {
+                $this.CreateCalls++
+            }
+            Add-Member -InputObject $mockDatabase -NotePropertyName SetOwnerCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetOwner -Force -Value {
+                $this.SetOwnerCalls++
+            }
+            Add-Member -InputObject $mockDatabase.FileGroups -NotePropertyName AddCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Add -Force -Value {
+                param ($fileGroup)
+
+                $this.AddCalls++
+
+                if ($fileGroup.Name -eq 'FailedGroup')
+                {
+                    throw [System.InvalidOperationException]::new('File group addition failed')
+                }
+
+                $this.Insert($this.Count, $fileGroup)
+            }
+
+            Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Database' } -MockWith {
+                return $mockDatabase
+            }
+
+            Mock -CommandName New-SqlDscFileGroup -MockWith {
+                if ($Failure -eq 'conversion' -and $FileGroupSpec.Name -eq 'FailedGroup')
+                {
+                    throw [System.InvalidOperationException]::new('File group conversion failed')
+                }
+
+                return [Microsoft.SqlServer.Management.Smo.FileGroup]::new($Database, $FileGroupSpec.Name)
+            }
+        }
+
+        It 'Should report the file group failure before creating a database' {
+            $parameters = @{
+                ServerObject = $mockServer
+                Name         = 'Sales'
+                FileGroup    = $fileGroupSpecs
+                OwnerName    = 'SalesOwner'
+                Force        = $true
+                ErrorAction  = 'Stop'
+            }
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                New-SqlDscDatabase @parameters |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'NSD0002,New-SqlDscDatabase'
+            $mockError.Exception.GetBaseException().Message | Should-Be $ExpectedMessage
+            $mockResult.Count | Should-Be 0
+            $mockDatabase.FileGroups.AddCalls | Should-Be $ExpectedAddCalls
+            $mockDatabase.FileGroups.Count | Should-Be 1
+            $mockDatabase.FileGroups[0].Name | Should-Be 'PRIMARY'
+            $mockDatabase.CreateCalls | Should-Be 0
+            $mockDatabase.SetOwnerCalls | Should-Be 0
+            Should-Invoke -CommandName New-SqlDscFileGroup -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName New-SqlDscFileGroup -ParameterFilter {
+                $FileGroupSpec.Name -eq 'NextGroup'
+            }
         }
     }
 

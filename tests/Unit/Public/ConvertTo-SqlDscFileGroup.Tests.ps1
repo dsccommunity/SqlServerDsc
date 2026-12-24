@@ -94,40 +94,79 @@ Describe 'ConvertTo-SqlDscFileGroup' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
+    Context 'When a required file cannot be converted' {
         BeforeAll {
-            $commandInfo = Get-Command -Name 'ConvertTo-SqlDscFileGroup'
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new()
+            $primaryFile = New-SqlDscDataFile -Name 'PrimaryFile' -FileName 'C:\SQLData\Primary.mdf' -IsPrimaryFile -AsSpec
+            $failedFile = New-SqlDscDataFile -Name 'FailedFile' -FileName 'C:\SQLData\Failed.ndf' -AsSpec
+            $nextFile = New-SqlDscDataFile -Name 'NextFile' -FileName 'C:\SQLData\Next.ndf' -AsSpec
+            $fileGroupSpec = New-SqlDscFileGroup -Name 'PRIMARY' -Files @($primaryFile, $failedFile, $nextFile) -AsSpec
+
+            Mock -CommandName ConvertTo-SqlDscDataFile -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.DataFile]::new($FileGroupObject, $DataFileSpec.Name)
+            }
+
+            Mock -CommandName ConvertTo-SqlDscDataFile -ParameterFilter { $DataFileSpec.Name -eq 'FailedFile' } -MockWith {
+                throw [System.InvalidOperationException]::new('Data file conversion failed')
+            }
         }
 
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should report the conversion failure without returning a partial file group' {
+            $parameters = @{
+                DatabaseObject = $mockDatabase
+                FileGroupSpec  = $fileGroupSpec
+                ErrorAction    = 'Stop'
+            }
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                ConvertTo-SqlDscFileGroup @parameters |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.Exception.Message | Should-Be 'Data file conversion failed'
+            $mockResult.Count | Should-Be 0
+            $mockDatabase.FileGroups.Count | Should-Be 0
+            Should-Invoke -CommandName ConvertTo-SqlDscDataFile -Exactly -Times 1 -Scope It -ParameterFilter {
+                $DataFileSpec.Name -eq 'PrimaryFile'
+            }
+            Should-Invoke -CommandName ConvertTo-SqlDscDataFile -Exactly -Times 1 -Scope It -ParameterFilter {
+                $DataFileSpec.Name -eq 'FailedFile'
+            }
+            Should-NotInvoke -CommandName ConvertTo-SqlDscDataFile -ParameterFilter {
+                $DataFileSpec.Name -eq 'NextFile'
+            }
+        }
+    }
+
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'ConvertTo-SqlDscFileGroup').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-DatabaseObject] <Database> [-FileGroupSpec] <DatabaseFileGroupSpec> [<CommonParameters>]'
+                MockCommandName        = 'ConvertTo-SqlDscFileGroup'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-DatabaseObject] <Database> [-FileGroupSpec] <DatabaseFileGroupSpec> [<CommonParameters>]'
             }
         ) {
-            $result = $commandInfo.ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter' {
-            $parameterInfo = $commandInfo.Parameters['DatabaseObject']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'ConvertTo-SqlDscFileGroup').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.FileGroup')
 
-        It 'Should have FileGroupSpec as a mandatory parameter' {
-            $parameterInfo = $commandInfo.Parameters['FileGroupSpec']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
-
-        It 'Should have OutputType set to Microsoft.SqlServer.Management.Smo.FileGroup' {
-            $commandInfo.OutputType.Name | Should-ContainCollection 'Microsoft.SqlServer.Management.Smo.FileGroup'
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

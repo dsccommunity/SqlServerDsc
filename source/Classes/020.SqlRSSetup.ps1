@@ -214,6 +214,8 @@ class SqlRSSetup : ResourceBase
     [Nullable[System.UInt32]]
     $Timeout = 7200
 
+    hidden [System.Boolean] $RegistrationOnly
+
     SqlRSSetup () : base ($PSScriptRoot)
     {
         # These properties will not be enforced.
@@ -241,8 +243,19 @@ class SqlRSSetup : ResourceBase
 
     [System.Boolean] Test()
     {
-        # Call the base method to test all of the properties that should be enforced.
-        $baseTestResult = ([ResourceBase] $this).Test()
+        # The base Test() calls Get(). Only Get() called for discovery needs the installation folder.
+        $previousRegistrationOnly = $this.RegistrationOnly
+        $this.RegistrationOnly = $true
+        $baseTestResult = $null
+
+        try
+        {
+            $baseTestResult = ([ResourceBase] $this).Test()
+        }
+        finally
+        {
+            $this.RegistrationOnly = $previousRegistrationOnly
+        }
 
         # The base comparison checks whether the instance exists.
         $inDesiredState = $baseTestResult
@@ -253,27 +266,54 @@ class SqlRSSetup : ResourceBase
             $inDesiredState = -not $baseTestResult
         }
 
-        <#
-            The product version is evaluated if action is Install, instance is
-            installed and VersionUpgrade is set to $true.
-        #>
-        if ($this.Action -eq 'Install' -and $baseTestResult)
+        if ($this.Action -eq 'Install' -and $baseTestResult -and ($this.EditionUpgrade -or $this.VersionUpgrade))
         {
+            $setupProperties = @()
+
             if ($this.EditionUpgrade)
             {
-                $currentState = $null
+                $setupProperties += 'EditionID'
+            }
 
+            $fileVersion = $null
+
+            if ($this.VersionUpgrade)
+            {
                 try
                 {
-                    $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -ErrorAction 'Stop'
+                    $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
                 }
                 catch
                 {
-                    $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                    $message = $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
                     New-InvalidOperationException -Message $message -ErrorRecord $_
                 }
 
-                if ([System.String]::IsNullOrEmpty($currentState.EditionId))
+                if ($null -eq $fileVersion)
+                {
+                    New-InvalidResultException -Message (
+                        $this.localizedData.CannotDetermineMediaVersion -f $this.MediaPath
+                    )
+                }
+
+                $setupProperties += 'ProductVersion'
+            }
+
+            $currentState = $null
+
+            try
+            {
+                $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -Property $setupProperties -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
+                New-InvalidOperationException -Message $message -ErrorRecord $_
+            }
+
+            if ($this.EditionUpgrade)
+            {
+                if ($null -eq $currentState -or [System.String]::IsNullOrWhiteSpace($currentState.EditionId))
                 {
                     New-InvalidResultException -Message (
                         $this.localizedData.CannotDetermineEdition -f $this.InstanceName
@@ -308,53 +348,26 @@ class SqlRSSetup : ResourceBase
 
             if ($this.VersionUpgrade)
             {
-                $fileVersion = $null
+                $installedVersion = $null
 
-                try
+                if ($null -eq $currentState -or -not [System.Version]::TryParse($currentState.ProductVersion, [ref] $installedVersion))
                 {
-                    $fileVersion = Get-FileProductVersion -Path $this.MediaPath -ErrorAction 'Stop'
-                }
-                catch
-                {
-                    $message = $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
-                    New-InvalidOperationException -Message $message -ErrorRecord $_
+                    New-InvalidResultException -Message (
+                        $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
+                    )
                 }
 
-                if ($fileVersion)
+                if ($installedVersion -lt $fileVersion)
                 {
-                    $currentState = $null
+                    $inDesiredState = $false
 
-                    try
-                    {
-                        $currentState = Get-SqlDscRSSetupConfiguration -InstanceName $this.InstanceName -RegistryOnly -ErrorAction 'Stop'
-                    }
-                    catch
-                    {
-                        $message = $this.localizedData.Getting_Information_Instance -f $this.InstanceName
-                        New-InvalidOperationException -Message $message -ErrorRecord $_
-                    }
-
-                    if ([System.String]::IsNullOrEmpty($currentState.ProductVersion))
-                    {
-                        New-InvalidResultException -Message (
-                            $this.localizedData.CannotDetermineProductVersion -f $this.InstanceName
+                    Write-Verbose -Message (
+                        $this.localizedData.NotDesiredProductVersion -f @(
+                            $fileVersion.ToString(),
+                            $this.InstanceName,
+                            $installedVersion.ToString()
                         )
-                    }
-
-                    $installedVersion = [System.Version] $currentState.ProductVersion
-
-                    if ($installedVersion -lt $fileVersion)
-                    {
-                        $inDesiredState = $false
-
-                        Write-Verbose -Message (
-                            $this.localizedData.NotDesiredProductVersion -f @(
-                                $fileVersion.ToString(),
-                                $this.InstanceName,
-                                $installedVersion.ToString()
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -398,12 +411,22 @@ class SqlRSSetup : ResourceBase
             InstallFolder = $null
         }
 
-        # Only EditionUpgrade needs the report server WMI provider.
         $rsConfiguration = $null
+        $lookupParameters = @{
+            InstanceName = $properties.InstanceName
+            ErrorAction  = 'Stop'
+        }
 
         try
         {
-            $rsConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $properties.InstanceName -RegistryOnly -ErrorAction 'Stop'
+            if ($this.RegistrationOnly)
+            {
+                $rsConfiguration = Get-SqlDscInstalledInstance @lookupParameters -ServiceType 'ReportingServices'
+            }
+            else
+            {
+                $rsConfiguration = Get-SqlDscRSSetupConfiguration @lookupParameters -Property 'InstanceName', 'InstallFolder'
+            }
         }
         catch
         {
@@ -419,7 +442,11 @@ class SqlRSSetup : ResourceBase
             )
 
             $currentState.InstanceName = $rsConfiguration.InstanceName
-            $currentState.InstallFolder = $rsConfiguration.InstallFolder
+
+            if (-not $this.RegistrationOnly)
+            {
+                $currentState.InstallFolder = $rsConfiguration.InstallFolder
+            }
         }
         else
         {

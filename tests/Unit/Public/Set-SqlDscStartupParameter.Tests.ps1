@@ -4,14 +4,28 @@ param ()
 Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
     Context 'When Assert-ElevatedUser fails' {
         BeforeAll {
+            $mockElevationError = [System.Management.Automation.ErrorRecord]::new(
+                [System.Exception]::new('Elevation required.'),
+                'UserNotElevated',
+                'InvalidOperation',
+                'Command parameters'
+            )
+
             Mock -CommandName Assert-ElevatedUser -MockWith {
-                throw 'Lookup failed'
+                throw $mockElevationError
             }
+            Mock -CommandName Get-SqlDscManagedComputerService
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the elevation error with ErrorAction Stop' {
+            $mockError = {
+                Set-SqlDscStartupParameter -TraceFlag 222 -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'UserNotElevated,Set-SqlDscStartupParameter'
+            $mockError.Exception | Should-Be $mockElevationError.Exception
+            Should-NotInvoke -CommandName Get-SqlDscManagedComputerService
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
         }
     }
 
@@ -25,7 +39,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscStartupParameter -TraceFlag 4199 -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -136,7 +150,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
                 $mockRegistry.ChangeAfterRepair = $true
 
                 $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
-                    Should-Throw -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDSP0004,Set-SqlDscStartupParameter'
 
                 $mockRegistry.Terminated | Should-BeTrue
                 $mockRegistry.Reads | Should-Be 3
@@ -172,7 +186,7 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
             $mockRegistry.Terminated = $false
 
             $null = { Set-SqlDscStartupParameter -ServiceObject $mockService -TraceFlag 1222 -Force } |
-                Should-Throw -ExceptionMessage '*SSDSP0003*'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*SSDSP0003*'
 
             $mockRegistry.Writes | Should-Be 0
             $mockRegistry.Repairs | Should-Be 0
@@ -196,33 +210,89 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
         }
     }
 
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Set-SqlDscStartupParameter').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
-            MockParameterSetName = 'ByServiceObject'
+            MockCommandName        = 'Set-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServiceObject'
             MockExpectedParameters = '-ServiceObject <Service> [-TraceFlag <uint[]>] [-InternalTraceFlag <uint[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'ByServerName'
+            MockCommandName        = 'Set-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServerName'
             MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-TraceFlag <uint[]>] [-InternalTraceFlag <uint[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Set-SqlDscStartupParameter').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Set-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServiceObject'
+            MockExpectedParameters = '-ServiceObject <Service> [-TraceFlag <uint32[]>] [-InternalTraceFlag <uint32[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscStartupParameter'
+            MockParameterSetName   = 'ByServerName'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-TraceFlag <uint32[]>] [-InternalTraceFlag <uint32[]>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use ByServerName as the default parameter set' {
+        (Get-Command -Name 'Set-SqlDscStartupParameter').DefaultParameterSet | Should-Be 'ByServerName'
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Set-SqlDscStartupParameter'
+            MockParameterSetName           = 'ByServiceObject'
+            MockExpectedPipelineParameters = @('ServiceObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscStartupParameter'
+            MockParameterSetName           = 'ByServerName'
+            MockExpectedPipelineParameters = @()
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscStartupParameter').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
     }
 
     Context 'When passing $null as ServiceObject' {
@@ -235,33 +305,50 @@ Describe 'Set-SqlDscStartupParameter' -Tag 'Public' {
 
     Context 'When passing a ServiceObject with wrong service type' {
         BeforeAll {
-            $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
-            $mockServiceObject.Type = 'SqlAgent'
+            $mockStartupParameters = '-T111'
+            $mockErrorMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.ManagedServiceType_Assert_WrongServiceType -f 'DatabaseEngine', 'SqlServerAgent'
+            }
 
             Mock -CommandName Assert-ElevatedUser
         }
 
-        Context 'When passing the value Stop for parameter ErrorAction' {
-            It 'Should throw the correct error' {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.TraceFlag_Set_WrongServiceType
-                }
-
-                $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
-
-                $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'Stop' } |
-                    Should-Throw -ExceptionMessage $mockErrorMessage
+        BeforeEach {
+            $mockServiceObject = [Microsoft.SqlServer.Management.Smo.Wmi.Service]::CreateTypeInstance()
+            $mockServiceObject.Name = 'SQLSERVERAGENT'
+            $mockServiceObject.Type = 'SqlAgent'
+            $mockServiceObject.StartupParameters = $mockStartupParameters
+            $mockServiceObject.UserData = @{
+                AlterCalls = 0
             }
+            $mockServiceObject | Add-Member -MemberType 'ScriptMethod' -Name 'Alter' -Value {
+                $this.UserData.AlterCalls++
+            }
+        }
+
+        It 'Should report the service type error with ErrorAction Stop' {
+            $setStartupParameters = @{
+                ServiceObject = $mockServiceObject
+                TraceFlag     = 222
+                Force         = $true
+                ErrorAction   = 'Stop'
+            }
+
+            $mockError = {
+                Set-SqlDscStartupParameter @setStartupParameters
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'AMST0001,Set-SqlDscStartupParameter'
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockError.TargetObject | Should-Be $mockServiceObject
+            Should-NotInvoke -CommandName Get-StartupLogRegistry
+            $mockServiceObject.StartupParameters | Should-BeString -CaseSensitive $mockStartupParameters
+            $mockServiceObject.UserData.AlterCalls | Should-Be 0
         }
 
         Context 'When passing the value SilentlyContinue for parameter ErrorAction' {
             It 'Should still throw the correct terminating error' {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.TraceFlag_Get_WrongServiceType
-                }
-
-                $mockErrorMessage = $mockErrorMessage -f 'SqlServer', 'SqlAgent'
-
                 $null = { Set-SqlDscStartupParameter -ServiceObject $mockServiceObject -TraceFlag @() -ErrorAction 'SilentlyContinue' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }

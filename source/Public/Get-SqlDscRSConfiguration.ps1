@@ -116,14 +116,26 @@ function Get-SqlDscRSConfiguration
 
         try
         {
-            $rsSetupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -RegistryOnly -ErrorAction 'Stop'
+            $currentVersion = Get-SqlDscRSVersion -InstanceName $InstanceName -ErrorAction 'Stop'
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            # Keep the configuration command's error ID for a missing or invalid version.
+            if ($_.FullyQualifiedErrorId -ne 'GSRSV0001,Get-SqlDscRSVersion')
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_VersionNotFound -f $InstanceName
+
+            $exception = New-Exception -Message $errorMessage -ErrorRecord $_
+
+            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCD0002' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
+
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        if (-not $rsSetupConfiguration)
+        if ($null -eq $currentVersion)
         {
             $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_InstanceNotFound -f $InstanceName
 
@@ -134,18 +146,7 @@ function Get-SqlDscRSConfiguration
             $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        if ([System.String]::IsNullOrEmpty($rsSetupConfiguration.CurrentVersion))
-        {
-            $errorMessage = $script:localizedData.Get_SqlDscRSConfiguration_VersionNotFound -f $InstanceName
-
-            $exception = New-Exception -Message $errorMessage
-
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSCD0002' -ErrorCategory 'ObjectNotFound' -TargetObject $InstanceName
-
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
-        $Version = ([System.Version] $rsSetupConfiguration.CurrentVersion).Major
+        $Version = $currentVersion.Major
     }
 
     Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfiguration_GettingConfiguration -f $InstanceName, $Version)

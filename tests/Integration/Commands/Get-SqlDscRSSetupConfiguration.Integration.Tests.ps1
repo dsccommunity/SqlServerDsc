@@ -2,6 +2,28 @@
 param ()
 
 Describe 'Get-SqlDscRSSetupConfiguration' {
+    Context 'When selecting setup properties from the registry and CIM' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
+        It 'Should return only the selected installation settings in the requested order' {
+            $instanceName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
+            {
+                'PBIRS'
+            }
+            else
+            {
+                'SSRS'
+            }
+
+            $properties = @('EditionName', 'InstanceName', 'InstallFolder')
+
+            $result = Get-SqlDscRSSetupConfiguration -InstanceName $instanceName -Property $properties -ErrorAction 'Stop'
+
+            Should-BeCollection -Actual $result.PSObject.Properties.Name -Expected $properties
+            $result.InstanceName | Should-Be $instanceName
+            $result.InstallFolder | Should-Be (Join-Path -Path $env:ProgramFiles -ChildPath $instanceName)
+            $result.EditionName | Should-BeTruthy
+        }
+    }
+
     Context 'When reading installation settings with RegistryOnly' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS', 'Integration_PowerBI') {
         It 'Should return the installation folder and leave the CIM properties empty' {
             $instanceName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')

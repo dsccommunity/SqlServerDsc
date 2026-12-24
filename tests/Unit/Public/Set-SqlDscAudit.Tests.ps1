@@ -3,17 +3,54 @@ param ()
 
 Describe 'Set-SqlDscAudit' -Tag 'Public' {
     Context 'When refreshing the audit fails' {
-        BeforeAll {
+        BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockThirdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudits = @($mockFirstAudit, $mockAudit, $mockThirdAudit)
+
+            foreach ($mockItem in $mockAudits)
+            {
+                $mockItem.UserData = 0
+                $mockItem | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value { $this.UserData++ }
+                $mockItem | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value { return }
+            }
+
             Add-Member -InputObject $mockAudit -MemberType ScriptMethod -Name Refresh -Force -Value {
                 throw 'Refresh failed'
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscAudit -AuditObject $mockAudit -QueueDelay 2000 -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should alter only the first and third audits with ErrorAction Continue' {
+            $mockResult = @($mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockThirdAudit
+            $mockAudit.QueueDelay | Should-BeNull
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 0
+            $mockThirdAudit.UserData | Should-Be 1
+        }
+
+        It 'Should skip the third audit with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockAudit.QueueDelay | Should-BeNull
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 0
+            $mockThirdAudit.UserData | Should-Be 0
         }
     }
 
@@ -38,22 +75,94 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
     }
 
     Context 'When changing <Change> fails' -ForEach $alterCases {
-        BeforeAll {
+        BeforeEach {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockFirstAudit.UserData = 0
+            $mockFirstAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.UserData += 1
+            }
+
             $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudit.UserData = 0
+            $mockNextAudit.UserData = 0
+
             foreach ($property in $Current.Keys)
             {
                 $mockAudit.$property = $Current[$property]
             }
 
             $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
-                throw 'Audit update failed'
+                $this.UserData += 1
+                throw [System.InvalidOperationException]::new('Audit update failed')
+            }
+            $mockNextAudit | Add-Member -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.UserData += 1
             }
         }
 
-        It 'Should propagate the update failure' {
-            $null = { Set-SqlDscAudit -AuditObject $mockAudit @Desired -Force } |
-                Should-Throw -ExceptionMessage '*Audit update failed*'
+        It 'Should return the first and third audits with ErrorAction Continue' {
+            $mockResult = @(
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) |
+                    Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $mockResult[2] | Should-BeSame $mockNextAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 1
+            $mockNextAudit.UserData | Should-Be 1
+        }
+
+        It 'Should skip the third audit with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) |
+                    Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Audit update failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockAudit.UserData | Should-Be 1
+            $mockNextAudit.UserData | Should-Be 0
+        }
+    }
+
+    Context 'When an SMO property assignment fails' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockAudit.UserData = 0
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData += 1 }
+        }
+
+        It 'Should report the failed assignment without altering or returning the audit' {
+            $mockResult = @(Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception | Should-HaveType ([System.Management.Automation.SetValueInvocationException])
+            $mockAudit.UserData | Should-Be 0
+        }
+
+        It 'Should propagate the property assignment error with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Set-SqlDscAudit -AuditObject $mockAudit -MaximumFiles ([System.UInt32]::MaxValue) -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.SetValueInvocationException])
+
+            $mockOutput.Count | Should-Be 0
+            $mockAudit.UserData | Should-Be 0
         }
     }
 
@@ -66,78 +175,348 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
         }
 
         It 'Should propagate the failure' {
-            $null = { Set-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -QueueDelay 1000 -Force } |
+            $null = { Set-SqlDscAudit -ServerObject $mockServer -Name 'Sales' -QueueDelay 1000 -Force -ErrorAction 'Stop' } |
                 Should-Throw -ExceptionMessage 'Lookup failed'
         }
     }
 
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    Context 'When the named audit is missing on the second server' {
+        BeforeAll {
+            $mockServerWithoutAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServerWithoutAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{}
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockFirstServer, 'Sales')
+            $mockFirstServer | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockFirstAudit }
+            $mockFirstAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData++ }
+            $mockServerWithAudit = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerWithAudit, 'Sales')
+            $mockServerWithAudit | Add-Member -NotePropertyName Audits -NotePropertyValue @{ Sales = $mockAudit }
+            $mockAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value { $this.UserData++ }
+            $mockExpectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Audit_Missing }) -f 'Sales'
+
+            Mock -CommandName New-SqlDscAudit
+        }
+
+        BeforeEach {
+            $mockFirstAudit.UserData = 0
+            $mockFirstAudit.QueueDelay = 1000
+            $mockAudit.UserData = 0
+            $mockAudit.QueueDelay = 1000
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @(
+                @($mockFirstServer, $mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[1].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $mockResult[1].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockResult[1].Exception.Message | Should-Be $mockExpectedMessage
+            $mockResult[1].TargetObject | Should-Be 'Sales'
+            $mockResult[2] | Should-BeSame $mockAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockFirstAudit.QueueDelay | Should-Be 2000
+            $mockAudit.UserData | Should-Be 1
+            $mockAudit.QueueDelay | Should-Be 2000
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                @($mockFirstServer, $mockServerWithoutAudit, $mockServerWithAudit) |
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            ($mockError.FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDA0001'
+            $mockError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockError.Exception.Message | Should-Be $mockExpectedMessage
+            $mockError.TargetObject | Should-Be 'Sales'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstAudit
+            $mockFirstAudit.UserData | Should-Be 1
+            $mockFirstAudit.QueueDelay | Should-Be 2000
+            $mockAudit.UserData | Should-Be 0
+            $mockAudit.QueueDelay | Should-Be 1000
+            Should-NotInvoke -CommandName New-SqlDscAudit
+        }
+    }
+
+    It 'Should have exactly twelve parameter sets' {
+        (Get-Command -Name 'Set-SqlDscAudit').ParameterSets.Count | Should-Be 12
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObject'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSize'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithMaxFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithMaxRolloverFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSizeAndMaxFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'ServerObjectWithSizeAndMaxRolloverFiles'
             MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObject'
             MockExpectedParameters = '-AuditObject <Audit> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSize'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithMaxFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithMaxRolloverFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSizeAndMaxFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Set-SqlDscAudit'
             MockParameterSetName   = 'AuditObjectWithSizeAndMaxRolloverFiles'
             MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Set-SqlDscAudit').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObject'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSize'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithMaxFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithMaxRolloverFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSizeAndMaxFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'ServerObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObject'
+            MockExpectedParameters = '-AuditObject <Audit> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSize'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithMaxFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithMaxRolloverFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSizeAndMaxFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-ReserveDiskSpace] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Set-SqlDscAudit'
+            MockParameterSetName   = 'AuditObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedParameters = '-AuditObject <Audit> -MaximumFileSize <uint32> -MaximumFileSizeUnit <string> -MaximumRolloverFiles <uint32> [-AuditFilter <string>] [-OnFailure <string>] [-QueueDelay <uint32>] [-AuditGuid <string>] [-AllowAuditGuidChange] [-Force] [-Refresh] [-PassThru] [-Path <string>] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSize'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithMaxFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSizeAndMaxFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'ServerObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObject'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSize'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithMaxFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSizeAndMaxFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+        @{
+            MockCommandName                = 'Set-SqlDscAudit'
+            MockParameterSetName           = 'AuditObjectWithSizeAndMaxRolloverFiles'
+            MockExpectedPipelineParameters = @('AuditObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscAudit').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Set-SqlDscAudit'
+            MockParameterName  = 'OnFailure'
+            MockExpectedValues = @('Continue', 'FailOperation', 'Shutdown')
+        }
+        @{
+            MockCommandName    = 'Set-SqlDscAudit'
+            MockParameterName  = 'MaximumFileSizeUnit'
+            MockExpectedValues = @('Megabyte', 'Gigabyte', 'Terabyte')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Set-SqlDscAudit'
+            MockParameterName = 'MaximumRolloverFiles'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscAudit').OutputType.Name)
+        $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Audit')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
     }
 
     Context 'When setting an audit by an ServerObject' {
@@ -606,12 +985,14 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $script:mockMethodAlterCallCount = 0
         }
 
-        It 'Should recreate the audit with the new GUID when AllowAuditGuidChange is specified' {
+        It 'Should recreate the audit with the new GUID without a follow-up alteration' {
             $result = Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -AllowAuditGuidChange -PassThru @mockDefaultParameters
 
             $result | Should-BeTruthy -Because 'PassThru should return the audit object'
             $result.Name | Should-Be 'Log1' -Because 'The audit name should match'
             $result.Guid | Should-Be 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -Because 'The GUID should be set to the new value'
+
+            $mockMethodAlterCallCount | Should-Be 0
 
             # Verify the helper function was called with correct GUID
             Should-Invoke -CommandName ConvertTo-AuditNewParameterSet -Exactly -ParameterFilter {
@@ -674,7 +1055,7 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                     $script:localizedData.Audit_AuditGuidChangeRequiresAllowParameter -f 'Log1'
                 }
 
-                $null = { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters } |
+                $null = { Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' @mockDefaultParameters -ErrorAction 'Stop' } |
                     Should-Throw -ExceptionMessage $mockErrorMessage
             }
         }
@@ -900,6 +1281,8 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                     $script:mockMethodAlterCallCount += 1
                 } -PassThru -Force
 
+            $mockNextAuditObject = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServerObject, 'Log2')
+
             # Set a different initial GUID
             $script:mockAuditObject.Guid = 'a1111111-1111-1111-1111-111111111111'
 
@@ -913,9 +1296,6 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
 
             Mock -CommandName Remove-SqlDscAudit
-
-            # Track recursive call to Set-SqlDscAudit
-            $script:setAuditRecursiveCallCount = 0
 
             Mock -CommandName New-SqlDscAudit -MockWith {
                 $newAudit = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Audit' -ArgumentList @(
@@ -938,40 +1318,158 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
                 return $newAudit
             }
 
-            $mockDefaultParameters = @{
-                AuditObject = $mockAuditObject
-                Force       = $true
-            }
         }
 
         BeforeEach {
             $script:mockMethodAlterCallCount = 0
-            $script:setAuditRecursiveCallCount = 0
         }
 
-        It 'Should recreate the audit with new GUID and apply other property changes' {
-            $result = Set-SqlDscAudit -AuditGuid 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -AllowAuditGuidChange -QueueDelay 1000 -PassThru @mockDefaultParameters
+        It 'Should recreate both audits with the requested GUID and apply other property changes' {
+            $guid = 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
+            $result = @($mockAuditObject, $mockNextAuditObject) |
+                Set-SqlDscAudit -AuditGuid $guid -AllowAuditGuidChange -QueueDelay 1000 -Force -PassThru
 
             # Verify the helper function was called with correct GUID
             Should-Invoke -CommandName ConvertTo-AuditNewParameterSet -Exactly -ParameterFilter {
                 $AuditGuid -eq 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
-            } -Scope It -Times 1
+            } -Scope It -Times 2
 
             # Verify the audit was removed
-            Should-Invoke -CommandName Remove-SqlDscAudit -Exactly -Scope It -Times 1
+            Should-Invoke -CommandName Remove-SqlDscAudit -Exactly -Scope It -Times 2
 
             # Verify the audit was recreated with PassThru and the correct GUID
             Should-Invoke -CommandName New-SqlDscAudit -Exactly -ParameterFilter {
                 $PassThru.IsPresent -and $AuditGuid -eq 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
-            } -Scope It -Times 1
+            } -Scope It -Times 2
 
-            # The result should not be null
-            $result | Should-BeTruthy
-            $result.Name | Should-Be 'Log1'
+            $result.Count | Should-Be 2
+            $result[0].Name | Should-Be 'Log1'
+            $result[1].Name | Should-Be 'Log2'
+            $result[0].QueueDelay | Should-Be 1000
+            $result[1].QueueDelay | Should-Be 1000
+            $result[0].Guid | Should-Be $guid
+            $result[1].Guid | Should-Be $guid
+            $mockMethodAlterCallCount | Should-Be 2
+        }
+    }
 
-            # The QueueDelay should be set (via recursive call to Set-SqlDscAudit)
-            $result.QueueDelay | Should-Be 1000
-            $result.Guid | Should-Be 'b5962b93-a359-42ef-bf1e-193e8a5f6222' -Because 'The GUID should be set to the new value'
+    BeforeDiscovery {
+        $replacementFailures = @(
+            @{
+                MockFailureStage          = 'conversion'
+                MockExpectedRemovalCalls  = 0
+                MockCreationCalls         = 2
+                MockCreationCallsWithStop = 1
+            }
+            @{
+                MockFailureStage          = 'removal'
+                MockExpectedRemovalCalls  = 1
+                MockCreationCalls         = 2
+                MockCreationCallsWithStop = 1
+            }
+            @{
+                MockFailureStage          = 'creation'
+                MockExpectedRemovalCalls  = 1
+                MockCreationCalls         = 3
+                MockCreationCallsWithStop = 2
+            }
+        )
+    }
+
+    Context 'When GUID replacement fails during <MockFailureStage>' -ForEach $replacementFailures {
+        BeforeAll {
+            Mock -CommandName ConvertTo-AuditNewParameterSet -MockWith {
+                if ($AuditObject.UserData.FailureStage -eq 'conversion')
+                {
+                    throw [System.InvalidOperationException]::new('Audit conversion failed')
+                }
+
+                return @{
+                    ServerObject = $AuditObject.Parent
+                    Name         = $AuditObject.Name
+                    LogType      = 'ApplicationLog'
+                    AuditGuid    = $AuditGuid
+                }
+            }
+
+            Mock -CommandName New-SqlDscAudit -MockWith {
+                if ($ServerObject.FailCreation -and $Name -eq 'Sales')
+                {
+                    throw [System.InvalidOperationException]::new('Audit creation failed')
+                }
+
+                $createdAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($ServerObject, $Name)
+                $createdAudit.Guid = $AuditGuid
+                $createdAudit | Add-Member -MemberType ScriptMethod -Name Alter -Value {}
+                return $createdAudit
+            }
+        }
+
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer | Add-Member -NotePropertyName FailCreation -NotePropertyValue ($MockFailureStage -eq 'creation')
+            $mockAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Sales')
+            $mockFirstAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Billing')
+            $mockFirstAudit.UserData = @{ FailureStage = ''; RemovalCalls = 0 }
+            $mockNextAudit = [Microsoft.SqlServer.Management.Smo.Audit]::new($mockServer, 'Inventory')
+            $mockAudit.UserData = @{ FailureStage = $MockFailureStage; RemovalCalls = 0 }
+            $mockNextAudit.UserData = @{ FailureStage = ''; RemovalCalls = 0 }
+
+            foreach ($audit in @($mockFirstAudit, $mockAudit, $mockNextAudit))
+            {
+                $audit | Add-Member -MemberType ScriptMethod -Name DropIfExists -Value {
+                    $this.UserData.RemovalCalls += 1
+
+                    if ($this.UserData.FailureStage -eq 'removal')
+                    {
+                        throw [System.InvalidOperationException]::new('Audit removal failed')
+                    }
+                }
+            }
+
+            $replacementParameters = @{
+                AuditGuid            = 'b5962b93-a359-42ef-bf1e-193e8a5f6222'
+                AllowAuditGuidChange = $true
+                QueueDelay           = 2000
+                Force                = $true
+                PassThru             = $true
+            }
+        }
+
+        It 'Should replace the first and third audits with ErrorAction Continue' {
+            $mockResult = @(@($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0].Name | Should-Be 'Billing'
+            $mockResult[0].QueueDelay | Should-Be 2000
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be "Audit $MockFailureStage failed"
+            $mockResult[2].Name | Should-Be 'Inventory'
+            $mockResult[2].QueueDelay | Should-Be 2000
+            $mockFirstAudit.UserData.RemovalCalls | Should-Be 1
+            $mockAudit.UserData.RemovalCalls | Should-Be $MockExpectedRemovalCalls
+            $mockNextAudit.UserData.RemovalCalls | Should-Be 1
+            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $MockCreationCalls -Scope It
+        }
+
+        It 'Should skip the third replacement with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                @($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+            $mockError.Exception.GetBaseException().Message | Should-Be "Audit $MockFailureStage failed"
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].Name | Should-Be 'Billing'
+            $mockResult[0].QueueDelay | Should-Be 2000
+            $mockFirstAudit.UserData.RemovalCalls | Should-Be 1
+            $mockAudit.UserData.RemovalCalls | Should-Be $MockExpectedRemovalCalls
+            $mockNextAudit.UserData.RemovalCalls | Should-Be 0
+            Should-Invoke -CommandName New-SqlDscAudit -Exactly -Times $MockCreationCallsWithStop -Scope It
         }
     }
 

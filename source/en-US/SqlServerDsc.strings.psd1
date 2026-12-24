@@ -177,6 +177,7 @@ ConvertFrom-StringData @'
     ManagedComputerInstance_GetSpecificInstance = Getting specific server instance '{0}'.
     ManagedComputerInstance_GetAllInstances = Getting all server instances.
     ManagedComputerInstance_InstanceNotFound = Could not find SQL Server instance '{0}' on server '{1}'.
+    Get_SqlDscManagedComputerInstance_InstancesUnavailable = Could not get the server instance collection from the managed computer. (GSDMCI0001)
 
     ## StartupLogRegistry
     StartupLogRegistry_InstanceMissing = Cannot resolve the Database Engine instance ID in the registry. (SLR0001)
@@ -285,11 +286,16 @@ ConvertFrom-StringData @'
     SqlServerMediaFile_Save_ShouldProcessVerboseWarning = Are you sure you want to replace existing file '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     SqlServerMediaFile_Save_ShouldProcessCaption = Replace existing file
-    SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload = Multiple files with the .iso extension was found in the destination path. Cannot determine which one of the files that was downloaded.
+    Save_SqlDscSqlServerMediaFile_DownloaderExitFailed = The SQL Server media downloader did not complete successfully. Exit code: '{0}'. (SSDSSM0003)
+    Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
+    Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use. (SSDSSM0002)
     SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media from '{0}'.
     SqlServerMediaFile_Save_IsExecutable = Downloaded an executable file. Using the executable to download the media file.
-    SqlServerMediaFile_Save_RemovingExecutable = Removing the downloaded executable file.
+    Save_SqlDscSqlServerMediaFile_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2} (SSDSSM0005)
     SqlServerMediaFile_Save_RenamingFile = Renaming the downloaded file from '{0}' to '{1}'.
+
+    ## Get-SqlDscInstalledInstance
+    Get_SqlDscInstalledInstance_InvalidRegistration = The registry entry for instance '{0}' has an invalid instance name or ID. (GSDII0001)
 
     ## Get-SqlDscRSSetupConfiguration
     Get_SqlDscRSSetupConfiguration_GetAllInstances = Getting all SQL Server Reporting Services instances.
@@ -340,6 +346,7 @@ ConvertFrom-StringData @'
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Get_SqlDscRSExecutionLog_ShouldProcessCaption = Query Reporting Services execution log
     Get_SqlDscRSExecutionLog_QueryFailed = Failed to query execution log for Reporting Services instance '{0}'. (GSRSEL0001)
+    Get_SqlDscRSExecutionLog_DatabaseInfoMissing = The configuration for Reporting Services instance '{0}' must contain a database server name and database name. (GSRSEL0002)
 
     ## Get-SqlDscRSWebPortalApplicationName
     Get_SqlDscRSWebPortalApplicationName_GettingApplicationName = Getting web portal application name.
@@ -422,6 +429,7 @@ ConvertFrom-StringData @'
     ServerProtocol_GetState = Getting server protocol '{0}' information for instance '{1}' on server '{2}'.
     ServerProtocol_GetAllProtocols = Getting all server protocols for instance '{0}' on server '{1}'.
     ServerProtocol_ProtocolNotFound = Could not find server protocol '{0}' for instance '{1}' on server '{2}'.
+    Get_SqlDscServerProtocol_ProtocolsUnavailable = Could not get the server protocol collection from the SQL Server instance. (GSDSP0001)
 
     ## Get-SqlDscServerProtocolTcpIp
     ServerProtocolTcpIp_GetIpAddressGroup = Getting TCP/IP address group '{0}' for instance '{1}' on server '{2}'.
@@ -430,6 +438,7 @@ ConvertFrom-StringData @'
     ServerProtocolTcpIp_GetAllIpAddressGroupsFromProtocol = Getting all TCP/IP address groups from protocol object.
     ServerProtocolTcpIp_InvalidProtocol = The server protocol object is not the TCP/IP protocol. The protocol name is '{0}'.
     ServerProtocolTcpIp_IpAddressGroupNotFound = Could not find TCP/IP address group '{0}'.
+    Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable = Could not get the IP address collection from the TCP/IP protocol. (GSDSPTI0001)
 
     ## Get-SqlDscServerProtocolName
     ServerProtocolName_GetProtocolMappings = Getting SQL Server protocol name mappings.
@@ -521,6 +530,9 @@ ConvertFrom-StringData @'
     ## New-SqlDscDatabaseSnapshot
     DatabaseSnapshot_Create = Creating database snapshot '{0}' from source database '{1}' on instance '{2}'. (NSDS0002)
     DatabaseSnapshot_EditionNotSupported = Database snapshots are not supported on SQL Server instance '{0}' with edition '{1}'. Snapshots are only supported in Enterprise, Developer, and Evaluation editions. (NSDS0001)
+    New_SqlDscDatabaseSnapshot_SourceFileGroupsMissing = No file groups were returned for source database '{0}'. (NSDS0003)
+    New_SqlDscDatabaseSnapshot_SourceFilesMissing = No file collection was returned for file group '{1}' in source database '{0}'. (NSDS0004)
+    New_SqlDscDatabaseSnapshot_SourceFileNameMissing = The physical file name for data file '{1}' in source database '{0}' is missing. (NSDS0005)
 
     ## New-SqlDscFileGroup
     FileGroup_Create_ShouldProcessDescription = Creating the filegroup '{0}' for database '{1}' on instance '{2}'. (NSDFG0001)
@@ -835,6 +847,7 @@ ConvertFrom-StringData @'
     ## Get-OperatingSystem
     Get_OperatingSystem_Getting = Getting operating system information.
     Get_OperatingSystem_FailedToGet = Failed to get operating system information. Unable to find WMI object Win32_OperatingSystem. (GOS0001)
+    Get_OperatingSystem_MissingLanguage = The Win32_OperatingSystem result does not specify an operating system language. (GOS0002)
 
     ## Get-SqlDscRSUrlReservation
     Get_SqlDscRSUrlReservation_Getting = Getting URL reservations for Reporting Services instance '{0}'.
@@ -938,6 +951,9 @@ ConvertFrom-StringData @'
     Set_SqlDscRSSslCertificateBinding_Adding = Adding SSL certificate binding '{0}' for application '{1}' on Reporting Services instance '{2}'.
     Set_SqlDscRSSslCertificateBinding_AlreadyExists = SSL certificate binding '{0}' for application '{1}' already exists on Reporting Services instance '{2}'.
 
+    ## Reporting Services encryption key commands
+    Remove_RSEncryptionKeyTemporaryDrive_Failed = {0} {1} Removal of temporary drive '{2}' also failed. {3} (RRSEKTD0001)
+
     ## Backup-SqlDscRSEncryptionKey
     Backup_SqlDscRSEncryptionKey_BackingUp = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
     Backup_SqlDscRSEncryptionKey_ShouldProcessDescription = Backing up encryption key for Reporting Services instance '{0}' to '{1}'.
@@ -990,7 +1006,8 @@ ConvertFrom-StringData @'
     Set_SqlDscRSServiceAccount_ShouldProcessCaption = Set service account for Reporting Services instance
     Set_SqlDscRSServiceAccount_FailedToSet = Failed to set service account for Reporting Services instance '{0}'. (SSRSSA0001)
     Set_SqlDscRSServiceAccount_RestartingService = Restarting Reporting Services service '{0}'.
-    Set_SqlDscRSServiceAccount_UrlReservationWarning = The service account has been changed from '{0}' to '{1}'. URL reservations are tied to the service account and must be recreated. To recreate URL reservations for the new service account, run: `Get-SqlDscRSConfiguration -InstanceName '<InstanceName>' | Set-SqlDscRSUrlReservation -RecreateExisting -Force` (SSRSSA0002)
+    Set_SqlDscRSServiceAccount_FailedToRestart = Changed the service account for Reporting Services instance '{0}'. Failed to restart the service. (SSRSSA0003)
+    Set_SqlDscRSServiceAccount_UrlReservationWarning = The service account has changed. URL reservations are tied to the service account and must be recreated. To recreate URL reservations for the new service account, run: `Get-SqlDscRSConfiguration -InstanceName '<InstanceName>' | Set-SqlDscRSUrlReservation -RecreateExisting -Force` (SSRSSA0002)
 
     ## Test-SqlDscRSInitialized
     Test_SqlDscRSInitialized_Testing = Testing if Reporting Services instance '{0}' is initialized.

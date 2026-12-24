@@ -44,9 +44,12 @@ function Get-AgentAlertObject
 
     try
     {
+        # Invoke the getters as methods so PowerShell propagates read failures.
+        $jobServer = $ServerObject.get_JobServer()
+        $alertCollection = $jobServer.get_Alerts()
+
         # Let SMO compare alert names according to the msdb collation.
-        # A missing alert returns null. An unavailable collection fails the lookup.
-        return $ServerObject.JobServer.Alerts[$Name]
+        return $alertCollection.get_Item($Name)
     }
     catch
     {

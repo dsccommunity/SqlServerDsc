@@ -2,17 +2,75 @@
 param ()
 
 Describe 'Remove-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance' }
+            )
+
+            $mockCommandParameters = @{
+                Application     = 'ReportServerWebService'
+                CertificateHash = 'AABBCCDD'
+                PassThru        = $true
+                Force           = $true
+            }
+
+            Mock -CommandName Invoke-RsCimMethod
+        }
+
+        BeforeEach {
+            $mockLookupState = @{ Count = 0 }
+
             Mock -CommandName Get-OperatingSystem -MockWith {
-                throw 'Lookup failed'
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Remove-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration -Application 'ReportServerWebService' -CertificateHash 'AABBCCDD' -Confirm:$false } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Remove-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2] | Should-BeSame $mockConfigurations[2]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
+            }
+        }
+
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockConfigurations | Remove-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockConfigurations[0]
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -25,21 +83,72 @@ Describe 'Remove-SqlDscRSSslCertificateBinding' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Remove-SqlDscRSSslCertificateBinding').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [-Application] <string> [-CertificateHash] <string> [[-IPAddress] <string>] [[-Port] <int>] [[-Lcid] <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscRSSslCertificateBinding'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [-Application] <string> [-CertificateHash] <string> [[-IPAddress] <string>] [[-Port] <int>] [[-Lcid] <int>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Remove-SqlDscRSSslCertificateBinding').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Remove-SqlDscRSSslCertificateBinding'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscRSSslCertificateBinding').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Remove-SqlDscRSSslCertificateBinding'
+                MockParameterName  = 'Application'
+                MockExpectedValues = @('ReportServerWebService', 'ReportServerWebApp', 'ReportManager')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Remove-SqlDscRSSslCertificateBinding').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimInstance')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -84,11 +193,12 @@ Describe 'Remove-SqlDscRSSslCertificateBinding' {
         It 'Should use custom IP address and port' {
             $null = & ({ $mockCimInstance | Remove-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -IPAddress '192.168.1.1' -Port 8443 -Lcid 1031 -Confirm:$false })
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Arguments.IPAddress -eq '192.168.1.1' -and
                 $Arguments.Port -eq 8443 -and
                 $Arguments.Lcid -eq 1031
-            } -Times 1
+            }
+            Should-NotInvoke -CommandName Get-OperatingSystem
         }
     }
 
@@ -137,7 +247,8 @@ Describe 'Remove-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Remove-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSSCB0001,Remove-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Remove-SqlDscRSSslCertificateBinding -CertificateHash 'AABBCCDD' -Application 'ReportServerWebService' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'RSRSSCB0001,Remove-SqlDscRSSslCertificateBinding'
         }
     }
 

@@ -10,97 +10,151 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
 
         It 'Should propagate the lookup error' {
             $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
         }
     }
 
     Context 'When the Logins collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Logins | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Sales')
+            $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockFirstServer, 'Sales')
+            $mockHealthyLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockHealthyServer, 'Sales')
+            $mockServer.Logins['Sales'] = $mockCachedLogin
+            $mockFirstServer.Logins['Sales'] = $mockFirstLogin
+            $mockHealthyServer.Logins['Sales'] = $mockHealthyLogin
+
+            Add-Member -InputObject $mockServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
+
+            Add-Member -InputObject $mockFirstServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            Add-Member -InputObject $mockHealthyServer.Logins -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstLogin
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockHealthyLogin
         }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstLogin
+        }
+
+        It 'Should return the cached login on an ordinary read' {
+            $result = Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales'
+
+            $result | Should-BeSame $mockCachedLogin
+        }
+    }
+
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Get-SqlDscLogin').ParameterSets.Count | Should-Be 1
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = '__AllParameterSets'
+            MockCommandName        = 'Get-SqlDscLogin'
+            MockParameterSetName   = '__AllParameterSets'
             MockExpectedParameters = '[-ServerObject] <Server> [[-Name] <string>] [-Refresh] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscLogin').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have the correct parameter metadata for ServerObject, Name, and Refresh' {
-        $cmd = Get-Command -Name 'Get-SqlDscLogin'
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SqlDscLogin'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-        # Test ServerObject parameter
-        $cmd.Parameters['ServerObject'].ParameterType.FullName | Should-Be 'Microsoft.SqlServer.Management.Smo.Server'
-        $cmd.Parameters['ServerObject'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        $cmd.Parameters['ServerObject'].Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
 
-        # Test Name parameter
-        $cmd.Parameters['Name'].ParameterType.FullName | Should-Be 'System.String'
-        $cmd.Parameters['Name'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-
-        # Test Refresh parameter
-        $cmd.Parameters['Refresh'].ParameterType.FullName | Should-Be 'System.Management.Automation.SwitchParameter'
-        $cmd.Parameters['Refresh'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
     }
 
-    Context 'When no login exists' {
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscLogin').OutputType.Name)
+        $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Login[]')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+    }
+
+    It 'Should use the SMO Server type for ServerObject' {
+        $mockServerParameter = (Get-Command -Name 'Get-SqlDscLogin').Parameters['ServerObject']
+
+        $mockServerParameter.ParameterType.FullName | Should-Be 'Microsoft.SqlServer.Management.Smo.Server'
+    }
+
+    Context 'When the named login is missing' {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server' |
-                Add-Member -MemberType 'ScriptProperty' -Name 'Logins' -Value {
-                    return @{}
-                } -PassThru -Force
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
 
             $mockDefaultParameters = @{
                 ServerObject = $mockServerObject
-                Name = 'TestLogin'
+                Name         = 'TestLogin'
+            }
+            $mockErrorMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.Login_Get_Missing
             }
         }
 
-        Context 'When specifying to throw on error' {
-            BeforeAll {
-                $mockErrorMessage = InModuleScope -ScriptBlock {
-                    $script:localizedData.Login_Get_Missing
-                }
-            }
+        It 'Should emit zero objects and report the missing login with ErrorAction SilentlyContinue' {
+            $result = @(
+                Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            )
 
-            It 'Should throw the correct error' {
-                $null = { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
-                    Should-Throw -ExceptionMessage ($mockErrorMessage -f 'TestLogin')
-            }
+            $result.Count | Should-Be 0
+            $lookupErrors.Count | Should-Be 1
+            $lookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
+            $lookupErrors[0].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $lookupErrors[0].TargetObject | Should-Be 'TestLogin'
         }
 
-        Context 'When ignoring the error' {
-            It 'Should not throw an exception and return $null' {
-                Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'SilentlyContinue' |
-                    Should-BeFalsy
-            }
+        It 'Should throw the missing login error with ErrorAction Stop' {
+            $caughtError = { Get-SqlDscLogin @mockDefaultParameters -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage ($mockErrorMessage -f 'TestLogin')
+
+            $caughtError.FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
+            $caughtError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $caughtError.TargetObject | Should-Be 'TestLogin'
         }
     }
 
@@ -132,12 +186,23 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
             $result.Name | Should-Be 'TestLogin'
         }
 
-        Context 'When passing parameter ServerObject over the pipeline' {
-            It 'Should return the correct values' {
-                $result = $mockServerObject | Get-SqlDscLogin -Name 'TestLogin'
+        Context 'When the pipeline contains a missing login followed by an existing login' {
+            BeforeAll {
+                $mockEmptyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            }
 
-                $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Login'
-                $result.Name | Should-Be 'TestLogin'
+            It 'Should send only the existing login to the downstream command' {
+                $result = @(
+                    @($mockEmptyServer, $mockServerObject) |
+                        Get-SqlDscLogin -Name 'TestLogin' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors |
+                        ForEach-Object -Process { [PSCustomObject] @{ InputObject = $_ } }
+                )
+
+                $result.Count | Should-Be 1
+                $result[0].InputObject | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Login'
+                $result[0].InputObject.Name | Should-Be 'TestLogin'
+                $lookupErrors.Count | Should-Be 1
+                $lookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
             }
         }
     }

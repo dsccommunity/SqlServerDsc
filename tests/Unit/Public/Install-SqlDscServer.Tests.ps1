@@ -3,45 +3,258 @@
 param ()
 
 Describe 'Install-SqlDscServer' -Tag 'Public' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    It 'Should have exactly four parameter sets' {
+        (Get-Command -Name 'Install-SqlDscServer').ParameterSets.Count | Should-Be 4
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Install-SqlDscServer'
             MockParameterSetName   = 'Install'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <ushort>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint>] [-SqlMaxMemory <uint>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Install-SqlDscServer'
             MockParameterSetName   = 'InstallRole'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -Role <string> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-InstanceName <string>] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-Features <string[]>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <ushort>] [-PBEndPortRange <ushort>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-FarmAccount <string>] [-FarmPassword <securestring>] [-Passphrase <securestring>] [-FarmAdminiPort <ushort>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-AddCurrentUserAsSqlAdmin] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <ushort>] [-SqlTempDbFileSize <ushort>] [-SqlTempDbFileGrowth <ushort>] [-SqlTempDbLogFileSize <ushort>] [-SqlTempDbLogFileGrowth <ushort>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <ushort>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint>] [-SqlMaxMemory <uint>] [-FileStreamLevel <ushort>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Install-SqlDscServer'
             MockParameterSetName   = 'InstallAzureArcAgent'
             # cSpell: disable-next
             MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -AzureSubscriptionId <string> -AzureResourceGroup <string> -AzureRegion <string> -AzureTenantId <string> -AzureServicePrincipal <string> -AzureServicePrincipalSecret <securestring> [-AzureArcProxy <string>] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
         @{
+            MockCommandName        = 'Install-SqlDscServer'
             MockParameterSetName   = 'UsingConfigurationFile'
             # cSpell: disable-next
             MockExpectedParameters = '-ConfigurationFile <string> -MediaPath <string> [-AgtSvcPassword <securestring>] [-ASSvcPassword <securestring>] [-SqlSvcPassword <securestring>] [-ISSvcPassword <securestring>] [-RSSvcPassword <securestring>] [-Timeout <uint>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Install-SqlDscServer').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Install-SqlDscServer'
+            MockParameterSetName   = 'Install'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -InstanceName <string> -Features <string[]> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <uint16>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint32>] [-SqlMaxMemory <uint32>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Install-SqlDscServer'
+            MockParameterSetName   = 'InstallRole'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -Role <string> [-SuppressPrivacyStatementNotice] [-IAcknowledgeEntCalLimits] [-InstanceName <string>] [-Enu] [-UpdateEnabled] [-UpdateSource <string>] [-Features <string[]>] [-InstallSharedDir <string>] [-InstallSharedWowDir <string>] [-InstanceDir <string>] [-InstanceId <string>] [-PBEngSvcAccount <string>] [-PBEngSvcPassword <securestring>] [-PBEngSvcStartupType <string>] [-PBDMSSvcAccount <string>] [-PBDMSSvcPassword <securestring>] [-PBDMSSvcStartupType <string>] [-PBStartPortRange <uint16>] [-PBEndPortRange <uint16>] [-PBScaleOut] [-ProductKey <string>] [-AgtSvcAccount <string>] [-AgtSvcPassword <securestring>] [-AgtSvcStartupType <string>] [-ASBackupDir <string>] [-ASCollation <string>] [-ASConfigDir <string>] [-ASDataDir <string>] [-ASLogDir <string>] [-ASTempDir <string>] [-ASServerMode <string>] [-ASSvcAccount <string>] [-ASSvcPassword <securestring>] [-ASSvcStartupType <string>] [-ASSysAdminAccounts <string[]>] [-ASProviderMSOLAP] [-FarmAccount <string>] [-FarmPassword <securestring>] [-Passphrase <securestring>] [-FarmAdminiPort <uint16>] [-BrowserSvcStartupType <string>] [-EnableRanU] [-InstallSqlDataDir <string>] [-SqlBackupDir <string>] [-SecurityMode <string>] [-SAPwd <securestring>] [-SqlCollation <string>] [-AddCurrentUserAsSqlAdmin] [-SqlSvcAccount <string>] [-SqlSvcPassword <securestring>] [-SqlSvcStartupType <string>] [-SqlSysAdminAccounts <string[]>] [-SqlTempDbDir <string>] [-SqlTempDbLogDir <string>] [-SqlTempDbFileCount <uint16>] [-SqlTempDbFileSize <uint16>] [-SqlTempDbFileGrowth <uint16>] [-SqlTempDbLogFileSize <uint16>] [-SqlTempDbLogFileGrowth <uint16>] [-SqlUserDbDir <string>] [-SqlSvcInstantFileInit] [-SqlUserDbLogDir <string>] [-SqlMaxDop <uint16>] [-UseSqlRecommendedMemoryLimits] [-SqlMinMemory <uint32>] [-SqlMaxMemory <uint32>] [-FileStreamLevel <uint16>] [-FileStreamShareName <string>] [-ISSvcAccount <string>] [-ISSvcPassword <securestring>] [-ISSvcStartupType <string>] [-NpEnabled] [-TcpEnabled] [-RsInstallMode <string>] [-RSSvcAccount <string>] [-RSSvcPassword <securestring>] [-RSSvcStartupType <string>] [-MPYCacheDirectory <string>] [-MRCacheDirectory <string>] [-SqlInstJava] [-SqlJavaDir <string>] [-AzureSubscriptionId <string>] [-AzureResourceGroup <string>] [-AzureRegion <string>] [-AzureTenantId <string>] [-AzureServicePrincipal <string>] [-AzureServicePrincipalSecret <securestring>] [-AzureArcProxy <string>] [-SkipRules <string[]>] [-ProductCoveredBySA] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Install-SqlDscServer'
+            MockParameterSetName   = 'InstallAzureArcAgent'
+            # cSpell: disable-next
+            MockExpectedParameters = '-Install -AcceptLicensingTerms -MediaPath <string> -AzureSubscriptionId <string> -AzureResourceGroup <string> -AzureRegion <string> -AzureTenantId <string> -AzureServicePrincipal <string> -AzureServicePrincipalSecret <securestring> [-AzureArcProxy <string>] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Install-SqlDscServer'
+            MockParameterSetName   = 'UsingConfigurationFile'
+            # cSpell: disable-next
+            MockExpectedParameters = '-ConfigurationFile <string> -MediaPath <string> [-AgtSvcPassword <securestring>] [-ASSvcPassword <securestring>] [-SqlSvcPassword <securestring>] [-ISSvcPassword <securestring>] [-RSSvcPassword <securestring>] [-Timeout <uint32>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Install-SqlDscServer').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'Features'
+            MockExpectedValues = @(
+                'SQL'
+                'SQLEngine'
+                'Replication'
+                'FullText'
+                'DQ'
+                'PolyBase'
+                'PolyBaseCore'
+                'PolyBaseJava'
+                'AdvancedAnalytics'
+                'SQL_INST_MR'
+                'SQL_INST_MPY'
+                'SQL_INST_JAVA'
+                'AS'
+                'RS'
+                'RS_SHP'
+                'RS_SHPWFE'
+                'DQC'
+                'IS'
+                'IS_Master'
+                'IS_Worker'
+                'MDS'
+                'SQL_SHARED_MPY'
+                'SQL_SHARED_MR'
+                'Tools'
+                'BC'
+                'Conn'
+                'DREPLAY_CTLR'
+                'DREPLAY_CLT'
+                'SNAC_SDK'
+                'SDK'
+                'LocalDB'
+                'AZUREEXTENSION'
+            )
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'Role'
+            MockExpectedValues = @('ALLFeatures_WithDefaults', 'SPI_AS_NewFarm', 'SPI_AS_ExistingFarm')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'PBEngSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'PBDMSSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'AgtSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'ASServerMode'
+            MockExpectedValues = @('Multidimensional', 'PowerPivot', 'Tabular')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'ASSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'BrowserSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'SecurityMode'
+            MockExpectedValues = @('SQL')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'SqlSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'ISSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'RsInstallMode'
+            MockExpectedValues = @('SharePointFilesOnlyMode', 'DefaultNativeMode', 'FilesOnlyMode')
+        }
+        @{
+            MockCommandName    = 'Install-SqlDscServer'
+            MockParameterName  = 'RSSvcStartupType'
+            MockExpectedValues = @('Automatic', 'Disabled', 'Manual')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'FarmAdminiPort'
+            MockMinimum       = 0
+            MockMaximum       = 65536
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlTempDbFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlTempDbFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlTempDbLogFileSize'
+            MockMinimum       = 4
+            MockMaximum       = 262144
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlTempDbLogFileGrowth'
+            MockMinimum       = 0
+            MockMaximum       = 1024
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlMaxDop'
+            MockMinimum       = 0
+            MockMaximum       = 32767
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlMinMemory'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'SqlMaxMemory'
+            MockMinimum       = 0
+            MockMaximum       = 2147483647
+        }
+        @{
+            MockCommandName   = 'Install-SqlDscServer'
+            MockParameterName = 'FileStreamLevel'
+            MockMinimum       = 0
+            MockMaximum       = 3
+        }
+    ) {
+        $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+        $mockValidateRange.MinRange | Should-Be $MockMinimum
+        $mockValidateRange.MaxRange | Should-Be $MockMaximum
     }
 
     Context 'When setup action is ''Install''' {
@@ -70,19 +283,6 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                     Features             = 'SqlEngine', 'AZUREEXTENSION' # cspell: disable-line
                     SqlSysAdminAccounts  = 'DOMAIN\User', 'COMPANY\SQL Administrators'
                     ErrorAction          = 'Stop'
-                }
-            }
-
-            Context 'When setup cannot start' {
-                BeforeAll {
-                    Mock -CommandName Start-SqlSetupProcess -MockWith {
-                        throw 'Setup failed to start'
-                    } -RemoveParameterValidation 'FilePath'
-                }
-
-                It 'Should propagate the launch failure' {
-                    $null = { Install-SqlDscServer -Force @mockDefaultParameters } |
-                        Should-Throw -ExceptionMessage 'Setup failed to start'
                 }
             }
 
@@ -593,6 +793,202 @@ Describe 'Install-SqlDscServer' -Tag 'Public' {
                     # Return $true if none of the above throw.
                     $true
                 } -Scope It -Times 1
+            }
+        }
+    }
+
+    Context 'When installing with setup validation enabled' {
+        BeforeAll {
+            $mediaPath = Join-Path -Path $TestDrive -ChildPath 'SqlMedia'
+            $null = New-Item -Path $mediaPath -ItemType Directory
+            $null = New-Item -Path $mediaPath -Name 'setup.exe' -ItemType File
+
+            $invalidMediaPath = Join-Path -Path $TestDrive -ChildPath 'InvalidMedia'
+            $null = New-Item -Path $invalidMediaPath -ItemType Directory
+            $null = New-Item -Path $invalidMediaPath -Name 'setup.exe' -ItemType Directory
+
+            $defaultSetupParameters = @{
+                Install              = $true
+                AcceptLicensingTerms = $true
+                MediaPath            = $mediaPath
+                InstanceName         = 'INSTANCE'
+                Features             = @('SqlEngine')
+                SqlSysAdminAccounts  = @('DOMAIN\User')
+                Force                = $true
+            }
+
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Start-SqlSetupProcess -MockWith { return 0 }
+        }
+
+        BeforeDiscovery {
+            $validationFailures = @(
+                @{
+                    Failure = 'conflicting memory options'
+                    ErrorId = 'Parameters'
+                    Options = @{ UseSqlRecommendedMemoryLimits = $true; SqlMinMemory = 100 }
+                }
+                @{
+                    Failure = 'a missing required administrator account for Analysis Services'
+                    ErrorId = 'ARCP0001'
+                    Options = @{ Features = @('SqlEngine', 'AS') }
+                }
+                @{
+                    Failure = 'a feature unsupported by the media version before parameter validation'
+                    ErrorId = 'AF0001'
+                    Options = @{
+                        Features                      = @('SqlEngine', 'RS')
+                        UseSqlRecommendedMemoryLimits = $true
+                        SqlMinMemory                  = 100
+                    }
+                }
+                @{
+                    Failure = 'denied elevation'
+                    ErrorId = 'UserNotElevated'
+                    Options = @{}
+                }
+                @{
+                    Failure = 'missing setup media'
+                    ErrorId = 'ParameterArgumentValidationError'
+                    Options = @{}
+                }
+                @{
+                    Failure = 'a media version read failure'
+                    ErrorId = 'GFV0001'
+                    Options = @{}
+                }
+            )
+        }
+
+        Context 'When validation detects <Failure>' -ForEach $validationFailures {
+            BeforeAll {
+                $setupParameters = $defaultSetupParameters.Clone()
+
+                foreach ($option in $Options.Keys)
+                {
+                    $setupParameters[$option] = $Options[$option]
+                }
+
+                if ($ErrorId -ne 'GFV0001')
+                {
+                    Mock -CommandName Get-FileVersion -MockWith {
+                        return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                    }
+                }
+
+                switch ($ErrorId)
+                {
+                    'UserNotElevated'
+                    {
+                        Mock -CommandName Assert-ElevatedUser -MockWith {
+                            throw [System.Management.Automation.ErrorRecord]::new(
+                                [System.InvalidOperationException]::new('Elevation is required.'),
+                                'UserNotElevated',
+                                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                                'Command parameters'
+                            )
+                        }
+                    }
+                    'ParameterArgumentValidationError'
+                    {
+                        $setupParameters.MediaPath = Join-Path -Path $TestDrive -ChildPath 'MissingMedia'
+                    }
+                    'GFV0001'
+                    {
+                        $setupParameters.MediaPath = $invalidMediaPath
+                    }
+                }
+            }
+
+            It 'Should report the original error with ErrorAction Stop' {
+                $mockSetupOutput = [System.Collections.Generic.List[object]]::new()
+
+                $mockError = {
+                    Install-SqlDscServer @setupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockSetupOutput.Add($_) }
+                } | Should-Throw
+
+                $mockError.FullyQualifiedErrorId.Split(',')[0] | Should-Be $ErrorId
+                $mockSetupOutput.Count | Should-Be 0
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
+            }
+        }
+
+        Context 'When setup cannot start' {
+            BeforeAll {
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                }
+                Mock -CommandName Start-SqlSetupProcess -MockWith {
+                    & {
+                        [CmdletBinding()]
+                        param ()
+
+                        $launchError = [System.Management.Automation.ErrorRecord]::new(
+                            [System.IO.IOException]::new('Setup failed to start.'),
+                            'SetupLaunchFailed',
+                            [System.Management.Automation.ErrorCategory]::OpenError,
+                            $null
+                        )
+
+                        $PSCmdlet.ThrowTerminatingError($launchError)
+                    }
+                }
+            }
+
+            It 'Should report the launch error with ErrorAction Stop' {
+                $mockSetupOutput = [System.Collections.Generic.List[object]]::new()
+
+                $mockError = {
+                    Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockSetupOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.IO.IOException])
+
+                $mockError.FullyQualifiedErrorId | Should-Be 'SetupLaunchFailed,Install-SqlDscServer'
+                $mockError.Exception.Message | Should-Be 'Setup failed to start.'
+                $mockSetupOutput.Count | Should-Be 0
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When setup completes' {
+            BeforeAll {
+                Mock -CommandName Get-FileVersion -MockWith {
+                    return [PSCustomObject] @{ ProductVersion = '16.0.1000.6' }
+                }
+            }
+
+            It 'Should return no output after a successful installation' {
+                $result = @(Install-SqlDscServer @defaultSetupParameters -ErrorAction 'Stop')
+
+                $result.Count | Should-Be 0
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+
+            Context 'When a reboot is required' {
+                BeforeAll {
+                    Mock -CommandName Start-SqlSetupProcess -MockWith { return 3010 }
+                }
+
+                It 'Should warn about the required reboot and return no output' {
+                    $expectedWarning = InModuleScope -ScriptBlock {
+                        '{0} {1}' -f ($script:localizedData.SetupAction_SetupExitMessage -f 3010),
+                            $script:localizedData.SetupAction_SetupSuccessfulRebootRequired
+                    }
+
+                    $warningParameters = @{
+                        ErrorAction     = 'Stop'
+                        WarningAction   = 'SilentlyContinue'
+                        WarningVariable = 'setupWarnings'
+                    }
+
+                    $result = @(Install-SqlDscServer @defaultSetupParameters @warningParameters)
+
+                    $setupWarnings.Count | Should-Be 1
+                    $setupWarnings[0].Message | Should-Be $expectedWarning
+                    $result.Count | Should-Be 0
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                }
             }
         }
     }

@@ -63,25 +63,95 @@ Describe 'Restart-SqlDscRSService' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Restart-SqlDscRSService').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServiceName'
-                ExpectedParameters = '-ServiceName <string> [-WaitTime <ushort>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Restart-SqlDscRSService'
+                MockParameterSetName   = 'ByServiceName'
+                MockExpectedParameters = '-ServiceName <string> [-WaitTime <ushort>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByConfiguration'
-                ExpectedParameters = '-Configuration <Object> [-WaitTime <ushort>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Restart-SqlDscRSService'
+                MockParameterSetName   = 'ByConfiguration'
+                MockExpectedParameters = '-Configuration <Object> [-WaitTime <ushort>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Restart-SqlDscRSService').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+            @{
+                MockCommandName        = 'Restart-SqlDscRSService'
+                MockParameterSetName   = 'ByServiceName'
+                MockExpectedParameters = '-ServiceName <string> [-WaitTime <uint16>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Restart-SqlDscRSService'
+                MockParameterSetName   = 'ByConfiguration'
+                MockExpectedParameters = '-Configuration <Object> [-WaitTime <uint16>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should use ByServiceName as the default parameter set' {
+            (Get-Command -Name 'Restart-SqlDscRSService').DefaultParameterSet | Should-Be 'ByServiceName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Restart-SqlDscRSService'
+                MockParameterSetName           = 'ByServiceName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Restart-SqlDscRSService'
+                MockParameterSetName           = 'ByConfiguration'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Restart-SqlDscRSService').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Restart-SqlDscRSService').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
         }
     }
 
@@ -259,6 +329,131 @@ Describe 'Restart-SqlDscRSService' {
 
             # Main service restart + dependent service restart
             Should-Invoke -CommandName Start-Service -Exactly -Times 2
+        }
+    }
+
+    BeforeDiscovery {
+        $restartFailures = @(
+            @{
+                FailedOperation = 'Stop-Service'
+                ExpectedFailedOperations = 'Stop SQLServerReportingServices'
+            }
+            @{
+                FailedOperation = 'Start-Service'
+                ExpectedFailedOperations = 'Stop SQLServerReportingServices, Wait 30, Start SQLServerReportingServices'
+            }
+        )
+    }
+
+    Context 'When <FailedOperation> fails for the main service' -ForEach $restartFailures {
+        BeforeAll {
+            $mockFirstConfiguration = [PSCustomObject] @{ ServiceName = 'FirstService' }
+            $mockFailedConfiguration = [PSCustomObject] @{ ServiceName = 'SQLServerReportingServices' }
+            $mockHealthyConfiguration = [PSCustomObject] @{ ServiceName = 'PowerBIReportServer' }
+            $mockConfigurations = @($mockFirstConfiguration, $mockFailedConfiguration, $mockHealthyConfiguration)
+            $mockRestartException = [System.InvalidOperationException]::new('Service operation failed')
+            $mockRestartParameters = @{
+                Force    = $true
+                PassThru = $true
+                WaitTime = 30
+            }
+
+            Mock -CommandName Get-Service -MockWith {
+                return [PSCustomObject] @{
+                    Name              = $Name
+                    DisplayName       = $Name
+                    Status            = 'Running'
+                    DependentServices = @(
+                        [PSCustomObject] @{
+                            Name        = "$Name-RunningDependent"
+                            DisplayName = 'Running dependent service'
+                            Status      = 'Running'
+                        }
+                        [PSCustomObject] @{
+                            Name        = "$Name-StoppedDependent"
+                            DisplayName = 'Stopped dependent service'
+                            Status      = 'Stopped'
+                        }
+                    )
+                }
+            }
+
+            Mock -CommandName Stop-Service -MockWith {
+                $mockOperations.Add("Stop $($InputObject.Name)")
+
+                if ($FailedOperation -eq 'Stop-Service' -and $InputObject.Name -eq $mockFailedConfiguration.ServiceName)
+                {
+                    # The mock body must honor the service command's common parameter.
+                    $errorAction = 'Continue'
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $errorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error -Exception $mockRestartException -ErrorId 'ServiceCommandFailed' -ErrorAction $errorAction
+
+                    return
+                }
+
+                $InputObject.DependentServices[0].Status = 'Stopped'
+            }
+
+            Mock -CommandName Start-Sleep -MockWith {
+                $mockOperations.Add("Wait $Seconds")
+            }
+
+            Mock -CommandName Start-Service -MockWith {
+                $mockOperations.Add("Start $($InputObject.Name)")
+
+                if ($FailedOperation -eq 'Start-Service' -and $InputObject.Name -eq $mockFailedConfiguration.ServiceName)
+                {
+                    $errorAction = 'Continue'
+
+                    if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                    {
+                        $errorAction = $PesterBoundParameters.ErrorAction
+                    }
+
+                    Write-Error -Exception $mockRestartException -ErrorId 'ServiceCommandFailed' -ErrorAction $errorAction
+                }
+            }
+        }
+
+        BeforeEach {
+            $mockOperations = [System.Collections.Generic.List[string]]::new()
+        }
+
+        It 'Should restart the first and third services with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Restart-SqlDscRSService @mockRestartParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-Be $mockRestartException
+            $mockResult[1].FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $mockResult[2] | Should-BeSame $mockHealthyConfiguration
+            $mockExpectedOperations = 'Stop FirstService, Wait 30, Start FirstService, Start FirstService-RunningDependent, ' +
+                $ExpectedFailedOperations +
+                ', Stop PowerBIReportServer, Wait 30, Start PowerBIReportServer, Start PowerBIReportServer-RunningDependent'
+            $mockOperations -join ', ' | Should-Be $mockExpectedOperations
+        }
+
+        It 'Should skip the third service with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockConfigurations | Restart-SqlDscRSService @mockRestartParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.Exception | Should-Be $mockRestartException
+            $mockError.FullyQualifiedErrorId | Should-MatchString '^ServiceCommandFailed(,|$)'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstConfiguration
+            $mockExpectedOperations = 'Stop FirstService, Wait 30, Start FirstService, Start FirstService-RunningDependent, ' +
+                $ExpectedFailedOperations
+            $mockOperations -join ', ' | Should-Be $mockExpectedOperations
         }
     }
 

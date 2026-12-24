@@ -28,15 +28,71 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
 
     Context 'When the Databases collection cannot refresh' {
         BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -ParameterFilter { $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Backup' } -MockWith {
+                return $mockBackup
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Backup-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+
+            $mockCachedObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockNextObject = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+            $mockServer.Databases.Add($mockCachedObject)
+            $mockFirstServer.Databases.Add($mockFirstObject)
+            $mockNextServer.Databases.Add($mockNextObject)
+
+            $mockBackup = [Microsoft.SqlServer.Management.Smo.Backup]::new()
+            $mockBackupServers = [System.Collections.Generic.List[object]]::new()
+            Add-Member -InputObject $mockBackup -MemberType ScriptMethod -Name SqlBackup -Force -Value {
+                param ($mockTargetServer)
+
+                $mockBackupServers.Add($mockTargetServer)
+            }
+
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @(
+                $mockServers |
+                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextObject
+            $mockBackupServers.Count | Should-Be 2
+            $mockBackupServers[0] | Should-BeSame $mockFirstServer
+            $mockBackupServers[1] | Should-BeSame $mockNextServer
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers |
+                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstObject
+            $mockBackupServers.Count | Should-Be 1
+            $mockBackupServers[0] | Should-BeSame $mockFirstServer
         }
     }
 
@@ -278,51 +334,102 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set ServerObject' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Backup-SqlDscDatabase').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters       = '-ServerObject <Server> -Name <string> -BackupFile <string> [-BackupType <string>] [-CopyOnly] [-Compress] [-Checksum] [-Description <string>] [-RetainDays <int>] [-Initialize] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Backup-SqlDscDatabase'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -BackupFile <string> [-BackupType <string>] [-CopyOnly] [-Compress] [-Checksum] [-Description <string>] [-RetainDays <int>] [-Initialize] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Backup-SqlDscDatabase'
+                MockParameterSetName   = 'DatabaseObject'
+                MockExpectedParameters = '-DatabaseObject <Database> -BackupFile <string> [-BackupType <string>] [-CopyOnly] [-Compress] [-Checksum] [-Description <string>] [-RetainDays <int>] [-Initialize] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Backup-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set DatabaseObject' -ForEach @(
+        It 'Should use ServerObject as the default parameter set' {
+            (Get-Command -Name 'Backup-SqlDscDatabase').DefaultParameterSet | Should-Be 'ServerObject'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'DatabaseObject'
-                ExpectedParameters       = '-DatabaseObject <Database> -BackupFile <string> [-BackupType <string>] [-CopyOnly] [-Compress] [-Checksum] [-Description <string>] [-RetainDays <int>] [-Initialize] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName                = 'Backup-SqlDscDatabase'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Backup-SqlDscDatabase'
+                MockParameterSetName           = 'DatabaseObject'
+                MockExpectedPipelineParameters = @('DatabaseObject')
             }
         ) {
-            $result = (Get-Command -Name 'Backup-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have default parameter set as ServerObject' {
-            $result = Get-Command -Name 'Backup-SqlDscDatabase'
-            $result.DefaultParameterSet | Should-Be 'ServerObject'
+        It 'Should have ConfirmImpact set to Low' {
+            $mockCmdletBinding = (Get-Command -Name 'Backup-SqlDscDatabase').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Low'
         }
 
-        It 'Should have BackupType parameter with valid values' {
-            $result = (Get-Command -Name 'Backup-SqlDscDatabase').Parameters['BackupType']
-            $result.Attributes.ValidValues | Should-ContainCollection 'Full'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Differential'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Log'
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Backup-SqlDscDatabase'
+                MockParameterName  = 'BackupType'
+                MockExpectedValues = @('Full', 'Differential', 'Log')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+        }
+
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Backup-SqlDscDatabase'
+                MockParameterName = 'RetainDays'
+                MockMinimum       = 0
+                MockMaximum       = 99999
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Backup-SqlDscDatabase').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

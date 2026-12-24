@@ -3,77 +3,89 @@ param ()
 
 Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
     Context 'When testing parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly four parameter sets' {
+            (Get-Command -Name 'Test-SqlDscServerPermission').ParameterSets.Count | Should-Be 4
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'LoginGrant'
-                ExpectedParameters = '-Login <Login> -Grant -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscServerPermission'
+                MockParameterSetName   = 'LoginGrant'
+                MockExpectedParameters = '-Login <Login> -Grant -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'LoginDeny'
-                ExpectedParameters = '-Login <Login> -Deny -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscServerPermission'
+                MockParameterSetName   = 'LoginDeny'
+                MockExpectedParameters = '-Login <Login> -Deny -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ServerRoleGrant'
-                ExpectedParameters = '-ServerRole <ServerRole> -Grant -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscServerPermission'
+                MockParameterSetName   = 'ServerRoleGrant'
+                MockExpectedParameters = '-ServerRole <ServerRole> -Grant -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ServerRoleDeny'
-                ExpectedParameters = '-ServerRole <ServerRole> -Deny -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscServerPermission'
+                MockParameterSetName   = 'ServerRoleDeny'
+                MockExpectedParameters = '-ServerRole <ServerRole> -Deny -Permission <SqlServerPermission[]> [-WithGrant] [-ExactMatch] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Test-SqlDscServerPermission').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Test-SqlDscServerPermission'
+                MockParameterSetName           = 'LoginGrant'
+                MockExpectedPipelineParameters = @('Login')
+            }
+            @{
+                MockCommandName                = 'Test-SqlDscServerPermission'
+                MockParameterSetName           = 'LoginDeny'
+                MockExpectedPipelineParameters = @('Login')
+            }
+            @{
+                MockCommandName                = 'Test-SqlDscServerPermission'
+                MockParameterSetName           = 'ServerRoleGrant'
+                MockExpectedPipelineParameters = @('ServerRole')
+            }
+            @{
+                MockCommandName                = 'Test-SqlDscServerPermission'
+                MockParameterSetName           = 'ServerRoleDeny'
+                MockExpectedPipelineParameters = @('ServerRole')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscServerPermission').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
         }
     }
 
     Context 'When testing parameter properties' {
-        It 'Should have Login as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Login']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have ServerRole as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['ServerRole']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have Grant as a mandatory parameter in Grant parameter sets' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Grant']
-            $grantParameterSetAttributes = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'ParameterAttribute' -and ($_.ParameterSetName -eq 'LoginGrant' -or $_.ParameterSetName -eq 'ServerRoleGrant') }
-            $grantParameterSetAttributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have Deny as a mandatory parameter in Deny parameter sets' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Deny']
-            $denyParameterSetAttributes = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'ParameterAttribute' -and ($_.ParameterSetName -eq 'LoginDeny' -or $_.ParameterSetName -eq 'ServerRoleDeny') }
-            $denyParameterSetAttributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have Permission as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Permission']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
         It 'Should have Permission parameter allow empty collections' {
             $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['Permission']
             $allowEmptyCollectionAttribute = $parameterInfo.Attributes | Where-Object { $_.GetType().Name -eq 'AllowEmptyCollectionAttribute' }
             $allowEmptyCollectionAttribute | Should-BeTruthy
-        }
-
-        It 'Should have WithGrant as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['WithGrant']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
-
-        It 'Should have ExactMatch as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscServerPermission').Parameters['ExactMatch']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
         }
     }
 
@@ -228,54 +240,139 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
         }
     }
 
-    Context 'When the server permission lookup fails' {
+    BeforeDiscovery {
+        $mockPermissionFailures = @(
+            @{ FailureStage = 'Lookup'; ExpectedConversionCalls = 0 }
+            @{ FailureStage = 'Enumeration'; ExpectedConversionCalls = 0 }
+            @{ FailureStage = 'Conversion'; ExpectedConversionCalls = 1 }
+        )
+    }
+
+    Context 'When a server permission check fails during <FailureStage>' -ForEach $mockPermissionFailures {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject.InstanceName = 'MockInstance'
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFailedLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerObject, $FailureStage)
+            $mockNextLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerObject, 'NextLogin')
+            $mockLogins = @($mockFailedLogin, $mockNextLogin)
 
-            $mockLogin = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Login' -ArgumentList $mockServerObject, 'TestUser'
+            $mockFailure = [Microsoft.SqlServer.Management.Smo.FailedOperationException]::new("$FailureStage failed")
+            $mockServerObject.MockEnumServerPermissionsExceptions['Enumeration'] = $mockFailure
+            $mockServerObject.MockEnumServerPermissionsResults['Conversion'] = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]] @(
+                [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo]::new()
+            )
 
-            Mock -CommandName Get-SqlDscServerPermission -MockWith {
-                throw 'Mock error'
+            Mock -CommandName Test-SqlDscIsLogin -ParameterFilter { $Name -eq 'Lookup' } -MockWith {
+                throw $mockFailure
             }
+
+            Mock -CommandName Test-SqlDscIsLogin -MockWith { return $true }
+
+            Mock -CommandName ConvertTo-SqlDscServerPermission -MockWith {
+                throw $mockFailure
+            }
+
+            Mock -CommandName ConvertTo-Json
         }
 
-        It 'Should report the lookup error and return false' {
-            $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql -ErrorAction 'SilentlyContinue' -ErrorVariable permissionErrors
+        It 'Should record the original error and compare the next login with ErrorAction SilentlyContinue' {
+            $parameters = @{
+                Grant         = $true
+                Permission    = @()
+                ErrorAction   = 'SilentlyContinue'
+                ErrorVariable = 'permissionErrors'
+            }
 
-            $result | Should-BeFalse
-            $permissionErrors[-1].Exception.Message | Should-Be 'Mock error'
+            $result = @($mockLogins | Test-SqlDscServerPermission @parameters)
+
+            $permissionError = $permissionErrors[-1]
+            ($permissionError.FullyQualifiedErrorId -split ',')[-1] | Should-Be 'Test-SqlDscServerPermission'
+            $permissionError.Exception.GetBaseException() | Should-BeSame $mockFailure
+            $result.Count | Should-Be 2
+            $result[0] | Should-BeFalse
+            $result[1] | Should-BeTrue
+            Should-Invoke -CommandName Test-SqlDscIsLogin -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'NextLogin'
+            }
+
+            if ($ExpectedConversionCalls)
+            {
+                Should-Invoke -CommandName ConvertTo-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName ConvertTo-SqlDscServerPermission
+            }
+
+            Should-NotInvoke -CommandName ConvertTo-Json
         }
 
-        It 'Should throw the lookup error with ErrorAction Stop' {
-            $null = { Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission ConnectSql -ErrorAction 'Stop' } |
-                Should-Throw -ExceptionMessage 'Mock error'
+        It 'Should report the original error before producing output or comparing the next login' {
+            $mockPermissionOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockLogins | Test-SqlDscServerPermission -Grant -Permission @() -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockPermissionOutput.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockFailure
+            $mockPermissionOutput.Count | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsLogin -ParameterFilter { $Name -eq 'NextLogin' }
+
+            if ($ExpectedConversionCalls)
+            {
+                Should-Invoke -CommandName ConvertTo-SqlDscServerPermission -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName ConvertTo-SqlDscServerPermission
+            }
+
+            Should-NotInvoke -CommandName ConvertTo-Json
         }
     }
 
     Context 'When testing with empty permission collection' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject.InstanceName = 'MockInstance'
+        BeforeDiscovery {
+            $mockPrincipalTypes = @(
+                @{ PrincipalParameter = 'Login' }
+                @{ PrincipalParameter = 'ServerRole' }
+            )
+        }
 
-            $mockLogin = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Login' -ArgumentList $mockServerObject, 'TestUser'
+        BeforeAll {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerObject, 'TestUser')
+            $mockServerRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServerObject, 'TestRole')
+
+            $mockServerObject.Logins[$mockLogin.Name] = $mockLogin
+            $mockServerObject.Roles[$mockServerRole.Name] = $mockServerRole
+            $mockPrincipals = @{
+                Login      = $mockLogin
+                ServerRole = $mockServerRole
+            }
         }
 
         Context 'When no permissions exist' {
-            BeforeAll {
-                Mock -CommandName Get-SqlDscServerPermission -MockWith {
-                    return $null
+            It 'Should match an empty desired set for <PrincipalParameter>' -ForEach $mockPrincipalTypes {
+                $parameters = @{
+                    $PrincipalParameter = $mockPrincipals[$PrincipalParameter]
                 }
+
+                $result = @(Test-SqlDscServerPermission @parameters -Grant -Permission @() -ErrorAction 'Stop')
+
+                $result.Count | Should-Be 1
+                $result[0] | Should-BeTrue
             }
 
-            It 'Should return true when no permissions exist and empty collection is desired' {
-                InModuleScope -Parameters @{
-                    mockLogin = $mockLogin
-                } -ScriptBlock {
-                    $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
-
-                    $result | Should-BeTrue
+            It 'Should reject a nonempty desired set for <PrincipalParameter>' -ForEach $mockPrincipalTypes {
+                $parameters = @{
+                    $PrincipalParameter = $mockPrincipals[$PrincipalParameter]
                 }
+
+                $result = @(Test-SqlDscServerPermission @parameters -Grant -Permission ConnectSql -ErrorAction 'Stop')
+
+                $result.Count | Should-Be 1
+                $result[0] | Should-BeFalse
             }
         }
 
@@ -307,51 +404,15 @@ Describe 'Test-SqlDscServerPermission' -Tag 'Public' {
                 }
             }
 
-            It 'Should return false when permissions exist but empty collection is desired' {
-                InModuleScope -Parameters @{
-                    mockLogin = $mockLogin
-                } -ScriptBlock {
-                    $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
-
-                    $result | Should-BeFalse
-                }
-            }
-        }
-
-        Context 'When no permissions exist and empty collection is desired' {
-            BeforeAll {
-                Mock -CommandName Get-SqlDscServerPermission -MockWith {
-                    # Mock empty ServerPermissionInfo (no permissions)
-                    $mockPermissionInfo = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]] @()
-                    return $mockPermissionInfo
+            It 'Should reject an empty desired set for <PrincipalParameter>' -ForEach $mockPrincipalTypes {
+                $parameters = @{
+                    $PrincipalParameter = $mockPrincipals[$PrincipalParameter]
                 }
 
-                Mock -CommandName ConvertTo-SqlDscServerPermission -MockWith {
-                    return @(
-                        [PSCustomObject] @{
-                            State = 'Grant'
-                            Permission = @()
-                        }
-                        [PSCustomObject] @{
-                            State = 'Deny'
-                            Permission = @()
-                        }
-                        [PSCustomObject] @{
-                            State = 'GrantWithGrant'
-                            Permission = @()
-                        }
-                    )
-                }
-            }
+                $result = @(Test-SqlDscServerPermission @parameters -Grant -Permission @() -ErrorAction 'Stop')
 
-            It 'Should return true when no permissions are set and empty collection is desired' {
-                InModuleScope -Parameters @{
-                    mockLogin = $mockLogin
-                } -ScriptBlock {
-                    $result = Test-SqlDscServerPermission -Login $mockLogin -Grant -Permission @()
-
-                    $result | Should-BeTrue
-                }
+                $result.Count | Should-Be 1
+                $result[0] | Should-BeFalse
             }
         }
     }

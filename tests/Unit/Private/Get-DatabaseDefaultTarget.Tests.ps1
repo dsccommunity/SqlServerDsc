@@ -13,6 +13,61 @@ Describe 'Get-DatabaseDefaultTarget' -Tag 'Private' {
         $mockDatabase.FullTextCatalogs.StoredDefault = 'Documents'
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-DatabaseDefaultTarget').ParameterSets.Count | Should-Be 2
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-DatabaseDefaultTarget'
+                MockParameterName  = 'FileGroupType'
+                MockExpectedValues = @('RowsFileGroup', 'FileStreamDataFileGroup')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types for parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName         = 'Get-DatabaseDefaultTarget'
+                MockParameterSetName    = 'FileGroup'
+                MockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.FileGroup')
+            }
+            @{
+                MockCommandName         = 'Get-DatabaseDefaultTarget'
+                MockParameterSetName    = 'FullTextCatalog'
+                MockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.FullTextCatalog')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @(
+                    (Get-Command -Name $MockCommandName).ScriptBlock.Attributes |
+                        Where-Object -FilterScript {
+                            $_ -is [System.Management.Automation.OutputTypeAttribute] -and
+                            $_.ParameterSetName -contains $MockParameterSetName
+                        } |
+                        ForEach-Object -Process { $_.Type.Name }
+                )
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $MockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When reading a cached filegroup' {
         It 'Should return the requested filegroup without refreshing either collection' {
             InModuleScope -Parameters @{ Database = $mockDatabase } -ScriptBlock {

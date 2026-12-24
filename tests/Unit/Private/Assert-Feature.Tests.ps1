@@ -2,6 +2,39 @@
 param ()
 
 Describe 'Assert-Feature' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Assert-Feature').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Assert-Feature'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('Feature')
+        }
+    ) {
+        InModuleScope -Parameters $_ -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+    }
+
     Context 'When the supported feature check fails' {
         BeforeAll {
             Mock -CommandName Test-SqlDscIsSupportedFeature -MockWith {
@@ -13,7 +46,7 @@ Describe 'Assert-Feature' -Tag 'Private' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 $null = { Assert-Feature -Feature 'SQLENGINE' -ProductVersion '15' } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

@@ -4,8 +4,8 @@
 
     .DESCRIPTION
         This private function retrieves a SQL Server Agent Operator object using the provided
-        parameters. If the operator is not found, it throws a non-terminating error. Callers
-        can use -ErrorAction to control error behavior.
+        parameters. If the operator is missing, it emits zero objects and reports a
+        non-terminating error. Callers can use -ErrorAction to control error behavior.
 
     .PARAMETER ServerObject
         Specifies the server object on which to retrieve the operator.
@@ -23,12 +23,12 @@
     .OUTPUTS
         `Microsoft.SqlServer.Management.Smo.Agent.Operator`
 
-        Returns the operator object if found, or $null if not found.
+        Returns the operator object if found.
 
     .EXAMPLE
         $operatorObject = Get-AgentOperatorObject -ServerObject $serverObject -Name 'TestOperator'
 
-        Returns the SQL Agent Operator object for 'TestOperator', throws error if not found.
+        Returns the SQL Agent Operator object for 'TestOperator' if it exists.
 
     .EXAMPLE
         $operatorObject = Get-AgentOperatorObject -ServerObject $serverObject -Name 'TestOperator' -Refresh

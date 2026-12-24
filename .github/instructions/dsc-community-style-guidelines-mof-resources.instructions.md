@@ -28,9 +28,11 @@ applyTo: "source/DSCResources/**/*.psm1"
 
 ## When an object or prerequisite is missing
 
-DSC can call `Get-TargetResource` and `Test-TargetResource` before another
-resource creates a prerequisite. Check that the object exists before you
-read its settings.
+Handle missing prerequisites independently of resource execution order.
+Support separate calls to `Get-TargetResource`, `Test-TargetResource`, and
+`Set-TargetResource`. Check that each required object exists before you use
+it, even when the configuration specifies `DependsOn`. Another resource can
+create the object between calls.
 
 - If the lookup confirms absence, return the current state hashtable from
   `Get-TargetResource` without throwing. Use the properties in the schema

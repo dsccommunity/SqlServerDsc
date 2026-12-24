@@ -56,27 +56,67 @@ Describe 'Get-SqlDscBackupFileList' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have mandatory ServerObject parameter' {
-            $result = (Get-Command -Name 'Get-SqlDscBackupFileList').Parameters['ServerObject']
-            $result.Attributes.Mandatory | Should-ContainCollection $true
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscBackupFileList').ParameterSets.Count | Should-Be 1
         }
 
-        It 'Should have mandatory BackupFile parameter' {
-            $result = (Get-Command -Name 'Get-SqlDscBackupFileList').Parameters['BackupFile']
-            $result.Attributes.Mandatory | Should-ContainCollection $true
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Get-SqlDscBackupFileList'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [-BackupFile] <string> [[-FileNumber] <int>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have optional FileNumber parameter' {
-            $result = (Get-Command -Name 'Get-SqlDscBackupFileList').Parameters['FileNumber']
-            $result.Attributes.Mandatory | Should-NotContainCollection $true
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscBackupFileList'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have FileNumber parameter with range validation' {
-            $result = (Get-Command -Name 'Get-SqlDscBackupFileList').Parameters['FileNumber']
-            $rangeAttribute = $result.Attributes | Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
-            $rangeAttribute.MinRange | Should-Be 1
-            $rangeAttribute.MaxRange | Should-Be 2147483647
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Get-SqlDscBackupFileList'
+                MockParameterName = 'FileNumber'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscBackupFileList').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('BackupFileSpec[]') -IgnoreOrder
         }
     }
 }

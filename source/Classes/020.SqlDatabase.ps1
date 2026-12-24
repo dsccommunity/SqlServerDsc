@@ -55,13 +55,20 @@
         - **IsLedger**: Ledger status cannot be changed after database is created.
 
     .PARAMETER Name
-        The name of the database.
+        Specify the name of the database. If the _SQL Server_ instance uses
+        a case-sensitive collation, use the same uppercase and lowercase
+        letters as the existing database name. For example, `Sales` and
+        `sales` identify different databases on a case-sensitive instance.
 
     .PARAMETER Ensure
         Specifies if the database should be present or absent. If set to `Present`
         the database will be added if it does not exist, or updated if the database
         exist. If `Absent` then the database will be removed from the server.
         Defaults to `Present`.
+
+    .PARAMETER Refresh
+        Set to `$true` to refresh the database collection and database before
+        checking the current state. By default, the resource uses cached values.
 
     .PARAMETER Collation
         Specifies the default collation for the database.
@@ -330,6 +337,10 @@ class SqlDatabase : SqlResourceBase
     [DscProperty()]
     [Ensure]
     $Ensure = [Ensure]::Present
+
+    [DscProperty()]
+    [Nullable[System.Boolean]]
+    $Refresh
 
     # Basic database properties
     [DscProperty()]
@@ -671,6 +682,7 @@ class SqlDatabase : SqlResourceBase
         # These properties will not be enforced.
         $this.ExcludeDscProperties += @(
             'Name'
+            'Refresh'
         )
     }
 
@@ -748,7 +760,7 @@ class SqlDatabase : SqlResourceBase
         try
         {
             $databaseObject = $serverObject |
-                Get-SqlDscDatabase -Name $properties.Name -ErrorAction 'SilentlyContinue'
+                Get-SqlDscDatabase -Name $properties.Name -Refresh:([System.Boolean] $this.Refresh) -ErrorAction 'SilentlyContinue'
         }
         catch
         {
@@ -991,7 +1003,7 @@ class SqlDatabase : SqlResourceBase
 
             try
             {
-                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -ErrorAction 'SilentlyContinue'
+                $databaseObject = $serverObject | Get-SqlDscDatabase -Name $this.Name -Refresh:([System.Boolean] $this.Refresh) -ErrorAction 'SilentlyContinue'
             }
             catch
             {
@@ -1098,6 +1110,7 @@ class SqlDatabase : SqlResourceBase
                 'Port'
                 'Protocol'
                 'Ensure'
+                'Refresh'
                 'Credential'
 
                 # Remove properties that must be handled after creation.

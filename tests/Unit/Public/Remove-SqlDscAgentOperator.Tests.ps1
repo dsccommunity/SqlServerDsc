@@ -2,55 +2,96 @@
 param ()
 
 Describe 'Remove-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When the named operator is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            foreach ($mockServer in @($mockServerWithoutObject, $mockServerWithObject))
+            {
+                $mockServer.JobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::new()
+                $mockServer.JobServer.Parent = $mockServer
+                $mockServer.JobServer.Operators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
+            }
+
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockServerWithObject.JobServer, 'Sales')
+            $mockServerWithObject.JobServer.Operators.Add($mockObject)
+            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.AgentOperator_NotFound }) -f 'Sales'
+        }
+
+        It 'Should report the error and remove the operator from the second server' {
+            $mockResult = @($mockServers | Remove-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GAOO0001'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockServerWithObject.JobServer.MockOperatorMethodDropCalled | Should-Be 1
+        }
+    }
+
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Remove-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByName'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscAgentOperator'
+                MockParameterSetName   = 'ByName'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByObject'
-                ExpectedParameters = '-OperatorObject <Operator> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscAgentOperator'
+                MockParameterSetName   = 'ByObject'
+                MockExpectedParameters = '-OperatorObject <Operator> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Remove-SqlDscAgentOperator').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['ServerObject']
-            $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should-BeTrue
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject accept pipeline input' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should use ByName as the default parameter set' {
+            (Get-Command -Name 'Remove-SqlDscAgentOperator').DefaultParameterSet | Should-Be 'ByName'
         }
 
-        It 'Should have OperatorObject as a mandatory parameter in ByObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['OperatorObject']
-            $byObjectParameterSet = $parameterInfo.ParameterSets['ByObject']
-            $byObjectParameterSet.IsMandatory | Should-BeTrue
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Remove-SqlDscAgentOperator'
+                MockParameterSetName           = 'ByName'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Remove-SqlDscAgentOperator'
+                MockParameterSetName           = 'ByObject'
+                MockExpectedPipelineParameters = @('OperatorObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have OperatorObject accept pipeline input in ByObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['OperatorObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscAgentOperator').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-        It 'Should have Name as a mandatory parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscAgentOperator').Parameters['Name']
-            $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should-BeTrue
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 

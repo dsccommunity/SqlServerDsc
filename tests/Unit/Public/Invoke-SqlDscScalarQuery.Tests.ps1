@@ -12,49 +12,56 @@ Describe 'Invoke-SqlDscScalarQuery' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Invoke-SqlDscScalarQuery -ServerObject $mockServer -Query 'SELECT 1' -RedactText '1' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
+    }
+
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Invoke-SqlDscScalarQuery').ParameterSets.Count | Should-Be 1
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
+            MockCommandName        = 'Invoke-SqlDscScalarQuery'
             MockParameterSetName   = '__AllParameterSets'
             # cSpell: disable-next
             MockExpectedParameters = '[-ServerObject] <Server> [-Query] <string> [[-StatementTimeout] <int>] [[-RedactText] <string[]>] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Invoke-SqlDscScalarQuery').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have ServerObject as a mandatory parameter' {
-        $parameterInfo = (Get-Command -Name 'Invoke-SqlDscScalarQuery').Parameters['ServerObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Invoke-SqlDscScalarQuery'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
     }
 
-    It 'Should have Query as a mandatory parameter' {
-        $parameterInfo = (Get-Command -Name 'Invoke-SqlDscScalarQuery').Parameters['Query']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Invoke-SqlDscScalarQuery').OutputType.Name)
 
-    It 'Should accept ServerObject from pipeline' {
-        $parameterInfo = (Get-Command -Name 'Invoke-SqlDscScalarQuery').Parameters['ServerObject']
-        $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
     }
 
     Context 'When executing a scalar query' {

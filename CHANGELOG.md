@@ -7,7 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlDatabase_
+  - Set **Refresh** to `$true` to refresh cached database information before
+    checking the current state.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - **Check database names before you apply existing configurations.** If the
+    _SQL Server_ instance uses a case-sensitive collation, match the case of
+    **Name** to the existing database name. A case mismatch can cause the
+    resource to create a second database when **Ensure** is `Present`.
+- `Get-SqlDscRSVersion`
+  - Use **InstanceName** or **InstanceId** to read the report server version
+    from the registry. Use **AllowMissing** if the version is optional.
+  - Use **SetupConfiguration** to pass setup properties. This parameter
+    replaces **Configuration**.
+- `Get-SqlDscRSLogPath`
+  - Use **Configuration** for a report server CIM instance. Use
+    **SetupConfiguration** to reuse **ErrorDumpDirectory** from setup.
+- `Get-SqlDscRSWebPortalApplicationName`
+  - Pass a known **Version** directly or pipe the result of
+    `Get-SqlDscRSVersion` to this command.
 - `Get-SqlDscRSSetupConfiguration`
+  - Use **Property** to return one or more setup properties without reading
+    unrelated settings.
+    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
   - Use **RegistryOnly** to read the installation settings without querying
     the report server WMI provider. The command returns `$null` for
     `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
@@ -85,6 +107,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Set-SqlDscRSServiceAccount`
+  - If the service fails to restart, the command reports that the account
+    changed and returns no configuration, even with **PassThru**.
+    Errors during the account change omit the supplied credentials.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Save-SqlDscSqlServerMediaFile`
+  - When you download an executable, the command saves the extracted ISO
+    only if the download succeeds and extraction produces exactly one ISO.
+    It removes temporary files even on failure.
+    With **SkipExecution**, executable downloads use `media.exe` by default.
+    If you specify **FileName**, the command sets the extension to `.exe`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
@@ -94,8 +128,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     this a non-breaking bug fix.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscServerPermission`
-  - Report unexpected permission lookup errors and return `$false` by
-    default. Use `-ErrorAction Stop` to catch the lookup error.
+  - If the command fails to read or convert permissions, it reports an error
+    and returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
@@ -185,6 +220,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SqlDatabaseRole_ for a user-defined database role, or _SqlRole_ for
     a user-defined server role.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlDatabasePermission_
+  - **Check database and principal names before you apply existing
+    configurations.** If the _SQL Server_ instance uses a case-sensitive
+    collation, match the case of **DatabaseName** to the database name.
+    If the database catalog uses a case-sensitive collation, match the case
+    of **Name** to the user or role name. A case mismatch can cause the
+    resource to report that the database or principal is missing.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - _SqlDatabasePermission_ does not support fixed database roles such as
     `db_datareader`. If **Name** specifies a fixed database role, `Get()`,
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
@@ -198,13 +241,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
-  - Commands now stop dependent work when a prerequisite fails. A failed
-    lookup stops the affected DSC resource from changing an object whose
-    state is unknown. A confirmed missing object can still be created.
+  - If a required step fails, commands skip dependent steps and omit
+    incomplete or outdated results. By default, they continue with the next
+    independent pipeline item. For example, if a login is missing,
+    `Disable-SqlDscLogin` stops when called directly but skips that server
+    in a pipeline. Use `-ErrorAction Stop` to stop the pipeline.
+    Lookups for missing logins, audits, and Agent operators return no objects.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - DSC resources check the current state again before making changes.
+    They skip changes if they cannot read an object's state. They can still
+    create an object if they confirm it is missing.
+    If a SQL Server connection fails, the resource keeps any recommended
+    action from the original error.
     Expected missing audits, databases, and Agent operators no longer cause
     a preference error in _Windows PowerShell 5.1_.
-    _SqlPermission_ uses `SilentlyContinue` for missing logins and server
-    roles so it can check for a role if no login matches.
     _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - `Test-SqlDscRSAccessible` reports unexpected check failures and returns

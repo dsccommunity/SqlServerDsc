@@ -11,7 +11,99 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscManagedComputerInstance -InstanceName 'Named' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    BeforeDiscovery {
+        $lookupCases = @(
+            @{
+                Lookup = 'collection getter'
+                InstanceParameters = @{ InstanceName = 'MSSQLSERVER' }
+                ExpectedFailedLookups = 0
+            }
+            @{ Lookup = 'collection getter for all instances'; InstanceParameters = @{}; ExpectedFailedLookups = 0 }
+            @{
+                Lookup = 'collection indexer'
+                InstanceParameters = @{ InstanceName = 'MSSQLSERVER' }
+                ExpectedFailedLookups = 1
+            }
+        )
+    }
+
+    Context 'When the <Lookup> fails' -ForEach $lookupCases {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer -MockWith { return $mockFailingComputer }
+        }
+
+        BeforeEach {
+            $mockException = [System.InvalidOperationException]::new('Server instance lookup failed.')
+            $mockFailingCollection = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockFailingComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockFailingComputer.ServerInstances = $mockFailingCollection
+
+            if ($ExpectedFailedLookups -eq 1)
+            {
+                $mockFailingCollection.LookupException = $mockException
+            }
+            else
+            {
+                $mockFailingComputer.ServerInstancesException = $mockException
+            }
+
+            $mockHealthyInstance = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance]::CreateTypeInstance()
+            $mockHealthyComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $mockHealthyComputer.ServerInstances = [Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection]::CreateTypeInstance()
+            $mockHealthyComputer.ServerInstances['MSSQLSERVER'] = $mockHealthyInstance
+        }
+
+        It 'Should report the original error once and return the instance for the next computer' {
+            $mockComputers = @($mockFailingComputer, $mockHealthyComputer)
+
+            $mockResult = @($mockComputers | Get-SqlDscManagedComputerInstance @InstanceParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.InnerException | Should-BeSame $mockException
+            $mockResult[1] | Should-Be $mockHealthyInstance
+            $mockFailingCollection.LookupCount | Should-Be $ExpectedFailedLookups
+            $mockHealthyComputer.ServerInstances.LookupCount | Should-Be $InstanceParameters.Count
+        }
+
+        It 'Should preserve the server name lookup exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscManagedComputerInstance -ServerName 'TestServer' @InstanceParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw
+
+            $mockOutput.Count | Should-Be 0
+            $mockError.Exception.InnerException | Should-BeSame $mockException
+            $mockFailingCollection.LookupCount | Should-Be $ExpectedFailedLookups
+            Should-Invoke -CommandName Get-SqlDscManagedComputer -Exactly -Times 1 -Scope It
+        }
+    }
+
+    Context 'When the server instance collection is unavailable' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscManagedComputer
+        }
+
+        It 'Should report the localized collection error' {
+            $mockComputer = [Microsoft.SqlServer.Management.Smo.Wmi.ManagedComputer]::new()
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.Get_SqlDscManagedComputerInstance_InstancesUnavailable
+            }
+
+            $mockResult = @($mockComputer | Get-SqlDscManagedComputerInstance -InstanceName 'MSSQLSERVER' -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSDMCI0001,Get-SqlDscManagedComputerInstance'
+            $mockResult[0].Exception.Message | Should-Be $expectedError
+            $mockResult[0].TargetObject | Should-Be $mockComputer
+            Should-NotInvoke -CommandName Get-SqlDscManagedComputer
         }
     }
 
@@ -100,11 +192,13 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
         }
 
         It 'Should throw terminating error when instance does not exist' {
-            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should-Throw -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
+            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } |
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
         }
 
         It 'Should throw terminating error with correct error record properties when instance does not exist' {
-            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
+            $null = { Get-SqlDscManagedComputerInstance -ServerName 'TestServer' -InstanceName 'NonExistent' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
         }
     }
 
@@ -138,55 +232,76 @@ Describe 'Get-SqlDscManagedComputerInstance' -Tag 'Public' {
             $result | Should-BeTruthy
         }
 
-        It 'Should throw terminating error when instance does not exist using pipeline' {
-            $null = { $mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' } | Should-Throw -ExceptionMessage '*Could not find SQL Server instance*NonExistent*TestServer*'
+        It 'Should report a missing instance error for a managed computer' {
+            $mockResult = @($mockManagedComputerObject | Get-SqlDscManagedComputerInstance -InstanceName 'NonExistent' -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'SqlServerInstanceNotFound,Get-SqlDscManagedComputerInstance'
         }
     }
 
     Context 'When parameter sets are used correctly' {
-        It 'Should have the correct parameters in parameter set ByServerName' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Get-SqlDscManagedComputerInstance').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerName'
-                ExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscManagedComputerInstance'
+                MockParameterSetName   = 'ByServerName'
+                MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscManagedComputerInstance'
+                MockParameterSetName   = 'ByManagedComputerObject'
+                MockExpectedParameters = '-ManagedComputerObject <ManagedComputer> [-InstanceName <string>] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set ByManagedComputerObject' -ForEach @(
+        It 'Should use ByServerName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscManagedComputerInstance').DefaultParameterSet | Should-Be 'ByServerName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByManagedComputerObject'
-                ExpectedParameters = '-ManagedComputerObject <ManagedComputer> [-InstanceName <string>] [<CommonParameters>]'
+                MockCommandName                = 'Get-SqlDscManagedComputerInstance'
+                MockParameterSetName           = 'ByServerName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscManagedComputerInstance'
+                MockParameterSetName           = 'ByManagedComputerObject'
+                MockExpectedPipelineParameters = @('ManagedComputerObject')
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-    Context 'When parameter properties are validated' {
-        It 'Should have ManagedComputerObject as a pipeline parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').Parameters['ManagedComputerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have ManagedComputerObject as a mandatory parameter in ByManagedComputerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscManagedComputerInstance').Parameters['ManagedComputerObject']
-            $parameterSetAttribute = $parameterInfo.Attributes | Where-Object -FilterScript { $_.ParameterSetName -eq 'ByManagedComputerObject' }
-            $parameterSetAttribute.Mandatory | Should-BeTrue
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscManagedComputerInstance').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

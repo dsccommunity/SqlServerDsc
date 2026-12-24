@@ -3,10 +3,9 @@
         Gets the operating system CIM instance.
 
     .DESCRIPTION
-        Gets the operating system CIM instance from Win32_OperatingSystem class.
-        This function is used to retrieve operating system information such as
-        the OS language (OSLanguage) which is needed for Reporting Services
-        URL reservation operations.
+        Gets the CIM instance for the Win32_OperatingSystem class. The result
+        must include the operating system language (OSLanguage) that Reporting
+        Services operations require.
 
     .EXAMPLE
         Get-OperatingSystem
@@ -47,6 +46,13 @@ function Get-OperatingSystem
     {
         $exception = New-Exception -Message $script:localizedData.Get_OperatingSystem_FailedToGet
         $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GOS0001' -ErrorCategory 'ObjectNotFound' -TargetObject 'Win32_OperatingSystem'
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
+    }
+
+    if (-not $operatingSystem.PSObject.Properties['OSLanguage'] -or -not $operatingSystem.OSLanguage)
+    {
+        $exception = New-Exception -Message $script:localizedData.Get_OperatingSystem_MissingLanguage
+        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GOS0002' -ErrorCategory 'InvalidData' -TargetObject $operatingSystem
         $PSCmdlet.ThrowTerminatingError($errorRecord)
     }
 

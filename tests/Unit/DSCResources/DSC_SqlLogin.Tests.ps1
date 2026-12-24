@@ -25,6 +25,158 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlLogin command metadata' {
+    Context 'When checking Get-TargetResource metadata' -Tag 'Get' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' -Tag 'Test' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'LoginType'
+                MockExpectedValues = @(
+                    'WindowsUser'
+                    'WindowsGroup'
+                    'SqlLogin'
+                    'Certificate'
+                    'AsymmetricKey'
+                    'ExternalUser'
+                    'ExternalGroup'
+                )
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' -Tag 'Set' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'LoginType'
+                MockExpectedValues = @(
+                    'WindowsUser'
+                    'WindowsGroup'
+                    'SqlLogin'
+                    'Certificate'
+                    'AsymmetricKey'
+                    'ExternalUser'
+                    'ExternalGroup'
+                )
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Update-SQLServerLogin metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Update-SQLServerLogin').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When checking New-SQLServerLogin metadata' {
+        It 'Should have exactly two parameter sets' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'New-SQLServerLogin').ParameterSets.Count | Should-Be 2
+            }
+        }
+    }
+
+    Context 'When checking Remove-SQLServerLogin metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Remove-SQLServerLogin').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+
+    Context 'When checking Set-SQLServerLoginPassword metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-SQLServerLoginPassword').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+}
+
 Describe 'SqlLogin\Get-TargetResource' -Tag 'Get' {
     BeforeAll {
         InModuleScope -ScriptBlock {
@@ -98,7 +250,7 @@ Describe 'SqlLogin\Get-TargetResource' -Tag 'Get' {
                         $result.Disabled | Should-BeTrue
                         $result.DefaultDatabase | Should-Be 'master'
                         $result.Language | Should-Be 'us_english'
-                        $result.Sid | Should-BeCollection @([byte[]] -split ('B76150A66B38F64FAE9470091789AA66' -replace '..', '0x$& '))
+                        [System.BitConverter]::ToString($result.Sid) | Should-Be 'B7-61-50-A6-6B-38-F6-4F-AE-94-70-09-17-89-AA-66'
 
                         if ($MockLoginType -eq 'SqlLogin')
                         {
@@ -1650,6 +1802,14 @@ Describe 'SqlLogin\Update-SQLServerLogin' {
 }
 
 Describe 'SqlLogin\New-SQLServerLogin' {
+    It 'Should use WindowsLogin as the default parameter set' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'New-SQLServerLogin').DefaultParameterSet | Should-Be 'WindowsLogin'
+        }
+    }
+
     Context 'When the Login is created' {
         BeforeEach {
             InModuleScope -ScriptBlock {

@@ -2,6 +2,73 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockThirdDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockThirdServer, 'Sales')
+
+            foreach ($mockDatabase in @($mockFirstDatabase, $mockThirdDatabase))
+            {
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetDefaultFileGroup -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstDatabase
+                }
+
+                return $mockThirdDatabase
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @(
+                $mockServers |
+                    Set-SqlDscDatabaseDefault -Name 'Sales' -DefaultFileGroup 'Primary' -Force -PassThru -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            $mockResult[2] | Should-BeSame $mockThirdDatabase
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 3 -Scope It
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockThirdDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $null = {
+                $mockServers |
+                    Set-SqlDscDatabaseDefault -Name 'Sales' -DefaultFileGroup 'Primary' -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            Should-Invoke -CommandName Get-SqlDscDatabase -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-SqlDscDatabase -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockThirdDatabase.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When Get-SqlDscDatabase fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -12,51 +79,74 @@ Describe 'Set-SqlDscDatabaseDefault' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabaseDefault -ServerObject $mockServer -Name 'Sales' -DefaultFileGroup 'Primary' -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
     Context 'When command is called' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Set-SqlDscDatabaseDefault').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-Force] [-Refresh] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefault'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-Force] [-Refresh] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'DatabaseObject'
-                ExpectedParameters = '-DatabaseObject <Database> [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseDefault'
+                MockParameterSetName   = 'DatabaseObject'
+                MockExpectedParameters = '-DatabaseObject <Database> [-DefaultFileGroup <string>] [-DefaultFileStreamFileGroup <string>] [-DefaultFullTextCatalog <string>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseDefault').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['Name']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should-BeTrue
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefault'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseDefault'
+                MockParameterSetName           = 'DatabaseObject'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['ServerObject']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObject' }).Mandatory | Should-BeTrue
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscDatabaseDefault').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscDatabaseDefault').Parameters['DatabaseObject']
-            $parameterInfo.Attributes.Where({ $_.TypeId -eq [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObject' }).Mandatory | Should-BeTrue
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscDatabaseDefault').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
 
-        It 'Should support ShouldProcess' {
-            $commandInfo = Get-Command -Name 'Set-SqlDscDatabaseDefault'
-            $commandInfo.Parameters['WhatIf'] | Should-BeTruthy
-            $commandInfo.Parameters['Confirm'] | Should-BeTruthy
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 

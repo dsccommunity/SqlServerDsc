@@ -120,15 +120,14 @@ function Set-SqlDscAgentAlert
         $Force
     )
 
-    # cSpell: ignore SSAA
-    process
+    begin
     {
         if ($Force.IsPresent -and -not $Confirm)
         {
             $ConfirmPreference = 'None'
         }
 
-        # Validate that both Severity and MessageId are not specified
+        # Validate the arguments shared by all pipeline items.
         try
         {
             Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId') -ErrorAction 'Stop'
@@ -137,7 +136,11 @@ function Set-SqlDscAgentAlert
         {
             $PSCmdlet.ThrowTerminatingError($_)
         }
+    }
 
+    # cSpell: ignore SSAA
+    process
+    {
         if ($PSCmdlet.ParameterSetName -eq 'ServerObject')
         {
             if ($Refresh.IsPresent)

@@ -357,8 +357,43 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
         }
     }
 
+    Context 'When the database name lookup fails during the permission read' {
+        BeforeAll {
+            Mock -CommandName ConvertTo-SqlDscDatabasePermission
+        }
+
+        It 'Should report the read failure before converting permissions' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    DatabaseName = 'Inventory'
+                }
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockServer.Databases.MockNamedLookupException = [System.InvalidOperationException]::new('Database name lookup failed')
+                $mockResource.SqlServerObject = $mockServer
+                $expectedMessage = $mockResource.localizedData.EvaluateDatabasePermissionForPrincipal -f @(
+                    $mockResource.Name, $mockResource.DatabaseName, $mockResource.InstanceName
+                )
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.GetCurrentState(@{ Name = $mockResource.Name }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Database name lookup failed*"
+                $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            }
+
+            Should-Invoke -CommandName Test-SqlDscIsDatabasePrincipal -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName ConvertTo-SqlDscDatabasePermission
+        }
+    }
+
     BeforeDiscovery {
         $failureCases = @(
+            @{
+                Dependency = 'Test-SqlDscIsDatabasePrincipal'
+                Property   = 'Permission'
+            }
             @{
                 Dependency = 'Get-SqlDscDatabasePermission'
                 Property   = 'Permission'
@@ -380,6 +415,9 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
 
     Context 'When <Dependency> fails for <Property>' -ForEach $failureCases {
         BeforeAll {
+            Mock -CommandName Get-SqlDscDatabasePermission
+            Mock -CommandName ConvertTo-SqlDscDatabasePermission
+
             if ($Dependency -eq 'ConvertTo-SqlDscDatabasePermission')
             {
                 Mock -CommandName Get-SqlDscDatabasePermission -MockWith {
@@ -388,31 +426,45 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
             }
             elseif ($Dependency -eq 'Test-DscProperty')
             {
-                Mock -CommandName Get-SqlDscDatabasePermission
                 Mock -CommandName Test-DscProperty -MockWith {
                     return $false
                 }
             }
 
             Mock -CommandName $Dependency -MockWith {
-                throw 'Operation failed'
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Permission discovery failed' -Category ReadError
             } -ParameterFilter {
                 $Dependency -ne 'Test-DscProperty' -or $Name -eq $Property
             }
         }
 
-        It 'Should report the failed operation' {
-            InModuleScope -Parameters $_ -ScriptBlock {
+        It 'Should report the failure without returning permission state' {
+            InModuleScope -ScriptBlock {
                 $mockResource = [SqlDatabasePermission] @{
                     Name         = 'Sales'
                     InstanceName = 'NamedInstance'
                     DatabaseName = 'Inventory'
                 }
                 $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $expectedMessage = $mockResource.localizedData.EvaluateDatabasePermissionForPrincipal -f @(
+                    'Sales', 'Inventory', 'NamedInstance'
+                )
 
                 Set-StrictMode -Version 1.0
-                $null = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } |
-                    Should-Throw -ExceptionMessage '*Operation failed*'
+                $failure = { $mockResource.GetCurrentState(@{ Name = 'Sales' }) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission discovery failed*"
+            }
+
+            if ($Dependency -eq 'Test-SqlDscIsDatabasePrincipal')
+            {
+                Should-NotInvoke -CommandName Get-SqlDscDatabasePermission
+            }
+
+            if ($Dependency -in @('Test-SqlDscIsDatabasePrincipal', 'Get-SqlDscDatabasePermission'))
+            {
+                Should-NotInvoke -CommandName ConvertTo-SqlDscDatabasePermission
             }
         }
     }
@@ -998,6 +1050,33 @@ Describe 'SqlDatabasePermission\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlDatabasePermission\Set()' -Tag 'Set' {
+    Context 'When the current permissions cannot be read' {
+        BeforeAll {
+            & $initializePermissionResource
+
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                return $true
+            }
+
+            Mock -CommandName Get-SqlDscDatabasePermission -MockWith {
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Permission read failed' -Category ReadError
+            }
+
+            Mock -CommandName Set-SqlDscDatabasePermission
+        }
+
+        It 'Should report the failure before changing permissions' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockPermissionResource.Set() } |
+                    Should-Throw -ExceptionMessage '*Permission read failed*'
+            }
+
+            Should-NotInvoke -CommandName Set-SqlDscDatabasePermission
+        }
+    }
+
     Context 'When the <Missing> is still missing at Set() with <PermissionProperty>' -ForEach $missingPrerequisiteCases {
         BeforeAll {
             & $initializePermissionResource -PermissionProperty $PermissionProperty -Missing $Missing
@@ -1445,6 +1524,42 @@ Describe 'SqlDatabasePermission\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
+    Context 'When the database collection read fails' {
+        BeforeAll {
+            Mock -CommandName ConvertFrom-SqlDscDatabasePermission
+            Mock -CommandName Set-SqlDscDatabasePermission
+        }
+
+        It 'Should report the read failure before changing permissions' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    DatabaseName = 'Inventory'
+                }
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockDatabaseCollection = $mockServer.Databases
+                $mockServer.MockDatabasesException = [System.InvalidOperationException]::new('Database collection read failed')
+                $mockResource.SqlServerObject = $mockServer
+                $expectedMessage = $mockResource.localizedData.EvaluateDatabasePermissionForPrincipal -f @(
+                    $mockResource.Name, $mockResource.DatabaseName, $mockResource.InstanceName
+                )
+                $properties = @{
+                    PermissionToInclude = @([DatabasePermission] @{ State = 'Grant'; Permission = @('Update') })
+                }
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.Modify($properties) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Database collection read failed*"
+                $mockDatabaseCollection.NamedLookupCalls | Should-Be 0
+            }
+
+            Should-NotInvoke -CommandName ConvertFrom-SqlDscDatabasePermission
+            Should-NotInvoke -CommandName Set-SqlDscDatabasePermission
+        }
+    }
+
     BeforeDiscovery {
         $failureCases = @(
             @{
@@ -1452,6 +1567,32 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
             }
             @{
                 Dependency = 'Get-DscProperty'
+            }
+        )
+        $changeFailureCases = @(
+            @{
+                Operation  = 'grant'
+                Property   = 'PermissionToInclude'
+                Dependency = 'ConvertFrom-SqlDscDatabasePermission'
+                MessageKey = 'FailedToSetPermission'
+            }
+            @{
+                Operation  = 'revoke'
+                Property   = 'PermissionToExclude'
+                Dependency = 'ConvertFrom-SqlDscDatabasePermission'
+                MessageKey = 'FailedToSetPermission'
+            }
+            @{
+                Operation  = 'grant'
+                Property   = 'PermissionToInclude'
+                Dependency = 'Set-SqlDscDatabasePermission'
+                MessageKey = 'FailedToSetPermission'
+            }
+            @{
+                Operation  = 'revoke'
+                Property   = 'PermissionToExclude'
+                Dependency = 'Set-SqlDscDatabasePermission'
+                MessageKey = 'FailedToRevokePermissionFromCurrentState'
             }
         )
     }
@@ -1482,6 +1623,56 @@ Describe 'SqlDatabasePermission\Modify()' -Tag 'Modify' {
                 Set-StrictMode -Version 1.0
                 $null = { $mockResource.Modify(@{ Permission = @() }) } |
                     Should-Throw -ExceptionMessage '*Operation failed*'
+            }
+        }
+    }
+
+    Context 'When <Dependency> reports a non-terminating error during a <Operation>' -ForEach $changeFailureCases {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                return $true
+            }
+
+            Mock -CommandName Set-SqlDscDatabasePermission
+            Mock -CommandName $Dependency -MockWith {
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                Write-Error -Message 'Permission change failed' -Category InvalidOperation
+            }
+        }
+
+        It 'Should stop before applying any further permission changes' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = [SqlDatabasePermission] @{
+                    Name         = 'Sales'
+                    InstanceName = 'NamedInstance'
+                    DatabaseName = 'Inventory'
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $changes = @{
+                    $Property = [DatabasePermission[]] @(
+                        [DatabasePermission] @{
+                            State      = 'Grant'
+                            Permission = @('Connect')
+                        }
+                        [DatabasePermission] @{
+                            State      = 'Deny'
+                            Permission = @('Update')
+                        }
+                    )
+                }
+                $expectedMessage = $mockResource.localizedData[$MessageKey] -f 'Sales', 'Inventory'
+
+                Set-StrictMode -Version 1.0
+                $failure = { $mockResource.Modify($changes) } | Should-Throw
+
+                $failure.Exception.Message | Should-BeLikeString "*$expectedMessage*Permission change failed*"
+            }
+
+            Should-Invoke -CommandName $Dependency -Exactly -Times 1 -Scope It
+
+            if ($Dependency -eq 'ConvertFrom-SqlDscDatabasePermission')
+            {
+                Should-NotInvoke -CommandName Set-SqlDscDatabasePermission
             }
         }
     }

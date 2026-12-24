@@ -2,6 +2,29 @@
 param ()
 
 Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
+    Context 'When the named login is missing on the first server' {
+        BeforeAll {
+            $mockServerWithoutObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerWithObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockObject = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServerWithObject, 'Sales')
+            $mockServerWithObject.Logins.Add('Sales', $mockObject)
+            $mockServers = @($mockServerWithoutObject, $mockServerWithObject)
+            $expectedMessage = (InModuleScope -ScriptBlock { $script:localizedData.Login_Get_Missing }) -f 'Sales'
+        }
+
+        It 'Should report the error and test the second server' {
+            $mockResult = @($mockServers | Test-SqlDscIsLoginEnabled -Name 'Sales' -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            ($mockResult[0].FullyQualifiedErrorId -split ',')[0] | Should-Be 'GSDL0001'
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].TargetObject | Should-Be 'Sales'
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
+        }
+    }
+
     Context 'When Get-SqlDscLogin fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -11,57 +34,70 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $result = Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' -ErrorVariable lookupErrors
+            $mockResult = @(Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' -ErrorAction 'Continue' 2>&1)
 
-            $result | Should-BeFalse
-            $lookupErrors[-1].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Lookup failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
-    It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Test-SqlDscIsLoginEnabled').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            ExpectedParameterSetName = 'ServerObject'
-            ExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [<CommonParameters>]'
-        },
+            MockCommandName        = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName   = 'ServerObject'
+            MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [<CommonParameters>]'
+        }
         @{
-            ExpectedParameterSetName = 'LoginObject'
-            ExpectedParameters = '-LoginObject <Login> [<CommonParameters>]'
+            MockCommandName        = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName   = 'LoginObject'
+            MockExpectedParameters = '-LoginObject <Login> [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').ParameterSets |
-            Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
                 @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                 @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-        $result.ParameterListAsString | Should-Be $ExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
     }
 
-    It 'Should have ServerObject parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['ServerObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName           = 'ServerObject'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Test-SqlDscIsLoginEnabled'
+            MockParameterSetName           = 'LoginObject'
+            MockExpectedPipelineParameters = @('LoginObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
     }
 
-    It 'Should have Name parameter as mandatory in ServerObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['Name']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscIsLoginEnabled').OutputType.Name)
 
-    It 'Should have LoginObject parameter as mandatory in LoginObject parameter set' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['LoginObject']
-        $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
-    }
-
-    It 'Should have ServerObject parameter accept pipeline input' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['ServerObject']
-        ($parameterInfo.Attributes.ValueFromPipeline -or $parameterInfo.Attributes.ValueFromPipelineByPropertyName) | Should-BeTrue
-    }
-
-    It 'Should have LoginObject parameter accept pipeline input' {
-        $parameterInfo = (Get-Command -Name 'Test-SqlDscIsLoginEnabled').Parameters['LoginObject']
-        ($parameterInfo.Attributes.ValueFromPipeline -or $parameterInfo.Attributes.ValueFromPipelineByPropertyName) | Should-BeTrue
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
     }
 
     Context 'When using parameter set ServerObject' {

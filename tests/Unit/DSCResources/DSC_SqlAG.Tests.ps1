@@ -25,6 +25,220 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlAG command metadata' {
+    Context 'When checking Get-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'AutomatedBackupPreference'
+                MockExpectedValues = @('Primary', 'SecondaryOnly', 'Secondary', 'None')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'AvailabilityMode'
+                MockExpectedValues = @('AsynchronousCommit', 'SynchronousCommit')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'ConnectionModeInPrimaryRole'
+                MockExpectedValues = @('AllowAllConnections', 'AllowReadWriteConnections')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'ConnectionModeInSecondaryRole'
+                MockExpectedValues = @(
+                    'AllowNoConnections'
+                    'AllowReadIntentConnectionsOnly'
+                    'AllowAllConnections'
+                )
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'FailureConditionLevel'
+                MockExpectedValues = @(
+                    'OnServerDown'
+                    'OnServerUnresponsive'
+                    'OnCriticalServerErrors'
+                    'OnModerateServerErrors'
+                    'OnAnyQualifiedFailureCondition'
+                )
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'FailoverMode'
+                MockExpectedValues = @('Automatic', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'SeedingMode'
+                MockExpectedValues = @('Automatic', 'Manual')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Set-TargetResource'
+                MockParameterName = 'BackupPriority'
+                MockMinimum       = 0
+                MockMaximum       = 100
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+                $mockValidateRange.MinRange | Should-Be $MockMinimum
+                $mockValidateRange.MaxRange | Should-Be $MockMaximum
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'AutomatedBackupPreference'
+                MockExpectedValues = @('Primary', 'SecondaryOnly', 'Secondary', 'None')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'AvailabilityMode'
+                MockExpectedValues = @('AsynchronousCommit', 'SynchronousCommit')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'ConnectionModeInPrimaryRole'
+                MockExpectedValues = @('AllowAllConnections', 'AllowReadWriteConnections')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'ConnectionModeInSecondaryRole'
+                MockExpectedValues = @(
+                    'AllowNoConnections'
+                    'AllowReadIntentConnectionsOnly'
+                    'AllowAllConnections'
+                )
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'FailureConditionLevel'
+                MockExpectedValues = @(
+                    'OnServerDown'
+                    'OnServerUnresponsive'
+                    'OnCriticalServerErrors'
+                    'OnModerateServerErrors'
+                    'OnAnyQualifiedFailureCondition'
+                )
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'FailoverMode'
+                MockExpectedValues = @('Automatic', 'Manual')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'SeedingMode'
+                MockExpectedValues = @('Automatic', 'Manual')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Test-TargetResource'
+                MockParameterName = 'BackupPriority'
+                MockMinimum       = 0
+                MockMaximum       = 100
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+                $mockValidateRange.MinRange | Should-Be $MockMinimum
+                $mockValidateRange.MaxRange | Should-Be $MockMaximum
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+}
+
 Describe 'SqlAG\Get-TargetResource' {
     BeforeAll {
         $mockConnectSqlServer1 = {

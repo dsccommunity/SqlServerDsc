@@ -29,6 +29,199 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlReplication command metadata' {
+    Context 'When checking Wait-SqlReplicationAgent metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Wait-SqlReplicationAgent').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Wait-SqlReplicationAgent'
+                MockParameterName = 'TimeoutSeconds'
+                MockMinimum       = 0.001
+                MockMaximum       = 3600.0
+            }
+            @{
+                MockCommandName   = 'Wait-SqlReplicationAgent'
+                MockParameterName = 'PollIntervalSeconds'
+                MockMinimum       = 0.001
+                MockMaximum       = 60.0
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+                $mockValidateRange.MinRange | Should-Be $MockMinimum
+                $mockValidateRange.MaxRange | Should-Be $MockMaximum
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'DistributorMode'
+                MockExpectedValues = @('Local', 'Remote')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-SqlLocalServerName metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-SqlLocalServerName').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-SqlLocalServerName').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking New-ServerConnection metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'New-ServerConnection').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'New-ServerConnection').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Get-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Get-TargetResource'
+                MockParameterName  = 'DistributorMode'
+                MockExpectedValues = @('Local', 'Remote')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Ensure'
+                MockExpectedValues = @('Present', 'Absent')
+            }
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'DistributorMode'
+                MockExpectedValues = @('Local', 'Remote')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+}
+
 Describe 'Wait-SqlReplicationAgent' {
     BeforeAll {
         Mock -CommandName Start-Sleep
@@ -283,20 +476,13 @@ Describe 'Wait-SqlReplicationAgent' {
                     'An exception occurred while executing a Transact-SQL statement or batch.', $mockSqlError
                 )
 
-                $mockCaughtError = $null
-
-                try
-                {
+                $mockError = {
                     Set-StrictMode -Version 1.0
                     Wait-SqlReplicationAgent -ServerConnection $script:mockAgentConnection
-                }
-                catch
-                {
-                    $mockCaughtError = $_
-                }
+                } | Should-Throw
 
                 # DSC's CIM boundary exposes the outer message, not the exception graph.
-                $mockCaughtError.Exception.Message |
+                $mockError.Exception.Message |
                     Should-MatchString ([System.Text.RegularExpressions.Regex]::Escape($mockSqlError.Message))
                 $script:mockAgentConnection.QueryCount | Should-Be 1
                 $script:mockAgentConnection.StatementTimeout | Should-Be 42
@@ -1274,7 +1460,7 @@ Describe 'DSC_SqlReplication' {
 
             It 'Should report the missing remote distributor' {
                 InModuleScope -ScriptBlock {
-                    $mockErrorMessage = '{0} (Parameter ''RemoteDistributor'')' -f $script:localizedData.NoRemoteDistributor
+                    $mockErrorMessage = [System.ArgumentException]::new($script:localizedData.NoRemoteDistributor, 'RemoteDistributor').Message
 
                     Set-StrictMode -Version 1.0
 

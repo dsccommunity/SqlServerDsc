@@ -2,93 +2,182 @@
 param ()
 
 Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockFirstServer.JobServer, 'Sales')
+            $mockThirdOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockThirdServer.JobServer, 'Sales')
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstOperator
+                }
+
+                return $mockThirdOperator
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @(
+                $mockServers |
+                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 3 -Scope It
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers |
+                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-AgentOperatorObject -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+        }
+    }
+
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Set-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByName'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-EmailAddress <string>] [-CategoryName <string>] [-NetSendAddress <string>] [-PagerAddress <string>] [-PagerDays <WeekDays>] [-SaturdayPagerEndTime <timespan>] [-SaturdayPagerStartTime <timespan>] [-SundayPagerEndTime <timespan>] [-SundayPagerStartTime <timespan>] [-WeekdayPagerEndTime <timespan>] [-WeekdayPagerStartTime <timespan>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscAgentOperator'
+                MockParameterSetName   = 'ByName'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-EmailAddress <string>] [-CategoryName <string>] [-NetSendAddress <string>] [-PagerAddress <string>] [-PagerDays <WeekDays>] [-SaturdayPagerEndTime <timespan>] [-SaturdayPagerStartTime <timespan>] [-SundayPagerEndTime <timespan>] [-SundayPagerStartTime <timespan>] [-WeekdayPagerEndTime <timespan>] [-WeekdayPagerStartTime <timespan>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'ByObject'
-                ExpectedParameters = '-OperatorObject <Operator> [-EmailAddress <string>] [-CategoryName <string>] [-NetSendAddress <string>] [-PagerAddress <string>] [-PagerDays <WeekDays>] [-SaturdayPagerEndTime <timespan>] [-SaturdayPagerStartTime <timespan>] [-SundayPagerEndTime <timespan>] [-SundayPagerStartTime <timespan>] [-WeekdayPagerEndTime <timespan>] [-WeekdayPagerStartTime <timespan>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscAgentOperator'
+                MockParameterSetName   = 'ByObject'
+                MockExpectedParameters = '-OperatorObject <Operator> [-EmailAddress <string>] [-CategoryName <string>] [-NetSendAddress <string>] [-PagerAddress <string>] [-PagerDays <WeekDays>] [-SaturdayPagerEndTime <timespan>] [-SaturdayPagerStartTime <timespan>] [-SundayPagerEndTime <timespan>] [-SundayPagerStartTime <timespan>] [-WeekdayPagerEndTime <timespan>] [-WeekdayPagerStartTime <timespan>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscAgentOperator').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should use ByName as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscAgentOperator').DefaultParameterSet | Should-Be 'ByName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscAgentOperator'
+                MockParameterSetName           = 'ByName'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscAgentOperator'
+                MockParameterSetName           = 'ByObject'
+                MockExpectedPipelineParameters = @('OperatorObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscAgentOperator').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscAgentOperator').Parameters['ServerObject']
-            $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have ServerObject accept pipeline input' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have OperatorObject as a mandatory parameter in ByObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscAgentOperator').Parameters['OperatorObject']
-            $byObjectParameterSet = $parameterInfo.ParameterSets['ByObject']
-            $byObjectParameterSet.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have OperatorObject accept pipeline input in ByObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscAgentOperator').Parameters['OperatorObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
-        }
-
-        It 'Should have Name as a mandatory parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Set-SqlDscAgentOperator').Parameters['Name']
-            $byNameParameterSet = $parameterInfo.ParameterSets['ByName']
-            $byNameParameterSet.IsMandatory | Should-BeTrue
-        }
+    BeforeDiscovery {
+        $operatorInputs = @(
+            @{ InputDescription = 'operator name'; FindByName = $true }
+            @{ InputDescription = 'operator object'; FindByName = $false }
+        )
     }
 
-    Context 'When parameter validation is performed' {
-        It 'Should throw when no settable parameters are provided' {
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-
-            $null = { Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -Force } | Should-Throw -ExceptionMessage '*At least one*'
-        }
-
-        It 'Should successfully execute when at least one settable parameter is provided' {
-            # Create proper mock structure
-            $mockOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::CreateTypeInstance()
-            $mockOperator.Name = 'TestOperator'
-            $mockOperator.EmailAddress = 'old@contoso.com'
-
-            $mockOperatorCollection = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
-            $mockOperatorCollection.Add($mockOperator)
-            $mockOperatorCollection | Add-Member -MemberType ScriptMethod -Name 'Refresh' -Value { } -Force
-
+    Context 'When validating operator updates by <InputDescription>' -ForEach $operatorInputs {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
             $mockJobServer = [Microsoft.SqlServer.Management.Smo.Agent.JobServer]::CreateTypeInstance()
-            $mockJobServer.Operators = $mockOperatorCollection
+            $mockServer.JobServer = $mockJobServer
+            $mockJobServer.Parent = $mockServer
+            $mockJobServer.Operators = [Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection]::CreateTypeInstance()
+            $mockOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockJobServer, 'Sales')
 
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServerObject.JobServer = $mockJobServer
-            $mockServerObject.InstanceName = 'TestInstance'
+            $operatorParameters = @{ Force = $true }
 
-            $mockMethodAlterCallCount = 0
-            $mockOperator | Add-Member -MemberType ScriptMethod -Name 'Alter' -Value {
-                $mockMethodAlterCallCount++
-            } -Force
+            if ($FindByName)
+            {
+                $inputObject = $mockServer
+                $operatorParameters.Name = 'Sales'
+            }
+            else
+            {
+                $inputObject = $mockOperator
+            }
 
-            Set-SqlDscAgentOperator -ServerObject $mockServerObject -Name 'TestOperator' -EmailAddress 'test@contoso.com' -WhatIf
+            Mock -CommandName Get-AgentOperatorObject -MockWith { return $mockOperator }
+        }
 
-            # Verify that WhatIf prevents Alter from being called
-            $mockMethodAlterCallCount | Should-Be 0
-            # Verify that the operator object is found and accessible
-            $mockOperator.Name | Should-Be 'TestOperator'
+        Context 'When no settable property is specified' {
+            It 'Should report the invalid arguments with ErrorAction Stop' {
+                $mockOperatorOutput = [System.Collections.Generic.List[object]]::new()
+
+                $mockError = {
+                    @($inputObject, $inputObject) | Set-SqlDscAgentOperator @operatorParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOperatorOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.ArgumentException])
+
+                $mockError.FullyQualifiedErrorId | Should-Be 'Parameters,Set-SqlDscAgentOperator'
+                $mockError.Exception.Message | Should-BeLikeString '*(DRC0052)*'
+                $mockOperatorOutput.Count | Should-Be 0
+                Should-NotInvoke -CommandName Get-AgentOperatorObject
+                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            }
+        }
+
+        Context 'When the only settable property has a zero value' {
+            It 'Should apply a zero start time and alter the operator once' {
+                $mockOperator.WeekdayPagerStartTime = [System.TimeSpan]::FromHours(9)
+
+                $result = @($inputObject | Set-SqlDscAgentOperator @operatorParameters -WeekdayPagerStartTime ([System.TimeSpan]::Zero))
+
+                $result.Count | Should-Be 0
+                $mockOperator.WeekdayPagerStartTime | Should-Be ([System.TimeSpan]::Zero)
+                $mockJobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            }
         }
     }
 

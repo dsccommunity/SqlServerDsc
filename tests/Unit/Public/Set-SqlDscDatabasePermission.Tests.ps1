@@ -2,6 +2,67 @@
 param ()
 
 Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Set-SqlDscDatabasePermission').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName        = 'Set-SqlDscDatabasePermission'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [-Name] <string> [-State] <string> [-Permission] <DatabasePermissionSet> [-WithGrant] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Set-SqlDscDatabasePermission'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscDatabasePermission').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Set-SqlDscDatabasePermission'
+            MockParameterName  = 'State'
+            MockExpectedValues = @('Grant', 'Deny', 'Revoke')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
     Context 'When Test-SqlDscIsDatabasePrincipal fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -14,7 +75,32 @@ Describe 'Set-SqlDscDatabasePermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Set-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' -State Grant -Permission ([Microsoft.SqlServer.Management.Smo.DatabasePermissionSet]::new()) -Force } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
+        }
+    }
+
+    Context 'When the database name lookup fails' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should propagate the lookup failure before checking the principal' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.Databases.MockNamedLookupException = [System.InvalidOperationException]::new('Database name lookup failed')
+            $parameters = @{
+                ServerObject = $mockServer
+                DatabaseName = 'Inventory'
+                Name         = 'Sales'
+                State        = 'Grant'
+                Permission   = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet]::new()
+                ErrorAction  = 'Stop'
+            }
+
+            $failure = { Set-SqlDscDatabasePermission @parameters } | Should-Throw
+
+            $failure.Exception.GetBaseException() | Should-BeSame $mockServer.Databases.MockNamedLookupException
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
         }
     }
 

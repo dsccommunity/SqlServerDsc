@@ -102,12 +102,8 @@ function New-SqlDscAgentAlert
         {
             $ConfirmPreference = 'None'
         }
-    }
 
-    # cSpell: ignore NSAA
-    process
-    {
-        # Validate that both Severity and MessageId are not specified
+        # Validate the arguments shared by all pipeline items.
         try
         {
             Assert-BoundParameter -BoundParameterList $PSBoundParameters -MutuallyExclusiveList1 @('Severity') -MutuallyExclusiveList2 @('MessageId') -ErrorAction 'Stop'
@@ -116,7 +112,11 @@ function New-SqlDscAgentAlert
         {
             $PSCmdlet.ThrowTerminatingError($_)
         }
+    }
 
+    # cSpell: ignore NSAA
+    process
+    {
         # Check if alert already exists
         try
         {

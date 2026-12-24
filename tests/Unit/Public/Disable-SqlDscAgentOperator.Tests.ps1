@@ -2,42 +2,113 @@
 param ()
 
 Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
+    Context 'When the lookup fails on the second server' {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockThirdServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServers = @($mockFirstServer, $mockSecondServer, $mockThirdServer)
+
+            $mockFirstOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockFirstServer.JobServer, 'Sales')
+            $mockThirdOperator = [Microsoft.SqlServer.Management.Smo.Agent.Operator]::new($mockThirdServer.JobServer, 'Sales')
+
+            Mock -CommandName Get-AgentOperatorObject -MockWith {
+                if ($ServerObject -eq $mockSecondServer)
+                {
+                    throw 'Lookup failed'
+                }
+
+                if ($ServerObject -eq $mockFirstServer)
+                {
+                    return $mockFirstOperator
+                }
+
+                return $mockThirdOperator
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Lookup failed'
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 3 -Scope It
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $null = {
+                $mockServers | Disable-SqlDscAgentOperator -Name 'Sales' -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage 'Lookup failed'
+
+            Should-Invoke -CommandName Get-AgentOperatorObject -Exactly -Times 2 -Scope It
+            Should-NotInvoke -CommandName Get-AgentOperatorObject -ParameterFilter { $ServerObject -eq $mockThirdServer }
+            $mockFirstServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 1
+            $mockSecondServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+            $mockThirdServer.JobServer.MockOperatorMethodAlterCalled | Should-Be 0
+        }
+    }
+
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Disable-SqlDscAgentOperator').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Disable-SqlDscAgentOperator'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'OperatorObject'
-                ExpectedParameters = '-OperatorObject <Operator> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Disable-SqlDscAgentOperator'
+                MockParameterSetName   = 'OperatorObject'
+                MockExpectedParameters = '-OperatorObject <Operator> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Disable-SqlDscAgentOperator').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Disable-SqlDscAgentOperator').Parameters['ServerObject']
-            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should-BeTrue
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have OperatorObject as a mandatory parameter in OperatorObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Disable-SqlDscAgentOperator').Parameters['OperatorObject']
-            $parameterInfo.ParameterSets['OperatorObject'].IsMandatory | Should-BeTrue
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Disable-SqlDscAgentOperator'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Disable-SqlDscAgentOperator'
+                MockParameterSetName           = 'OperatorObject'
+                MockExpectedPipelineParameters = @('OperatorObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Disable-SqlDscAgentOperator').Parameters['Name']
-            $parameterInfo.ParameterSets['ServerObject'].IsMandatory | Should-BeTrue
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Disable-SqlDscAgentOperator').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 
@@ -166,7 +237,7 @@ Describe 'Disable-SqlDscAgentOperator' -Tag 'Public' {
 
         It 'Should throw terminating error when disabling fails' {
             $null = { Disable-SqlDscAgentOperator -OperatorObject $script:mockOperator -Force } |
-                Should-Throw -ExceptionMessage "*Failed to disable SQL Agent Operator 'TestOperator'*"
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage "*Failed to disable SQL Agent Operator 'TestOperator'*"
         }
     }
 }

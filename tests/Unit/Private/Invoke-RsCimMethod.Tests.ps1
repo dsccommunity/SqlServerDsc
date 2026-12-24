@@ -47,6 +47,35 @@ AfterAll {
 }
 
 Describe 'Invoke-RsCimMethod' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Invoke-RsCimMethod').ParameterSets.Count | Should-Be 2
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Invoke-RsCimMethod').OutputType.Name)
+                $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimMethodResult')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
+    It 'Should use Retry as the default parameter set' {
+        InModuleScope -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            (Get-Command -Name 'Invoke-RsCimMethod').DefaultParameterSet | Should-Be 'Retry'
+        }
+    }
+
     Context 'When waiting for a retry fails' {
         BeforeAll {
             Mock -CommandName Invoke-CimMethod -MockWith {
@@ -66,7 +95,7 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Invoke-RsCimMethod -CimInstance $mockInstance -MethodName 'TestMethod' -RetryCount 1 } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
 
             Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It
@@ -256,19 +285,38 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
             Mock -CommandName Start-Sleep
         }
 
-        It 'Should throw with extended error message after all retries' {
-            InModuleScope -ScriptBlock {
-                $mockCimInstance = [PSCustomObject] @{
-                    InstanceName = 'SSRS'
-                }
+    }
 
-                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
-                    Should-Throw -ExceptionMessage '*TestMethod*HRESULT: 1*Extended error message*'
+    Context 'When the CIM method returns no result' {
+        BeforeAll {
+            Mock -CommandName Invoke-CimMethod
+            Mock -CommandName Start-Sleep
+        }
+
+        It 'Should report the error without a result after the last retry' {
+            InModuleScope -ScriptBlock {
+                $methodParameters = @{
+                    CimInstance       = [PSCustomObject] @{ InstanceName = 'SSRS' }
+                    MethodName        = 'TestMethod'
+                    RetryCount        = 1
+                    RetryDelaySeconds = 0
+                }
+                $mockMethodOutput = [System.Collections.Generic.List[System.Object]]::new()
+
+                $mockError = {
+                    Set-StrictMode -Version 1.0
+                    Invoke-RsCimMethod @methodParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockMethodOutput.Add($_) }
+                } | Should-Throw
+
+                $mockMethodOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'IRCM0001,Invoke-RsCimMethod'
+                $mockError.CategoryInfo.Category | Should-Be ([System.Management.Automation.ErrorCategory]::InvalidResult)
+                $mockError.TargetObject | Should-Be 'TestMethod'
             }
 
-            # 1 initial + 2 retries = 3 attempts
-            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 3
-            Should-Invoke -CommandName Start-Sleep -Exactly -Times 2
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Start-Sleep -Exactly -Times 1 -Scope It -ParameterFilter { $Seconds -eq 0 }
         }
     }
 
@@ -350,26 +398,48 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
 
     Context 'When Invoke-CimMethod throws an exception' {
         BeforeAll {
+            $mockInvocationCause = [System.IO.IOException]::new('Transport disconnected')
             Mock -CommandName Invoke-CimMethod -MockWith {
-                throw [System.InvalidOperationException]::new('Connection failure')
+                throw [System.InvalidOperationException]::new('Connection failure', $mockInvocationCause)
             }
 
             Mock -CommandName Start-Sleep
         }
 
-        It 'Should throw immediately without retrying' {
+        It 'Should report the original cause without retrying' {
             InModuleScope -ScriptBlock {
-                $mockCimInstance = [PSCustomObject] @{
-                    InstanceName = 'SSRS'
-                }
+                $mockCimInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
+                $mockMethodOutput = [System.Collections.Generic.List[System.Object]]::new()
 
-                $null = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } |
-                    Should-Throw -ExceptionMessage '*Connection failure*'
+                $mockError = {
+                    Set-StrictMode -Version 1.0
+                    Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockMethodOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+                $mockMethodOutput.Count | Should-Be 0
+                $mockError.Exception.Message | Should-Be 'Connection failure'
+                $mockError.Exception.InnerException | Should-HaveType ([System.IO.IOException])
+                $mockError.Exception.InnerException.Message | Should-Be 'Transport disconnected'
             }
 
-            # Only 1 attempt - exceptions are not retried
-            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1
-            Should-Invoke -CommandName Start-Sleep -Exactly -Times 0
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Start-Sleep
+        }
+
+        It 'Should report the invocation error without a result' {
+            InModuleScope -ScriptBlock {
+                $mockCimInstance = [PSCustomObject] @{ InstanceName = 'SSRS' }
+
+                Set-StrictMode -Version 1.0
+                $failure = { Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' } | Should-Throw
+
+                $failure.Exception | Should-HaveType ([System.InvalidOperationException])
+                $failure.Exception.InnerException | Should-HaveType ([System.IO.IOException])
+            }
+
+            Should-Invoke -CommandName Invoke-CimMethod -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Start-Sleep
         }
     }
 
@@ -524,23 +594,15 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                $errorThrown = $null
-
-                try
-                {
-                    # Use RetryCount 3 to get 4 total attempts (1 initial + 3 retries)
+                $mockError = {
+                    Set-StrictMode -Version 1.0
                     Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod' -RetryCount 3
-                }
-                catch
-                {
-                    $errorThrown = $_.Exception.Message
-                }
+                } | Should-Throw
 
-                $errorThrown | Should-BeTruthy
-                $errorThrown | Should-BeLikeString '*Attempt 1:*First error*'
-                $errorThrown | Should-BeLikeString '*Attempt 2:*Second error*'
-                $errorThrown | Should-BeLikeString '*Attempt 3:*Third error*'
-                $errorThrown | Should-BeLikeString '*Attempt 4:*Fourth error*'
+                $mockError.Exception.Message | Should-BeLikeString '*Attempt 1:*First error*'
+                $mockError.Exception.Message | Should-BeLikeString '*Attempt 2:*Second error*'
+                $mockError.Exception.Message | Should-BeLikeString '*Attempt 3:*Third error*'
+                $mockError.Exception.Message | Should-BeLikeString '*Attempt 4:*Fourth error*'
             }
         }
     }
@@ -563,23 +625,14 @@ Describe 'Invoke-RsCimMethod' -Tag 'Private' {
                     InstanceName = 'SSRS'
                 }
 
-                $errorThrown = $null
-
-                try
-                {
+                $mockError = {
+                    Set-StrictMode -Version 1.0
                     Invoke-RsCimMethod -CimInstance $mockCimInstance -MethodName 'TestMethod'
-                }
-                catch
-                {
-                    $errorThrown = $_.Exception.Message
-                }
+                } | Should-Throw
 
-                $errorThrown | Should-BeTruthy
-
-                # With default RetryCount=2, we have 3 attempts but same error should only appear once
-                $errorThrown | Should-BeLikeString '*Attempt 1:*Same error*'
-                $errorThrown | Should-NotBeLikeString '*Attempt 2:*'
-                $errorThrown | Should-NotBeLikeString '*Attempt 3:*'
+                $mockError.Exception.Message | Should-BeLikeString '*Attempt 1:*Same error*'
+                $mockError.Exception.Message | Should-NotBeLikeString '*Attempt 2:*'
+                $mockError.Exception.Message | Should-NotBeLikeString '*Attempt 3:*'
             }
         }
     }

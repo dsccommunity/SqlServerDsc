@@ -59,10 +59,15 @@
         ```
 
     .PARAMETER DatabaseName
-        The name of the database.
+        Specify the database where you want to manage permissions. If the
+        _SQL Server_ instance uses a case-sensitive collation, use the same
+        uppercase and lowercase letters as the existing database name.
 
     .PARAMETER Name
-        The name of the user that should be granted or denied the permission.
+        Specify the database user, user-defined database role, or application
+        role whose permissions you want to manage. If the database catalog
+        uses a case-sensitive collation, use the same uppercase and lowercase
+        letters as the existing user or role name.
 
     .PARAMETER Permission
         An array of database permissions to enforce. Any permission that is not

@@ -58,6 +58,46 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
         }
     }
 
+    Context 'When the connection reports an error after returning a server object' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                $mockErrorParameters = @{
+                    Exception         = [System.InvalidOperationException]::new('Connection failed')
+                    Message           = 'The connection timed out.'
+                    RecommendedAction = 'Check the SQL Server port.'
+                    ErrorId           = 'CS0002'
+                    Category          = 'InvalidOperation'
+                }
+
+                Write-Error @mockErrorParameters
+            }
+        }
+
+        It 'Should report the resource and preserve the connection error without caching the server' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
+                    Name         = 'Sales'
+                    ServerName   = 'sql-host'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockExpectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                    'SqlDatabase', 'sql-host', 'NamedInstance', 'The connection timed out.'
+                )
+
+                Set-StrictMode -Version 1.0
+                $mockFailure = { $mockResource.GetServerObject() } | Should-Throw -AllowNonTerminatingError
+
+                ($mockFailure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
+                $mockFailure.ErrorDetails.Message | Should-Be $mockExpectedMessage
+                $mockFailure.ErrorDetails.RecommendedAction | Should-Be 'Check the SQL Server port.'
+                $mockFailure.Exception.Message | Should-BeLikeString '*Connection failed*'
+                $mockResource.SqlServerObject | Should-BeNull
+            }
+        }
+    }
+
     Context 'When a server object does not exist' {
         BeforeAll {
             $mockSqlResourceBaseInstance = InModuleScope -ScriptBlock {

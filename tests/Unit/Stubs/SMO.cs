@@ -489,7 +489,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public AvailabilityGroupCollection AvailabilityGroups = new AvailabilityGroupCollection();
         public Microsoft.SqlServer.Management.Common.ServerConnection ConnectionContext;
         public string ComputerNamePhysicalNetBIOS;
-        public DatabaseCollection Databases = new DatabaseCollection();
+        private DatabaseCollection databases = new DatabaseCollection();
+        public Exception MockDatabasesException;
+
+        public DatabaseCollection Databases
+        {
+            get
+            {
+                if (this.MockDatabasesException != null)
+                {
+                    throw this.MockDatabasesException;
+                }
+
+                return this.databases;
+            }
+            set { this.databases = value; }
+        }
         public string DisplayName;
         public string DomainInstanceName;
         public EndpointCollection Endpoints = new EndpointCollection();
@@ -503,6 +518,12 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsHadrEnabled = false;
         public bool IsMemberOfWsfcCluster = false;
         public Hashtable Logins = new Hashtable();
+        public int MockLoginCreateCallCount;
+
+        public int MockLoginDisableCallCount;
+        public Hashtable MockEnumServerPermissionsExceptions = new Hashtable();
+        public Hashtable MockEnumServerPermissionsResults = new Hashtable();
+        public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
         public Hashtable Roles = new Hashtable();
@@ -548,14 +569,24 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Refresh() {}
 
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal )
+        {
+            if (this.MockEnumServerPermissionsExceptions.ContainsKey(principal))
+            {
+                throw (Exception)this.MockEnumServerPermissionsExceptions[principal];
+            }
+
+            if (this.MockEnumServerPermissionsResults.ContainsKey(principal))
+            {
+                return (Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[])this.MockEnumServerPermissionsResults[principal];
+            }
+
+            return new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
+        }
+
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal, Microsoft.SqlServer.Management.Smo.ServerPermissionSet permissionSetQuery )
         {
-            Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] permissionInfo = null;
-            List<Microsoft.SqlServer.Management.Smo.ServerPermissionInfo> listOfServerPermissionInfo = null;
-
-            permissionInfo = listOfServerPermissionInfo.ToArray();
-
-            return permissionInfo;
+            return this.EnumServerPermissions(principal);
         }
 
         public void Grant( Microsoft.SqlServer.Management.Smo.ServerPermissionSet permission, string granteeName )
@@ -589,8 +620,23 @@ namespace Microsoft.SqlServer.Management.Smo
             return dataTable;
         }
 
-        // Property for SQL Agent support
-        public Microsoft.SqlServer.Management.Smo.Agent.JobServer JobServer { get; set; }
+        // Properties for SQL Agent support
+        private Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer;
+        public Exception MockJobServerException;
+
+        public Microsoft.SqlServer.Management.Smo.Agent.JobServer JobServer
+        {
+            get
+            {
+                if (this.MockJobServerException != null)
+                {
+                    throw this.MockJobServerException;
+                }
+
+                return this.jobServer;
+            }
+            set { this.jobServer = value; }
+        }
 
         // Property for server configuration
         public Microsoft.SqlServer.Management.Smo.Configuration Configuration { get; set; }
@@ -721,6 +767,11 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Create( SecureString password, LoginCreateOptions options  )
         {
+            if (this.Parent != null)
+            {
+                this.Parent.MockLoginCreateCallCount++;
+            }
+
             IntPtr valuePtr = IntPtr.Zero;
             try
             {
@@ -763,6 +814,16 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public void Disable()
         {
+            if (this.Parent != null)
+            {
+                this.Parent.MockLoginDisableCallCount++;
+
+                if (this.Parent.MockLoginDisableException != null)
+                {
+                    throw this.Parent.MockLoginDisableException;
+                }
+            }
+
             this.IsDisabled = true;
         }
 
@@ -859,7 +920,25 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool HasFileInCloud = false;
         public bool HasMemoryOptimizedObjects = false;
         public bool HonorBrokerPriority = false;
-        public bool IsAccessible = true;
+        private bool isAccessible = true;
+        public Exception MockIsAccessibleException;
+        public int IsAccessibleCalls { get; private set; }
+
+        public bool IsAccessible
+        {
+            get
+            {
+                this.IsAccessibleCalls++;
+
+                if (this.MockIsAccessibleException != null)
+                {
+                    throw this.MockIsAccessibleException;
+                }
+
+                return this.isAccessible;
+            }
+            set { this.isAccessible = value; }
+        }
         public bool IsDatabaseSnapshot = false;
         public bool IsDatabaseSnapshotBase = false;
         public bool IsDbAccessAdmin = false;
@@ -974,7 +1053,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public DateTime CreateDate;
         public DatabaseEncryptionKey DatabaseEncryptionKey;
         public DateTime LastBackupDate = DateTime.Now;
-        public FileGroupCollection FileGroups { get; set; }
+        private FileGroupCollection fileGroups;
+        public Exception MockFileGroupsException;
+
+        public FileGroupCollection FileGroups
+        {
+            get
+            {
+                if (this.MockFileGroupsException != null)
+                {
+                    throw this.MockFileGroupsException;
+                }
+
+                return this.fileGroups;
+            }
+            set { this.fileGroups = value; }
+        }
         public Hashtable LogFiles;
         public string DatabaseSnapshotBaseName;
 
@@ -1134,7 +1228,22 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public string Name { get; set; }
         public Database Parent { get; set; }
-        public DataFileCollection Files { get; set; }
+        private DataFileCollection files;
+        public Exception MockFilesException;
+
+        public DataFileCollection Files
+        {
+            get
+            {
+                if (this.MockFilesException != null)
+                {
+                    throw this.MockFilesException;
+                }
+
+                return this.files;
+            }
+            set { this.files = value; }
+        }
         public bool ReadOnly { get; set; }
         public bool IsDefault { get; set; }
         public FileGroupType FileGroupType { get; set; }
@@ -1337,6 +1446,53 @@ namespace Microsoft.SqlServer.Management.Smo
         }
     }
 
+    public class UserCollection : Collection<User>
+    {
+        public int NamedLookupCalls { get; private set; }
+        public Exception MockNamedLookupException;
+
+        public User this[string name]
+        {
+            get
+            {
+                this.NamedLookupCalls++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
+                return this.FirstOrDefault(user => user.Name == name);
+            }
+        }
+    }
+
+    public class DatabaseRole
+    {
+        public string Name;
+        public bool IsFixedRole;
+
+        public DatabaseRole(Database database, string name)
+        {
+            this.Name = name;
+        }
+    }
+
+    public class DatabaseRoleCollection : Collection<DatabaseRole>
+    {
+        public StringComparer NameComparer = StringComparer.Ordinal;
+        public int NamedLookupCalls { get; private set; }
+
+        public DatabaseRole this[string name]
+        {
+            get
+            {
+                this.NamedLookupCalls++;
+                return this.FirstOrDefault(role => this.NameComparer.Equals(role.Name, name));
+            }
+        }
+    }
+
     // TypeName: Microsoft.SqlServer.Management.Smo.SqlServerManagementException
     // BaseType: System.Exception
     // Used by:
@@ -1481,6 +1637,8 @@ namespace Microsoft.SqlServer.Management.Smo
     public class DatabaseCollection : Collection<Database>
     {
         public int RefreshCalls { get; private set; }
+        public int NamedLookupCalls { get; private set; }
+        public Exception MockNamedLookupException;
 
         public void Refresh()
         {
@@ -1491,6 +1649,13 @@ namespace Microsoft.SqlServer.Management.Smo
         {
             get
             {
+                this.NamedLookupCalls++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
                 foreach ( Database database in this )
                 {
                     if ( name == database.Name )
@@ -1793,6 +1958,21 @@ namespace Microsoft.SqlServer.Management.Smo
     public class BackupDeviceList : Collection<BackupDeviceItem>
     {
         public BackupDeviceList() { }
+
+        public int MockInsertItemCalled { get; set; }
+        public bool MockShouldThrowOnInsertItem { get; set; }
+
+        protected override void InsertItem(int index, BackupDeviceItem device)
+        {
+            MockInsertItemCalled++;
+
+            if (MockShouldThrowOnInsertItem)
+            {
+                throw new System.InvalidOperationException("Simulated backup device insertion failure.");
+            }
+
+            base.InsertItem(index, device);
+        }
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.Backup
@@ -1915,6 +2095,10 @@ namespace Microsoft.SqlServer.Management.Smo
         public int MockSqlVerifyCalled { get; set; }
         public bool MockSqlVerifyResult { get; set; }
         public bool MockShouldThrowOnSqlVerify { get; set; }
+        public Server MockSqlVerifyServer { get; set; }
+        public bool MockSqlVerifyLoadHistory { get; set; }
+        public int MockSqlVerifyFileNumber { get; set; }
+        public BackupDeviceItem MockSqlVerifyDevice { get; set; }
         public int MockReadFileListCalled { get; set; }
         public System.Data.DataTable MockReadFileListResult { get; set; }
         public bool MockShouldThrowOnReadFileList { get; set; }
@@ -1945,6 +2129,10 @@ namespace Microsoft.SqlServer.Management.Smo
         public System.Boolean SqlVerify(Server serverObject, bool loadHistory, ref string errorMessage)
         {
             MockSqlVerifyCalled++;
+            MockSqlVerifyServer = serverObject;
+            MockSqlVerifyLoadHistory = loadHistory;
+            MockSqlVerifyFileNumber = FileNumber;
+            MockSqlVerifyDevice = Devices.Count == 1 ? Devices[0] : null;
 
             if (MockShouldThrowOnSqlVerify)
             {
@@ -2312,6 +2500,8 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return addresses.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
 
         // Collection of addresses
         private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress> addresses =
@@ -2322,6 +2512,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null)
+                {
+                    throw LookupException;
+                }
+
                 if (addresses.ContainsKey(name))
                 {
                     return addresses[name];
@@ -2384,6 +2580,9 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return protocols.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
+        public System.String FailingLookupName { get; set; }
 
         // Collection of protocols
         private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol> protocols =
@@ -2394,6 +2593,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null && name == FailingLookupName)
+                {
+                    throw LookupException;
+                }
+
                 if (protocols.ContainsKey(name))
                 {
                     return protocols[name];
@@ -2452,6 +2657,8 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public System.Int32 Count { get { return instances.Count; } }
         public System.Boolean IsSynchronized { get; set; }
         public System.Object SyncRoot { get; set; }
+        public System.Int32 LookupCount { get; private set; }
+        public System.Exception LookupException { get; set; }
 
         // Collection of instances
         private System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance> instances = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Wmi.ServerInstance>(System.StringComparer.OrdinalIgnoreCase);
@@ -2461,6 +2668,12 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         {
             get
             {
+                LookupCount++;
+                if (LookupException != null)
+                {
+                    throw LookupException;
+                }
+
                 if (instances.ContainsKey(name))
                 {
                     return instances[name];
@@ -2544,7 +2757,21 @@ namespace Microsoft.SqlServer.Management.Smo.Wmi
         public Microsoft.SqlServer.Management.Smo.Wmi.WmiConnectionInfo ConnectionSettings { get; set; }
         public Microsoft.SqlServer.Management.Smo.Wmi.ServiceCollection Services { get; set; }
         public Microsoft.SqlServer.Management.Smo.Wmi.ClientProtocolCollection ClientProtocols { get; set; }
-        public Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection ServerInstances { get; set; }
+        private Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection serverInstances;
+        public System.Exception ServerInstancesException { get; set; }
+        public Microsoft.SqlServer.Management.Smo.Wmi.ServerInstanceCollection ServerInstances
+        {
+            get
+            {
+                if (ServerInstancesException != null)
+                {
+                    throw ServerInstancesException;
+                }
+
+                return serverInstances;
+            }
+            set { serverInstances = value; }
+        }
         public Microsoft.SqlServer.Management.Smo.Wmi.ServerAliasCollection ServerAliases { get; set; }
         public Microsoft.SqlServer.Management.Sdk.Sfc.Urn Urn { get; set; }
         public System.String Name { get; set; }
@@ -2622,8 +2849,23 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         // Constructor
         public JobServer() { }
 
+        private Microsoft.SqlServer.Management.Smo.Agent.AlertCollection alerts;
+        public Exception MockAlertsException;
+
         // Property
-        public Microsoft.SqlServer.Management.Smo.Agent.AlertCollection Alerts { get; set; }
+        public Microsoft.SqlServer.Management.Smo.Agent.AlertCollection Alerts
+        {
+            get
+            {
+                if (this.MockAlertsException != null)
+                {
+                    throw this.MockAlertsException;
+                }
+
+                return this.alerts;
+            }
+            set { this.alerts = value; }
+        }
         public Microsoft.SqlServer.Management.Smo.Agent.OperatorCollection Operators { get; set; }
         public Microsoft.SqlServer.Management.Sdk.Sfc.Urn Urn { get; set; }
         public System.String Name { get; set; }
@@ -2633,6 +2875,8 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Microsoft.SqlServer.Management.Smo.Server Parent { get; set; }
 
         // Mock property counters for tracking method calls
+        public System.Int32 MockAlertMethodCreateCalled { get; set; }
+        public System.Int32 MockAlertMethodAlterCalled { get; set; }
         public System.Int32 MockOperatorMethodCreateCalled { get; set; }
         public System.Int32 MockOperatorMethodDropCalled { get; set; }
         public System.Int32 MockOperatorMethodAlterCalled { get; set; }
@@ -2651,12 +2895,24 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
     //  SqlAgentAlert.Tests.ps1
     public class AlertCollection : ICollection
     {
-        private System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert> alerts = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert>();
+        private readonly System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert> alerts;
+        public Exception MockNamedLookupException;
+        public int MockNamedLookupCount { get; private set; }
 
         // Property
         public Microsoft.SqlServer.Management.Smo.Agent.Alert this[System.String name]
         {
-            get { return alerts.ContainsKey(name) ? alerts[name] : null; }
+            get
+            {
+                this.MockNamedLookupCount++;
+
+                if (this.MockNamedLookupException != null)
+                {
+                    throw this.MockNamedLookupException;
+                }
+
+                return alerts.ContainsKey(name) ? alerts[name] : null;
+            }
             set { alerts[name] = value; }
         }
         public Microsoft.SqlServer.Management.Smo.Agent.Alert this[System.Int32 index]
@@ -2678,10 +2934,19 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public void Refresh() { /* Stub implementation for refreshing alerts */ }
 
         // Fabricated constructor
-        private AlertCollection() { }
+        private AlertCollection(System.StringComparer comparer)
+        {
+            this.alerts = new System.Collections.Generic.Dictionary<string, Microsoft.SqlServer.Management.Smo.Agent.Alert>(comparer);
+        }
+
         public static AlertCollection CreateTypeInstance()
         {
-            return new AlertCollection();
+            return CreateTypeInstance(System.StringComparer.Ordinal);
+        }
+
+        public static AlertCollection CreateTypeInstance(System.StringComparer comparer)
+        {
+            return new AlertCollection(comparer);
         }
     }
 
@@ -2698,6 +2963,7 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Alert() { }
         public Alert(Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer, System.String name)
         {
+            this.Parent = jobServer;
             this.Name = name;
         }
 
@@ -2724,9 +2990,21 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
         public Microsoft.SqlServer.Management.Smo.Agent.JobServer Parent { get; set; }
 
         // Method
-        public void Create() { }
+        public void Create()
+        {
+            if (this.Parent != null)
+            {
+                this.Parent.MockAlertMethodCreateCalled++;
+            }
+        }
         public void Drop() { }
-        public void Alter() { }
+        public void Alter()
+        {
+            if (this.Parent != null)
+            {
+                this.Parent.MockAlertMethodAlterCalled++;
+            }
+        }
 
         // Fabricated constructor
         private Alert(Microsoft.SqlServer.Management.Smo.Agent.JobServer jobServer, System.String name, System.Boolean dummyParam) { }

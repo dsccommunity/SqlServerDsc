@@ -210,53 +210,126 @@ function New-SqlDscDatabaseSnapshot
                 $getSqlDscDatabaseParameters['Refresh'] = $true
             }
 
+            $sourceFileGroups = $null
+
             try
             {
                 $sourceDatabase = Get-SqlDscDatabase @getSqlDscDatabaseParameters
+
+                if ($null -ne $sourceDatabase)
+                {
+                    # Invoke the getter as a method so PowerShell propagates CLR getter errors.
+                    $sourceFileGroups = $sourceDatabase.PSObject.Properties['FileGroups'].get_Value()
+                }
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
 
-            # Get the default data directory for sparse files
-            $defaultDataDirectory = $ServerObject.Settings.DefaultFile
-
-            if (-not $defaultDataDirectory)
-            {
-                $defaultDataDirectory = $ServerObject.Information.MasterDBPath
-            }
+            $specificationError = $null
 
             try
             {
+                # Use the master database path only if the default directory is unset.
+                $settings = $ServerObject.PSObject.Properties['Settings'].get_Value()
+                $defaultDataDirectory = $settings.PSObject.Properties['DefaultFile'].get_Value()
+
+                if (-not $defaultDataDirectory)
+                {
+                    $information = $ServerObject.PSObject.Properties['Information'].get_Value()
+                    $defaultDataDirectory = $information.PSObject.Properties['MasterDBPath'].get_Value()
+                }
+
                 # Create file group specifications for all file groups in the source database
                 $generatedFileGroups = [System.Collections.Generic.List[DatabaseFileGroupSpec]]::new()
 
-                foreach ($sourceFileGroup in $sourceDatabase.FileGroups)
+                foreach ($sourceFileGroup in $sourceFileGroups)
                 {
+                    $sourceFiles = $sourceFileGroup.PSObject.Properties['Files'].get_Value()
+                    $sourceFileGroupName = $sourceFileGroup.PSObject.Properties['Name'].get_Value()
+
+                    if ($null -eq $sourceFiles)
+                    {
+                        $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFilesMissing -f
+                            $DatabaseName, $sourceFileGroupName
+                        $errorParameters = @{
+                            Exception     = New-Exception -Message $errorMessage
+                            ErrorId       = 'NSDS0004'
+                            ErrorCategory = 'InvalidData'
+                            TargetObject  = $sourceFileGroup
+                        }
+
+                        $specificationError = New-ErrorRecord @errorParameters
+                        break
+                    }
+
                     $fileSpecs = [System.Collections.Generic.List[DatabaseFileSpec]]::new()
 
-                    foreach ($sourceFile in $sourceFileGroup.Files)
+                    foreach ($sourceFile in $sourceFiles)
                     {
-                        # Use the same physical filename as the source file, but with .ss extension
-                        $sourceFileName = [System.IO.Path]::GetFileNameWithoutExtension($sourceFile.FileName)
+                        $sourceFileLogicalName = $sourceFile.PSObject.Properties['Name'].get_Value()
+                        $sourceFilePath = $sourceFile.PSObject.Properties['FileName'].get_Value()
+                        $sourceFileName = [System.IO.Path]::GetFileNameWithoutExtension($sourceFilePath)
+
+                        if ([System.String]::IsNullOrEmpty($sourceFileName))
+                        {
+                            $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFileNameMissing -f
+                                $DatabaseName, $sourceFileLogicalName
+                            $errorParameters = @{
+                                Exception     = New-Exception -Message $errorMessage
+                                ErrorId       = 'NSDS0005'
+                                ErrorCategory = 'InvalidData'
+                                TargetObject  = $sourceFile
+                            }
+
+                            $specificationError = New-ErrorRecord @errorParameters
+                            break
+                        }
+
                         $sparseFileName = '{0}.ss' -f $sourceFileName
                         $sparseFilePath = Join-Path -Path $defaultDataDirectory -ChildPath $sparseFileName -ErrorAction 'Stop'
 
-                        # Create a file spec using the same logical name as the source database file
-                        $fileSpecs.Add((New-SqlDscDataFile -Name $sourceFile.Name -FileName $sparseFilePath -AsSpec -ErrorAction 'Stop'))
+                        $fileSpecs.Add((New-SqlDscDataFile -Name $sourceFileLogicalName -FileName $sparseFilePath -AsSpec -ErrorAction 'Stop'))
+                    }
+
+                    if ($null -ne $specificationError)
+                    {
+                        break
                     }
 
                     # Create file group spec
-                    $generatedFileGroups.Add((New-SqlDscFileGroup -Name $sourceFileGroup.Name -Files $fileSpecs.ToArray() -AsSpec -ErrorAction 'Stop'))
+                    $generatedFileGroups.Add((New-SqlDscFileGroup -Name $sourceFileGroupName -Files $fileSpecs.ToArray() -AsSpec -ErrorAction 'Stop'))
                 }
-
-                $FileGroup = $generatedFileGroups.ToArray()
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
+
+            if ($null -ne $specificationError)
+            {
+                $PSCmdlet.WriteError($specificationError)
+                return
+            }
+
+            if ($generatedFileGroups.Count -eq 0)
+            {
+                $errorMessage = $script:localizedData.New_SqlDscDatabaseSnapshot_SourceFileGroupsMissing -f $DatabaseName
+                $errorParameters = @{
+                    Exception     = New-Exception -Message $errorMessage
+                    ErrorId       = 'NSDS0003'
+                    ErrorCategory = 'InvalidData'
+                    TargetObject  = $DatabaseName
+                }
+
+                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                return
+            }
+
+            $FileGroup = $generatedFileGroups.ToArray()
         }
 
         # Create the snapshot using New-SqlDscDatabase

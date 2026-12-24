@@ -10,18 +10,54 @@
 param ()
 
 Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
-    Context 'When refreshing the database after changing ownership fails' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
-            Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+    Context 'When the database refresh fails after a successful write' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockFailedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockDatabases = @($mockFirstDatabase, $mockFailedDatabase, $mockNextDatabase)
+
+            foreach ($mockDatabase in $mockDatabases)
+            {
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetOwner -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockFailedDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Set-SqlDscDatabaseOwner -DatabaseObject $mockDatabase -OwnerName 'sa' -Force -PassThru } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should return only the first and third databases after the second refresh fails' {
+            $mockResult = @($mockDatabases | Set-SqlDscDatabaseOwner -OwnerName 'NewOwner' -Force -PassThru -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should skip the third write after the second refresh fails with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockDatabases | Set-SqlDscDatabaseOwner -OwnerName 'NewOwner' -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 0
         }
     }
 
@@ -264,88 +300,74 @@ Describe 'Set-SqlDscDatabaseOwner' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set ServerObjectSet' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Set-SqlDscDatabaseOwner').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> -OwnerName <string> [-Refresh] [-DropExistingUser] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscDatabaseOwner'
+                MockParameterSetName   = 'ServerObjectSet'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -OwnerName <string> [-Refresh] [-DropExistingUser] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Set-SqlDscDatabaseOwner'
+                MockParameterSetName   = 'DatabaseObjectSet'
+                MockExpectedParameters = '-DatabaseObject <Database> -OwnerName <string> [-DropExistingUser] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseOwner').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set DatabaseObjectSet' -ForEach @(
+        It 'Should use ServerObjectSet as the default parameter set' {
+            (Get-Command -Name 'Set-SqlDscDatabaseOwner').DefaultParameterSet | Should-Be 'ServerObjectSet'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters = '-DatabaseObject <Database> -OwnerName <string> [-DropExistingUser] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName                = 'Set-SqlDscDatabaseOwner'
+                MockParameterSetName           = 'ServerObjectSet'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Set-SqlDscDatabaseOwner'
+                MockParameterSetName           = 'DatabaseObjectSet'
+                MockExpectedPipelineParameters = @('DatabaseObject')
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscDatabaseOwner').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have OwnerName as a mandatory parameter' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseOwner'
-            $ownerNameParam = $command.Parameters['OwnerName']
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscDatabaseOwner').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            $ownerNameParam | Should-BeTruthy
-            $ownerNameParam.ParameterType.Name | Should-Be 'String'
-
-            # Check if parameter is mandatory in at least one parameter set
-            $mandatoryInAnySets = $ownerNameParam.Attributes |
-                Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] } |
-                Where-Object { $_.Mandatory -eq $true }
-
-            $mandatoryInAnySets | Should-BeTruthy
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
         }
 
-        It 'Should support ShouldProcess (WhatIf and Confirm)' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseOwner'
-            $command.Parameters.Keys | Should-ContainCollection 'WhatIf'
-            $command.Parameters.Keys | Should-ContainCollection 'Confirm'
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscDatabaseOwner').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
 
-        It 'Should have Force parameter to bypass confirmation' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseOwner'
-            $command.Parameters.Keys | Should-ContainCollection 'Force'
-        }
-
-        It 'Should have PassThru parameter to return the database object' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseOwner'
-            $command.Parameters.Keys | Should-ContainCollection 'PassThru'
-        }
-
-        It 'Should have DropExistingUser parameter as a switch' {
-            $command = Get-Command -Name 'Set-SqlDscDatabaseOwner'
-            $dropExistingUserParam = $command.Parameters['DropExistingUser']
-
-            $dropExistingUserParam | Should-BeTruthy
-            $dropExistingUserParam.ParameterType.Name | Should-Be 'SwitchParameter'
-        }
-
-        It 'Should have ServerObject as a mandatory parameter in ServerObjectSet' {
-            $param = (Get-Command -Name 'Set-SqlDscDatabaseOwner').Parameters['ServerObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'ServerObjectSet' }).Mandatory | Should-BeTrue
-        }
-
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObjectSet' {
-            $param = (Get-Command -Name 'Set-SqlDscDatabaseOwner').Parameters['DatabaseObject']
-            ($param.Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.ParameterSetName -eq 'DatabaseObjectSet' }).Mandatory | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }
