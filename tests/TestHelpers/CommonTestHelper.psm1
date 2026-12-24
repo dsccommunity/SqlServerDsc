@@ -1,42 +1,5 @@
 <#
     .SYNOPSIS
-        Formats a parameter set with the same unsigned integer names on both editions.
-
-    .DESCRIPTION
-        Formats a parameter set for assertions that run in Windows PowerShell
-        and PowerShell 7. It replaces uint32 and uint16 with uint and ushort.
-
-    .PARAMETER ParameterSet
-        The parameter set returned by Get-Command.
-
-    .EXAMPLE
-        Format-TestParameterSet -ParameterSet (Get-Command -Name 'Set-SqlDscAudit').ParameterSets[0]
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        `System.String`
-
-        The formatted parameter set with consistent unsigned integer type names.
-#>
-function Format-TestParameterSet
-{
-    [CmdletBinding()]
-    [OutputType([System.String])]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.Management.Automation.CommandParameterSetInfo]
-        $ParameterSet
-    )
-
-    # Windows PowerShell displays uint32 and uint16 where PowerShell 7 uses aliases.
-    return $ParameterSet.ToString().Replace('<uint32', '<uint').Replace('<uint16', '<ushort')
-}
-
-<#
-    .SYNOPSIS
         Ensure the correct module stubs are loaded.
 
     .PARAMETER SQLVersion
