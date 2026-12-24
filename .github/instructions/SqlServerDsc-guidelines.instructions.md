@@ -34,10 +34,12 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
 [resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
 
 ## Resources
-- Database Engine resources: inherit `SqlResourceBase`
-  - Add any DSC properties whose values cannot be enforced as desired state to `$this.ExcludeDscProperties`
-  - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Port`, `Protocol`, `Credential`, `Reasons`, `GetServerObject()`
-  - Constructor: `MyResourceName() : base () { }` (no $PSScriptRoot parameter)
+
+For _Database Engine_ resources, inherit from `SqlResourceBase` directly
+or through a suitable subclass. Its constructor calls `ResourceBase` with
+`$PSScriptRoot` and excludes the connection properties from comparison.
+Use `base ()` when the immediate parent is `SqlResourceBase`. Reuse the
+inherited connection properties, `Reasons` and `GetServerObject()`.
 
 ## SQL Server Interaction
 

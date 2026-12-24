@@ -125,12 +125,19 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
 
 ## Force Parameter Pattern
 
+Let **Force** suppress prompts unless the caller also requests confirmation
+with **Confirm**. Read **Confirm** from `$PSBoundParameters`. PowerShell does
+not create a `$Confirm` variable for this common parameter. Reading that
+variable can fail under strict mode.
+
 ```powershell
-if ($Force.IsPresent -and -not $Confirm)
+if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
 {
     $ConfirmPreference = 'None'
 }
 ```
+
+Keep the `$PSCmdlet.ShouldProcess()` check so **WhatIf** still prevents changes.
 
 ### Structure
 
