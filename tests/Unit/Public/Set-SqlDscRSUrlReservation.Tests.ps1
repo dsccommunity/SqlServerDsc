@@ -87,7 +87,7 @@ Describe 'Set-SqlDscRSUrlReservation' -Tag 'Public' {
         }
 
         It 'Should update only the first and third configurations by default in <Mode> mode' -ForEach $reservationModes {
-            $mockResult = @($mockConfigurations | Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters 2>&1)
+            $mockResult = @($mockConfigurations | Set-SqlDscRSUrlReservation @reservationParameters @ModeParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstConfiguration

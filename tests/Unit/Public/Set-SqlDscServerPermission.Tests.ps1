@@ -64,12 +64,12 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should grant only to the first and third principals by default' {
+        It 'Should grant only to the first and third principals with ErrorAction Continue' {
             $mockFirstPrincipal = $PrincipalType::new($mockServer, 'Writer')
             $mockThirdPrincipal = $PrincipalType::new($mockServer, 'Reader')
             $mockPrincipals = @($mockFirstPrincipal, $mockPrincipal, $mockThirdPrincipal)
 
-            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force 2>&1)
+            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -122,11 +122,11 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             Mock -CommandName Revoke-SqlDscServerPermission
         }
 
-        It 'Should grant only to the first and third principals by default' {
+        It 'Should grant only to the first and third principals with ErrorAction Continue' {
             $mockFirstLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($mockServer, 'Writer')
             $mockPrincipals = @($mockFirstLogin, $mockLogin, $mockOtherLogin)
 
-            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force 2>&1)
+            $mockResult = @($mockPrincipals | Set-SqlDscServerPermission -Grant 'ConnectSql' -Force -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -318,7 +318,7 @@ Describe 'Set-SqlDscServerPermission' -Tag 'Public' {
             }
 
             It 'Should apply all changes to the first and third principals only' {
-                $mockResult = @($principals | Set-SqlDscServerPermission @permissionParameters 2>&1)
+                $mockResult = @($principals | Set-SqlDscServerPermission @permissionParameters -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 1
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

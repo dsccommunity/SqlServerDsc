@@ -64,8 +64,8 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | New-SqlDscDatabase -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstObject

@@ -39,8 +39,8 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
             $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Get-SqlDscLogin -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstLogin

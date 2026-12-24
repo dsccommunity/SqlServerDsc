@@ -195,10 +195,10 @@ Describe 'New-SqlDscDatabaseSnapshot' -Tag 'Public' {
             Should-NotInvoke -CommandName New-SqlDscDatabase
         }
 
-        It 'Should process the first and third servers by default' {
+        It 'Should process the first and third servers with ErrorAction Continue' {
             $mockResult = @(
                 @($mockFirstServer, $mockServer, $mockNextServer) |
-                    New-SqlDscDatabaseSnapshot @snapshotParameters 2>&1
+                    New-SqlDscDatabaseSnapshot @snapshotParameters -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3

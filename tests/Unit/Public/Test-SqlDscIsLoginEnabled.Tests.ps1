@@ -34,7 +34,7 @@ Describe 'Test-SqlDscIsLoginEnabled' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $mockResult = @(Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' 2>&1)
+            $mockResult = @(Test-SqlDscIsLoginEnabled -ServerObject $mockServer -Name 'Sales' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

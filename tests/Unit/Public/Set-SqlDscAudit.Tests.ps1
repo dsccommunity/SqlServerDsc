@@ -22,8 +22,8 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should alter only the first and third audits by default' {
-            $mockResult = @($mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru 2>&1)
+        It 'Should alter only the first and third audits with ErrorAction Continue' {
+            $mockResult = @($mockAudits | Set-SqlDscAudit -QueueDelay 2000 -Refresh -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstAudit
@@ -102,10 +102,10 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should return the first and third audits by default' {
+        It 'Should return the first and third audits with ErrorAction Continue' {
             $mockResult = @(
                 @($mockFirstAudit, $mockAudit, $mockNextAudit) |
-                    Set-SqlDscAudit @Desired -Force -PassThru 2>&1
+                    Set-SqlDscAudit @Desired -Force -PassThru -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3
@@ -204,10 +204,10 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             $mockAudit.QueueDelay = 1000
         }
 
-        It 'Should process the first and third servers by default' {
+        It 'Should process the first and third servers with ErrorAction Continue' {
             $mockResult = @(
                 @($mockFirstServer, $mockServerWithoutAudit, $mockServerWithAudit) |
-                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru 2>&1
+                    Set-SqlDscAudit -Name 'Sales' -QueueDelay 2000 -Force -PassThru -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3
@@ -1436,8 +1436,8 @@ Describe 'Set-SqlDscAudit' -Tag 'Public' {
             }
         }
 
-        It 'Should replace the first and third audits by default' {
-            $mockResult = @(@($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters 2>&1)
+        It 'Should replace the first and third audits with ErrorAction Continue' {
+            $mockResult = @(@($mockFirstAudit, $mockAudit, $mockNextAudit) | Set-SqlDscAudit @replacementParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0].Name | Should-Be 'Billing'

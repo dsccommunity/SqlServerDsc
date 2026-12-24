@@ -48,8 +48,8 @@ Describe 'Get-SqlDscRSLogPath' {
             }
         }
 
-        It 'Should return the first and third log paths by default' {
-            $mockResult = @($mockConfigurations | Get-SqlDscRSLogPath 2>&1)
+        It 'Should return the first and third log paths with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Get-SqlDscRSLogPath -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-Be 'C:\First\LogFiles'

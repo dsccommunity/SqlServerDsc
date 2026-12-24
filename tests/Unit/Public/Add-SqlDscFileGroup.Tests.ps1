@@ -100,10 +100,10 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
             }
         }
 
-        It 'Should add and return only the first and third file groups from the pipeline by default' {
+        It 'Should add and return only the first and third file groups from the pipeline with ErrorAction Continue' {
             $mockResult = @(
                 @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup) |
-                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru 2>&1
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3
@@ -117,14 +117,14 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
             $mockDatabase.FileGroups[1] | Should-BeSame $mockThirdGroup
         }
 
-        It 'Should add and return only the first and third file groups from an array by default' {
+        It 'Should add and return only the first and third file groups from an array with ErrorAction Continue' {
             $mockParameters = @{
                 Database  = $mockDatabase
                 FileGroup = @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup)
                 PassThru  = $true
             }
 
-            $mockResult = @(Add-SqlDscFileGroup @mockParameters 2>&1)
+            $mockResult = @(Add-SqlDscFileGroup @mockParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstGroup

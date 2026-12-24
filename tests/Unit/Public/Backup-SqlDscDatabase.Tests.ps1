@@ -63,10 +63,10 @@ Describe 'Backup-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
+        It 'Should process the first and third servers with ErrorAction Continue' {
             $mockResult = @(
                 $mockServers |
-                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force 2>&1
+                    Backup-SqlDscDatabase -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -PassThru -Force -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3

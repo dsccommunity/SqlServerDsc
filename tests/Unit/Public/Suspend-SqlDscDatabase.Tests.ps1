@@ -43,8 +43,8 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Suspend-SqlDscDatabase -Name 'Sales' -Force -PassThru 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Suspend-SqlDscDatabase -Name 'Sales' -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase
@@ -109,7 +109,7 @@ Describe 'Suspend-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should return only the first and third databases after the second refresh fails' {
-            $mockResult = @($mockDatabases | Suspend-SqlDscDatabase -Force -PassThru 2>&1)
+            $mockResult = @($mockDatabases | Suspend-SqlDscDatabase -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase

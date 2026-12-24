@@ -83,8 +83,8 @@ Describe 'Request-SqlDscRSDatabaseScript' {
             }
         }
 
-        It 'Should process only the first and third configurations by default' {
-            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters 2>&1)
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'
@@ -156,8 +156,8 @@ Describe 'Request-SqlDscRSDatabaseScript' {
             }
         }
 
-        It 'Should process only the first and third configurations by default' {
-            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters 2>&1)
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Request-SqlDscRSDatabaseScript @mockCommandParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-Be 'CREATE DATABASE [FirstInstance]'

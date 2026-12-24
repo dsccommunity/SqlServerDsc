@@ -144,7 +144,7 @@ Describe 'Test-SqlDscIsDatabasePrincipal' -Tag 'Public' {
         }
 
         It 'Should report a missing prerequisite and return false' {
-            $mockResult = @(Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' 2>&1)
+            $mockResult = @(Test-SqlDscIsDatabasePrincipal -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

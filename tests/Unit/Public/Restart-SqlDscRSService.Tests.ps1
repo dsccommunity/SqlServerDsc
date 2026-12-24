@@ -424,8 +424,8 @@ Describe 'Restart-SqlDscRSService' {
             $mockOperations = [System.Collections.Generic.List[string]]::new()
         }
 
-        It 'Should restart the first and third services by default' {
-            $mockResult = @($mockConfigurations | Restart-SqlDscRSService @mockRestartParameters 2>&1)
+        It 'Should restart the first and third services with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Restart-SqlDscRSService @mockRestartParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstConfiguration

@@ -57,8 +57,8 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeNull
@@ -137,8 +137,8 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             $mockRestores.Enqueue($mockNextRestore)
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase
@@ -232,8 +232,8 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase

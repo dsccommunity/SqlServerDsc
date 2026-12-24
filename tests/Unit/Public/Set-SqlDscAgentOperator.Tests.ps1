@@ -27,10 +27,10 @@ Describe 'Set-SqlDscAgentOperator' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
+        It 'Should process the first and third servers with ErrorAction Continue' {
             $mockResult = @(
                 $mockServers |
-                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force 2>&1
+                    Set-SqlDscAgentOperator -Name 'Sales' -EmailAddress 'new@contoso.com' -Force -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 1

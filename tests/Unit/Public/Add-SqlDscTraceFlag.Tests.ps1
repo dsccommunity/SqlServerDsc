@@ -88,7 +88,7 @@ Describe 'Add-SqlDscTraceFlag' -Tag 'Public' {
         }
 
         It 'Should report the <MockOperation> error once and update the next service' {
-            $mockResult = @($mockServices | Add-SqlDscTraceFlag @traceFlagParameters 2>&1)
+            $mockResult = @($mockServices | Add-SqlDscTraceFlag @traceFlagParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

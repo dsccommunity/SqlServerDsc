@@ -36,8 +36,8 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             }
         }
 
-        It 'Should process only the first and third configurations by default' {
-            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @mockCommandParameters 2>&1)
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockConfigurations[0]
@@ -146,8 +146,8 @@ Describe 'Set-SqlDscRSSslCertificateBinding' {
             ($mockCalls -join ', ') | Should-Be $Calls
         }
 
-        It 'Should update only the first and third configurations by default' {
-            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @bindingParameters 2>&1)
+        It 'Should update only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Set-SqlDscRSSslCertificateBinding @bindingParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstConfiguration

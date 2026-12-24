@@ -332,7 +332,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $mockResult = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' 2>&1)
+            $mockResult = @(Test-SqlDscDatabaseProperty -ServerObject $mockServer -Name 'Sales' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -645,7 +645,7 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag 'Public' {
                 Collation    = $ExpectedCollation
             }
 
-            $mockResult = @(Test-SqlDscDatabaseProperty @mockParameters 2>&1)
+            $mockResult = @(Test-SqlDscDatabaseProperty @mockParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

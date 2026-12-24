@@ -33,7 +33,7 @@ Describe 'Disable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
         }
 
         It 'Should return only the first and third databases after the second refresh fails' {
-            $mockResult = @($mockDatabases | Disable-SqlDscDatabaseSnapshotIsolation -Force -PassThru 2>&1)
+            $mockResult = @($mockDatabases | Disable-SqlDscDatabaseSnapshotIsolation -Force -PassThru -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase

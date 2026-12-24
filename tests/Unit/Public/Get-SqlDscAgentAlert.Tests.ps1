@@ -206,8 +206,8 @@ Describe 'Get-SqlDscAgentAlert' -Tag 'Public' {
             $mockServers = @($mockFirstServer, $mockServer, $mockThirdServer)
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Get-SqlDscAgentAlert -Name 'TestAlert' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstAlert

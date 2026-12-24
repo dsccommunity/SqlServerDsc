@@ -36,8 +36,8 @@ Describe 'Remove-SqlDscRSSslCertificateBinding' {
             }
         }
 
-        It 'Should process only the first and third configurations by default' {
-            $mockResult = @($mockConfigurations | Remove-SqlDscRSSslCertificateBinding @mockCommandParameters 2>&1)
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Remove-SqlDscRSSslCertificateBinding @mockCommandParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockConfigurations[0]

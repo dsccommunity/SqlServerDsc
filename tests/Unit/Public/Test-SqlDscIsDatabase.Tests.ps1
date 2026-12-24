@@ -11,7 +11,7 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $mockResult = @(Test-SqlDscIsDatabase -ServerObject $mockServer -Name 'Sales' 2>&1)
+            $mockResult = @(Test-SqlDscIsDatabase -ServerObject $mockServer -Name 'Sales' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -35,8 +35,8 @@ Describe 'Test-SqlDscIsDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Test-SqlDscIsDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 4
             $mockResult[0] | Should-BeTrue

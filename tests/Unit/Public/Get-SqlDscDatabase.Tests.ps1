@@ -21,8 +21,8 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Get-SqlDscDatabase -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstDatabase
@@ -205,8 +205,8 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockDatabase.MockIsAccessibleException = [System.InvalidOperationException]::new('Accessibility check failed')
         }
 
-        It 'Should return only the first and third databases by default' {
-            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
+        It 'Should return only the first and third databases with ErrorAction Continue' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -264,8 +264,8 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             }
         }
 
-        It 'Should return only the first and third databases by default' {
-            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
+        It 'Should return only the first and third databases with ErrorAction Continue' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -301,8 +301,8 @@ Describe 'Get-SqlDscDatabase' -Tag 'Public' {
             $mockDatabase.MockFileGroupsException = [System.InvalidOperationException]::new('Filegroup lookup failed')
         }
 
-        It 'Should return only the first and third databases by default' {
-            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh 2>&1)
+        It 'Should return only the first and third databases with ErrorAction Continue' {
+            $mockResult = @(Get-SqlDscDatabase -ServerObject $mockServerObject -Refresh -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

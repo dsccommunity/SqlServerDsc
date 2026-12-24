@@ -343,7 +343,7 @@ Describe 'Get-SqlDscRSExecutionLog' {
         }
 
         It 'Should write an error and return null' {
-            $mockResult = @(Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force 2>&1 3>&1 4>&1 5>&1 6>&1)
+            $mockResult = @(Get-SqlDscRSExecutionLog -InstanceName 'SSRS' -Force -ErrorAction 'Continue' 2>&1 3>&1 4>&1 5>&1 6>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

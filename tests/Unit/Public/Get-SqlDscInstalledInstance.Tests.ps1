@@ -149,8 +149,8 @@ Describe 'Get-SqlDscInstalledInstance' -Tag 'Public' {
             }
         }
 
-        It 'Should return only the first and third registrations by default' {
-            $mockResult = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' 2>&1)
+        It 'Should return only the first and third registrations with ErrorAction Continue' {
+            $mockResult = @(Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

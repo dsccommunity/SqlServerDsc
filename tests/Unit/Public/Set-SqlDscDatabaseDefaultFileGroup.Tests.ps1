@@ -55,7 +55,7 @@ Describe 'Set-SqlDscDatabaseDefaultFileGroup' -Tag 'Public' {
         It 'Should return only the first and third databases after the second refresh fails' {
             $mockResult = @(
                 $mockDatabases |
-                    Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru 2>&1
+                    Set-SqlDscDatabaseDefaultFileGroup -DefaultFileGroup 'ArchiveData' -Force -PassThru -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 3

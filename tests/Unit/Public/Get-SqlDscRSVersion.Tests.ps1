@@ -120,7 +120,7 @@ Describe 'Get-SqlDscRSVersion' {
                 CurrentVersion = $null
             }
 
-            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion 2>&1)
+            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -132,7 +132,7 @@ Describe 'Get-SqlDscRSVersion' {
                 CurrentVersion = ''
             }
 
-            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion 2>&1)
+            $mockResult = @($mockConfiguration | Get-SqlDscRSVersion -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

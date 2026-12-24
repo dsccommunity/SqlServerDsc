@@ -45,8 +45,8 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
             }
         }
 
-        It 'Should process the first and third servers by default' {
-            $mockResult = @($mockServers | Remove-SqlDscLogin -Name 'Sales' -Force 2>&1)
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Remove-SqlDscLogin -Name 'Sales' -Force -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -174,7 +174,7 @@ Describe 'Remove-SqlDscLogin' -Tag 'Public' {
         }
 
         It 'Should report the failure and remove the next login' {
-            $mockResult = @($mockPipelineInput | Remove-SqlDscLogin @mockParameters 2>&1)
+            $mockResult = @($mockPipelineInput | Remove-SqlDscLogin @mockParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

@@ -40,10 +40,13 @@ Choose the assertion by what the command must do after an error.
   Only a terminating error satisfies the assertion.
 - **Stop at the caller's request.** Pass **-ErrorAction** `Stop` to the
   command and use `Should-Throw`. Verify that it skips later inputs.
-- **Continue after reporting an error.** Capture errors and output together
-  with `$mockResult = @(Get-Example 2>&1)`. When order matters, check the
-  count and each record in sequence. For example, if the second of three
-  inputs fails, check the first result, the error, and the third result.
+- **Continue after reporting an error.** Pass **-ErrorAction** `Continue`
+  to the command because the test runner can set `$ErrorActionPreference`
+  to `Stop`. Capture errors and output together with
+  `$mockResult = @(Get-Example -ErrorAction 'Continue' 2>&1)`. When order
+  matters, check the count and each record in sequence. For example, if
+  the second input fails, check the first result, the error, and the
+  third result.
   Use `Should-HaveType ([System.Management.Automation.ErrorRecord])` and
   check the expected error details.
 

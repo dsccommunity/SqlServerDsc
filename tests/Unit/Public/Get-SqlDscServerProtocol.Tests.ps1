@@ -41,8 +41,8 @@ Describe 'Get-SqlDscServerProtocol' -Tag 'Public' {
             }
         }
 
-        It 'Should return only the first and third protocols by default' {
-            $mockResult = @($mockComputers | Get-SqlDscServerProtocol @mockParameters 2>&1)
+        It 'Should return only the first and third protocols with ErrorAction Continue' {
+            $mockResult = @($mockComputers | Get-SqlDscServerProtocol @mockParameters -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 3
             $mockResult[0] | Should-BeSame $mockFirstProtocol

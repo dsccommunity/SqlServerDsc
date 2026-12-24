@@ -11,7 +11,7 @@ Describe 'Test-SqlDscAgentAlertProperty' -Tag 'Public' {
         }
 
         It 'Should report the lookup failure and return false' {
-            $mockResult = @(Test-SqlDscAgentAlertProperty -ServerObject $mockServer -Name 'Sales' -Severity 16 2>&1)
+            $mockResult = @(Test-SqlDscAgentAlertProperty -ServerObject $mockServer -Name 'Sales' -Severity 16 -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])

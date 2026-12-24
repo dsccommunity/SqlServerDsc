@@ -10,7 +10,7 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' 2>&1)
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -30,7 +30,7 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' 2>&1)
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 2
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -47,7 +47,7 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed 2>&1)
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -66,7 +66,7 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed 2>&1)
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'Continue' 2>&1)
 
             $mockResult.Count | Should-Be 1
             $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -316,7 +316,7 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the missing reservations and return false' {
-                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible 2>&1)
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 2
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -341,7 +341,7 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should return false for an explicitly bound configuration and site' {
-                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' 2>&1)
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 2
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -351,7 +351,7 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should omit Boolean output in detailed mode' {
-                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -Detailed 2>&1)
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -Detailed -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 1
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -382,7 +382,7 @@ Describe 'Test-SqlDscRSAccessible' {
             It 'Should return false then true and only request the second site' {
                 $mockUnavailableInstance = [PSCustomObject] @{ InstanceName = 'Unavailable' }
 
-                $mockResult = @($mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' 2>&1)
+                $mockResult = @($mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 3
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
@@ -406,7 +406,7 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the invalid site and return false' {
-                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' 2>&1)
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' -ErrorAction 'Continue' 2>&1)
 
                 $mockResult.Count | Should-Be 2
                 $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
