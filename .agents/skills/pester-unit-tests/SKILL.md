@@ -85,9 +85,15 @@ Repeat code, including entire `It` blocks, when that makes each scenario
 easier to understand on its own. Keep the inputs, the call, and the
 expected result together so the reader can see what differs between cases.
 
-Use the [parameter set templates](references/parameter-sets.md) to write
-or review tests for command syntax, the default parameter set, and pipeline
-input by value.
+## Command metadata tests
+
+When writing or reviewing tests, use the applicable templates.
+
+- [Parameter sets](references/parameter-sets.md) covers the set count,
+  syntax, default set, and pipeline input by value.
+- [Command attributes](references/command-attributes.md) covers
+  `ConfirmImpact`, `ValidateSet`, `ValidateRange`, and `OutputType`
+  for the whole command or for specific parameter sets.
 
 ## Decide what belongs in `Pester.BeforeContainer.ps1`
 

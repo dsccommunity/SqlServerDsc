@@ -12,7 +12,11 @@ the command under test. Use the same set names in each **-ForEach** array.
   shared parameters in each applicable expectation. For example, **Port**
   belongs to both `ByName` and `ById` below.
 
-## Check the syntax of each parameter set
+## Check the set count and syntax
+
+Check the expected number of sets once per command. The syntax cases
+look up each expected set by name, so they can miss an extra set. Count
+`__AllParameterSets` as one set for a command without named sets.
 
 Use one `It` block without **-Skip** when the expected syntax is the same
 on both _PowerShell_ editions. When the syntax differs, use a separate
@@ -35,6 +39,10 @@ Use **-Skip** to run each block only on its edition.
 <!-- markdownlint-disable MD013 -->
 ```powershell
 Describe 'Get-ExampleEndpoint' {
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Get-ExampleEndpoint').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
             MockCommandName        = 'Get-ExampleEndpoint'
