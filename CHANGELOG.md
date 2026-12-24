@@ -34,36 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
-  - Updated the `pester-unit-tests` skill to cover acceptance criteria and
-    test reviews. Clarified which checks belong in unit and integration tests.
-    Added guidance on when to repeat test code for readability and how to
-    use the `mock` prefix to reduce name collisions. Added templates for
-    parameter set counts and syntax on both _PowerShell_ editions, the
-    default set, pipeline input by value, confirmation impact, allowed values,
-    ranges, and declared output types. The skill now recommends built-in
-    _Pester_ commands for equivalent checks. It explains how to distinguish
-    errors that stop a command by default from those that stop it only with
-    **-ErrorAction** `Stop`. The style checker flags manual error handling
-    in unit tests.
-  - Added regression tests that check which operations run after an error,
-    which objects the commands return, and how they handle later inputs.
-    For independent inputs, the tests simulate a failure on the second
-    of three items. They check that commands process the third item by
-    default and skip it with `-ErrorAction Stop`. The tests use
-    `Should-Throw` to check terminating errors. They check the order of
-    results and non-terminating errors when processing multiple inputs.
-    Each _Reporting Services_ test file now sets up its own language
-    lookup failure in the context that needs it.
-    CI runs the unit tests on both _Windows PowerShell_ 5.1 and _PowerShell_ 7.
-    Unit tests check the number of parameter sets, the declared default
-    set, and which parameters accept pipeline input by value in each set.
-    Public command tests check each set's syntax on both _PowerShell_
-    editions. Removed duplicate checks for parameter names, types, and
-    mandatory or optional status.
-    Tests for commands, private functions, and resource functions also
-    check confirmation impact, allowed values, ranges, and declared output
-    types where applicable.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target
@@ -115,22 +85,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- SQL Server and Reporting Services commands and resources
-  - Stop dependent work after a required lookup or change fails. By default,
-    later independent pipeline inputs continue. For example, a missing login
-    skips the affected server. A direct call that requires the login stops.
-    Omit stale or incomplete objects after failed writes or refreshes. Missing
-    logins, audits, and Agent operators produce zero pipeline items.
-    _SqlPermission_ checks for a server role when a lookup confirms that
-    the login is missing. Reporting Services account changes report a failed
-    restart and omit supplied credentials from error details.
+- `Set-SqlDscRSServiceAccount`
+  - If the service fails to restart, the command reports that the account
+    changed and returns no configuration, even with **PassThru**.
+    Errors during the account change omit the supplied credentials.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Save-SqlDscSqlServerMediaFile`
-  - Require a successful download and exactly one ISO from the current
-    extraction. Remove temporary files after success or failure. With
-    **SkipExecution**, executable downloads use an `.exe` extension, even
-    if **FileName** specifies a different extension. If you omit **FileName**,
-    the command uses `media.exe`.
+  - When you download an executable, the command saves the extracted ISO
+    only if the download succeeds and extraction produces exactly one ISO.
+    It removes temporary files even on failure.
+    With **SkipExecution**, executable downloads use `media.exe` by default.
+    If you specify **FileName**, the command sets the extension to `.exe`.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
@@ -141,8 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     this a non-breaking bug fix.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscServerPermission`
-  - Report permission lookup, enumeration, or conversion errors and return
-    `$false` by default. Use `-ErrorAction Stop` to catch the error.
+  - If the command fails to read or convert permissions, it reports an error
+    and returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
@@ -246,11 +211,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
-  - Commands now stop dependent work when a prerequisite fails. A failed
-    lookup stops the affected DSC resource from changing an object whose
-    state is unknown. A confirmed missing object can still be created.
+  - If a required step fails, commands skip dependent steps and omit
+    incomplete or outdated results. By default, they continue with the next
+    independent pipeline item. For example, if a login is missing,
+    `Disable-SqlDscLogin` stops when called directly but skips that server
+    in a pipeline. Use `-ErrorAction Stop` to stop the pipeline.
+    Lookups for missing logins, audits, and Agent operators return no objects.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - DSC resources skip changes when they cannot read an object's state.
+    They can still create an object if they confirm it is missing.
     Expected missing audits, databases, and Agent operators no longer cause
     a preference error in _Windows PowerShell 5.1_.
+    _SqlPermission_ checks for a server role if it finds no matching login.
     _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
