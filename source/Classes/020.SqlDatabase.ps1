@@ -55,7 +55,10 @@
         - **IsLedger**: Ledger status cannot be changed after database is created.
 
     .PARAMETER Name
-        The name of the database.
+        Specify the name of the database. If the _SQL Server_ instance uses
+        a case-sensitive collation, use the same uppercase and lowercase
+        letters as the existing database name. For example, `Sales` and
+        `sales` identify different databases on a case-sensitive instance.
 
     .PARAMETER Ensure
         Specifies if the database should be present or absent. If set to `Present`

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - **Check database names before you apply existing configurations.** If the
+    _SQL Server_ instance uses a case-sensitive collation, match the case of
+    **Name** to the existing database name. A case mismatch can cause the
+    resource to create a second database when **Ensure** is `Present`.
 - `Get-SqlDscRSVersion`
   - Use **InstanceName** or **InstanceId** to read the report server version
     from the registry. Use **AllowMissing** if the version is optional.
@@ -215,6 +219,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **Ensure** to `Absent` in _SqlDatabaseUser_. Use _SqlLogin_ for a login,
     _SqlDatabaseRole_ for a user-defined database role, or _SqlRole_ for
     a user-defined server role.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlDatabasePermission_
+  - **Check database and principal names before you apply existing
+    configurations.** If the _SQL Server_ instance uses a case-sensitive
+    collation, match the case of **DatabaseName** to the database name.
+    If the database catalog uses a case-sensitive collation, match the case
+    of **Name** to the user or role name. A case mismatch can cause the
+    resource to report that the database or principal is missing.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - _SqlDatabasePermission_ does not support fixed database roles such as
     `db_datareader`. If **Name** specifies a fixed database role, `Get()`,
