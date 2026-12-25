@@ -153,7 +153,11 @@ if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
 
 `ShouldContinue()` ignores `$ConfirmPreference`. If a change needs this
 additional prompt, check **Force** separately inside the `ShouldProcess()`
-block. With `-Force -Confirm:$true`, only `ShouldProcess()` prompts.
+block.
+
+With `-Force -Confirm:$true`, `-Confirm:$true` tells `ShouldProcess()` to
+ask the caller to approve the proposed change. If the caller approves,
+the **Force** check skips `ShouldContinue()` to avoid a second prompt.
 
 ```powershell
 if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
