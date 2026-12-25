@@ -92,6 +92,33 @@ Describe 'Get-SqlDscAuditSpecification' -Tag 'Public' {
         }
     }
 
+    Context 'When the first of two specifications on one server cannot return its groups' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFailed = [Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($mockServer, 'Logins')
+            $mockFailed.MockReadException = 'Groups unavailable'
+            $mockNext = [Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($mockServer, 'Backups')
+            $mockServer.ServerAuditSpecifications.Add($mockFailed)
+            $mockServer.ServerAuditSpecifications.Add($mockNext)
+        }
+
+        It 'Should report the error and return the next specification' {
+            $mockResult = @($mockServer | Get-SqlDscAuditSpecification -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Groups unavailable*'
+            $mockResult[1].Name | Should-Be 'Backups'
+        }
+
+        It 'Should stop before reading the next specification with ErrorAction Stop' {
+            $mockError = { $mockServer | Get-SqlDscAuditSpecification -ErrorAction 'Stop' } | Should-Throw
+
+            $mockError.Exception.Message | Should-BeLikeString '*Groups unavailable*'
+            $mockNext.RefreshCount | Should-Be 0
+        }
+    }
+
     Context 'When reading the action groups fails' {
         It 'Should skip the incomplete result and read the next server' {
             $mockFailed = [Microsoft.SqlServer.Management.Smo.Server]::new('First')

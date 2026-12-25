@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Use `Get-SqlDscAuditSpecification`, `Test-SqlDscAuditSpecification`,
     `New-SqlDscAuditSpecification`, `Set-SqlDscAuditSpecification` and
     `Remove-SqlDscAuditSpecification` to manage specifications from PowerShell.
+    When listing specifications, `Get-SqlDscAuditSpecification` reports a
+    failed read and continues with the next specification by default.
+    If an update or removal fails and SQL Server cannot re-enable the
+    specification, the command reports both failures in one error record.
+    The integration tests isolate command scenarios and check only the
+    target identity and the settings each DSC configuration supplies.
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.
@@ -63,16 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
-  - Added the `create-dsc-resource` skill with a class template for new
-    resources and MOF conversions. New class-based resources require
-    integration tests for both _PowerShell DSC_ and _DSC v3_.
-  - Clarified when to use Pester's built-in features and how to share test
-    steps across cases with different inputs or expected results.
-  - Clarified that state-changing public commands and private functions
-    must call `ShouldProcess()` even when the caller supplies **Force**.
-    Explained how to avoid repeating its verbose output.
-  - Clarified how to scope `try` blocks in public commands and private
-    functions so a failed lookup stops dependent work on the current input.
+  - Added the `create-dsc-resource` skill for new resources and MOF conversions.
+    Updated _Pester_ guidance and the integration test requirements for
+    _PowerShell DSC_ and _DSC v3_.
+  - Clarified how commands and functions handle **Force**, confirmation
+    prompts and verbose output, and how to preserve errors during recovery.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target

@@ -1831,6 +1831,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool Enabled;
         public int CreateCount, AlterCount, AddCount, RemoveCount, EnableCount, DisableCount, DropCount, RefreshCount;
         public Exception MockReadException, MockAlterException, MockDropException;
+        public Exception MockAddException, MockRemoveException, MockEnableException;
         public List<AuditSpecificationDetail> Details = new List<AuditSpecificationDetail>();
 
         public ServerAuditSpecification(Server server, string name)
@@ -1850,12 +1851,14 @@ namespace Microsoft.SqlServer.Management.Smo
         public void AddAuditSpecificationDetail(AuditSpecificationDetail detail)
         {
             AddCount++;
+            if (MockAddException != null) { throw MockAddException; }
             Details.Add(detail);
         }
 
         public void RemoveAuditSpecificationDetail(AuditSpecificationDetail detail)
         {
             RemoveCount++;
+            if (MockRemoveException != null) { throw MockRemoveException; }
             Details.Remove(detail);
         }
 
@@ -1871,7 +1874,13 @@ namespace Microsoft.SqlServer.Management.Smo
             if (MockAlterException != null) { throw MockAlterException; }
         }
 
-        public void Enable() { EnableCount++; Enabled = true; }
+        public void Enable()
+        {
+            EnableCount++;
+            if (MockEnableException != null) { throw MockEnableException; }
+            Enabled = true;
+        }
+
         public void Disable() { DisableCount++; Enabled = false; }
 
         public void Drop()

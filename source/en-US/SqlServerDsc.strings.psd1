@@ -81,6 +81,8 @@ ConvertFrom-StringData @'
     Set_SqlDscAuditSpecification_Missing = Server audit specification '{0}' does not exist. (SSDAS0004)
     Set_SqlDscAuditSpecification_InUse = Audit '{0}' already has a server audit specification. (SSDAS0005)
     Set_SqlDscAuditSpecification_Overlap = Specify each group in either ActionGroupsInclude or ActionGroupsExclude. (SSDAS0006)
+    Set_SqlDscAuditSpecification_RestoreFailed = {0} Could not re-enable server audit specification '{1}' after the failed update. {2} (SSDAS0007)
+    Remove_SqlDscAuditSpecification_RestoreFailed = {0} Could not re-enable server audit specification '{1}' after the failed removal. {2} (RSDAS0004)
 
     ## New-SqlDscAudit, Set-SqlDscAudit
     Audit_PathParameterValueInvalid = The path '{0}' does not exist. Audit file can only be created in a path that already exist and where the SQL Server instance has permission to write.

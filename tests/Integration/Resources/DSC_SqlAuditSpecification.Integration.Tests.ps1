@@ -21,25 +21,31 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $stages = @(
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Create_Config'
-                Ensure            = 'Present'
-                Groups            = @('FailedLoginGroup', 'BackupRestoreGroup')
-                Enabled           = $true
+                Expected          = @{
+                    UsesFixtureAudit = $true
+                    ActionGroups     = @('FailedLoginGroup', 'BackupRestoreGroup')
+                    Enabled          = $true
+                }
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Partial_Config'
-                Ensure            = 'Present'
-                Groups            = @('SuccessfulLoginGroup', 'BackupRestoreGroup')
-                Enabled           = $true
+                Expected          = @{
+                    ActionGroupsInclude = @('SuccessfulLoginGroup')
+                    ActionGroupsExclude = @('FailedLoginGroup')
+                }
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Replace_Config'
-                Ensure            = 'Present'
-                Groups            = @('AuditChangeGroup')
-                Enabled           = $false
+                Expected          = @{
+                    ActionGroups = @('AuditChangeGroup')
+                    Enabled      = $false
+                }
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Remove_Config'
-                Ensure            = 'Absent'
+                Expected          = @{
+                    Ensure = 'Absent'
+                }
             }
         )
     }
@@ -57,7 +63,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             Wait-ForIdleLcm
         }
 
-        It 'Should converge after one application and report the expected groups' {
+        It 'Should converge after one application and report the configured properties' {
             $configurationParameters = @{
                 ConfigurationData = @{
                     AllNodes = @(
@@ -83,13 +89,36 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlAuditSpecification]LoginEvents' }
 
             $result.Name | Should-Be $script:fixtureName
-            $result.Ensure | Should-Be $Ensure
+            $result.InstanceName | Should-Be $configurationParameters.ConfigurationData.AllNodes[0].InstanceName
 
-            if ($Ensure -eq 'Present')
+            if ($Expected.ContainsKey('Ensure'))
+            {
+                $result.Ensure | Should-Be $Expected.Ensure
+            }
+
+            if ($Expected['UsesFixtureAudit'])
             {
                 $result.AuditName | Should-Be $script:fixtureAuditName
-                $result.Enabled | Should-Be $Enabled
-                Should-BeCollection -Actual $result.ActionGroups -Expected $Groups -IgnoreOrder
+            }
+
+            if ($Expected.ContainsKey('Enabled'))
+            {
+                $result.Enabled | Should-Be $Expected.Enabled
+            }
+
+            if ($Expected.ContainsKey('ActionGroups'))
+            {
+                Should-BeCollection -Actual $result.ActionGroups -Expected $Expected.ActionGroups -IgnoreOrder
+            }
+
+            foreach ($group in $Expected['ActionGroupsInclude'])
+            {
+                $result.ActionGroups | Should-ContainCollection $group
+            }
+
+            foreach ($group in $Expected['ActionGroupsExclude'])
+            {
+                $result.ActionGroups | Should-NotContainCollection $group
             }
         }
     }

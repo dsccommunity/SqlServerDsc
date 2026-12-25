@@ -1,6 +1,6 @@
 ---
 description: Guidelines for Pester tests and shared setup and cleanup.
-applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
+applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,tests/[iI]ntegration/**/*.[Cc]ommon.ps1"
 ---
 
 # Tests Guidelines
@@ -60,9 +60,11 @@ Use the same top-level blocks in a test file and in shared setup.
 
 ## Requirements
 
-- Tested entity must be called from within the `It` blocks
+- Call the operation you want to verify in the `It` block.
 - Keep results and assertions in same `It` block
-- Avoid try-catch-finally for cleanup, use `AfterAll` or `AfterEach`
+- Put cleanup in `AfterAll` or `AfterEach`. If a step fails, attempt the
+  remaining independent steps and report all failures. Use `try` and
+  `finally` inside the cleanup block when a step must always run.
 - Avoid unnecessary remove/recreate cycles
 
 ### Output from `It` blocks
@@ -92,7 +94,9 @@ resources the test has already released.
   `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
-- Each scenario = separate `Context` block
+- Give each independent scenario its own `Context`. Set up its prerequisites
+  in `BeforeAll` or `BeforeEach` so it can run without an earlier `It` block.
+  Keep steps in order when the test covers a sequence of state changes.
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)
 - Setup/teardown in `BeforeAll`,`BeforeEach`/`AfterAll`,`AfterEach` close to usage

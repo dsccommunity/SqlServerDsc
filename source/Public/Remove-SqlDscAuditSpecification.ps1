@@ -91,25 +91,42 @@ function Remove-SqlDscAuditSpecification
                 {
                     $specification.Disable()
                 }
-
-                $dropped = $false
-
-                try
-                {
-                    $specification.Drop()
-                    $dropped = $true
-                }
-                finally
-                {
-                    if ($wasEnabled -and -not $dropped)
-                    {
-                        $specification.Enable()
-                    }
-                }
             }
             catch
             {
                 $PSCmdlet.WriteError($_)
+                return
+            }
+
+            try
+            {
+                $specification.Drop()
+            }
+            catch
+            {
+                $dropError = $_
+
+                if ($wasEnabled)
+                {
+                    try
+                    {
+                        $specification.Enable()
+                    }
+                    catch
+                    {
+                        $message = $script:localizedData.Remove_SqlDscAuditSpecification_RestoreFailed -f $dropError, $Name, $_
+                        $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                        if ($null -ne $dropError.ErrorDetails)
+                        {
+                            $details.RecommendedAction = $dropError.ErrorDetails.RecommendedAction
+                        }
+
+                        $dropError.ErrorDetails = $details
+                    }
+                }
+
+                $PSCmdlet.WriteError($dropError)
             }
         }
     }

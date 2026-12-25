@@ -1,10 +1,11 @@
 <#
     .SYNOPSIS
-        Prepare a server audit for one integration test file.
+        Prepare a server audit for an integration test.
 
     .DESCRIPTION
         Use the CI administrator to create a unique audit. Dot-source this
-        script in BeforeAll and run the cleanup block in AfterAll.
+        script in BeforeAll or BeforeEach. Add any additional audits to
+        $script:fixtureAudits. Run the cleanup block in AfterAll or AfterEach.
 
     .EXAMPLE
         . "$PSScriptRoot/../SqlAuditSpecification.Common.ps1"
@@ -17,21 +18,63 @@
 #>
 
 $script:removeAuditFixture = {
-    if ($script:fixtureAudit)
+    $cleanupErrors = @()
+
+    try
     {
-        Remove-SqlDscAuditSpecification @script:lookup -Force
-        Remove-SqlDscAudit -AuditObject $script:fixtureAudit -Force -ErrorAction 'Stop'
+        if ($script:fixtureAudits.Count -gt 0)
+        {
+            try
+            {
+                Remove-SqlDscAuditSpecification @script:lookup -Force
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
+        foreach ($audit in $script:fixtureAudits)
+        {
+            try
+            {
+                Remove-SqlDscAudit -AuditObject $audit -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+    }
+    finally
+    {
+        if ($script:fixtureServer)
+        {
+            try
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $script:fixtureServer -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
     }
 
-    if ($script:fixtureServer)
+    if ($cleanupErrors.Count -eq 1)
     {
-        Disconnect-SqlDscDatabaseEngine -ServerObject $script:fixtureServer -Force -ErrorAction 'Stop'
+        throw $cleanupErrors[0]
+    }
+
+    if ($cleanupErrors.Count -gt 1)
+    {
+        throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
     }
 }
 
-Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-$script:fixtureAudit = $null
+$script:fixtureAudits = @()
 $script:fixtureServer = $null
+Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
 $script:fixtureName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
 $script:fixtureAuditName = 'Audit_{0}' -f $script:fixtureName
 $script:fixtureCredential = [System.Management.Automation.PSCredential]::new(
@@ -54,5 +97,5 @@ $auditParameters = @{
     ErrorAction  = 'Stop'
 }
 
-$script:fixtureAudit = New-SqlDscAudit @auditParameters
+$script:fixtureAudits += New-SqlDscAudit @auditParameters
 $script:initialGroups = @('FailedLoginGroup', 'BackupRestoreGroup')

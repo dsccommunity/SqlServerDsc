@@ -27,21 +27,32 @@ and in `BeforeAll` for the test run.
 Replace the CI tag, object name and example properties with values for the
 target resource. Add a case for each combination that exercises a distinct
 object, configuration or code path. Give each case a name, its desired
-properties and its expected state before and after the change. Include
-properties that must stay unchanged in the expected state.
+properties and the initial values needed to show the change.
 
 In `BeforeAll`, combine the case's desired properties with common inputs
-and values available only at run time. Supply all required properties and
-leave out optional properties that the case intentionally omits.
+and values available only at run time. Supply all required keys and inputs.
+
+## Check the configured properties
+
+Use the resource definition to identify the purpose of each input.
+
+- Use the keys to select the target. Check returned keys to confirm its
+  identity. If the resource also enforces a key, check its configured value.
+- Compare only the properties that the configuration supplies and the
+  resource enforces. Use `$desired.ContainsKey('Mode')` to distinguish an
+  omitted property from an explicit `$false` or `0`.
+- For a partial list, check that the result contains each requested addition
+  and omits each requested removal. Compare the entire list only when the
+  configuration specifies the entire list.
 
 Keep each CLI call, exit-code check, verbose result, and assertions in
 the same `It`. Log only the result fields that are safe to display.
 
 | Operation | Assertion |
 | --- | --- |
-| `get` | Compare the object's identity and relevant current properties in `$result.actualState` with their expected values. |
+| `get` | Check identity and the expected initial or configured values in `$result.actualState`. |
 | `test` | Assert `$result.inDesiredState` with `Should-BeTrue` for compliance or `Should-BeFalse` for drift. |
-| `set` | Compare changed properties in `$result.afterState` with the desired values, or run `test` with the same input and assert compliance. |
+| `set` | Check identity and the configured values in `$result.afterState`. Verify compliance separately with `test`. |
 
 For a change, choose an object whose initial and desired states differ. For
 creation or removal, run `get` and `test` on both sides of `set`. Assert

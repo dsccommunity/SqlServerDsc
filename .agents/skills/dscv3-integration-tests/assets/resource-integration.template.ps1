@@ -22,10 +22,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
                 ExpectedBefore    = @{
                     Ensure = 'Absent'
                 }
-                ExpectedAfter     = @{
-                    Ensure = 'Present'
-                    Mode   = 'Manual'
-                }
             }
             @{
                 Scenario          = 'Update'
@@ -33,12 +29,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
                     Mode = 'Automatic'
                 }
                 ExpectedBefore    = @{
-                    Ensure = 'Present'
-                    Mode   = 'Manual'
-                }
-                ExpectedAfter     = @{
-                    Ensure = 'Present'
-                    Mode   = 'Automatic'
+                    Mode = 'Manual'
                 }
             }
             @{
@@ -48,10 +39,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
                 }
                 ExpectedBefore    = @{
                     Ensure = 'Present'
-                    Mode   = 'Automatic'
-                }
-                ExpectedAfter     = @{
-                    Ensure = 'Absent'
                 }
             }
         )
@@ -81,9 +68,13 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.Name | Should-Be $desired.Name
-            $result.actualState.Ensure | Should-Be $ExpectedBefore.Ensure
 
-            if ($ExpectedBefore.Ensure -eq 'Present')
+            if ($ExpectedBefore.ContainsKey('Ensure'))
+            {
+                $result.actualState.Ensure | Should-Be $ExpectedBefore.Ensure
+            }
+
+            if ($ExpectedBefore.ContainsKey('Mode'))
             {
                 $result.actualState.Mode | Should-Be $ExpectedBefore.Mode
             }
@@ -120,7 +111,16 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.afterState.Name | Should-Be $desired.Name
-            $result.afterState.Ensure | Should-Be $ExpectedAfter.Ensure
+
+            if ($desired.ContainsKey('Ensure'))
+            {
+                $result.afterState.Ensure | Should-Be $desired.Ensure
+            }
+
+            if ($desired.ContainsKey('Mode'))
+            {
+                $result.afterState.Mode | Should-Be $desired.Mode
+            }
         }
 
         It 'Should report compliance after <Scenario>' {
@@ -154,11 +154,15 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.Name | Should-Be $desired.Name
-            $result.actualState.Ensure | Should-Be $ExpectedAfter.Ensure
 
-            if ($ExpectedAfter.Ensure -eq 'Present')
+            if ($desired.ContainsKey('Ensure'))
             {
-                $result.actualState.Mode | Should-Be $ExpectedAfter.Mode
+                $result.actualState.Ensure | Should-Be $desired.Ensure
+            }
+
+            if ($desired.ContainsKey('Mode'))
+            {
+                $result.actualState.Mode | Should-Be $desired.Mode
             }
         }
     }

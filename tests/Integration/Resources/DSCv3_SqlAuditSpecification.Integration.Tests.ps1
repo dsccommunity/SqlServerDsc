@@ -21,8 +21,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     ActionGroups = @('FailedLoginGroup', 'BackupRestoreGroup')
                     Enabled      = $true
                 }
-                ExpectedGroups    = @('FailedLoginGroup', 'BackupRestoreGroup')
-                ExpectedEnabled   = $true
             }
             @{
                 Stage             = 'Partial'
@@ -32,8 +30,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     ActionGroupsInclude = @('SuccessfulLoginGroup')
                     ActionGroupsExclude = @('FailedLoginGroup')
                 }
-                ExpectedGroups    = @('SuccessfulLoginGroup', 'BackupRestoreGroup')
-                ExpectedEnabled   = $true
             }
             @{
                 Stage             = 'Replace'
@@ -43,8 +39,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     ActionGroups = @('AuditChangeGroup')
                     Enabled      = $false
                 }
-                ExpectedGroups    = @('AuditChangeGroup')
-                ExpectedEnabled   = $false
             }
             @{
                 Stage             = 'Remove'
@@ -99,14 +93,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $summary = $result.actualState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
-            $result.actualState.Name | Should-Be $script:fixtureName
-            $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
+            $result.actualState.Name | Should-Be $desired.Name
+            $result.actualState.InstanceName | Should-Be $desired.InstanceName
             $result.actualState.Ensure | Should-Be $InitialEnsure
-
-            if ($InitialEnsure -eq 'Present')
-            {
-                $result.actualState.AuditName | Should-Be $script:fixtureAuditName
-            }
         }
 
         It 'Should detect drift before <Stage>' {
@@ -139,8 +128,34 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $summary = $result.afterState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
-            $result.afterState.Name | Should-Be $script:fixtureName
+            $result.afterState.Name | Should-Be $desired.Name
+            $result.afterState.InstanceName | Should-Be $desired.InstanceName
             $result.afterState.Ensure | Should-Be $desired.Ensure
+
+            if ($desired.ContainsKey('AuditName'))
+            {
+                $result.afterState.AuditName | Should-Be $desired.AuditName
+            }
+
+            if ($desired.ContainsKey('Enabled'))
+            {
+                $result.afterState.Enabled | Should-Be $desired.Enabled
+            }
+
+            if ($desired.ContainsKey('ActionGroups'))
+            {
+                Should-BeCollection -Actual $result.afterState.ActionGroups -Expected $desired.ActionGroups -IgnoreOrder
+            }
+
+            foreach ($group in $desired['ActionGroupsInclude'])
+            {
+                $result.afterState.ActionGroups | Should-ContainCollection $group
+            }
+
+            foreach ($group in $desired['ActionGroupsExclude'])
+            {
+                $result.afterState.ActionGroups | Should-NotContainCollection $group
+            }
         }
 
         It 'Should report compliance after <Stage>' {
@@ -159,7 +174,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $result.inDesiredState | Should-BeTrue
         }
 
-        It 'Should read back the resulting membership after <Stage>' {
+        It 'Should read back the configured properties after <Stage>' {
             $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
@@ -173,14 +188,33 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $summary = $result.actualState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
-            $result.actualState.Name | Should-Be $script:fixtureName
+            $result.actualState.Name | Should-Be $desired.Name
+            $result.actualState.InstanceName | Should-Be $desired.InstanceName
             $result.actualState.Ensure | Should-Be $desired.Ensure
 
-            if ($desired.Ensure -eq 'Present')
+            if ($desired.ContainsKey('AuditName'))
             {
-                $result.actualState.AuditName | Should-Be $script:fixtureAuditName
-                $result.actualState.Enabled | Should-Be $ExpectedEnabled
-                Should-BeCollection -Actual $result.actualState.ActionGroups -Expected $ExpectedGroups -IgnoreOrder
+                $result.actualState.AuditName | Should-Be $desired.AuditName
+            }
+
+            if ($desired.ContainsKey('Enabled'))
+            {
+                $result.actualState.Enabled | Should-Be $desired.Enabled
+            }
+
+            if ($desired.ContainsKey('ActionGroups'))
+            {
+                Should-BeCollection -Actual $result.actualState.ActionGroups -Expected $desired.ActionGroups -IgnoreOrder
+            }
+
+            foreach ($group in $desired['ActionGroupsInclude'])
+            {
+                $result.actualState.ActionGroups | Should-ContainCollection $group
+            }
+
+            foreach ($group in $desired['ActionGroupsExclude'])
+            {
+                $result.actualState.ActionGroups | Should-NotContainCollection $group
             }
         }
     }

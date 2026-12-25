@@ -4,8 +4,9 @@
 
     .DESCRIPTION
         Read current specifications from a SQL Server instance. A missing
-        name returns no object. A failed read reports an error. Use
-        -ErrorAction Stop to stop the pipeline on a failed read.
+        name returns no object. If a specification cannot be read, the
+        command reports the error and continues with the next specification.
+        Use -ErrorAction Stop to stop the pipeline on a failed read.
 
     .PARAMETER ServerObject
         Supply the connection from `Connect-SqlDscDatabaseEngine`.
@@ -91,7 +92,7 @@ function Get-SqlDscAuditSpecification
             catch
             {
                 $PSCmdlet.WriteError($_)
-                return
+                continue
             }
         }
     }

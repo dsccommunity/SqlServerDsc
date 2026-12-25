@@ -172,6 +172,56 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         }
     }
 
+    Context 'When enabling the specification fails after an update' {
+        BeforeDiscovery {
+            $mockFailures = @(
+                @{
+                    MockOperation = 'Alter'
+                    MockChanges   = @{ AuditName = 'Security' }
+                }
+                @{
+                    MockOperation = 'Add'
+                    MockChanges   = @{ ActionGroupsInclude = 'AuditChangeGroup' }
+                }
+                @{
+                    MockOperation = 'Remove'
+                    MockChanges   = @{ ActionGroupsExclude = 'FailedLoginGroup' }
+                }
+            )
+        }
+
+        BeforeAll {
+            $mockTarget = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+            $mockTarget.Name = 'Security'
+            $mockTarget.Guid = [System.Guid]::NewGuid()
+            Mock -CommandName Get-SqlDscAudit -MockWith { $mockTarget }
+        }
+
+        It 'Should keep the <MockOperation> error and include the recovery failure' -ForEach $mockFailures {
+            $mockItem."Mock${MockOperation}Exception" = "$MockOperation failed"
+            $mockItem.MockEnableException = 'Enable failed'
+
+            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' @MockChanges -Force -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $mockError.Exception.Message | Should-BeLikeString "*$MockOperation failed*"
+            $mockError.ErrorDetails.Message | Should-BeLikeString "*$MockOperation failed*Enable failed*"
+        }
+
+        It 'Should report the enable error alone if the update succeeded' {
+            $mockItem.MockEnableException = 'Enable failed'
+
+            $mockResult = @(
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -AuditName 'Security' -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockItem.AlterCount | Should-Be 1
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Enable failed*'
+        }
+    }
+
     Context 'When the caller manages part of the list' {
         It 'Should keep unrelated groups and add and remove only the requested groups' {
             $mockItem.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('BackupRestoreGroup'))

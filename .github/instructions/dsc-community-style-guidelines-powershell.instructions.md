@@ -106,10 +106,12 @@ Call `$PSCmdlet.ShouldProcess()` immediately before each state change,
 even when the caller supplies **Force**. Apply the change only if the
 call returns `$true`.
 
-With **Verbose** enabled, `ShouldProcess()` already writes
-`$descriptionMessage` to the verbose stream. Use `Write-Verbose` outside
-the guarded block only for additional information, such as why the
-target already meets the desired state.
+With **Verbose** enabled, `ShouldProcess()` writes `$descriptionMessage`
+when it approves a change automatically. With `-Verbose -Confirm:$true`,
+it prompts for confirmation and omits that verbose message. If the command
+needs a verbose record of a confirmed change, use `Write-Verbose` after
+the change succeeds. Describe the result so the automatic path does not
+repeat the proposed action.
 
 - Ensure `$descriptionMessage` explains what will happen
 - Ensure `$confirmationMessage` succinctly asks for confirmation
@@ -134,9 +136,9 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
 
 Include a **Force** switch on every public command and private function
 that calls `$PSCmdlet.ShouldProcess()` or `$PSCmdlet.ShouldContinue()`.
-**Force** suppresses confirmation prompts unless the caller explicitly
-requests **Confirm**. With `-Force -WhatIf`, report the proposed change
-and leave the target unchanged.
+For `ShouldProcess()`, suppress the prompt with **Force** unless the caller
+supplies `-Confirm:$true`. Always call `ShouldProcess()` so `-Force -WhatIf`
+reports the proposed change and leaves the target unchanged.
 
 Read **Confirm** from `$PSBoundParameters`. PowerShell does not create a
 `$Confirm` variable for this common parameter. Reading that variable can
@@ -146,6 +148,20 @@ fail under strict mode.
 if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
 {
     $ConfirmPreference = 'None'
+}
+```
+
+`ShouldContinue()` ignores `$ConfirmPreference`. If a change needs this
+additional prompt, check **Force** separately inside the `ShouldProcess()`
+block. With `-Force -Confirm:$true`, only `ShouldProcess()` prompts.
+
+```powershell
+if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+{
+    if ($Force.IsPresent -or $PSCmdlet.ShouldContinue($question, $captionMessage))
+    {
+        # Apply the change.
+    }
 }
 ```
 

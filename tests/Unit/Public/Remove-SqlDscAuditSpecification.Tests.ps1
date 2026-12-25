@@ -125,5 +125,16 @@ Describe 'Remove-SqlDscAuditSpecification' -Tag 'Public' {
 
             $mockItem.EnableCount | Should-Be 1
         }
+
+        It 'Should keep the drop error and include the failure to enable the specification' {
+            $mockItem.MockDropException = 'Drop failed'
+            $mockItem.MockEnableException = 'Enable failed'
+
+            $mockError = { $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $mockError.Exception.Message | Should-BeLikeString '*Drop failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Drop failed*Enable failed*'
+        }
     }
 }

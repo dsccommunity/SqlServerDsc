@@ -2,23 +2,24 @@
 param ()
 
 Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
-    BeforeAll {
+    BeforeEach {
         . "$PSScriptRoot/../SqlAuditSpecification.Common.ps1"
         $settings = @{
             AuditName    = $script:fixtureAuditName
             ActionGroups = $script:initialGroups
-            Enabled      = $true
             Force        = $true
         }
-
-        New-SqlDscAuditSpecification @script:lookup @settings
     }
 
-    AfterAll {
+    AfterEach {
         . $script:removeAuditFixture
     }
 
-    Context 'When the specification is enabled' {
+    Context 'When only selected groups change' {
+        BeforeEach {
+            New-SqlDscAuditSpecification @script:lookup @settings -Enabled $true
+        }
+
         It 'Should preserve unrelated groups during a partial change' {
             $changes = @{
                 ActionGroupsInclude = 'SuccessfulLoginGroup'
@@ -31,6 +32,12 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
             $result.Enabled | Should-BeTrue
             Should-BeCollection -Actual $result.ActionGroups -Expected @('SuccessfulLoginGroup', 'BackupRestoreGroup') -IgnoreOrder
         }
+    }
+
+    Context 'When the entire group list changes' {
+        BeforeEach {
+            New-SqlDscAuditSpecification @script:lookup @settings -Enabled $true
+        }
 
         It 'Should replace all groups and disable the specification' {
             Set-SqlDscAuditSpecification @script:lookup -ActionGroups AuditChangeGroup -Enabled $false -Force
@@ -41,15 +48,21 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
         }
     }
 
-    Context 'When the destination audit changes' {
-        BeforeAll {
-            $otherName = "$($script:fixtureAuditName)_Other"
-            $otherAudit = New-SqlDscAudit -ServerObject $script:fixtureServer -Name $otherName -LogType ApplicationLog -Force -PassThru -ErrorAction 'Stop'
-        }
+    Context 'When a disabled specification changes audits' {
+        BeforeEach {
+            New-SqlDscAuditSpecification @script:lookup @settings -Enabled $false
 
-        AfterAll {
-            Remove-SqlDscAuditSpecification @script:lookup -Force
-            Remove-SqlDscAudit -AuditObject $otherAudit -Force -ErrorAction 'Stop'
+            $otherName = "$($script:fixtureAuditName)_Other"
+            $otherAuditParameters = @{
+                ServerObject = $script:fixtureServer
+                Name         = $otherName
+                LogType      = 'ApplicationLog'
+                Force        = $true
+                PassThru     = $true
+                ErrorAction  = 'Stop'
+            }
+
+            $script:fixtureAudits += New-SqlDscAudit @otherAuditParameters
         }
 
         It 'Should rebind and enable the specification in one call' {

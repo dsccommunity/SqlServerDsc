@@ -65,7 +65,7 @@ Decide what work it can safely complete after each failure. Its caller decides
 whether to continue the calling script.
 
 Reuse the caught error when reporting the same failure. Create a new error
-record when the current function reports a distinct failure or adds context.
+record for a distinct failure or to add context to a single failure.
 
 ### Scope each `try` block
 
@@ -81,6 +81,16 @@ successful lookup, handle a missing object separately. Inside the
 For each `catch`, trace what runs next if the error is non-terminating.
 Verify that the failed operation cannot reach dependent work and that
 the next independent input can still run.
+
+### Recovery and cleanup
+
+If an operation fails, save its error before you try to restore state or
+release resources. Verify each applicable outcome.
+
+- If only the operation fails, report the original error unchanged.
+- If only recovery or cleanup fails, report that error.
+- If both fail, keep the original error record. Describe both failures
+  in its `ErrorDetails` and preserve any recommended action.
 
 ### Stop the current function
 
@@ -147,9 +157,9 @@ If a caller uses `catch [System.InvalidOperationException]`, use
 `New-InvalidOperationException -PassThru`. If no helper returns the
 required type, use the type's .NET constructor.
 
-When adding context to a caught error, pass `$_` to the helper's
-**ErrorRecord** parameter or `$_.Exception` to the constructor as the inner
-exception.
+When you create a record to add context to a caught error, pass `$_` to
+the helper's **ErrorRecord** parameter or `$_.Exception` to the constructor
+as the inner exception.
 
 ### Validate a parameter
 

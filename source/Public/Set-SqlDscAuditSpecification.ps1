@@ -250,51 +250,79 @@ function Set-SqlDscAuditSpecification
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            try
+            if ($wasEnabled)
             {
-                if ($wasEnabled)
+                try
                 {
                     $specification.Disable()
                 }
-
-                $completed = $false
-
-                try
+                catch
                 {
-                    if ($changeAudit)
-                    {
-                        $specification.AuditName = $audit.Name
-                        $specification.Alter()
-                    }
-
-                    # Add first so that a replacement never removes the last group.
-                    foreach ($group in $additions)
-                    {
-                        $detail = [Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new(
-                            [Microsoft.SqlServer.Management.Smo.AuditActionType] $group
-                        )
-
-                        $specification.AddAuditSpecificationDetail($detail)
-                    }
-
-                    foreach ($detail in $removals)
-                    {
-                        $specification.RemoveAuditSpecificationDetail($detail)
-                    }
-
-                    $completed = $true
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
-                finally
+            }
+
+            $updateError = $null
+
+            try
+            {
+                if ($changeAudit)
                 {
-                    if (($completed -and $enableAfterChange) -or (-not $completed -and $wasEnabled))
-                    {
-                        $specification.Enable()
-                    }
+                    $specification.AuditName = $audit.Name
+                    $specification.Alter()
+                }
+
+                # Add first so that a replacement never removes the last group.
+                foreach ($group in $additions)
+                {
+                    $detail = [Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new(
+                        [Microsoft.SqlServer.Management.Smo.AuditActionType] $group
+                    )
+
+                    $specification.AddAuditSpecificationDetail($detail)
+                }
+
+                foreach ($detail in $removals)
+                {
+                    $specification.RemoveAuditSpecificationDetail($detail)
                 }
             }
             catch
             {
-                $PSCmdlet.WriteError($_)
+                $updateError = $_
+                $enableAfterChange = $wasEnabled
+            }
+
+            if ($enableAfterChange)
+            {
+                try
+                {
+                    $specification.Enable()
+                }
+                catch
+                {
+                    if ($null -eq $updateError)
+                    {
+                        $PSCmdlet.WriteError($_)
+                        return
+                    }
+
+                    $message = $script:localizedData.Set_SqlDscAuditSpecification_RestoreFailed -f $updateError, $Name, $_
+                    $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                    if ($null -ne $updateError.ErrorDetails)
+                    {
+                        $details.RecommendedAction = $updateError.ErrorDetails.RecommendedAction
+                    }
+
+                    $updateError.ErrorDetails = $details
+                }
+            }
+
+            if ($null -ne $updateError)
+            {
+                $PSCmdlet.WriteError($updateError)
             }
         }
     }

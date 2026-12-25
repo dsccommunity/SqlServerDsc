@@ -19,18 +19,15 @@ Describe 'Remove-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integr
     }
 
     Context 'When removing an enabled specification' {
-        It 'Should preserve the server audit' {
+        It 'Should accept repeated removal and preserve the server audit' {
             Remove-SqlDscAuditSpecification @script:lookup -Force
-
             Test-SqlDscAuditSpecification @script:lookup | Should-BeFalse
+
+            Remove-SqlDscAuditSpecification @script:lookup -Force
+            Test-SqlDscAuditSpecification @script:lookup | Should-BeFalse
+
             $audit = Get-SqlDscAudit -ServerObject $script:fixtureServer -Name $script:fixtureAuditName -Refresh -ErrorAction 'Stop'
             $audit.Name | Should-Be $script:fixtureAuditName
-        }
-
-        It 'Should accept repeated removal' {
-            Remove-SqlDscAuditSpecification @script:lookup -Force
-
-            Test-SqlDscAuditSpecification @script:lookup | Should-BeFalse
         }
     }
 }
