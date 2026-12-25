@@ -98,7 +98,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
 
             $null = & $ConfigurationName @configurationParameters
             $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
-            Test-DscConfiguration -ErrorAction 'Stop' | Should-BeTrue
+            Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlAuditSpecification]LoginEvents' }
