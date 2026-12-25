@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlAuditSpecification_
+  - Create, update or remove a server audit specification. Use **ActionGroups**
+    for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
+    to change selected groups.
+  - Manage specifications with the `*-SqlDscAuditSpecification` commands.
+    Use `Enable-SqlDscAuditSpecification` and `Disable-SqlDscAuditSpecification`
+    to change only the enabled state. If an update or removal fails or you
+    cancel it, the command tries to restore the previous settings and
+    reports recovery failures. The command help explains how overlapping
+    changes can affect event collection.
+    ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.
@@ -56,6 +67,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added the `create-dsc-resource` skill for new resources and MOF conversions.
+    It covers when to provide separate `Enable-*` and `Disable-*` commands.
+    Updated the integration test requirements for _PowerShell DSC_ and
+    _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
+    when setup and cleanup repeat across files.
+  - Clarified how commands and functions handle **Force**, confirmation
+    prompts and verbose output, and how to preserve errors during recovery.
+    Added guidance on formatting comment-based help, verifying external
+    help with _PlatyPS_ and handling false positives from
+    `UseSyntacticallyCorrectExamples`.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target
@@ -241,6 +262,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
+  - The build adds a missing final newline to generated DSC adapted resource
+    manifests so they pass the HQRM file formatting checks.
+    ([issue #14](https://github.com/dsccommunity/DscResource.Authoring/issues/14))
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
     independent pipeline item. For example, if a login is missing,

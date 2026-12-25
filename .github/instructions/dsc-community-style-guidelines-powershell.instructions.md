@@ -61,13 +61,33 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 
 ### Comment-based help
 
+Use plain text for public commands, private functions and functions in
+MOF-based DSC resources. Use PowerShell help keywords to organize the
+text. Markdown headings inside a section such as `.NOTES` can cause
+_PlatyPS_ to reject the section when it generates external help.
+
+Class-based DSC resources use a separate documentation process that
+supports Markdown in the class's comment-based help. Follow the
+[resource documentation guidelines][resource-docs] for these classes.
+
+[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
 - Always add comment-based help to all functions and scripts
 - Comment-based help: SYNOPSIS, DESCRIPTION (40+ chars), PARAMETER, EXAMPLE sections before function/class
 - Comment-based help indentation: keywords 4 spaces, text 8 spaces
 - Include examples for all parameter sets and combinations
-- INPUTS: List each pipeline‑accepted type as inline code with a 1‑line description. Repeat keyword for each input type. If there are no inputs, specify `None.`.
-- OUTPUTS: List each return type as inline code with a 1‑line description. Repeat keyword for each output type. Must match both `[OutputType()]` and actual returns. If there are no outputs, specify `None.`.
+- Use inline code for type names in `.INPUTS` and `.OUTPUTS`. Give each
+  type its own section and a one-line description.
+- In `.INPUTS`, list each type accepted through the pipeline. Use `None.`
+  if the command accepts no pipeline input.
+- In `.OUTPUTS`, list each return type. Match both `[OutputType()]` and
+  the values returned. Use `None.` if the command returns no output.
 - .NOTES: Include only if it conveys critical info (constraints, side effects, security, version compatibility, breaking behavior). Keep to ≤2 short sentences.
+
+When you add or change help for a public command, rebuild the module.
+Use `New-MarkdownHelp` for each affected command, then run
+`New-ExternalHelp` on the generated Markdown. Verify that both steps
+succeed and that the changed content appears in the XML help file.
 
 ## Functions
 
@@ -76,12 +96,6 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Avoid `Write-Output` (use `return` instead)
 - Avoid `ConvertTo-SecureString -AsPlainText` in production code
 - Don't redefine reserved parameters (Verbose, Debug, etc.)
-- Include a `Force` parameter for functions that uses `$PSCmdlet.ShouldContinue` or `$PSCmdlet.ShouldProcess`
-- For state-changing functions, use `SupportsShouldProcess`
-  - Place ShouldProcess check immediately before each state-change
-  - Set `ConfirmImpact` to 'Low', 'Medium', or 'High' depending on risk
-  - `$PSCmdlet.ShouldProcess` must use required pattern
-  - Inside `$PSCmdlet.ShouldProcess`-block, avoid using `Write-Verbose`
 - Never use backtick as line continuation in production code.
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
@@ -104,6 +118,21 @@ if the lookup confirms that the object is missing.
 
 ## ShouldProcess Required Pattern
 
+Every public command and private function that changes state must declare
+`[CmdletBinding(SupportsShouldProcess)]`. Set `ConfirmImpact` to `'Low'`,
+`'Medium'` or `'High'` according to the risk.
+
+Call `$PSCmdlet.ShouldProcess()` immediately before each state change,
+even when the caller supplies **Force**. Apply the change only if the
+call returns `$true`.
+
+With **Verbose** enabled, `ShouldProcess()` writes `$descriptionMessage`
+when it approves a change automatically. With `-Verbose -Confirm:$true`,
+it prompts for confirmation and omits that verbose message. If the command
+needs a verbose record of a confirmed change, use `Write-Verbose` after
+the change succeeds. Describe the result so the automatic path does not
+repeat the proposed action.
+
 - Ensure `$descriptionMessage` explains what will happen
 - Ensure `$confirmationMessage` succinctly asks for confirmation
 - Keep `$captionMessage` short and descriptive (no trailing `.`)
@@ -125,10 +154,38 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
 
 ## Force Parameter Pattern
 
+Include a **Force** switch on every public command and private function
+that calls `$PSCmdlet.ShouldProcess()` or `$PSCmdlet.ShouldContinue()`.
+For `ShouldProcess()`, suppress the prompt with **Force** unless the caller
+supplies `-Confirm:$true`. Always call `ShouldProcess()` so `-Force -WhatIf`
+reports the proposed change and leaves the target unchanged.
+
+Read **Confirm** from `$PSBoundParameters`. PowerShell does not create a
+`$Confirm` variable for this common parameter. Reading that variable can
+fail under strict mode.
+
 ```powershell
-if ($Force.IsPresent -and -not $Confirm)
+if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
 {
     $ConfirmPreference = 'None'
+}
+```
+
+`ShouldContinue()` ignores `$ConfirmPreference`. If a change needs this
+additional prompt, check **Force** separately inside the `ShouldProcess()`
+block.
+
+With `-Force -Confirm:$true`, `-Confirm:$true` tells `ShouldProcess()` to
+ask the caller to approve the proposed change. If the caller approves,
+the **Force** check skips `ShouldContinue()` to avoid a second prompt.
+
+```powershell
+if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+{
+    if ($Force.IsPresent -or $PSCmdlet.ShouldContinue($question, $captionMessage))
+    {
+        # Apply the change.
+    }
 }
 ```
 
@@ -146,24 +203,12 @@ if ($Force.IsPresent -and -not $Confirm)
         Parameter description
 
     .INPUTS
-        TypeName1
-
-        Description1
-
-    .INPUTS
-        TypeName2
-
-        Description2
+        None.
 
     .OUTPUTS
-        TypeName1
+        `System.String`
 
-        Description1
-
-    .OUTPUTS
-        TypeName2
-
-        Description2
+        Returns the requested name.
 
 #>
 function Get-Something
@@ -197,6 +242,18 @@ function Get-Something
 - Parameters separated by blank line
 - Parameters should use full type name.
 - `ValueFromPipeline` must be consistent across all parameter sets declarations for the same parameter
+
+### Switch parameters
+
+Use `[System.Management.Automation.SwitchParameter]` for true-or-false
+options on public commands and private functions. Use `[System.Boolean]`
+only when the input contract requires Boolean data, such as Boolean values
+received from the pipeline.
+
+When omission and explicit `$false` have different effects, check whether
+the caller supplied the switch before you read its value. For example,
+use `$PSBoundParameters.ContainsKey('Enabled')` when omitting **Enabled**
+preserves the current state. Describe both cases in the parameter help.
 
 ## Best Practices
 

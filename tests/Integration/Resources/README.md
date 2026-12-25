@@ -476,6 +476,12 @@ and the named instance `DSCSQLTEST` have the feature `REPLICATION` installed.
 
 The integration test will not leave anything on any instance.
 
+### SqlAuditSpecification
+
+The LCM tests run in group 3 after _SqlSetup_. The DSC v3 tests run in
+group 2 after `Install-SqlDscServer`. Each suite creates a server audit on
+`DSCSQLTEST` and removes the specification and audit after the tests.
+
 ### SqlAudit
 
 **Run order:** 3

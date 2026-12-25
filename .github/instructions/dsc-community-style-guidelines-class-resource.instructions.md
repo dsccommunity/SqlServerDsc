@@ -5,69 +5,37 @@ applyTo: "source/[cC]lasses/**/*.ps1"
 
 # DSC Class-Based Resource Guidelines
 
-**Applies to:** Classes with `[DscResource(...)]` decoration only.
+Apply these rules to classes with the `[DscResource()]` attribute.
+Follow the [resource documentation guidelines][help] for class help.
 
-## Requirements
-- File: `source/Classes/020.{ResourceName}.ps1`
-- Decoration: `[DscResource(RunAsCredential = 'Optional')]` (replace with `'Mandatory'` if required)
-- Inheritance: Must inherit `ResourceBase` (part of module DscResource.Base)
-- `$this.localizedData` hashtable auto-populated by `ResourceBase` from localization file
-- value-type properties: Use `[Nullable[{FullTypeName}]]` (e.g., `[Nullable[System.Int32]]`)
+[help]: ./SqlServerDsc-resource-documentation.instructions.md
 
-## Required constructor
+## Class and properties
 
-```powershell
-MyResourceName () : base ($PSScriptRoot)
-{
-    # Property names where state cannot be enforced, e.g. IsSingleInstance, Force
-    $this.ExcludeDscProperties = @()
-}
-```
+- Put the class in `source/Classes/020.{ResourceName}.ps1`.
+- Use `[DscResource(RunAsCredential = 'Optional')]`. Use `'Mandatory'` if
+  the resource requires a run-as credential.
+- Inherit from `ResourceBase` in _DscResource.Base_ directly or indirectly.
+  Pass `$PSScriptRoot` to the direct `ResourceBase` constructor so it can
+  load `$this.localizedData`. For a subclass, check its constructor first.
+- Append properties that DSC cannot enforce to
+  `$this.ExcludeDscProperties` with `+=`. Keep the inherited exclusions.
+- For value-type properties, use `[Nullable[{FullTypeName}]]`, for example
+  `[Nullable[System.Int32]]`. This preserves an explicit `0` or `$false`.
 
-## Required Method Pattern
+## Method responsibilities
 
-```powershell
-[MyResourceName] Get()
-{
-    # Call base implementation to get current state
-    $currentState = ([ResourceBase] $this).Get()
+Delegate `Get()`, `Test()` and `Set()` to the base implementation. Keep
+product operations in public commands that users can call without DSC.
 
-    # If needed, post-processing on current state that can not be handled by GetCurrentState()
+- If needed, use `NormalizeProperties()` to prepare the desired values
+  and `AssertProperties()` to validate them before the read.
+- In `GetCurrentState()`, use the supplied keys to read the object with
+  public commands. Return a hashtable of current DSC property values.
+- In `Modify()`, use the supplied differences to select the public commands
+  that apply the desired state.
 
-    return $currentState
-}
-
-[System.Boolean] Test()
-{
-    # Call base implementation to test current state
-    $inDesiredState = ([ResourceBase] $this).Test()
-
-    # If needed, post-processing on test result that can not be handled by base Test()
-
-    return $inDesiredState
-}
-
-[void] Set()
-{
-    # Call base implementation to set desired state
-    ([ResourceBase] $this).Set()
-
-    # If needed, additional state changes that can not be handled by Modify()
-}
-
-hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
-{
-    # Use the key properties in $properties to look up the current state.
-    # Return the current state as a hashtable.
-}
-
-hidden [void] Modify([System.Collections.Hashtable] $properties)
-{
-    # Always set desired state, $properties contain those that must change state
-}
-```
-
-### When an object or prerequisite is missing
+## When an object or prerequisite is missing
 
 Handle missing prerequisites independently of resource execution order.
 Support separate calls to `Get()`, `Test()`, and `Set()`. Check that each
@@ -87,23 +55,3 @@ specifies `DependsOn`. Another resource can create the object between calls.
   to create it.
 - If a read fails and leaves the state unknown, propagate the error.
   Stop `Set()` before it calls `Modify()`.
-
-## Optional Method Pattern
-
-```powershell
-hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
-{
-    # Validate user-provided properties, $properties contains user assigned values
-}
-
-hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
-{
-    # Normalize user-provided properties, $properties contains user assigned values
-}
-```
-
-## Required comment-based help
-
-Add to .DESCRIPTION section:
-- `## Requirements`: List minimum requirements
-- `## Known issues`: Critical issues + pattern: `All issues are not listed here, see [all open issues](https://github.com/{owner}/{repo}/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+{ResourceName}).`

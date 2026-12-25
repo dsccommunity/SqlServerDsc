@@ -48,6 +48,16 @@ user choose a valid value and tell which other parameters to supply or omit?
 - Place `## Requirements` before the task sections. Name each task section
   after what the user wants to do. Finish with `## Known issues` followed by
   `## Known error messages` when applicable.
+- For a class-based resource, list critical issues under `## Known issues`.
+  Include this link and replace `{ResourceName}` with the class name.
+
+  <!-- markdownlint-disable MD013 -->
+
+  ```markdown
+  All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+{ResourceName}).
+  ```
+
+  <!-- markdownlint-enable MD013 -->
 
 ### Standard wording for requirements
 

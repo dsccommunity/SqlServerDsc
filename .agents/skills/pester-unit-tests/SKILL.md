@@ -133,12 +133,8 @@ When writing or reviewing tests, use the applicable templates.
 
 ## Decide what belongs in `Pester.BeforeContainer.ps1`
 
-Keep setup and cleanup in the test file by default.
-Share a step when it makes the tests easier to follow or keeps
-repeated operations in the correct order. If sharing would require switches
-or branches for individual files, keep those differences in the test files.
-
-Choose where to put the shared code based on which files need it.
+Keep scenario setup and cleanup in each test file. Share only test
+infrastructure such as imports, stub types and _Pester_ defaults.
 
 1. If the entire test suite needs the step, put it in
    `tests/Pester.BeforeContainer.ps1`.
@@ -146,9 +142,7 @@ Choose where to put the shared code based on which files need it.
    only if **every test file in that folder and its subfolders** needs
    the step. For example, `tests/Unit/Pester.BeforeContainer.ps1` applies
    to all unit tests.
-1. If only some files need the step, check each affected subfolder. If no
-   folder qualifies, put complex repeated logic in a shared test helper
-   and call it only from the files that need it.
+1. If only some files need the step, repeat it in those test files.
 
 Choose the block according to when the step runs.
 
@@ -175,8 +169,9 @@ what a [built-in Pester command](#prefer-built-in-pester-commands) would
 miss. Recommend the built-in command if it detects the same defects.
 
 Apply the [test readability](#test-readability) guidance to repeated code.
-Accept duplication that keeps scenarios self-contained. Recommend a helper
-only if you can explain what it makes easier to read or maintain.
+Accept duplication that keeps scenarios self-contained. Flag a problem
+only if you can identify a defect or explain what makes the test hard to
+follow.
 
 Give the rule, line numbers, and recommended correction for each confirmed
 issue. Group repeated findings. State which checks ran and which you
