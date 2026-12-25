@@ -100,6 +100,22 @@ Describe 'Remove-SqlDscAuditSpecification' -Tag 'Public' {
         }
     }
 
+    Context 'When the specification lookup fails on the first server' {
+        It 'Should report the failure and remove the specification on the next server' {
+            $mockFailed = [Microsoft.SqlServer.Management.Smo.Server]::new('First')
+            $mockFailed.ServerAuditSpecifications.MockRefreshException = 'Read failed'
+
+            $mockResult = @(
+                $mockFailed, $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Read failed*'
+            $mockItem.DropCount | Should-Be 1
+        }
+    }
+
     Context 'When a drop fails' {
         It 'Should restore event collection and propagate the failure' {
             $mockItem.MockDropException = 'Drop failed'

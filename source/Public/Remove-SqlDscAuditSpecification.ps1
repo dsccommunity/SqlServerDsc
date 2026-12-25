@@ -65,17 +65,25 @@ function Remove-SqlDscAuditSpecification
         try
         {
             $specification = Get-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
-            if ($null -eq $specification)
-            {
-                return
-            }
+        if ($null -eq $specification)
+        {
+            return
+        }
 
-            $descriptionMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
-            $confirmationMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
-            $captionMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessCaption
+        $descriptionMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
+        $confirmationMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
+        $captionMessage = $script:localizedData.Remove_SqlDscAuditSpecification_ShouldProcessCaption
 
-            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        {
+            try
             {
                 $wasEnabled = $specification.Enabled
 
@@ -84,24 +92,25 @@ function Remove-SqlDscAuditSpecification
                     $specification.Disable()
                 }
 
+                $dropped = $false
+
                 try
                 {
                     $specification.Drop()
+                    $dropped = $true
                 }
-                catch
+                finally
                 {
-                    if ($wasEnabled)
+                    if ($wasEnabled -and -not $dropped)
                     {
                         $specification.Enable()
                     }
-
-                    $PSCmdlet.WriteError($_)
                 }
             }
-        }
-        catch
-        {
-            $PSCmdlet.WriteError($_)
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+            }
         }
     }
 }

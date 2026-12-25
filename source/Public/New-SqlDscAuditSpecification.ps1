@@ -93,32 +93,42 @@ function New-SqlDscAuditSpecification
         try
         {
             $audit = Get-SqlDscAudit -ServerObject $ServerObject -Name $AuditName -Refresh -ErrorAction 'Stop'
-            $exists = Test-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+            $nameExists = Test-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
 
             # The existence check refreshes the collection. SQL Server also enforces
             # the one-specification limit if another session creates one later.
-            if ($exists -or $ServerObject.ServerAuditSpecifications.Where({ $_.Guid -eq $audit.Guid }, 'First').Count -gt 0)
-            {
-                $message = $script:localizedData.New_SqlDscAuditSpecification_Conflict -f $Name, $AuditName
-                $errorParameters = @{
-                    Exception     = New-Exception -Message $message
-                    ErrorId       = 'NSDAS0004'
-                    ErrorCategory = 'ResourceExists'
-                    TargetObject  = $Name
-                }
+            $hasConflict = $nameExists -or
+                $ServerObject.ServerAuditSpecifications.Where({ $_.Guid -eq $audit.Guid }, 'First').Count -gt 0
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
-                $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
-                return
+        if ($hasConflict)
+        {
+            $message = $script:localizedData.New_SqlDscAuditSpecification_Conflict -f $Name, $AuditName
+            $errorParameters = @{
+                Exception     = New-Exception -Message $message
+                ErrorId       = 'NSDAS0004'
+                ErrorCategory = 'ResourceExists'
+                TargetObject  = $Name
             }
 
-            $groups = $ActionGroups | Sort-Object -Unique
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return
+        }
 
-            $descriptionMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
-            $confirmationMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
-            $captionMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessCaption
+        $descriptionMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
+        $confirmationMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
+        $captionMessage = $script:localizedData.New_SqlDscAuditSpecification_ShouldProcessCaption
 
-            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        {
+            try
             {
+                $groups = $ActionGroups | Sort-Object -Unique -ErrorAction 'Stop'
                 $specification = [Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($ServerObject, $Name)
                 $specification.AuditName = $audit.Name
 
@@ -138,10 +148,10 @@ function New-SqlDscAuditSpecification
                     $specification.Enable()
                 }
             }
-        }
-        catch
-        {
-            $PSCmdlet.WriteError($_)
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+            }
         }
     }
 }

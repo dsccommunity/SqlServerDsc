@@ -236,6 +236,46 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         }
     }
 
+    Context 'When the specification lookup fails on the first server' {
+        It 'Should report only the read failure and update the next server' {
+            $mockFailed = [Microsoft.SqlServer.Management.Smo.Server]::new('First')
+            $mockFailed.ServerAuditSpecifications.MockRefreshException = 'Read failed'
+
+            $mockResult = @(
+                $mockFailed, $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $false -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Read failed*'
+            $mockItem.DisableCount | Should-Be 1
+        }
+    }
+
+    Context 'When the target audit lookup fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith { throw 'Audit unavailable' }
+        }
+
+        It 'Should skip all requested changes on that server' {
+            $mockChanges = @{
+                Name      = 'Logins'
+                AuditName = 'Security'
+                Enabled   = $false
+            }
+
+            $mockResult = @(
+                $mockServer | Set-SqlDscAuditSpecification @mockChanges -Force -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Audit unavailable*'
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.AlterCount | Should-Be 0
+        }
+    }
+
     Context 'When the group lookup fails' {
         It 'Should propagate the error before disabling the specification' {
             $mockItem.MockReadException = 'Groups unavailable'

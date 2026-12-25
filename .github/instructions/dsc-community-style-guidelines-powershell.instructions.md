@@ -76,12 +76,6 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 - Avoid `Write-Output` (use `return` instead)
 - Avoid `ConvertTo-SecureString -AsPlainText` in production code
 - Don't redefine reserved parameters (Verbose, Debug, etc.)
-- Include a `Force` parameter for functions that uses `$PSCmdlet.ShouldContinue` or `$PSCmdlet.ShouldProcess`
-- For state-changing functions, use `SupportsShouldProcess`
-  - Place ShouldProcess check immediately before each state-change
-  - Set `ConfirmImpact` to 'Low', 'Medium', or 'High' depending on risk
-  - `$PSCmdlet.ShouldProcess` must use required pattern
-  - Inside `$PSCmdlet.ShouldProcess`-block, avoid using `Write-Verbose`
 - Never use backtick as line continuation in production code.
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
@@ -104,6 +98,19 @@ if the lookup confirms that the object is missing.
 
 ## ShouldProcess Required Pattern
 
+Every public command and private function that changes state must declare
+`[CmdletBinding(SupportsShouldProcess)]`. Set `ConfirmImpact` to `'Low'`,
+`'Medium'` or `'High'` according to the risk.
+
+Call `$PSCmdlet.ShouldProcess()` immediately before each state change,
+even when the caller supplies **Force**. Apply the change only if the
+call returns `$true`.
+
+With **Verbose** enabled, `ShouldProcess()` already writes
+`$descriptionMessage` to the verbose stream. Use `Write-Verbose` outside
+the guarded block only for additional information, such as why the
+target already meets the desired state.
+
 - Ensure `$descriptionMessage` explains what will happen
 - Ensure `$confirmationMessage` succinctly asks for confirmation
 - Keep `$captionMessage` short and descriptive (no trailing `.`)
@@ -125,10 +132,15 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
 
 ## Force Parameter Pattern
 
-Let **Force** suppress prompts unless the caller also requests confirmation
-with **Confirm**. Read **Confirm** from `$PSBoundParameters`. PowerShell does
-not create a `$Confirm` variable for this common parameter. Reading that
-variable can fail under strict mode.
+Include a **Force** switch on every public command and private function
+that calls `$PSCmdlet.ShouldProcess()` or `$PSCmdlet.ShouldContinue()`.
+**Force** suppresses confirmation prompts unless the caller explicitly
+requests **Confirm**. With `-Force -WhatIf`, report the proposed change
+and leave the target unchanged.
+
+Read **Confirm** from `$PSBoundParameters`. PowerShell does not create a
+`$Confirm` variable for this common parameter. Reading that variable can
+fail under strict mode.
 
 ```powershell
 if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
@@ -136,8 +148,6 @@ if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
     $ConfirmPreference = 'None'
 }
 ```
-
-Keep the `$PSCmdlet.ShouldProcess()` check so **WhatIf** still prevents changes.
 
 ### Structure
 

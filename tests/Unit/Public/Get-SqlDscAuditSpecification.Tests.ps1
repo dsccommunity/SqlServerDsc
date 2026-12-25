@@ -91,4 +91,22 @@ Describe 'Get-SqlDscAuditSpecification' -Tag 'Public' {
             $mockResult[1].Name | Should-Be 'Logins'
         }
     }
+
+    Context 'When reading the action groups fails' {
+        It 'Should skip the incomplete result and read the next server' {
+            $mockFailed = [Microsoft.SqlServer.Management.Smo.Server]::new('First')
+            $mockItem = [Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($mockFailed, 'Logins')
+            $mockItem.MockReadException = 'Groups unavailable'
+            $mockFailed.ServerAuditSpecifications.Add($mockItem)
+            $mockNext = [Microsoft.SqlServer.Management.Smo.Server]::new('Next')
+            $mockNext.ServerAuditSpecifications.Add([Microsoft.SqlServer.Management.Smo.ServerAuditSpecification]::new($mockNext, 'Logins'))
+
+            $mockResult = @($mockFailed, $mockNext | Get-SqlDscAuditSpecification -Name 'Logins' -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-BeLikeString '*Groups unavailable*'
+            $mockResult[1].Parent.Name | Should-Be 'Next'
+        }
+    }
 }

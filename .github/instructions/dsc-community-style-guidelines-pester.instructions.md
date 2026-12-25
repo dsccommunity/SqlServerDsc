@@ -10,6 +10,8 @@ applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
 - Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
+- Use Pester's built-in features for discovery, setup, execution, assertions
+  and cleanup. Write custom logic only for behavior Pester does not provide.
 - Keep test cases inside `Describe` blocks.
 - Assertions only in `It` blocks
 - Never test verbose messages, debug messages or parameter binding behavior
@@ -36,7 +38,7 @@ repeated operations in the correct order.
    the order _Pester_ loads them. Reuse what they provide.
 1. Before moving existing code, compare all affected files. Keep data,
    mocks, and variations specific to one file in that file. If sharing
-   requires a switch per file, extract only the common steps.
+   requires branching by file name, extract only the common steps.
 
 Choose the scope of each shared step.
 
@@ -124,10 +126,14 @@ match the scenario.
   where `<n>` is the expected positive count.
 
 ## Data-Driven Tests (Test Cases)
-- Define `-ForEach` variables in separate `BeforeDiscovery` (close to usage)
-- `-ForEach` allowed on `Context` and `It` blocks
-- Never add `param()` inside Pester blocks when using `-ForEach`
-- Access test case properties directly: `$PropertyName`
+
+When only the inputs or expected results vary, put those differences in
+the case data. Use `It -ForEach` for one test or `Context -ForEach` for a
+sequence of tests. Give scenarios with different steps separate contexts.
+
+Define cases in a separate `BeforeDiscovery` block near the tests. Pester
+binds each case property directly as `$PropertyName` without a `param()`
+block. Use the scenario label only in test titles.
 
 ## Best Practices
 - Cover all scenarios and code paths

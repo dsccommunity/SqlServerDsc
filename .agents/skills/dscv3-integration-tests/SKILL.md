@@ -25,17 +25,14 @@ Set the resource friendly name in `BeforeDiscovery` for the `Describe` name
 and in `BeforeAll` for the test run.
 
 Replace the CI tag, object name and example properties with values for the
-target resource. Add a case in `BeforeDiscovery` for each combination that
-exercises a distinct object, configuration or code path. Give each case a
-name, its desired properties and its expected state before and after the
-change. Include properties that must stay unchanged in the expected state.
+target resource. Add a case for each combination that exercises a distinct
+object, configuration or code path. Give each case a name, its desired
+properties and its expected state before and after the change. Include
+properties that must stay unchanged in the expected state.
 
-Use `Context -ForEach` for scenarios that share the same steps. Use the
-scenario name only in test titles. In `BeforeAll`, combine the common
-inputs and any values available only at run time with the case's desired
-properties. Read the properties directly from the case. Avoid a `switch`
-on the scenario name. Supply all required properties and leave out
-optional properties that the case intentionally omits.
+In `BeforeAll`, combine the case's desired properties with common inputs
+and values available only at run time. Supply all required properties and
+leave out optional properties that the case intentionally omits.
 
 Keep each CLI call, exit-code check, verbose result, and assertions in
 the same `It`. Log only the result fields that are safe to display.

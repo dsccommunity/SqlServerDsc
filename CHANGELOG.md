@@ -63,9 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
-  - Added the `create-dsc-resource` skill and a class template. New
-    class-based resources require integration tests for both
-    _PowerShell DSC_ and _DSC v3_.
+  - Added the `create-dsc-resource` skill with a class template for new
+    resources and MOF conversions. New class-based resources require
+    integration tests for both _PowerShell DSC_ and _DSC v3_.
+  - Clarified when to use Pester's built-in features and how to share test
+    steps across cases with different inputs or expected results.
+  - Clarified that state-changing public commands and private functions
+    must call `ShouldProcess()` even when the caller supplies **Force**.
+    Explained how to avoid repeating its verbose output.
+  - Clarified how to scope `try` blocks in public commands and private
+    functions so a failed lookup stops dependent work on the current input.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target
@@ -251,6 +258,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
+  - The build adds a missing final newline to generated DSC adapted resource
+    manifests so they pass the HQRM file formatting checks.
+    ([issue #14](https://github.com/dsccommunity/DscResource.Authoring/issues/14))
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
     independent pipeline item. For example, if a login is missing,

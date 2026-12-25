@@ -63,32 +63,36 @@ function Get-SqlDscAuditSpecification
             if ($PSBoundParameters.ContainsKey('Name'))
             {
                 $items = $collection.get_Item($Name)
-
-                if ($null -eq $items)
-                {
-                    return
-                }
             }
             else
             {
-                $items = $collection
-            }
-
-            foreach ($specification in $items)
-            {
-                # The specification caches its action groups separately.
-                $specification.Refresh()
-                $groups = [System.String[]] @(
-                    $specification.EnumAuditSpecificationDetails() |
-                        ForEach-Object -Process { $_.Action.ToString() }
-                )
-
-                $specification | Add-Member -NotePropertyName ActionGroups -NotePropertyValue $groups -Force -PassThru -ErrorAction 'Stop'
+                $items = @($collection)
             }
         }
         catch
         {
             $PSCmdlet.WriteError($_)
+            return
+        }
+
+        foreach ($specification in $items)
+        {
+            try
+            {
+                # The specification caches its action groups separately.
+                $specification.Refresh()
+                $groups = [System.String[]] @(
+                    $specification.EnumAuditSpecificationDetails() |
+                        ForEach-Object -Process { $_.Action.ToString() } -ErrorAction 'Stop'
+                )
+
+                $specification | Add-Member -NotePropertyName ActionGroups -NotePropertyValue $groups -Force -PassThru -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return
+            }
         }
     }
 }

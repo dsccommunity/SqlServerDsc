@@ -6,11 +6,8 @@ applyTo: "source/[cC]lasses/**/*.ps1"
 # DSC Class-Based Resource Guidelines
 
 Apply these rules to classes with the `[DscResource()]` attribute.
-Use the [class template][template] for constructor and method signatures.
 Follow the [resource documentation guidelines][help] for class help.
 
-[template]:
-  ../../.agents/skills/create-dsc-resource/assets/class-resource.template.ps1
 [help]: ./SqlServerDsc-resource-documentation.instructions.md
 
 ## Class and properties

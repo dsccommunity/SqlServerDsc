@@ -50,13 +50,13 @@ function Test-SqlDscAuditSpecification
         try
         {
             $specification = Get-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
-
-            return $null -ne $specification
         }
         catch
         {
             $PSCmdlet.WriteError($_)
             return $false
         }
+
+        return $null -ne $specification
     }
 }

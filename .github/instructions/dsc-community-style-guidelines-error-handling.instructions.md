@@ -67,6 +67,21 @@ whether to continue the calling script.
 Reuse the caught error when reporting the same failure. Create a new error
 record when the current function reports a distinct failure or adds context.
 
+### Scope each `try` block
+
+Group calls in one `try` block when a failure in any of them requires the
+same response and skips the same dependent work. Keep validation of the
+results, deliberate error reporting and `$PSCmdlet.ShouldProcess()` outside
+that block.
+
+For example, catch a failed lookup and skip the current input. After a
+successful lookup, handle a missing object separately. Inside the
+`ShouldProcess()` block, protect the write and any required recovery.
+
+For each `catch`, trace what runs next if the error is non-terminating.
+Verify that the failed operation cannot reach dependent work and that
+the next independent input can still run.
+
 ### Stop the current function
 
 If the failure invalidates the entire operation or makes it unsafe to

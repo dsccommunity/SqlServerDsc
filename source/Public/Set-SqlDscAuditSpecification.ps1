@@ -132,65 +132,86 @@ function Set-SqlDscAuditSpecification
         try
         {
             $specification = Get-SqlDscAuditSpecification -ServerObject $ServerObject -Name $Name -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
-            if ($null -eq $specification)
+        if ($null -eq $specification)
+        {
+            $errorParameters = @{
+                Exception     = New-Exception -Message ($script:localizedData.Set_SqlDscAuditSpecification_Missing -f $Name)
+                ErrorId       = 'SSDAS0004'
+                ErrorCategory = 'ObjectNotFound'
+                TargetObject  = $Name
+            }
+
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return
+        }
+
+        $changeAudit = $false
+
+        if ($PSBoundParameters.ContainsKey('AuditName'))
+        {
+            try
             {
+                $audit = Get-SqlDscAudit -ServerObject $ServerObject -Name $AuditName -Refresh -ErrorAction 'Stop'
+                $changeAudit = $specification.Guid -ne $audit.Guid
+                $auditInUse = $changeAudit -and $ServerObject.ServerAuditSpecifications.Guid -contains $audit.Guid
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return
+            }
+
+            if ($auditInUse)
+            {
+                $message = $script:localizedData.Set_SqlDscAuditSpecification_InUse -f $AuditName
                 $errorParameters = @{
-                    Exception     = New-Exception -Message ($script:localizedData.Set_SqlDscAuditSpecification_Missing -f $Name)
-                    ErrorId       = 'SSDAS0004'
-                    ErrorCategory = 'ObjectNotFound'
-                    TargetObject  = $Name
+                    Exception     = New-Exception -Message $message
+                    ErrorId       = 'SSDAS0005'
+                    ErrorCategory = 'ResourceExists'
+                    TargetObject  = $AuditName
                 }
 
                 $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
                 return
             }
+        }
 
-            $changeAudit = $false
+        $partial = $PSCmdlet.ParameterSetName -eq 'Partial'
 
-            if ($PSBoundParameters.ContainsKey('AuditName'))
-            {
-                $audit = Get-SqlDscAudit -ServerObject $ServerObject -Name $AuditName -Refresh -ErrorAction 'Stop'
-                $changeAudit = $specification.Guid -ne $audit.Guid
-
-                if ($changeAudit -and $ServerObject.ServerAuditSpecifications.Guid -contains $audit.Guid)
-                {
-                    $message = $script:localizedData.Set_SqlDscAuditSpecification_InUse -f $AuditName
-                    $errorParameters = @{
-                        Exception     = New-Exception -Message $message
-                        ErrorId       = 'SSDAS0005'
-                        ErrorCategory = 'ResourceExists'
-                        TargetObject  = $AuditName
-                    }
-
-                    $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
-                    return
-                }
+        if ($partial -and ($ActionGroupsInclude | Where-Object -FilterScript { $_ -in $ActionGroupsExclude }))
+        {
+            $errorParameters = @{
+                Exception     = New-Exception -Message $script:localizedData.Set_SqlDscAuditSpecification_Overlap
+                ErrorId       = 'SSDAS0006'
+                ErrorCategory = 'InvalidArgument'
+                TargetObject  = $ActionGroupsInclude
             }
 
-            $additions = @()
-            $removals = @()
+            $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+            return
+        }
 
-            if ($PSBoundParameters.ContainsKey('ActionGroups') -or $PSCmdlet.ParameterSetName -eq 'Partial')
+        $additions = @()
+        $removals = @()
+
+        try
+        {
+            $wasEnabled = $specification.Enabled
+
+            if ($PSBoundParameters.ContainsKey('ActionGroups') -or $partial)
             {
                 $details = @($specification.EnumAuditSpecificationDetails())
                 $currentGroups = $specification.ActionGroups
 
-                if ($PSCmdlet.ParameterSetName -eq 'Partial')
+                if ($partial)
                 {
-                    if ($ActionGroupsInclude | Where-Object -FilterScript { $_ -in $ActionGroupsExclude })
-                    {
-                        $errorParameters = @{
-                            Exception     = New-Exception -Message $script:localizedData.Set_SqlDscAuditSpecification_Overlap
-                            ErrorId       = 'SSDAS0006'
-                            ErrorCategory = 'InvalidArgument'
-                            TargetObject  = $ActionGroupsInclude
-                        }
-
-                        $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
-                        return
-                    }
-
                     $requestedGroups = $ActionGroupsInclude
                     $removals = $details.Where({ $_.Action.ToString() -in $ActionGroupsExclude })
                 }
@@ -200,29 +221,36 @@ function Set-SqlDscAuditSpecification
                     $removals = $details.Where({ $_.Action.ToString() -notin $ActionGroups })
                 }
 
-                $additions = @($requestedGroups | Sort-Object -Unique).Where({ $_ -notin $currentGroups })
+                $additions = @($requestedGroups | Sort-Object -Unique -ErrorAction 'Stop').Where({ $_ -notin $currentGroups })
             }
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            return
+        }
 
-            $wasEnabled = $specification.Enabled
-            $enableAfterChange = $wasEnabled
+        $enableAfterChange = $wasEnabled
 
-            if ($PSBoundParameters.ContainsKey('Enabled'))
-            {
-                $enableAfterChange = $Enabled
-            }
+        if ($PSBoundParameters.ContainsKey('Enabled'))
+        {
+            $enableAfterChange = $Enabled
+        }
 
-            $changeDefinition = $changeAudit -or $additions.Count -gt 0 -or $removals.Count -gt 0
+        $changeDefinition = $changeAudit -or $additions.Count -gt 0 -or $removals.Count -gt 0
 
-            if (-not $changeDefinition -and $wasEnabled -eq $enableAfterChange)
-            {
-                return
-            }
+        if (-not $changeDefinition -and $wasEnabled -eq $enableAfterChange)
+        {
+            return
+        }
 
-            $descriptionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
-            $confirmationMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
-            $captionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessCaption
+        $descriptionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessDescription -f $Name, $ServerObject.Name
+        $confirmationMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessConfirmation -f $Name
+        $captionMessage = $script:localizedData.Set_SqlDscAuditSpecification_ShouldProcessCaption
 
-            if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
+        {
+            try
             {
                 if ($wasEnabled)
                 {
@@ -264,10 +292,10 @@ function Set-SqlDscAuditSpecification
                     }
                 }
             }
-        }
-        catch
-        {
-            $PSCmdlet.WriteError($_)
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+            }
         }
     }
 }
