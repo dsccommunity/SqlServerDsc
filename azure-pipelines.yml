@@ -12,7 +12,7 @@ jobs:
     displayName: 'LCM busy reproduction (Windows Server 2025)'
     pool:
       vmImage: 'windows-2025'
-    timeoutInMinutes: 45
+    timeoutInMinutes: 240
     steps:
       - checkout: self
       - powershell: |
@@ -96,7 +96,7 @@ jobs:
                   throw 'LCM configuration mode is not ApplyOnly.'
               }
 
-              for ($iteration = 1; $iteration -le 100; $iteration++)
+              for ($iteration = 1; $iteration -le 1000; $iteration++)
               {
                   # Alternate content so each iteration actually applies a change.
                   $expectedContent = 'Diagnostic content {0}' -f ($iteration % 2)
@@ -175,4 +175,4 @@ jobs:
                   Write-Verbose -Verbose -Message ('DSC event log query failed: {0}' -f $_.Exception.Message)
               }
           }
-        displayName: 'Repeat Start, Wait, Get and Test (100 iterations)'
+        displayName: 'Repeat Start, Wait, Get and Test (1000 iterations)'
