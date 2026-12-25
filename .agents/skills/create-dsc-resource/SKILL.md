@@ -43,14 +43,18 @@ Reuse them, extend them compatibly or add the missing commands.
   Give each test a useful condition, such as existence or validity.
   Use `Set-*` to update an existing object. Add `New-*`, `Remove-*`, `Add-*`
   and other operations as needed. Several commands can use the same verb.
+- Check the steps in creation, updates and recovery. Expose operations
+  that users can perform independently as public commands. For example,
+  consider `Enable-*` and `Disable-*` when users can change the enabled
+  state independently, even if `New-*` or `Set-*` accepts **Enabled**.
+  Reuse these commands for the same operations in other commands.
 - Design parameter sets, pipeline inputs, output types and counts, defaults,
   errors and confirmation behavior independently of the DSC properties.
   Include useful command-line scenarios that DSC cannot express. Check
   whether likely extensions would force a change to an existing call.
 - Check shared dependencies and existing functions before adding a private
   function. Identify its callers and explain why they need the same internal
-  operation. Keep single-use logic with its caller. Expose operations that
-  users can perform independently as public commands.
+  operation. Keep single-use internal logic with its caller.
 
 Implement and verify the commands with the project's build and test workflow.
 Check that a user can read, test and change state without a resource instance.

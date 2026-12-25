@@ -235,6 +235,18 @@ function Get-Something
 - Parameters should use full type name.
 - `ValueFromPipeline` must be consistent across all parameter sets declarations for the same parameter
 
+### Switch parameters
+
+Use `[System.Management.Automation.SwitchParameter]` for true-or-false
+options on public commands and private functions. Use `[System.Boolean]`
+only when the input contract requires Boolean data, such as Boolean values
+received from the pipeline.
+
+When omission and explicit `$false` have different effects, check whether
+the caller supplied the switch before you read its value. For example,
+use `$PSBoundParameters.ContainsKey('Enabled')` when omitting **Enabled**
+preserves the current state. Describe both cases in the parameter help.
+
 ## Best Practices
 
 ### Code Organization

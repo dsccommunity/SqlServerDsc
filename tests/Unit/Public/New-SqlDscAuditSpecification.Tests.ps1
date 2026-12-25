@@ -7,10 +7,30 @@ Describe 'New-SqlDscAuditSpecification' -Tag 'Public' {
             @{
                 MockCommandName                = 'New-SqlDscAuditSpecification'
                 MockParameterSetName           = '__AllParameterSets'
-                MockExpectedParameters         = '[-ServerObject] <Server> [-Name] <string> [-AuditName] <string> [-ActionGroups] <string[]> [[-Enabled] <bool>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockExpectedParameters         = '[-ServerObject] <Server> [-Name] <string> [-AuditName] <string> [-ActionGroups] <string[]> [-Enabled] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
                 MockExpectedPipelineParameters = @('ServerObject')
             }
         )
+    }
+
+    Context 'When the specification was created but enabling fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscAudit -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Audit]::new($ServerObject, $Name)
+            }
+
+            Mock -CommandName Enable-SqlDscAuditSpecification -MockWith { throw 'Enable failed' }
+        }
+
+        It 'Should keep the new specification and stop with the creation and enable results' {
+            $mockError = { $mockServer | New-SqlDscAuditSpecification @mockParameters -Enabled } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockServer.ServerAuditSpecifications['Logins'].Enabled | Should-BeFalse
+            $mockMessage = InModuleScope -ScriptBlock { $script:localizedData.New_SqlDscAuditSpecification_EnableFailed }
+            $mockExpected = $mockMessage -f 'Logins', 'History', 'FailedLoginGroup, SuccessfulLoginGroup', 'Enable failed'
+            $mockError.ErrorDetails.Message | Should-Be $mockExpected
+        }
     }
 
     It 'Should have exactly one parameter set' {
@@ -88,7 +108,7 @@ Describe 'New-SqlDscAuditSpecification' -Tag 'Public' {
         }
 
         It 'Should enable a new specification on request' {
-            $mockServer | New-SqlDscAuditSpecification @mockParameters -Enabled $true
+            $mockServer | New-SqlDscAuditSpecification @mockParameters -Enabled
 
             $mockServer.ServerAuditSpecifications['Logins'].EnableCount | Should-Be 1
         }

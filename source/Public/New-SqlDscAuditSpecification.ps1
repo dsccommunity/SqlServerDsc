@@ -5,7 +5,8 @@
     .DESCRIPTION
         Create a specification for an existing server audit. The command
         leaves the audit itself unchanged. Each audit can have one server
-        audit specification.
+        audit specification. If enabling fails, the new specification remains
+        available. Check it before retrying with `Enable-SqlDscAuditSpecification`.
 
     .PARAMETER ServerObject
         Supply the connection from `Connect-SqlDscDatabaseEngine`.
@@ -20,7 +21,8 @@
         Specify one or more SMO action group names, such as FailedLoginGroup.
 
     .PARAMETER Enabled
-        Set this parameter to true to enable the specification. The default is false.
+        Enable the new specification. Omit this switch or specify
+        `-Enabled:$false` to create a disabled specification.
 
     .PARAMETER Force
         Suppress confirmation prompts. This switch does not replace an object.
@@ -42,7 +44,7 @@
     .EXAMPLE
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
         $groups = @('FailedLoginGroup', 'SuccessfulLoginGroup')
-        New-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -AuditName 'Security' -ActionGroups $groups -Enabled $true -Force
+        New-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -AuditName 'Security' -ActionGroups $groups -Enabled -Force
 
         Record login events if the Security audit is enabled.
 #>
@@ -75,7 +77,7 @@ function New-SqlDscAuditSpecification
         $ActionGroups,
 
         [Parameter()]
-        [System.Boolean]
+        [System.Management.Automation.SwitchParameter]
         $Enabled,
 
         [Parameter()]
@@ -142,15 +144,32 @@ function New-SqlDscAuditSpecification
                 }
 
                 $specification.Create()
-
-                if ($Enabled)
-                {
-                    $specification.Enable()
-                }
             }
             catch
             {
                 $PSCmdlet.WriteError($_)
+                return
+            }
+
+            if ($Enabled.IsPresent)
+            {
+                try
+                {
+                    $specification | Enable-SqlDscAuditSpecification -Confirm:$false -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $message = $script:localizedData.New_SqlDscAuditSpecification_EnableFailed -f $Name, $audit.Name, ($groups -join ', '), $_
+                    $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                    if ($null -ne $_.ErrorDetails)
+                    {
+                        $details.RecommendedAction = $_.ErrorDetails.RecommendedAction
+                    }
+
+                    $_.ErrorDetails = $details
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
             }
         }
     }

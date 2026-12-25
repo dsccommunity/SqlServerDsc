@@ -39,7 +39,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
 
     Context 'When only selected groups change' {
         BeforeEach {
-            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled $true
+            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled
         }
 
         It 'Should preserve unrelated groups during a partial change' {
@@ -58,11 +58,11 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
 
     Context 'When the entire group list changes' {
         BeforeEach {
-            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled $true
+            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled
         }
 
         It 'Should replace all groups and disable the specification' {
-            Set-SqlDscAuditSpecification @lookup -ActionGroups AuditChangeGroup -Enabled $false -Force
+            Set-SqlDscAuditSpecification @lookup -ActionGroups AuditChangeGroup -Enabled:$false -Force
 
             $result = Get-SqlDscAuditSpecification @lookup
             $result.Enabled | Should-BeFalse
@@ -72,7 +72,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
 
     Context 'When a disabled specification changes audits' {
         BeforeEach {
-            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled $false
+            New-SqlDscAuditSpecification @lookup @specificationParameters -Enabled:$false
 
             $otherName = "${auditName}_Other"
             $otherAuditParameters = @{
@@ -88,7 +88,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag @('Integration_SQL2017', 'Integrati
         }
 
         It 'Should rebind and enable the specification in one call' {
-            Set-SqlDscAuditSpecification @lookup -AuditName $otherName -Enabled $true -Force
+            Set-SqlDscAuditSpecification @lookup -AuditName $otherName -Enabled -Force
 
             $result = Get-SqlDscAuditSpecification @lookup
             $result.AuditName | Should-Be $otherName

@@ -5,6 +5,8 @@
     .DESCRIPTION
         Disable and remove the named specification. Keep the associated
         server audit. If the specification is absent, skip the operation.
+        If removal fails, try to restore the previous enabled state.
+        If recovery fails, stop and report both failures.
 
     .PARAMETER ServerObject
         Supply the connection from `Connect-SqlDscDatabaseEngine`.
@@ -85,11 +87,12 @@ function Remove-SqlDscAuditSpecification
         {
             try
             {
+                $specification.Refresh()
                 $wasEnabled = $specification.Enabled
 
                 if ($wasEnabled)
                 {
-                    $specification.Disable()
+                    $specification | Disable-SqlDscAuditSpecification -Confirm:$false -ErrorAction 'Stop'
                 }
             }
             catch
@@ -110,7 +113,7 @@ function Remove-SqlDscAuditSpecification
                 {
                     try
                     {
-                        $specification.Enable()
+                        $specification | Enable-SqlDscAuditSpecification -Confirm:$false -ErrorAction 'Stop'
                     }
                     catch
                     {
@@ -123,6 +126,7 @@ function Remove-SqlDscAuditSpecification
                         }
 
                         $dropError.ErrorDetails = $details
+                        $PSCmdlet.ThrowTerminatingError($dropError)
                     }
                 }
 

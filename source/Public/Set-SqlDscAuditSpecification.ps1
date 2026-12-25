@@ -6,8 +6,12 @@
         Change the audit, action groups or enabled state of an existing
         specification. After confirmation, the command reads the specification
         again before applying changes. During a change to the audit or groups,
-        event collection stops temporarily. If a change fails, the command
-        tries to restore the previous enabled state.
+        SQL Server stops collecting events for this specification.
+        If the update fails, the command tries to undo its changes before
+        it restores the previous enabled state. If only the final enable
+        operation fails, the command keeps the updated definition.
+        Check the definition and enabled state after a recovery failure
+        or an interruption. SQL Server cannot recover missed events.
 
     .PARAMETER ServerObject
         Supply the connection from `Connect-SqlDscDatabaseEngine`.
@@ -32,7 +36,8 @@
         the same group in ActionGroupsInclude.
 
     .PARAMETER Enabled
-        Enable or disable the specification. Omit this parameter to keep its current state.
+        Use `-Enabled` to enable the specification or `-Enabled:$false` to
+        disable it. Omit the switch to keep the current state.
 
     .PARAMETER Force
         Suppress confirmation prompts. This switch does not replace an object.
@@ -45,9 +50,16 @@
     .OUTPUTS
         None.
 
+    .NOTES
+        ## Known issues
+
+        Wait for this command to finish changing the audit or action groups
+        before you disable the same specification. The command can enable
+        it again even if your request to disable it succeeded.
+
     .EXAMPLE
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
-        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -Enabled $false
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -Enabled:$false
 
         Stop event collection for this specification.
 
@@ -59,7 +71,7 @@
 
     .EXAMPLE
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
-        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -AuditName 'Security' -Enabled $true -Force
+        Set-SqlDscAuditSpecification -ServerObject $server -Name 'Logins' -AuditName 'Security' -Enabled -Force
 
         Move Logins to Security and enable it.
 
@@ -115,7 +127,7 @@ function Set-SqlDscAuditSpecification
         $ActionGroupsExclude,
 
         [Parameter()]
-        [System.Boolean]
+        [System.Management.Automation.SwitchParameter]
         $Enabled,
 
         [Parameter()]
@@ -212,7 +224,7 @@ function Set-SqlDscAuditSpecification
 
             if ($manageEnabled)
             {
-                $enableAfterChange = $Enabled
+                $enableAfterChange = $Enabled.IsPresent
             }
 
             if ($manageGroups)
@@ -283,79 +295,200 @@ function Set-SqlDscAuditSpecification
                 return
             }
 
-            if ($changes.WasEnabled)
-            {
-                try
-                {
-                    $specification.Disable()
-                }
-                catch
-                {
-                    $PSCmdlet.WriteError($_)
-                    return
-                }
-            }
-
             $updateError = $null
-            $enableAfterChange = $changes.EnableAfterChange
+            $definitionComplete = $false
+            $recoveryFailed = $false
+            $originalAudit = $null
+            $attemptedAdditions = [System.Collections.Generic.List[object]]::new()
+            $attemptedRemovals = [System.Collections.Generic.List[object]]::new()
+            $progress = [System.Collections.Generic.List[string]]::new()
+            $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_Target -f $Name))
 
             try
             {
-                if ($changes.ChangeAudit)
+                if ($changes.WasEnabled)
                 {
-                    $specification.AuditName = $audit.Name
-                    $specification.Alter()
+                    $failure = $script:localizedData.Set_SqlDscAuditSpecification_DisableFailed
+                    $specification | Disable-SqlDscAuditSpecification -Confirm:$false -ErrorAction 'Stop'
+                    $progress.Add($script:localizedData.Set_SqlDscAuditSpecification_Disabled)
                 }
 
-                # Add first so that a replacement never removes the last group.
+                if ($changes.ChangeAudit)
+                {
+                    $failure = $script:localizedData.Set_SqlDscAuditSpecification_AuditFailed -f $audit.Name
+                    $originalAuditGuid = $specification.Guid
+                    $originalAudit = $specification.AuditName
+                    $specification.AuditName = $audit.Name
+                    $specification.Alter()
+                    $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_ChangedAudit -f $originalAudit, $audit.Name))
+                }
+
+                # Record each attempt before the call. SQL Server can apply a change before the call fails.
                 foreach ($group in $changes.Additions)
                 {
+                    $failure = $script:localizedData.Set_SqlDscAuditSpecification_AddFailed -f $group
                     $detail = [Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new(
                         [Microsoft.SqlServer.Management.Smo.AuditActionType] $group
                     )
 
+                    $attemptedAdditions.Add($detail)
                     $specification.AddAuditSpecificationDetail($detail)
+                    $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_Added -f $group))
                 }
 
                 foreach ($detail in $changes.Removals)
                 {
+                    $failure = $script:localizedData.Set_SqlDscAuditSpecification_RemoveFailed -f $detail.Action
+                    $attemptedRemovals.Add($detail)
                     $specification.RemoveAuditSpecificationDetail($detail)
+                    $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_Removed -f $detail.Action))
                 }
+
+                $definitionComplete = $true
             }
             catch
             {
                 $updateError = $_
-                $enableAfterChange = $changes.WasEnabled
+                $progress.Add("$failure $updateError")
             }
-
-            if ($enableAfterChange)
+            finally
             {
-                try
+                # Cancellation can reach finally without entering catch.
+                $enableSpecification = $changes.EnableAfterChange
+
+                if (-not $definitionComplete)
                 {
-                    $specification.Enable()
+                    $enableSpecification = $changes.WasEnabled
+                    $progress.Add($script:localizedData.Set_SqlDscAuditSpecification_Recovery)
+
+                    $restoreRemovals = @()
+                    $restoreAdditions = @()
+                    $restoreAudit = $false
+
+                    try
+                    {
+                        $specification.Refresh()
+
+                        if ($null -ne $originalAudit -and $specification.Guid -ne $originalAuditGuid)
+                        {
+                            if ($specification.Guid -eq $audit.Guid)
+                            {
+                                $restoreAudit = $true
+                            }
+                            else
+                            {
+                                # A different session changed the destination. Leave its choice intact.
+                                $recoveryFailed = $true
+                                $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_UnexpectedAudit -f $specification.AuditName))
+                            }
+                        }
+
+                        if ($attemptedAdditions.Count -gt 0 -or $attemptedRemovals.Count -gt 0)
+                        {
+                            $currentGroups = @($specification.EnumAuditSpecificationDetails()).ForEach({ $_.Action })
+                            $restoreRemovals = $attemptedRemovals.Where({ $_.Action -notin $currentGroups })
+                            $restoreAdditions = $attemptedAdditions.Where({ $_.Action -in $currentGroups })
+                        }
+                    }
+                    catch
+                    {
+                        $recoveryFailed = $true
+                        $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_RestoreFailed -f $_))
+                    }
+
+                    # Restore removed groups first so that a replacement keeps at least one group.
+                    foreach ($detail in $restoreRemovals)
+                    {
+                        try
+                        {
+                            $specification.AddAuditSpecificationDetail($detail)
+                            $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_Added -f $detail.Action))
+                        }
+                        catch
+                        {
+                            $recoveryFailed = $true
+                            $failure = $script:localizedData.Set_SqlDscAuditSpecification_AddFailed -f $detail.Action
+                            $progress.Add("$failure $_")
+                        }
+                    }
+
+                    foreach ($detail in $restoreAdditions)
+                    {
+                        try
+                        {
+                            $specification.RemoveAuditSpecificationDetail($detail)
+                            $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_Removed -f $detail.Action))
+                        }
+                        catch
+                        {
+                            $recoveryFailed = $true
+                            $failure = $script:localizedData.Set_SqlDscAuditSpecification_RemoveFailed -f $detail.Action
+                            $progress.Add("$failure $_")
+                        }
+                    }
+
+                    if ($restoreAudit)
+                    {
+                        try
+                        {
+                            $specification.AuditName = $originalAudit
+                            $specification.Alter()
+                            $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_ChangedAudit -f $audit.Name, $originalAudit))
+                        }
+                        catch
+                        {
+                            $recoveryFailed = $true
+                            $failure = $script:localizedData.Set_SqlDscAuditSpecification_AuditFailed -f $originalAudit
+                            $progress.Add("$failure $_")
+                        }
+                    }
+
+                    if ($recoveryFailed)
+                    {
+                        $progress.Add($script:localizedData.Set_SqlDscAuditSpecification_CheckState)
+                    }
                 }
-                catch
+
+                if ($enableSpecification -and -not $recoveryFailed)
                 {
-                    if ($null -eq $updateError)
+                    try
                     {
-                        $PSCmdlet.WriteError($_)
-                        return
+                        $specification | Enable-SqlDscAuditSpecification -Confirm:$false -ErrorAction 'Stop'
                     }
-
-                    $message = $script:localizedData.Set_SqlDscAuditSpecification_RestoreFailed -f $updateError, $Name, $_
-                    $details = [System.Management.Automation.ErrorDetails]::new($message)
-
-                    if ($null -ne $updateError.ErrorDetails)
+                    catch
                     {
-                        $details.RecommendedAction = $updateError.ErrorDetails.RecommendedAction
-                    }
+                        $recoveryFailed = $true
+                        $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_EnableFailed -f $_))
 
-                    $updateError.ErrorDetails = $details
+                        if ($null -eq $updateError)
+                        {
+                            $updateError = $_
+                        }
+                    }
+                }
+
+                if (-not $definitionComplete -and -not $recoveryFailed)
+                {
+                    $progress.Add($script:localizedData.Set_SqlDscAuditSpecification_Restored)
                 }
             }
 
             if ($null -ne $updateError)
             {
+                $details = [System.Management.Automation.ErrorDetails]::new($progress -join ' ')
+
+                if ($null -ne $updateError.ErrorDetails)
+                {
+                    $details.RecommendedAction = $updateError.ErrorDetails.RecommendedAction
+                }
+
+                $updateError.ErrorDetails = $details
+
+                if ($recoveryFailed)
+                {
+                    $PSCmdlet.ThrowTerminatingError($updateError)
+                }
+
                 $PSCmdlet.WriteError($updateError)
             }
         }

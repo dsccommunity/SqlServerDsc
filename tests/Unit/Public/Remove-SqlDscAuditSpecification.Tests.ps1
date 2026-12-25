@@ -73,6 +73,15 @@ Describe 'Remove-SqlDscAuditSpecification' -Tag 'Public' {
             $mockItem.DropCount | Should-Be 1
         }
 
+        It 'Should stop before removal if disabling fails' {
+            $mockItem.MockDisableException = 'Disable failed'
+
+            $null = { $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force -ErrorAction 'Stop' } |
+                Should-Throw -ExceptionMessage '*Disable failed*'
+
+            $mockItem.DropCount | Should-Be 0
+        }
+
         It 'Should skip both operations with WhatIf' {
             $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -WhatIf
 
@@ -130,8 +139,8 @@ Describe 'Remove-SqlDscAuditSpecification' -Tag 'Public' {
             $mockItem.MockDropException = 'Drop failed'
             $mockItem.MockEnableException = 'Enable failed'
 
-            $mockError = { $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force -ErrorAction 'Stop' } |
-                Should-Throw
+            $mockError = { $mockServer | Remove-SqlDscAuditSpecification -Name 'Logins' -Force } |
+                Should-Throw -AllowNonTerminatingError
 
             $mockError.Exception.Message | Should-BeLikeString '*Drop failed*'
             $mockError.ErrorDetails.Message | Should-BeLikeString '*Drop failed*Enable failed*'

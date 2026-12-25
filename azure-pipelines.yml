@@ -434,6 +434,8 @@ stages:
                   'tests/Integration/Commands/Get-SqlDscAuditSpecification.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscAuditSpecification.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Enable-SqlDscAuditSpecification.Integration.Tests.ps1'
+                  'tests/Integration/Commands/Disable-SqlDscAuditSpecification.Integration.Tests.ps1'
                   'tests/Integration/Commands/Remove-SqlDscAuditSpecification.Integration.Tests.ps1'
                   'tests/Integration/Commands/Set-SqlDscAgentAlert.Integration.Tests.ps1'
                   'tests/Integration/Commands/Test-SqlDscAgentAlertProperty.Integration.Tests.ps1'

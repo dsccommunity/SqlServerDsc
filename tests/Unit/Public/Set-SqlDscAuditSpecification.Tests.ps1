@@ -7,13 +7,13 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             @{
                 MockCommandName                = 'Set-SqlDscAuditSpecification'
                 MockParameterSetName           = 'Exact'
-                MockExpectedParameters         = '-ServerObject <Server> -Name <string> [-AuditName <string>] [-ActionGroups <string[]>] [-Enabled <bool>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockExpectedParameters         = '-ServerObject <Server> -Name <string> [-AuditName <string>] [-ActionGroups <string[]>] [-Enabled] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
                 MockExpectedPipelineParameters = @('ServerObject')
             }
             @{
                 MockCommandName                = 'Set-SqlDscAuditSpecification'
                 MockParameterSetName           = 'Partial'
-                MockExpectedParameters         = '-ServerObject <Server> -Name <string> [-AuditName <string>] [-ActionGroupsInclude <string[]>] [-ActionGroupsExclude <string[]>] [-Enabled <bool>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockExpectedParameters         = '-ServerObject <Server> -Name <string> [-AuditName <string>] [-ActionGroupsInclude <string[]>] [-ActionGroupsExclude <string[]>] [-Enabled] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
                 MockExpectedPipelineParameters = @('ServerObject')
             }
         )
@@ -77,7 +77,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
 
     Context 'When only the enabled state changes' {
         It 'Should preserve the audit and groups' {
-            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $false -Force
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled:$false -Force
 
             $mockItem.DisableCount | Should-Be 1
             $mockItem.EnableCount | Should-Be 0
@@ -89,14 +89,14 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         It 'Should enable a disabled specification' {
             $mockItem.Enabled = $false
 
-            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $true -Force
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled -Force
 
             $mockItem.EnableCount | Should-Be 1
             $mockItem.DisableCount | Should-Be 0
         }
 
         It 'Should skip the second read and all writes with WhatIf' {
-            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $false -WhatIf
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled:$false -WhatIf
 
             $mockItem.RefreshCount | Should-Be 1
             $mockItem.DisableCount | Should-Be 0
@@ -132,7 +132,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         It 'Should retain unchanged groups and honor an explicit false' {
             $mockGroups = @('FailedLoginGroup', 'SuccessfulLoginGroup')
 
-            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups $mockGroups -Enabled $false -Force
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups $mockGroups -Enabled:$false -Force
 
             $mockItem.AddCount | Should-Be 1
             $mockItem.RemoveCount | Should-Be 0
@@ -287,24 +287,218 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockItem."Mock${MockOperation}Exception" = "$MockOperation failed"
             $mockItem.MockEnableException = 'Enable failed'
 
-            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' @MockChanges -Force -ErrorAction 'Stop' } |
-                Should-Throw
+            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' @MockChanges -Force } |
+                Should-Throw -AllowNonTerminatingError
 
             $mockError.Exception.Message | Should-BeLikeString "*$MockOperation failed*"
             $mockError.ErrorDetails.Message | Should-BeLikeString "*$MockOperation failed*Enable failed*"
         }
 
-        It 'Should report the enable error alone if the update succeeded' {
+        It 'Should keep a completed update and stop with the successful and failed actions' {
             $mockItem.MockEnableException = 'Enable failed'
 
-            $mockResult = @(
-                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -AuditName 'Security' -Force -ErrorAction 'Continue' 2>&1
-            )
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -AuditName 'Security' -ActionGroups AuditChangeGroup -Force
+            } | Should-Throw -AllowNonTerminatingError
 
             $mockItem.AlterCount | Should-Be 1
+            $mockItem.AuditName | Should-Be 'Security'
+            $mockItem.Details[0].Action | Should-Be 'AuditChangeGroup'
+            $mockError.Exception.Message | Should-BeLikeString '*Enable failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Logins*History*Security*AuditChangeGroup*FailedLoginGroup*Enable failed*'
+        }
+    }
+
+    Context 'When a definition change fails' {
+        BeforeAll {
+            $mockTarget = [Microsoft.SqlServer.Management.Smo.Audit]::new()
+            $mockTarget.Name = 'Security'
+            $mockTarget.Guid = [System.Guid]::NewGuid()
+            Mock -CommandName Get-SqlDscAudit -MockWith { $mockTarget }
+        }
+
+        It 'Should restore the audit and only the groups changed before a failed removal' {
+            $mockOriginalGuid = $mockItem.Guid
+            $mockItem.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('BackupRestoreGroup'))
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.AlterCount++
+                if ($this.AlterCount -eq 1)
+                {
+                    $this.Guid = $mockTarget.Guid
+                }
+                else
+                {
+                    $this.Guid = $mockOriginalGuid
+                }
+            }
+
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name RemoveAuditSpecificationDetail -Force -Value {
+                $this.RemoveCount++
+
+                if ($args[0].Action -eq 'FailedLoginGroup')
+                {
+                    throw 'Removal failed'
+                }
+
+                $null = $this.Details.Remove($args[0])
+            }
+
+            $mockChanges = @{
+                Name                = 'Logins'
+                AuditName           = 'Security'
+                ActionGroupsInclude = 'AuditChangeGroup'
+                ActionGroupsExclude = 'FailedLoginGroup'
+                Enabled             = $false
+            }
+
+            $mockResult = @($mockServer | Set-SqlDscAuditSpecification @mockChanges -Force -ErrorAction 'Continue' 2>&1)
+
             $mockResult.Count | Should-Be 1
-            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
-            $mockResult[0].Exception.Message | Should-BeLikeString '*Enable failed*'
+            $mockResult[0].ErrorDetails.Message | Should-BeLikeString '*History*Security*AuditChangeGroup*FailedLoginGroup*Removal failed*AuditChangeGroup*Security*History*'
+            $mockItem.AuditName | Should-Be 'History'
+            $mockItem.AlterCount | Should-Be 2
+            $mockItem.AddCount | Should-Be 1
+            $mockItem.RemoveCount | Should-Be 2
+            $mockItem.Enabled | Should-BeTrue
+            Should-BeCollection -Actual $mockItem.Details.Action -Expected @('FailedLoginGroup', 'BackupRestoreGroup') -IgnoreOrder
+        }
+
+        It 'Should stop without enabling the specification if the original audit cannot be restored' {
+            $mockItem.MockRemoveException = 'Removal failed'
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Alter -Force -Value {
+                $this.AlterCount++
+
+                if ($this.AlterCount -eq 2)
+                {
+                    throw 'Audit unavailable'
+                }
+
+                $this.Guid = $mockTarget.Guid
+            }
+
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -AuditName 'Security' -ActionGroups @() -Force
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.Message | Should-BeLikeString '*Removal failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Removal failed*History*Audit unavailable*'
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should avoid changing a different audit selected by another session during recovery' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name RemoveAuditSpecificationDetail -Force -Value {
+                $this.Guid = [System.Guid]::NewGuid()
+                $this.AuditName = 'Other'
+                throw 'Removal failed'
+            }
+
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -AuditName 'Security' -ActionGroups @() -Force
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Removal failed*Other*'
+            $mockItem.AuditName | Should-Be 'Other'
+            $mockItem.AlterCount | Should-Be 1
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should report both successful additions and the failed group before undoing the additions' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name AddAuditSpecificationDetail -Force -Value {
+                if ($args[0].Action -eq 'SuccessfulLoginGroup')
+                {
+                    throw 'Addition failed'
+                }
+
+                $this.Details.Add($args[0])
+            }
+
+            $mockGroups = @('AuditChangeGroup', 'BackupRestoreGroup', 'SuccessfulLoginGroup')
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups $mockGroups -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*AuditChangeGroup*BackupRestoreGroup*SuccessfulLoginGroup*Addition failed*AuditChangeGroup*BackupRestoreGroup*'
+            $mockItem.Details.Count | Should-Be 1
+            $mockItem.Details[0].Action | Should-Be 'FailedLoginGroup'
+            $mockItem.RemoveCount | Should-Be 2
+            $mockItem.Enabled | Should-BeTrue
+        }
+
+        It 'Should restore groups removed before SQL Server reported an error and keep a disabled specification off' {
+            $mockItem.Enabled = $false
+            $mockItem.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('BackupRestoreGroup'))
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name RemoveAuditSpecificationDetail -Force -Value {
+                $null = $this.Details.Remove($args[0])
+
+                if ($args[0].Action -eq 'BackupRestoreGroup')
+                {
+                    throw 'Lost response'
+                }
+            }
+
+            $null = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups @() -Enabled -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage '*Lost response*'
+
+            Should-BeCollection -Actual $mockItem.Details.Action -Expected @('FailedLoginGroup', 'BackupRestoreGroup') -IgnoreOrder
+            $mockItem.AddCount | Should-Be 2
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should stop without enabling the specification if undoing an addition fails' {
+            $mockItem.MockRemoveException = 'Removal failed'
+
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups AuditChangeGroup -Force
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.Message | Should-BeLikeString '*Removal failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*AuditChangeGroup*FailedLoginGroup*Removal failed*AuditChangeGroup*Removal failed*'
+            $mockItem.EnableCount | Should-Be 0
+            $mockItem.Enabled | Should-BeFalse
+        }
+
+        It 'Should stop without enabling the specification if adding a removed group back fails' {
+            $mockItem.MockAddException = 'Rollback failed'
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name RemoveAuditSpecificationDetail -Force -Value {
+                $null = $this.Details.Remove($args[0])
+                throw 'Removal failed'
+            }
+
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups @() -Force
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.Message | Should-BeLikeString '*Removal failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Removal failed*FailedLoginGroup*Rollback failed*'
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should stop without enabling the specification if the server state cannot be read during recovery' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name AddAuditSpecificationDetail -Force -Value {
+                $this.MockReadException = 'Read failed'
+                throw 'Addition failed'
+            }
+
+            $mockError = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroupsInclude AuditChangeGroup -Force
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.Message | Should-BeLikeString '*Addition failed*'
+            $mockError.ErrorDetails.Message | Should-BeLikeString '*Addition failed*Read failed*'
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should skip all definition changes if disabling fails' {
+            $mockItem.MockDisableException = 'Disable failed'
+
+            $null = {
+                $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups AuditChangeGroup -Force -ErrorAction 'Stop'
+            } | Should-Throw -ExceptionMessage '*Disable failed*'
+
+            $mockItem.AddCount | Should-Be 0
+            $mockItem.RemoveCount | Should-Be 0
+            $mockItem.EnableCount | Should-Be 0
         }
     }
 
@@ -364,7 +558,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
 
     Context 'When the specification is absent' {
         It 'Should report a missing object without creating one' {
-            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Missing' -Enabled $true -Force -ErrorAction 'Stop' } |
+            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Missing' -Enabled -Force -ErrorAction 'Stop' } |
                 Should-Throw
 
             $mockError.FullyQualifiedErrorId | Should-BeLikeString 'SSDAS0004*'
@@ -378,7 +572,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockFailed.ServerAuditSpecifications.MockRefreshException = 'Read failed'
 
             $mockResult = @(
-                $mockFailed, $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $false -Force -ErrorAction 'Continue' 2>&1
+                $mockFailed, $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled:$false -Force -ErrorAction 'Continue' 2>&1
             )
 
             $mockResult.Count | Should-Be 1

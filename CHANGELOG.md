@@ -11,17 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Create, update or remove a server audit specification. Use **ActionGroups**
     for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
     to change selected groups.
-  - Use `Get-SqlDscAuditSpecification`, `Test-SqlDscAuditSpecification`,
-    `New-SqlDscAuditSpecification`, `Set-SqlDscAuditSpecification` and
-    `Remove-SqlDscAuditSpecification` to manage specifications from PowerShell.
-    When listing specifications, `Get-SqlDscAuditSpecification` reports a
-    failed read and continues with the next specification by default.
-    After confirmation, `Set-SqlDscAuditSpecification` checks the current
-    groups and enabled state again before it makes changes.
-    If an update or removal fails and SQL Server cannot re-enable the
-    specification, the command reports both failures in one error record.
-    The integration tests isolate command scenarios and check only the
-    target identity and the settings each DSC configuration supplies.
+  - Manage specifications with the `*-SqlDscAuditSpecification` commands.
+    Use `Enable-SqlDscAuditSpecification` and `Disable-SqlDscAuditSpecification`
+    to change only the enabled state. If an update fails, the command tries
+    to undo its changes and reports the result.
+    ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
     checking the current state.
@@ -72,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
+    It covers when to provide separate `Enable-*` and `Disable-*` commands.
     Updated the integration test requirements for _PowerShell DSC_ and
     _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
     when setup and cleanup repeat across files.
