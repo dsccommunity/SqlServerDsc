@@ -33,7 +33,7 @@
         None.
 
     .NOTES
-        ## Known issues
+        Known issues
 
         Wait until the update to the audit and action groups finishes
         before you enable the specification. If you enable it too soon,

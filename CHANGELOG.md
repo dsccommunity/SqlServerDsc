@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Use `Enable-SqlDscAuditSpecification` and `Disable-SqlDscAuditSpecification`
     to change only the enabled state. If an update or removal fails or you
     cancel it, the command tries to restore the previous settings and
-    reports recovery failures.
+    reports recovery failures. The command help explains how overlapping
+    changes can affect event collection.
     ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
@@ -73,8 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     when setup and cleanup repeat across files.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
-    Added guidance on validating command examples and suppressing false
-    positives from `UseSyntacticallyCorrectExamples`.
+    Added guidance on formatting comment-based help, verifying external
+    help with _PlatyPS_ and handling false positives from
+    `UseSyntacticallyCorrectExamples`.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target

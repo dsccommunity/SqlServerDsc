@@ -61,13 +61,33 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 
 ### Comment-based help
 
+Use plain text for public commands, private functions and functions in
+MOF-based DSC resources. Use PowerShell help keywords to organize the
+text. Markdown headings inside a section such as `.NOTES` can cause
+_PlatyPS_ to reject the section when it generates external help.
+
+Class-based DSC resources use a separate documentation process that
+supports Markdown in the class's comment-based help. Follow the
+[resource documentation guidelines][resource-docs] for these classes.
+
+[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
 - Always add comment-based help to all functions and scripts
 - Comment-based help: SYNOPSIS, DESCRIPTION (40+ chars), PARAMETER, EXAMPLE sections before function/class
 - Comment-based help indentation: keywords 4 spaces, text 8 spaces
 - Include examples for all parameter sets and combinations
-- INPUTS: List each pipeline‑accepted type as inline code with a 1‑line description. Repeat keyword for each input type. If there are no inputs, specify `None.`.
-- OUTPUTS: List each return type as inline code with a 1‑line description. Repeat keyword for each output type. Must match both `[OutputType()]` and actual returns. If there are no outputs, specify `None.`.
+- Use inline code for type names in `.INPUTS` and `.OUTPUTS`. Give each
+  type its own section and a one-line description.
+- In `.INPUTS`, list each type accepted through the pipeline. Use `None.`
+  if the command accepts no pipeline input.
+- In `.OUTPUTS`, list each return type. Match both `[OutputType()]` and
+  the values returned. Use `None.` if the command returns no output.
 - .NOTES: Include only if it conveys critical info (constraints, side effects, security, version compatibility, breaking behavior). Keep to ≤2 short sentences.
+
+When you add or change help for a public command, rebuild the module.
+Use `New-MarkdownHelp` for each affected command, then run
+`New-ExternalHelp` on the generated Markdown. Verify that both steps
+succeed and that the changed content appears in the XML help file.
 
 ## Functions
 
@@ -183,24 +203,12 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
         Parameter description
 
     .INPUTS
-        TypeName1
-
-        Description1
-
-    .INPUTS
-        TypeName2
-
-        Description2
+        None.
 
     .OUTPUTS
-        TypeName1
+        `System.String`
 
-        Description1
-
-    .OUTPUTS
-        TypeName2
-
-        Description2
+        Returns the requested name.
 
 #>
 function Get-Something

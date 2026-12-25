@@ -53,7 +53,7 @@
         None.
 
     .NOTES
-        ## Known issues
+        Known issues
 
         Wait for each update to finish before you change or disable the same
         specification. If two updates overlap and one fails, it can undo
