@@ -4,8 +4,9 @@
 
     .DESCRIPTION
         Change the audit, action groups or enabled state of an existing
-        specification. During a change to the audit or groups, event
-        collection stops temporarily. If a change fails, the command
+        specification. After confirmation, the command reads the specification
+        again before applying changes. During a change to the audit or groups,
+        event collection stops temporarily. If a change fails, the command
         tries to restore the previous enabled state.
 
     .PARAMETER ServerObject
@@ -152,15 +153,15 @@ function Set-SqlDscAuditSpecification
             return
         }
 
-        $changeAudit = $false
+        $audit = $null
 
         if ($PSBoundParameters.ContainsKey('AuditName'))
         {
             try
             {
                 $audit = Get-SqlDscAudit -ServerObject $ServerObject -Name $AuditName -Refresh -ErrorAction 'Stop'
-                $changeAudit = $specification.Guid -ne $audit.Guid
-                $auditInUse = $changeAudit -and $ServerObject.ServerAuditSpecifications.Guid -contains $audit.Guid
+                $auditInUse = $specification.Guid -ne $audit.Guid -and
+                    $ServerObject.ServerAuditSpecifications.Guid -contains $audit.Guid
             }
             catch
             {
@@ -198,17 +199,26 @@ function Set-SqlDscAuditSpecification
             return
         }
 
-        $additions = @()
-        $removals = @()
+        $manageGroups = $PSBoundParameters.ContainsKey('ActionGroups') -or $partial
+        $manageEnabled = $PSBoundParameters.ContainsKey('Enabled')
 
-        try
-        {
+        # Use the same comparison before prompting and after refreshing the specification.
+        $getPendingChanges = {
+            $additions = @()
+            $removals = @()
+            $changeAudit = $null -ne $audit -and $specification.Guid -ne $audit.Guid
             $wasEnabled = $specification.Enabled
+            $enableAfterChange = $wasEnabled
 
-            if ($PSBoundParameters.ContainsKey('ActionGroups') -or $partial)
+            if ($manageEnabled)
+            {
+                $enableAfterChange = $Enabled
+            }
+
+            if ($manageGroups)
             {
                 $details = @($specification.EnumAuditSpecificationDetails())
-                $currentGroups = $specification.ActionGroups
+                $currentGroups = $details.ForEach({ $_.Action.ToString() })
 
                 if ($partial)
                 {
@@ -223,6 +233,22 @@ function Set-SqlDscAuditSpecification
 
                 $additions = @($requestedGroups | Sort-Object -Unique -ErrorAction 'Stop').Where({ $_ -notin $currentGroups })
             }
+
+            if ($changeAudit -or $additions.Count -gt 0 -or $removals.Count -gt 0 -or $wasEnabled -ne $enableAfterChange)
+            {
+                return @{
+                    ChangeAudit       = $changeAudit
+                    Additions         = $additions
+                    Removals          = $removals
+                    WasEnabled        = $wasEnabled
+                    EnableAfterChange = $enableAfterChange
+                }
+            }
+        }
+
+        try
+        {
+            $changes = & $getPendingChanges
         }
         catch
         {
@@ -230,16 +256,7 @@ function Set-SqlDscAuditSpecification
             return
         }
 
-        $enableAfterChange = $wasEnabled
-
-        if ($PSBoundParameters.ContainsKey('Enabled'))
-        {
-            $enableAfterChange = $Enabled
-        }
-
-        $changeDefinition = $changeAudit -or $additions.Count -gt 0 -or $removals.Count -gt 0
-
-        if (-not $changeDefinition -and $wasEnabled -eq $enableAfterChange)
+        if ($null -eq $changes)
         {
             return
         }
@@ -250,7 +267,23 @@ function Set-SqlDscAuditSpecification
 
         if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionMessage))
         {
-            if ($wasEnabled)
+            try
+            {
+                $specification.Refresh()
+                $changes = & $getPendingChanges
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                return
+            }
+
+            if ($null -eq $changes)
+            {
+                return
+            }
+
+            if ($changes.WasEnabled)
             {
                 try
                 {
@@ -264,17 +297,18 @@ function Set-SqlDscAuditSpecification
             }
 
             $updateError = $null
+            $enableAfterChange = $changes.EnableAfterChange
 
             try
             {
-                if ($changeAudit)
+                if ($changes.ChangeAudit)
                 {
                     $specification.AuditName = $audit.Name
                     $specification.Alter()
                 }
 
                 # Add first so that a replacement never removes the last group.
-                foreach ($group in $additions)
+                foreach ($group in $changes.Additions)
                 {
                     $detail = [Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new(
                         [Microsoft.SqlServer.Management.Smo.AuditActionType] $group
@@ -283,7 +317,7 @@ function Set-SqlDscAuditSpecification
                     $specification.AddAuditSpecificationDetail($detail)
                 }
 
-                foreach ($detail in $removals)
+                foreach ($detail in $changes.Removals)
                 {
                     $specification.RemoveAuditSpecificationDetail($detail)
                 }
@@ -291,7 +325,7 @@ function Set-SqlDscAuditSpecification
             catch
             {
                 $updateError = $_
-                $enableAfterChange = $wasEnabled
+                $enableAfterChange = $changes.WasEnabled
             }
 
             if ($enableAfterChange)

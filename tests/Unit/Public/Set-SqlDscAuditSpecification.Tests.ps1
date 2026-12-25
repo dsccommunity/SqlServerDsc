@@ -95,9 +95,10 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockItem.DisableCount | Should-Be 0
         }
 
-        It 'Should skip changes with WhatIf' {
+        It 'Should skip the second read and all writes with WhatIf' {
             $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -Enabled $false -WhatIf
 
+            $mockItem.RefreshCount | Should-Be 1
             $mockItem.DisableCount | Should-Be 0
         }
     }
@@ -169,6 +170,91 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
                 Should-Throw -ExceptionMessage '*Alter failed*'
 
             $mockItem.EnableCount | Should-Be 1
+        }
+    }
+
+    Context 'When another connection changes the specification during confirmation' {
+        It 'Should replace the groups present after confirmation' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Refresh -Force -Value {
+                $this.RefreshCount++
+
+                if ($this.RefreshCount -eq 2)
+                {
+                    $this.Details.Clear()
+                    $this.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('BackupRestoreGroup'))
+                }
+            }
+
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups FailedLoginGroup, SuccessfulLoginGroup -Force
+
+            Should-BeCollection -Actual $mockItem.Details.Action -Expected @('FailedLoginGroup', 'SuccessfulLoginGroup') -IgnoreOrder
+            $mockItem.AddCount | Should-Be 2
+            $mockItem.RemoveCount | Should-Be 1
+        }
+
+        It 'Should apply only the remaining partial changes and keep a stop made before confirmation' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Refresh -Force -Value {
+                $this.RefreshCount++
+
+                if ($this.RefreshCount -eq 2)
+                {
+                    $this.Enabled = $false
+                    $this.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('SuccessfulLoginGroup'))
+                    $this.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('BackupRestoreGroup'))
+                }
+            }
+
+            $mockChanges = @{
+                Name                = 'Logins'
+                ActionGroupsInclude = 'SuccessfulLoginGroup'
+                ActionGroupsExclude = 'BackupRestoreGroup'
+            }
+
+            $mockServer | Set-SqlDscAuditSpecification @mockChanges -Force
+
+            Should-BeCollection -Actual $mockItem.Details.Action -Expected @('FailedLoginGroup', 'SuccessfulLoginGroup') -IgnoreOrder
+            $mockItem.AddCount | Should-Be 0
+            $mockItem.RemoveCount | Should-Be 1
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should leave collection running if the requested groups now match' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Refresh -Force -Value {
+                $this.RefreshCount++
+
+                if ($this.RefreshCount -eq 2)
+                {
+                    $this.Details.Add([Microsoft.SqlServer.Management.Smo.AuditSpecificationDetail]::new('SuccessfulLoginGroup'))
+                }
+            }
+
+            $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroupsInclude SuccessfulLoginGroup -Force
+
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.AddCount | Should-Be 0
+            $mockItem.EnableCount | Should-Be 0
+        }
+    }
+
+    Context 'When reading the groups fails after confirmation' {
+        It 'Should report the failure before disabling the specification' {
+            Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Refresh -Force -Value {
+                $this.RefreshCount++
+
+                if ($this.RefreshCount -eq 2)
+                {
+                    $this.MockReadException = 'Second read failed'
+                }
+            }
+
+            $mockError = { $mockServer | Set-SqlDscAuditSpecification -Name 'Logins' -ActionGroups AuditChangeGroup -Force -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $mockError.Exception.Message | Should-BeLikeString '*Second read failed*'
+            $mockItem.DisableCount | Should-Be 0
+            $mockItem.AddCount | Should-Be 0
+            $mockItem.RemoveCount | Should-Be 0
         }
     }
 

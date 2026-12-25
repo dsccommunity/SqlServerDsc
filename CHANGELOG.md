@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Remove-SqlDscAuditSpecification` to manage specifications from PowerShell.
     When listing specifications, `Get-SqlDscAuditSpecification` reports a
     failed read and continues with the next specification by default.
+    After confirmation, `Set-SqlDscAuditSpecification` checks the current
+    groups and enabled state again before it makes changes.
     If an update or removal fails and SQL Server cannot re-enable the
     specification, the command reports both failures in one error record.
     The integration tests isolate command scenarios and check only the
