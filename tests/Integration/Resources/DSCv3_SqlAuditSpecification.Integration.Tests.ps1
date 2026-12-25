@@ -51,11 +51,26 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
     }
 
     BeforeAll {
-        . "$PSScriptRoot/../SqlAuditSpecification.Common.ps1"
-    }
+        $auditObject = $null
+        $serverObject = $null
+        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
 
-    AfterAll {
-        . $script:removeAuditFixture
+        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+        $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+
+        $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
+        $auditName = 'Audit_{0}' -f $specificationName
+        $auditParameters = @{
+            ServerObject = $serverObject
+            Name         = $auditName
+            LogType      = 'ApplicationLog'
+            PassThru     = $true
+            Force        = $true
+            ErrorAction  = 'Stop'
+        }
+
+        $auditObject = New-SqlDscAudit @auditParameters
     }
 
     Context 'When DSC v3 applies the <Stage> configuration' -ForEach $stages {
@@ -63,17 +78,17 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $desired = @{
                 InstanceName = 'DSCSQLTEST'
                 ServerName   = Get-ComputerName
-                Name         = $script:fixtureName
+                Name         = $specificationName
                 Credential   = @{
                     username = 'SqlAdmin'
-                    password = $script:fixtureCredential.GetNetworkCredential().Password
+                    password = $credential.GetNetworkCredential().Password
                 }
             } + $DesiredProperties
 
             # The fixture audit name is available only after discovery.
             if ($InitialEnsure -eq 'Absent' -and $desired.Ensure -eq 'Present')
             {
-                $desired.AuditName = $script:fixtureAuditName
+                $desired.AuditName = $auditName
             }
 
             $desiredJson = $desired | ConvertTo-Json -Compress
@@ -216,6 +231,53 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             {
                 $result.actualState.ActionGroups | Should-NotContainCollection $group
             }
+        }
+    }
+
+    AfterAll {
+        $cleanupErrors = @()
+
+        if ($auditObject)
+        {
+            try
+            {
+                Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            try
+            {
+                Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
+        if ($serverObject)
+        {
+            try
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
+        if ($cleanupErrors.Count -eq 1)
+        {
+            throw $cleanupErrors[0]
+        }
+
+        if ($cleanupErrors.Count -gt 1)
+        {
+            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
         }
     }
 }

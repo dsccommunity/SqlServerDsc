@@ -51,11 +51,26 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
     }
 
     BeforeAll {
-        . "$PSScriptRoot/../SqlAuditSpecification.Common.ps1"
-    }
+        $auditObject = $null
+        $serverObject = $null
+        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
 
-    AfterAll {
-        . $script:removeAuditFixture
+        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+        $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+
+        $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
+        $auditName = 'Audit_{0}' -f $specificationName
+        $auditParameters = @{
+            ServerObject = $serverObject
+            Name         = $auditName
+            LogType      = 'ApplicationLog'
+            PassThru     = $true
+            Force        = $true
+            ErrorAction  = 'Stop'
+        }
+
+        $auditObject = New-SqlDscAudit @auditParameters
     }
 
     Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
@@ -71,9 +86,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
                             NodeName          = 'localhost'
                             CertificateFile   = $env:DscPublicCertificatePath
                             InstanceName      = 'DSCSQLTEST'
-                            SpecificationName = $script:fixtureName
-                            AuditName         = $script:fixtureAuditName
-                            Credential        = $script:fixtureCredential
+                            SpecificationName = $specificationName
+                            AuditName         = $auditName
+                            Credential        = $credential
                         }
                     )
                 }
@@ -88,7 +103,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlAuditSpecification]LoginEvents' }
 
-            $result.Name | Should-Be $script:fixtureName
+            $result.Name | Should-Be $specificationName
             $result.InstanceName | Should-Be $configurationParameters.ConfigurationData.AllNodes[0].InstanceName
 
             if ($Expected.ContainsKey('Ensure'))
@@ -98,7 +113,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
 
             if ($Expected['UsesFixtureAudit'])
             {
-                $result.AuditName | Should-Be $script:fixtureAuditName
+                $result.AuditName | Should-Be $auditName
             }
 
             if ($Expected.ContainsKey('Enabled'))
@@ -120,6 +135,53 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             {
                 $result.ActionGroups | Should-NotContainCollection $group
             }
+        }
+    }
+
+    AfterAll {
+        $cleanupErrors = @()
+
+        if ($auditObject)
+        {
+            try
+            {
+                Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            try
+            {
+                Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
+        if ($serverObject)
+        {
+            try
+            {
+                Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
+        if ($cleanupErrors.Count -eq 1)
+        {
+            throw $cleanupErrors[0]
+        }
+
+        if ($cleanupErrors.Count -gt 1)
+        {
+            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
         }
     }
 }

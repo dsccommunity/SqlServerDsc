@@ -1,6 +1,6 @@
 ---
 description: Guidelines for Pester tests and shared setup and cleanup.
-applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,tests/[iI]ntegration/**/*.[Cc]ommon.ps1"
+applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
 ---
 
 # Tests Guidelines
@@ -17,6 +17,18 @@ applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,tests/[iI]ntegration/*
 - Never test verbose messages, debug messages or parameter binding behavior
 - Pass all mandatory parameters to avoid prompts
 
+## Test readability
+
+Write tests that a contributor can understand and use as examples. Keep
+the prerequisites, inputs, action, expected result and cleanup for each
+scenario in the test file. Repeat code across files and contexts when it
+helps the reader follow a scenario. This includes complete `It` blocks.
+
+When you write or review a test, check whether a reader can tell what the
+test creates, changes, verifies and removes from the file alone. Accept
+duplication that makes this clear. Keep scenario setup in the test file
+even when several files create the same objects.
+
 ## Shared setup
 
 - During the **Discovery phase**, _Pester_ loads the applicable
@@ -28,27 +40,15 @@ applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,tests/[iI]ntegration/*
   tests, it runs the file's `AfterAll` blocks first, then the shared
   `AfterAll` blocks from the file's folder back up to the project root.
 
-Keep setup and cleanup in the test file by default. A few repeated lines
-are fine. Share a step when it makes tests easier to follow or keeps
-repeated operations in the correct order.
-
-1. For the first test, start with local setup. Create a shared script only
-   for a known requirement of the suite or folder.
-1. When adding or changing tests, read the applicable setup scripts in
-   the order _Pester_ loads them. Reuse what they provide.
-1. Before moving existing code, compare all affected files. Keep data,
-   mocks, and variations specific to one file in that file. If sharing
-   requires branching by file name, extract only the common steps.
-
-Choose the scope of each shared step.
+Read the applicable setup scripts in the order _Pester_ loads them.
+Reserve `Pester.BeforeContainer.ps1` for test infrastructure such as
+module imports, stub types and _Pester_ defaults.
 
 - Use `Pester.BeforeContainer.ps1` at the test suite root for steps that
   every test file in the suite needs.
 - Use a folder's `Pester.BeforeContainer.ps1` only if **every test file in
   that folder and its subfolders** needs the step.
-- If only some files need the step, check narrower folders. If none
-  qualifies, keep the step local or extract complex repeated logic into
-  a helper that only those files call.
+- If only some files need the step, keep it in each of those files.
 
 Use the same top-level blocks in a test file and in shared setup.
 
@@ -62,9 +62,9 @@ Use the same top-level blocks in a test file and in shared setup.
 
 - Call the operation you want to verify in the `It` block.
 - Keep results and assertions in same `It` block
-- Put cleanup in `AfterAll` or `AfterEach`. If a step fails, attempt the
-  remaining independent steps and report all failures. Use `try` and
-  `finally` inside the cleanup block when a step must always run.
+- Group cleanup for the same scope in one `AfterAll` or `AfterEach` block.
+  If a step fails, attempt the remaining independent steps and report all
+  failures.
 - Avoid unnecessary remove/recreate cycles
 
 ### Output from `It` blocks
@@ -131,9 +131,10 @@ match the scenario.
 
 ## Data-Driven Tests (Test Cases)
 
-When only the inputs or expected results vary, put those differences in
-the case data. Use `It -ForEach` for one test or `Context -ForEach` for a
-sequence of tests. Give scenarios with different steps separate contexts.
+When only the inputs or expected results vary, use case data if it makes
+the differences easier to see. Use `It -ForEach` for one test or
+`Context -ForEach` for a sequence of tests. Give scenarios with different
+steps separate contexts.
 
 Define cases in a separate `BeforeDiscovery` block near the tests. Pester
 binds each case property directly as `$PropertyName` without a `param()`

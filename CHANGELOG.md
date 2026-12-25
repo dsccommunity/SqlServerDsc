@@ -70,8 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
-    Updated _Pester_ guidance and the integration test requirements for
-    _PowerShell DSC_ and _DSC v3_.
+    Updated the integration test requirements for _PowerShell DSC_ and
+    _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
+    when setup and cleanup repeat across files.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
