@@ -7,6 +7,8 @@
         specification. After confirmation, the command reads the specification
         again before applying changes. During a change to the audit or groups,
         SQL Server stops collecting events for this specification.
+        If you disable the specification during the update, this command
+        can enable it again when the update finishes.
         If the update fails, the command tries to undo its changes before
         it restores the previous enabled state. If only the final enable
         operation fails, the command keeps the updated definition.
@@ -53,9 +55,10 @@
     .NOTES
         ## Known issues
 
-        Wait for this command to finish changing the audit or action groups
-        before you disable the same specification. The command can enable
-        it again even if your request to disable it succeeded.
+        Wait for each update to finish before you change or disable the same
+        specification. If two updates overlap and one fails, it can undo
+        the other user's changes to action groups and cause SQL Server
+        to miss events.
 
     .EXAMPLE
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
@@ -297,6 +300,7 @@ function Set-SqlDscAuditSpecification
 
             $updateError = $null
             $definitionComplete = $false
+            $stopping = $false
             $recoveryFailed = $false
             $originalAudit = $null
             $attemptedAdditions = [System.Collections.Generic.List[object]]::new()
@@ -348,12 +352,14 @@ function Set-SqlDscAuditSpecification
             }
             catch
             {
+                # A method can wrap cancellation in an exception. Stopping resets inside finally.
+                $stopping = $PSCmdlet.Stopping
                 $updateError = $_
                 $progress.Add("$failure $updateError")
             }
             finally
             {
-                # Cancellation can reach finally without entering catch.
+                $interrupted = $stopping -or (-not $definitionComplete -and $null -eq $updateError)
                 $enableSpecification = $changes.EnableAfterChange
 
                 if (-not $definitionComplete)
@@ -460,7 +466,7 @@ function Set-SqlDscAuditSpecification
                         $recoveryFailed = $true
                         $progress.Add(($script:localizedData.Set_SqlDscAuditSpecification_EnableFailed -f $_))
 
-                        if ($null -eq $updateError)
+                        if ($definitionComplete)
                         {
                             $updateError = $_
                         }
@@ -471,25 +477,46 @@ function Set-SqlDscAuditSpecification
                 {
                     $progress.Add($script:localizedData.Set_SqlDscAuditSpecification_Restored)
                 }
-            }
 
-            if ($null -ne $updateError)
-            {
-                $details = [System.Management.Automation.ErrorDetails]::new($progress -join ' ')
-
-                if ($null -ne $updateError.ErrorDetails)
+                # Cancellation can skip catch and the code after finally.
+                if ($recoveryFailed -and $null -eq $updateError)
                 {
-                    $details.RecommendedAction = $updateError.ErrorDetails.RecommendedAction
+                    $message = $script:localizedData.Set_SqlDscAuditSpecification_Interrupted -f $Name
+                    $errorParameters = @{
+                        Exception     = New-Exception -Message $message
+                        ErrorId       = 'SSDAS0022'
+                        ErrorCategory = 'OperationStopped'
+                        TargetObject  = $Name
+                    }
+
+                    $updateError = New-ErrorRecord @errorParameters
+                    $progress[0] = $message
                 }
 
-                $updateError.ErrorDetails = $details
-
-                if ($recoveryFailed)
+                if ($recoveryFailed -or ($null -ne $updateError -and -not $interrupted))
                 {
-                    $PSCmdlet.ThrowTerminatingError($updateError)
-                }
+                    $details = [System.Management.Automation.ErrorDetails]::new($progress -join ' ')
 
-                $PSCmdlet.WriteError($updateError)
+                    if ($null -ne $updateError.ErrorDetails)
+                    {
+                        $details.RecommendedAction = $updateError.ErrorDetails.RecommendedAction
+                    }
+
+                    $updateError.ErrorDetails = $details
+
+                    if ($recoveryFailed -and -not $interrupted)
+                    {
+                        $PSCmdlet.ThrowTerminatingError($updateError)
+                    }
+
+                    # ErrorAction Stop can discard errors during cancellation.
+                    if ($interrupted -and $ErrorActionPreference -eq 'Stop')
+                    {
+                        $PSCmdlet.WriteWarning($details.Message)
+                    }
+
+                    $PSCmdlet.WriteError($updateError)
+                }
             }
         }
     }

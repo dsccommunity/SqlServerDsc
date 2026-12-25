@@ -103,6 +103,90 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         }
     }
 
+    Context 'When the caller cancels an action group update' {
+        BeforeDiscovery {
+            $mockCases = @(
+                @{
+                    MockAction = 'Continue'
+                    MockStream = 'Error'
+                }
+                @{
+                    MockAction = 'Stop'
+                    MockStream = 'Warning'
+                }
+            )
+        }
+
+        BeforeEach {
+            $mockPipeline = [System.Management.Automation.PowerShell]::Create()
+            $mockReady = [System.Threading.ManualResetEventSlim]::new()
+        }
+
+        AfterEach {
+            $mockPipeline.Dispose()
+            $mockReady.Dispose()
+        }
+
+        It 'Should report a failed rollback on the <MockStream> stream with ErrorAction <MockAction>' -ForEach $mockCases {
+            $mockItem.MockRemoveException = 'Rollback failed'
+
+            $null = $mockPipeline.AddScript({
+                param ($mockServer, $mockItem, $mockReady, $mockAction)
+
+                Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+                Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name AddAuditSpecificationDetail -Force -Value {
+                    $this.Details.Add($args[0])
+                    $mockReady.Set()
+                    Start-Sleep -Seconds 30
+                }
+
+                $mockParameters = @{
+                    ServerObject        = $mockServer
+                    Name                = 'Logins'
+                    ActionGroupsInclude = 'AuditChangeGroup'
+                    ErrorAction         = $mockAction
+                    Force               = $true
+                }
+
+                Set-SqlDscAuditSpecification @mockParameters
+            }).AddArgument($mockServer).AddArgument($mockItem).AddArgument($mockReady).AddArgument($MockAction)
+
+            $null = $mockPipeline.BeginInvoke()
+            $mockReady.Wait([System.TimeSpan]::FromSeconds(15)) | Should-BeTrue
+            $mockPipeline.Stop()
+
+            $mockPipeline.Streams.$MockStream.Count | Should-Be 1
+            $mockPipeline.Streams.$MockStream[0].ToString() | Should-BeLikeString '*Logins*AuditChangeGroup*Rollback failed*'
+            $mockItem.EnableCount | Should-Be 0
+        }
+
+        It 'Should create an error if cancellation skips the update error handler and recovery fails' {
+            $mockItem.MockEnableException = 'Enable failed'
+
+            $null = $mockPipeline.AddScript({
+                param ($mockServer, $mockItem, $mockReady)
+
+                Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+                Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Disable -Force -Value {
+                    $this.Enabled = $false
+                    $mockReady.Set()
+                    Start-Sleep -Seconds 30
+                }
+
+                Set-SqlDscAuditSpecification -ServerObject $mockServer -Name 'Logins' -ActionGroupsInclude AuditChangeGroup -Force
+            }).AddArgument($mockServer).AddArgument($mockItem).AddArgument($mockReady)
+
+            $null = $mockPipeline.BeginInvoke()
+            $mockReady.Wait([System.TimeSpan]::FromSeconds(15)) | Should-BeTrue
+            $mockPipeline.Stop()
+
+            $mockPipeline.Streams.Error.Count | Should-Be 1
+            $mockPipeline.Streams.Error[0].FullyQualifiedErrorId | Should-BeLikeString 'SSDAS0022*'
+            $mockPipeline.Streams.Error[0].ErrorDetails.Message | Should-BeLikeString '*Logins*Enable failed*'
+            $mockItem.AddCount | Should-Be 0
+        }
+    }
+
     Context 'When the audit or groups change' {
         BeforeAll {
             $mockTarget = [Microsoft.SqlServer.Management.Smo.Audit]::new()

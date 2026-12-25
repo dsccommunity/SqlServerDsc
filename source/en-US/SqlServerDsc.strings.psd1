@@ -105,7 +105,9 @@ ConvertFrom-StringData @'
     Set_SqlDscAuditSpecification_EnableFailed = Could not enable the specification. Check the enabled state before you retry. {0} (SSDAS0019)
     Set_SqlDscAuditSpecification_Restored = Restored the previous settings and enabled state. (SSDAS0020)
     Set_SqlDscAuditSpecification_UnexpectedAudit = Another session changed the audit to '{0}'. Left that audit in place. (SSDAS0021)
-    Remove_SqlDscAuditSpecification_RestoreFailed = Disabled server audit specification '{1}'. Could not remove it. {0} Could not enable it again. {2} (RSDAS0004)
+    Set_SqlDscAuditSpecification_Interrupted = The update to server audit specification '{0}' was interrupted and recovery failed. (SSDAS0022)
+    Remove_SqlDscAuditSpecification_RestoreFailed = Could not complete removal of server audit specification '{1}'. {0} Could not restore the enabled state. {2} (RSDAS0004)
+    Remove_SqlDscAuditSpecification_Interrupted = Removal of server audit specification '{0}' was interrupted. Could not restore the enabled state. {1} (RSDAS0005)
 
     ## New-SqlDscAudit, Set-SqlDscAudit
     Audit_PathParameterValueInvalid = The path '{0}' does not exist. Audit file can only be created in a path that already exist and where the SQL Server instance has permission to write.

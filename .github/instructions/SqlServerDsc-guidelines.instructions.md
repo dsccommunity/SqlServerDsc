@@ -12,6 +12,12 @@ applyTo: "**"
 - Run QA tests: `Invoke-PesterJob -Path 'tests/QA' -SkipCodeCoverage`
 - Never run integration tests locally
 
+### SMO stubs
+
+Start a separate `pwsh` process for each run that uses the SMO stubs in
+`tests/Unit/Stubs/SMO.cs`, including retries. An existing process keeps
+the types it loaded before you changed the file.
+
 ## Naming
 - Public commands: `{Verb}-SqlDsc{Noun}` format
 - Private function: `{Verb}-{Noun}` format
@@ -32,6 +38,21 @@ parameter descriptions in a `.schema.mof` file, or DSC resource examples.
 
 [ste]: https://www.asd-ste100.org/
 [resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
+### Validate command examples
+
+When you add or change a command example, follow the [SMO stub
+instructions](#smo-stubs). In the new process, load the stubs with
+`Add-Type` and run `Invoke-ScriptAnalyzer` on the command file with
+`-Settings ./.vscode/analyzersettings.psd1`.
+
+If `UseSyntacticallyCorrectExamples` reports a warning, check the example
+against the command's parameter sets. The rule can fail to resolve SMO
+types or identify parameters supplied through the pipeline.
+
+If the example is valid and the warning persists, use
+`SuppressMessageAttribute` to suppress the rule only on the affected
+command. Explain the specific limitation in the justification.
 
 ## Resources
 
@@ -81,9 +102,8 @@ case-sensitive collation.
 
 ## Unit tests
 
-- Use the types in `tests/Unit/Stubs/SMO.cs` for SMO objects (Sql Server Management Objects).
-  Add missing types there. Never mock SMO types. Start a new PowerShell
-  session after you change `SMO.cs`.
+- Use the [SMO stubs](#smo-stubs) for SQL Server Management Objects.
+  Add missing types to `SMO.cs`. Never mock SMO types.
 - The shared setup loads SMO types during discovery. You can use them in
   the test file's `BeforeDiscovery`, 'BeforeAll' or 'AfterAll' blocks, and
   inside the test file's blocks.

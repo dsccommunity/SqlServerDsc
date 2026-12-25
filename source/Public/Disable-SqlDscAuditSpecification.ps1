@@ -47,6 +47,7 @@
 #>
 function Disable-SqlDscAuditSpecification
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'The rule checks named arguments and cannot identify the server or specification supplied through the pipeline.')]
     [CmdletBinding(DefaultParameterSetName = 'ServerObject', SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType()]
     param

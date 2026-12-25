@@ -32,6 +32,13 @@
     .OUTPUTS
         None.
 
+    .NOTES
+        ## Known issues
+
+        Wait until the update to the audit and action groups finishes
+        before you enable the specification. If you enable it too soon,
+        the new audit can record events you wanted to exclude.
+
     .EXAMPLE
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'Finance'
         $server | Enable-SqlDscAuditSpecification -Name 'Logins'
@@ -47,6 +54,7 @@
 #>
 function Enable-SqlDscAuditSpecification
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'The rule checks named arguments and cannot identify the server or specification supplied through the pipeline.')]
     [CmdletBinding(DefaultParameterSetName = 'ServerObject', SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType()]
     param
