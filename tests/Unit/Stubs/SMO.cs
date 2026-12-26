@@ -664,6 +664,10 @@ namespace Microsoft.SqlServer.Management.Smo
             server.JobServer.Operators.Parent = server.JobServer;
 
             server.Configuration = Microsoft.SqlServer.Management.Smo.Configuration.CreateTypeInstance();
+            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection
+            {
+                MockMail = server.Mail
+            };
 
             return server;
         }
@@ -3316,6 +3320,31 @@ namespace Microsoft.SqlServer.Management.Common
         public void Connect() {}
 
         public void Disconnect() {}
+
+        public Microsoft.SqlServer.Management.Smo.Mail.SqlMail MockMail;
+        public string MockLastQuery;
+        public Exception MockExecuteWithResultsException;
+
+        public DataSet ExecuteWithResults(string query)
+        {
+            MockLastQuery = query;
+            if (MockExecuteWithResultsException != null) { throw MockExecuteWithResultsException; }
+
+            var result = new DataSet();
+            var grants = result.Tables.Add();
+            grants.Columns.Add("profile_id", typeof(int));
+            grants.Columns.Add("is_default", typeof(bool));
+
+            foreach (var profile in MockMail.Profiles)
+            {
+                foreach (var principal in profile.Principals.Select("PrincipalID = 0"))
+                {
+                    grants.Rows.Add(profile.ID, principal["IsDefault"]);
+                }
+            }
+
+            return result;
+        }
 
         // Method: ExecuteScalar
         // Used for testing scalar query execution in Invoke-SqlDscScalarQuery

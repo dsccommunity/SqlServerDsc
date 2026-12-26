@@ -68,6 +68,30 @@ Describe 'Get-SqlDscMailProfile' {
             $mockResult[0] | Should-BeSame $mockItem
         }
 
+        It 'Should read grants for the public role and match them to each profile by ID' {
+            $null = $mockProfile.Principals.Rows.Add(7, $true)
+            $mockPublic = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Alerts')
+            $mockPublic.Create()
+            $mockPublic.AddPrincipal('public', $false)
+            $mockDefault = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Reports')
+            $mockDefault.Create()
+            $mockDefault.AddPrincipal('public', $true)
+
+            $mockResult = $mockServer | Get-SqlDscMailProfile
+
+            $mockServer.ConnectionContext.MockLastQuery | Should-BeLikeString "*sysmail_help_principalprofile_sp @principal_name=N'public'*"
+            ($mockResult | Where-Object -Property Name -EQ 'Operations').PublicAccess | Should-Be 'Private'
+            ($mockResult | Where-Object -Property Name -EQ 'Alerts').PublicAccess | Should-Be 'Public'
+            ($mockResult | Where-Object -Property Name -EQ 'Reports').PublicAccess | Should-Be 'Default'
+        }
+
+        It 'Should propagate a failed grant lookup instead of reporting private access' {
+            $mockServer.ConnectionContext.MockExecuteWithResultsException = 'Grant lookup failed'
+
+            $null = { $mockServer | Get-SqlDscMailProfile -Name 'Operations' -ErrorAction Stop } |
+                Should-Throw -ExceptionMessage '*Grant lookup failed*'
+        }
+
         It 'Should report a failed read' {
             $mockServer.Mail.Profiles.MockRefreshException = 'Read failed'
 

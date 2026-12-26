@@ -66,22 +66,35 @@ function Get-SqlDscMailProfile
                 $items = @($collection)
             }
 
+            if (-not $items)
+            {
+                return
+            }
+
+            # EnumPrincipals() filters by profile name. Ask for the public role
+            # explicitly so a private grant cannot determine public access.
+            $query = "EXEC msdb.dbo.sysmail_help_principalprofile_sp @principal_name=N'public'"
+            $result = $ServerObject.ConnectionContext.ExecuteWithResults($query)
+            $publicAccess = @{}
+
+            foreach ($grant in $result.Tables.get_Item(0).Rows)
+            {
+                $publicAccess[$grant.profile_id] = 'Public'
+
+                if ($grant.is_default)
+                {
+                    $publicAccess[$grant.profile_id] = 'Default'
+                }
+            }
+
             foreach ($item in $items)
             {
                 $item.Refresh()
                 $access = 'Private'
 
-                foreach ($principal in $item.EnumPrincipals().Rows)
+                if ($publicAccess.ContainsKey($item.ID))
                 {
-                    if ($principal.PrincipalID -eq 0)
-                    {
-                        $access = 'Public'
-
-                        if ($principal.IsDefault)
-                        {
-                            $access = 'Default'
-                        }
-                    }
+                    $access = $publicAccess[$item.ID]
                 }
 
                 $item | Add-Member -NotePropertyName PublicAccess -NotePropertyValue $access -Force -PassThru -ErrorAction 'Stop'
