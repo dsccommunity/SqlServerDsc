@@ -239,6 +239,19 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
     AfterAll {
         $cleanupErrors = @()
 
+        # This is the last suite that exports all instances in the DSC v3 SQL Server jobs.
+        if ($env:SqlDscStopDefaultInstance -eq 'true')
+        {
+            try
+            {
+                Stop-Service -Name 'MSSQLSERVER' -Force -Verbose -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+        }
+
         try
         {
             if ($null -ne $initialType)

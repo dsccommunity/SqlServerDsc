@@ -304,11 +304,12 @@ _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
 tests configure `DSCSQLTEST` in group 2. The LCM jobs run after _SqlSetup_.
 Each suite removes its test objects or restores the previous instance settings.
 
-DSC v3 also exports settings from every installed instance. After
-`Install-SqlDscServer`, `Prerequisites.DSCv3SqlServer.Integration.Tests.ps1`
+DSC v3 also exports settings from every installed instance. Just before the
+Database Mail tests, `Prerequisites.DSCv3SqlServer.Integration.Tests.ps1`
 restarts the default instance and SQL Server Agent. It uses the CI credential
-to check that it can read Agent mail settings on both `MSSQLSERVER` and
-`DSCSQLTEST` before the resource tests run.
+to read Agent mail settings on both `MSSQLSERVER` and `DSCSQLTEST`.
+Run _SqlAgentMail_ last. Its `AfterAll` stops the default instance and its
+Agent to free memory on the CI worker.
 
 ### SqlEndpoint
 
