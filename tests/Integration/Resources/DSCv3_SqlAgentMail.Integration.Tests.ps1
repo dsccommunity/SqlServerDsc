@@ -39,6 +39,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
         $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+
+        $initialAgentXps = (Get-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -ErrorAction 'Stop').RunValue
+
+        if ($initialAgentXps -eq 0)
+        {
+            Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 1 -Force -ErrorAction 'Stop'
+        }
+
         $profileName = 'Profile_{0}' -f [System.Guid]::NewGuid().ToString('N')
         New-SqlDscMailProfile -ServerObject $server -Name $profileName -Force -ErrorAction 'Stop'
         $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
@@ -229,6 +237,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
     }
 
     AfterAll {
+        $cleanupErrors = @()
+
         try
         {
             if ($null -ne $initialType)
@@ -238,13 +248,44 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 $agent.Alter()
             }
         }
-        finally
+        catch
+        {
+            $cleanupErrors += $_
+        }
+
+        try
         {
             if ($profileName)
             {
                 Get-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' |
                     Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
             }
+        }
+        catch
+        {
+            $cleanupErrors += $_
+        }
+
+        try
+        {
+            if ($initialAgentXps -eq 0)
+            {
+                Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 0 -Force -ErrorAction 'Stop'
+            }
+        }
+        catch
+        {
+            $cleanupErrors += $_
+        }
+
+        if ($cleanupErrors.Count -eq 1)
+        {
+            throw $cleanupErrors[0]
+        }
+
+        if ($cleanupErrors.Count -gt 1)
+        {
+            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
         }
     }
 }

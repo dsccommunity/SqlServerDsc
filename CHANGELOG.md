@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     mail. Enable SMTP encryption and choose anonymous, Windows or Basic
     authentication. Use `Set-SqlDscMailServer` to rotate a password.
     `Get-SqlDscMailProfileAccount` can list all links or filter by profile,
-    account or both.
+    account or both. Enable `Agent XPs` before you change the mail settings
+    for _SQL Server Agent_.
     ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
 - _SqlAuditSpecification_
   - Create, update or remove a server audit specification. Use **ActionGroups**
