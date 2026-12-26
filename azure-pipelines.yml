@@ -1,5 +1,5 @@
 # DIAGNOSTIC ONLY - do not merge. Reproduce issue #1293 without SQL Server.
-# Diagnostic rerun counter: 17
+# Diagnostic rerun counter: 18
 trigger: none
 
 pr:
@@ -55,11 +55,22 @@ jobs:
 
           $script:retryCount = 0
           $script:recoveredCount = 0
+          $script:retryByOperation = @{ Get = 0; Test = 0 }
+          $script:recoveredByOperation = @{ Get = 0; Test = 0 }
+          $script:refusalTimes = [System.Collections.Generic.List[datetime]]::new()
 
-          function Get-DscConfigurationWithRetry
+          function Invoke-DscConfigurationWithRetry
           {
+              param
+              (
+                  [ValidateSet('Get', 'Test')]
+                  [System.String] $Operation
+              )
+
               $retryClock = [System.Diagnostics.Stopwatch]::StartNew()
               $attempt = 0
+              $commandName = '{0}-DscConfiguration' -f $Operation
+              $expectedErrorId = if ($Operation -eq 'Get') { 'MI RESULT 1,Get-DscConfiguration' } else { 'MI RESULT 1' }
 
               while ($true)
               {
@@ -68,12 +79,20 @@ jobs:
                   try
                   {
                       # Do not publish partial output from a failed attempt.
-                      $configuration = Get-DscConfiguration -Verbose -ErrorAction Stop
+                      if ($Operation -eq 'Get')
+                      {
+                          $configuration = Get-DscConfiguration -Verbose -ErrorAction Stop
+                      }
+                      else
+                      {
+                          $configuration = Test-DscConfiguration -Verbose -ErrorAction Stop
+                      }
 
                       if ($attempt -gt 1)
                       {
                           $script:recoveredCount++
-                          Write-Verbose -Verbose -Message ('LCM_RETRY_RECOVERED iteration={0} phase=Get attempts={1} retryElapsedMs={2} elapsedMs={3}' -f $iteration, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds)
+                          $script:recoveredByOperation[$Operation]++
+                          Write-Verbose -Verbose -Message ('LCM_RETRY_RECOVERED iteration={0} phase={1} attempts={2} retryElapsedMs={3} elapsedMs={4}' -f $iteration, $Operation, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds)
                       }
 
                       return $configuration
@@ -81,16 +100,19 @@ jobs:
                   catch
                   {
                       $isBusyFailure = $_.Exception -is [Microsoft.Management.Infrastructure.CimException] -and
-                          $_.FullyQualifiedErrorId -eq 'MI RESULT 1,Get-DscConfiguration' -and
-                          $_.Exception.Message -like '*The Consistency Check or Pull cmdlet is in progress*'
+                          $_.FullyQualifiedErrorId -eq $expectedErrorId -and
+                          $_.Exception.Message -like ('*Cannot invoke the {0} cmdlet. The Consistency Check or Pull cmdlet is in progress*' -f $commandName)
 
                       if (-not $isBusyFailure -or $retryClock.ElapsedMilliseconds -gt 29000)
                       {
                           throw
                       }
 
+                      $refusalUtc = [System.DateTime]::UtcNow
+                      $script:refusalTimes.Add($refusalUtc)
                       $script:retryCount++
-                      Write-Verbose -Verbose -Message ('LCM_RETRY busySignature=True iteration={0} phase=Get attempt={1} retryElapsedMs={2} elapsedMs={3} errorId={4} message={5}' -f $iteration, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds, $_.FullyQualifiedErrorId, $_.Exception.Message)
+                      $script:retryByOperation[$Operation]++
+                      Write-Verbose -Verbose -Message ('LCM_RETRY busySignature=True iteration={0} phase={1} attempt={2} retryElapsedMs={3} elapsedMs={4} utc={5:o} errorId={6} message={7}' -f $iteration, $Operation, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds, $refusalUtc, $_.FullyQualifiedErrorId, $_.Exception.Message)
                       Start-Sleep -Seconds 1
 
                       if ($retryClock.ElapsedMilliseconds -ge 30000)
@@ -98,6 +120,20 @@ jobs:
                           throw
                       }
                   }
+              }
+          }
+
+          function Assert-DiagnosticCompliance
+          {
+              param ($Result)
+
+              $values = @($Result)
+              if ($values.Count -ne 1 -or -not (
+                  ($values[0] -is [bool] -and $values[0] -eq $true) -or
+                  ($values[0] -is [string] -and $values[0] -eq 'True')
+              ))
+              {
+                  throw 'Test-DscConfiguration did not return exactly one true result.'
               }
           }
 
@@ -162,7 +198,7 @@ jobs:
 
                   $phase = 'Get'
                   Write-Verbose -Verbose -Message ('LCM_GET iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
-                  $current = Get-DscConfigurationWithRetry
+                  $current = Invoke-DscConfigurationWithRetry -Operation Get
                   Write-Verbose -Verbose -Message ('LCM_GET_COMPLETE iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
                   $phase = 'AfterGet'
                   Wait-ForIdleLcmDiagnostic
@@ -176,15 +212,45 @@ jobs:
 
                   $phase = 'Test'
                   Write-Verbose -Verbose -Message ('LCM_TEST iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
-                  if (-not (Test-DscConfiguration -Verbose -ErrorAction Stop))
-                  {
-                      throw 'Test-DscConfiguration reported noncompliance.'
-                  }
+                  $testResult = Invoke-DscConfigurationWithRetry -Operation Test
+                  Assert-DiagnosticCompliance -Result $testResult
                   $phase = 'AfterTest'
                   Wait-ForIdleLcmDiagnostic
                   $completed++
                   Write-Verbose -Verbose -Message ('LCM_ITERATION_PASSED iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
               }
+
+              # Negative control after the hot loop: actual noncompliance must not be truthy.
+              $phase = 'NegativeControl'
+              $noncompliantContent = 'Diagnostic negative control'
+              Set-Content -LiteralPath $destination -Value $noncompliantContent -NoNewline
+              $negativeResult = Test-DscConfiguration -Verbose -ErrorAction Stop
+              $negativeValues = @($negativeResult)
+              if ($negativeValues.Count -ne 1 -or -not (
+                  ($negativeValues[0] -is [bool] -and $negativeValues[0] -eq $false) -or
+                  ($negativeValues[0] -is [string] -and $negativeValues[0] -eq 'False')
+              ))
+              {
+                  throw 'The negative control did not return exactly one false result.'
+              }
+              $rejected = $false
+              try
+              {
+                  Assert-DiagnosticCompliance -Result $negativeResult
+              }
+              catch
+              {
+                  if ($_.Exception.Message -ne 'Test-DscConfiguration did not return exactly one true result.')
+                  {
+                      throw
+                  }
+                  $rejected = $true
+              }
+              if (-not $rejected -or (Get-Content -LiteralPath $destination -Raw) -ne $noncompliantContent)
+              {
+                  throw 'The negative control was not rejected or unexpectedly changed state.'
+              }
+              Write-Verbose -Verbose -Message ('LCM_NEGATIVE_CONTROL_PASSED resultType={0}' -f $negativeResult.GetType().FullName)
           }
           catch
           {
@@ -208,6 +274,28 @@ jobs:
           {
               Write-Verbose -Verbose -Message ('LCM_SUMMARY completed={0} elapsedMs={1} utc={2:o}' -f $completed, $clock.ElapsedMilliseconds, [System.DateTime]::UtcNow)
               Write-Verbose -Verbose -Message ('LCM_RETRY_SUMMARY retries={0} recovered={1}' -f $script:retryCount, $script:recoveredCount)
+              Write-Verbose -Verbose -Message ('LCM_RETRY_PHASE_SUMMARY phase=Get retries={0} recovered={1}' -f $script:retryByOperation.Get, $script:recoveredByOperation.Get)
+              Write-Verbose -Verbose -Message ('LCM_RETRY_PHASE_SUMMARY phase=Test retries={0} recovered={1}' -f $script:retryByOperation.Test, $script:recoveredByOperation.Test)
+              # Capture each refusal's event window after the experiment, before the capped tail.
+              foreach ($refusalUtc in $script:refusalTimes)
+              {
+                  try
+                  {
+                      Get-WinEvent -FilterHashtable @{
+                          LogName = 'Microsoft-Windows-DSC/Operational'
+                          StartTime = $refusalUtc.AddSeconds(-2).ToLocalTime()
+                          EndTime = $refusalUtc.AddSeconds(2).ToLocalTime()
+                      } -ErrorAction Stop |
+                          Sort-Object -Property TimeCreated |
+                          ForEach-Object {
+                              Write-Verbose -Verbose -Message ('LCM_RETRY_EVENT refusalUtc={0:o} utc={1:o} id={2} activity={3} message={4}' -f $refusalUtc, $_.TimeCreated.ToUniversalTime(), $_.Id, $_.ActivityId, $_.Message)
+                          }
+                  }
+                  catch
+                  {
+                      Write-Verbose -Verbose -Message ('DSC refusal event log query failed: {0}' -f $_.Exception.Message)
+                  }
+              }
               # Read events only after the experiment to avoid changing the race.
               try
               {
