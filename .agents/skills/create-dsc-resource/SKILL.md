@@ -3,7 +3,7 @@ name: create-dsc-resource
 description: >-
   Create a DSC resource from a ticket or a description of the required
   behavior. Use for new class-based resources, conversions and resource
-  deprecations.
+  deprecations, or when adding or changing DSC v3 export.
 ---
 
 # Create a class-based DSC resource
@@ -124,6 +124,33 @@ changes, follow `ConvertFrom-CompareResult` in `Set()`.
   prompts. After creation or replacement, apply any requested settings
   that the operation reset, even if they matched before the change.
 
+## Implement DSC v3 export
+
+Check whether a public read command can list the managed objects. One
+settings object per target also qualifies. If you omit export, explain why.
+
+Declare both static `Export()` overloads from the template on the resource
+itself. The manifest generator checks methods declared on that class.
+Preserve the existing LCM methods and properties. Reuse the bundled base
+class's `ExportInstances()` if it handles discovery. Otherwise, implement
+it as shown in the template.
+
+1. Define the unfiltered scope and the supported filter keys. Match supplied
+   keys using the product's lookup rules. Return an empty array for no
+   matches. Stop on a failed read before returning any partial results.
+1. Build a fresh instance per match from an explicit list of safe DSC
+   properties. Use `$this.NewExportInstance()` when available. Check inherited
+   properties, constructor defaults, strings and nested objects for secrets.
+   Never return the filter, connection or product object.
+1. Include the object's identity and current managed settings. Leave
+   connection-only inputs empty. Read managed network settings from the
+   target. For example, a connection uses one port even if the target
+   listens on several.
+1. Document the scope, show a filtered example and list the credentials
+   users must supply before applying an export. Where possible, verify that
+   different connections to the same object return the same settings.
+   Use `dscv3-integration-tests` to check the serialized output.
+
 ## Document a feature that uses several resources
 
 When users need several resources for one task, provide a complete example
@@ -165,8 +192,12 @@ Check that the built module exposes the resource and its public commands.
 
 If the build uses `Create_DscAdaptedResourceManifests`, open the resource's
 `*.dsc.adaptedResource.json` beside the built module. Compare
-`schema.embedded.required` and `schema.embedded.properties` with the class,
-including inherited properties. If a type differs, run
+`capabilities` with the methods on the resource. Check `schema.required`,
+`schema.properties`, `schema.x-dsc-getRequired` and
+`schema.x-dsc-outputSchema` against the class, including inherited
+properties. Check the adapter's property names and `writeOnly` flags.
+For export, check that unset values in actual results fit the generated
+schema. If a type differs, run
 `New-DscAdaptedResourceManifest` on a minimal class with that property
 to isolate the cause.
 

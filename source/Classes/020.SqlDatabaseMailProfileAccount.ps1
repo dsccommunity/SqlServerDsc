@@ -19,6 +19,13 @@
         creates them. Assign the lowest sequence number to the first account
         that Database Mail should try.
 
+        ## Export settings with DSC v3
+
+        Use `dsc resource export` to read profile links on each local
+        Database Engine instance. Supply **InstanceName** to select one instance.
+        Filter by **ProfileName**, **AccountName** or both.
+        Export never returns credentials, sign-in names or passwords.
+
         ## Known issues
 
         All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlDatabaseMailProfileAccount).
@@ -95,6 +102,43 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
     SqlDatabaseMailProfileAccount () : base ()
     {
         $this.ExcludeDscProperties += @('ProfileName', 'AccountName')
+    }
+
+    static [SqlDatabaseMailProfileAccount[]] Export()
+    {
+        return [SqlDatabaseMailProfileAccount]::new().ExportInstances($null)
+    }
+
+    static [SqlDatabaseMailProfileAccount[]] Export([SqlDatabaseMailProfileAccount] $filteringInstance)
+    {
+        return [SqlDatabaseMailProfileAccount]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [SqlDatabaseMailProfileAccount[]] ExportFromServer([System.Object] $server)
+    {
+        $lookup = @{}
+        if ($this.ProfileName)
+        {
+            $lookup.ProfileName = $this.ProfileName
+        }
+
+        if ($this.AccountName)
+        {
+            $lookup.AccountName = $this.AccountName
+        }
+
+        $links = Get-SqlDscMailProfileAccount -ServerObject $server @lookup -ErrorAction 'Stop'
+
+        $items = foreach ($link in $links)
+        {
+            $this.NewExportInstance(@{
+                ProfileName    = $link.MailProfileName
+                AccountName    = $link.MailAccountName
+                SequenceNumber = $link.SequenceNumber
+            })
+        }
+
+        return @($items)
     }
 
     [SqlDatabaseMailProfileAccount] Get()

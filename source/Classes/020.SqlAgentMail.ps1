@@ -19,6 +19,13 @@
         only one association as present. Restart SQL Server Agent after a change.
         DSC does not restart the service.
 
+        ## Export settings with DSC v3
+
+        Use `dsc resource export` to read the active profile on each local
+        Database Engine instance. Supply **InstanceName** to select one instance.
+        Use **ProfileName** to check for a specific active profile.
+        Export never returns credentials, sign-in names or passwords.
+
         ## Known issues
 
         All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlAgentMail).
@@ -77,6 +84,44 @@ class SqlAgentMail : SqlResourceBase
     SqlAgentMail () : base ()
     {
         $this.ExcludeDscProperties += @('ProfileName')
+    }
+
+    static [SqlAgentMail[]] Export()
+    {
+        return [SqlAgentMail]::new().ExportInstances($null)
+    }
+
+    static [SqlAgentMail[]] Export([SqlAgentMail] $filteringInstance)
+    {
+        return [SqlAgentMail]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [SqlAgentMail[]] ExportFromServer([System.Object] $server)
+    {
+        $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
+        if ($agent.AgentMailType -ne 'DatabaseMail' -or -not $agent.DatabaseMailProfile)
+        {
+            return @()
+        }
+
+        $active = Get-SqlDscMailProfile -ServerObject $server -Name $agent.DatabaseMailProfile -ErrorAction 'Stop'
+        if ($null -eq $active)
+        {
+            return @()
+        }
+
+        if ($this.ProfileName)
+        {
+            $requested = Get-SqlDscMailProfile -ServerObject $server -Name $this.ProfileName -ErrorAction 'Stop'
+            if ($null -eq $requested -or $active.ID -ne $requested.ID)
+            {
+                return @()
+            }
+        }
+
+        return @($this.NewExportInstance(@{
+            ProfileName = $active.Name
+        }))
     }
 
     [SqlAgentMail] Get()

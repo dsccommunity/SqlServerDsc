@@ -18,6 +18,12 @@
         Use `Verbose` to investigate mail delivery. Return to `Extended`
         after troubleshooting to reduce the number of log entries.
 
+        ## Export settings with DSC v3
+
+        Use `dsc resource export` to read the logging level on each local
+        Database Engine instance. Supply **InstanceName** to select one instance.
+        Export never returns credentials, sign-in names or passwords.
+
         ## Known issues
 
         All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlDatabaseMailConfiguration).
@@ -68,6 +74,23 @@ class SqlDatabaseMailConfiguration : SqlResourceBase
     SqlDatabaseMailConfiguration () : base ()
     {
         # Use the connection exclusions from SqlResourceBase.
+    }
+
+    static [SqlDatabaseMailConfiguration[]] Export()
+    {
+        return [SqlDatabaseMailConfiguration]::new().ExportInstances($null)
+    }
+
+    static [SqlDatabaseMailConfiguration[]] Export([SqlDatabaseMailConfiguration] $filteringInstance)
+    {
+        return [SqlDatabaseMailConfiguration]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [SqlDatabaseMailConfiguration[]] ExportFromServer([System.Object] $server)
+    {
+        return @($this.NewExportInstance(@{
+            LoggingLevel = Get-SqlDscMailConfiguration -ServerObject $server -ErrorAction 'Stop'
+        }))
     }
 
     [SqlDatabaseMailConfiguration] Get()

@@ -13,6 +13,64 @@ BeforeAll {
     }
 }
 
+Describe 'SqlDatabaseMailConfiguration\Export()' -Tag 'Export' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            [PSCustomObject] @{ InstanceName = 'First' }
+            [PSCustomObject] @{ InstanceName = 'Second' }
+        }
+
+        Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Mail.ConfigurationValues[0].Value = '3'
+            $mockServer
+        }
+    }
+
+    Context 'When no filter is supplied' {
+        It 'Should enumerate all local Database Engine instances' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailConfiguration]::Export()
+
+                $mockResult.Count | Should-Be 2
+                Should-BeCollection -Actual $mockResult.InstanceName -Expected @('First', 'Second') -IgnoreOrder
+            }
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceType -contains 'DatabaseEngine'
+            }
+        }
+    }
+
+    Context 'When the filter specifies a server and instance' {
+        It 'Should return only matching settings without connection or sign-in data' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailConfiguration]::new()
+                $mockFilter.ServerName = 'sql-host'
+                $mockFilter.InstanceName = 'Finance'
+                $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                $mockFilter.LoggingLevel = 'Normal'
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailConfiguration]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 1
+                $mockResult[0].InstanceName | Should-Be 'Finance'
+                $mockResult[0].ServerName | Should-Be 'sql-host'
+                ($null -eq $mockResult[0].Credential) | Should-BeTrue
+                $mockResult[0].SqlServerObject | Should-BeNull
+                $mockResult[0].LoggingLevel | Should-Be 'Verbose'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and $Credential.UserName -eq 'private-login'
+            }
+        }
+    }
+}
+
 Describe 'SqlDatabaseMailConfiguration\Get()' -Tag 'Get' {
     BeforeEach {
         InModuleScope -ScriptBlock $mockInitialize

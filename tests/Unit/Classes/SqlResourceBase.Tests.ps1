@@ -37,6 +37,54 @@ Describe 'SqlResourceBase' {
     }
 }
 
+Describe 'SqlResourceBase\NewExportInstance()' -Tag 'NewExportInstance' {
+    Context 'When a resource selects properties for export' {
+        It 'Should reject a credential property even if the caller supplies a null value' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlResourceBase]::new()
+
+                $null = { $mockResource.NewExportInstance(@{ Credential = $null }) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Credential*'
+            }
+        }
+
+        It 'Should reject a credential passed to a string property before conversion' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlResourceBase]::new()
+                $mockCredential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+
+                $mockError = { $mockResource.NewExportInstance(@{ ServerName = $mockCredential }) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*ServerName*'
+
+                $mockError.Exception.Message | Should-NotBeLikeString '*private-login*'
+            }
+        }
+
+        It 'Should reject secure strings in a collection' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlResourceBase]::new()
+                $mockValues = @('first', [System.Security.SecureString]::new())
+
+                $null = { $mockResource.NewExportInstance(@{ ServerName = $mockValues }) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*ServerName*'
+            }
+        }
+
+        It 'Should reject the internal connection object' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlResourceBase]::new()
+
+                $null = { $mockResource.NewExportInstance(@{ SqlServerObject = [System.Object]::new() }) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*SqlServerObject*'
+            }
+        }
+    }
+}
+
 Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
     Context 'When the connection fails' {
         BeforeAll {
@@ -205,7 +253,7 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
             $result = $mockSqlResourceBaseInstance.GetServerObject()
             $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Server'
 
-            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine -Scope It
         }
     }
 }

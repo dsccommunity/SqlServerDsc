@@ -53,8 +53,11 @@ before the first `Describe` block.
 
 ### DSC v3 resource header
 
-When creating an integration test for a DSC v3 resource,
-call the Skill tool with "dscv3-integration-tests".
+When creating or updating a DSC v3 resource integration test, call the
+Skill tool with "dscv3-integration-tests". Cover each capability in the
+built adapted resource manifest. For export, verify the scope, filters
+and absence of credentials in the serialized configuration. Keep LCM
+coverage for the same class.
 
 ### Class-based and MOF-based resources header
 

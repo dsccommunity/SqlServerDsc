@@ -121,6 +121,61 @@ Update each **DependsOn** reference to the old block. For example, if a step
 needs a profile with an account, make it depend on
 _SqlDatabaseMailProfileAccount_. Recompile and apply the configuration.
 
+## Export the current settings with DSC v3
+
+Use `dsc resource export` with any of the five mail resources. Each command
+exports one resource type. For example, list the profiles on all local
+Database Engine instances that the target node has registered.
+
+```powershell
+dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfile
+```
+
+To select one instance, supply **InstanceName**. Include it when you specify
+a remote **ServerName** or a **Port**. DSC uses **Protocol** and **Port**
+to connect to SQL Server and leaves both empty in the export. The SMTP
+port (**TcpPort**) is part of the exported mail account settings.
+
+This example lists the accounts linked to the `Operations` profile on the
+`Finance` instance.
+
+```powershell
+$filter = @{
+    instanceName = 'Finance'
+    profileName  = 'Operations'
+} | ConvertTo-Json -Compress
+
+$type = 'SqlServerDsc/SqlDatabaseMailProfileAccount'
+$filter | dsc resource export --resource $type --file -
+```
+
+<!-- markdownlint-disable MD013 -->
+| Resource | What the export includes | Optional filters within an instance |
+| --- | --- | --- |
+| _SqlDatabaseMailConfiguration_ | The logging level | None |
+| _SqlDatabaseMailAccount_ | Senders and SMTP settings | **AccountName** |
+| _SqlDatabaseMailProfile_ | Profiles and public access | **ProfileName** |
+| _SqlDatabaseMailProfileAccount_ | Links and sequence numbers | **ProfileName**, **AccountName** or both |
+| _SqlAgentMail_ | The active Database Mail profile, if any | **ProfileName** |
+<!-- markdownlint-enable MD013 -->
+
+> [!IMPORTANT]
+> Export never returns credentials, sign-in names or passwords.
+> **Credential**, **SmtpCredential** and **SmtpUserName** stay empty.
+> **AccountName** identifies a Database Mail account. It is separate from
+> the SMTP sign-in name. Before you apply an export, remove empty optional
+> properties and read-only properties such as **Reasons** and **SmtpUserName**.
+> Supply the SQL Server credential if needed. For `Basic` authentication,
+> supply **SmtpCredential**.
+
+The process that runs the export needs read access to each selected instance.
+If a read fails, the export stops. Select one instance to limit the scope.
+
+> [!NOTE]
+> If no objects match, the resource returns an empty list. The PowerShell
+> adapter in DSC 3.3.0 and 3.4.0-preview.5 can report an error for an empty
+> list. Use the corresponding `Get-SqlDsc*` command to check for matches.
+
 ## Check that mail works
 
 > [!IMPORTANT]

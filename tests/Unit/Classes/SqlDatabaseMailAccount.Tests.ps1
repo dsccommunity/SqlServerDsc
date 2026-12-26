@@ -17,6 +17,93 @@ BeforeAll {
     }
 }
 
+Describe 'SqlDatabaseMailAccount\Export()' -Tag 'Export' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            [PSCustomObject] @{ InstanceName = 'First' }
+            [PSCustomObject] @{ InstanceName = 'Second' }
+        }
+
+        Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockAccount = [Microsoft.SqlServer.Management.Smo.Mail.MailAccount]::new($mockServer.Mail, 'Sender')
+            $mockAccount.Create()
+            $mockAccount.EmailAddress = 'reports@example.org'
+            $mockAccount.MailServers[0].UserName = 'private-smtp-login'
+            $mockOther = [Microsoft.SqlServer.Management.Smo.Mail.MailAccount]::new($mockServer.Mail, 'Other')
+            $mockOther.Create()
+            $mockServer
+        }
+    }
+
+    Context 'When no filter is supplied' {
+        It 'Should enumerate all local Database Engine instances' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailAccount]::Export()
+
+                $mockResult.Count | Should-Be 4
+                Should-BeCollection -Actual $mockResult.InstanceName -Expected @('First', 'First', 'Second', 'Second') -IgnoreOrder
+            }
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceType -contains 'DatabaseEngine'
+            }
+        }
+    }
+
+    Context 'When the filter specifies a server and instance' {
+        It 'Should return only matching settings without connection or sign-in data' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount]::new()
+                $mockFilter.ServerName = 'sql-host'
+                $mockFilter.InstanceName = 'Finance'
+                $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                $mockFilter.AccountName = 'Sender'
+                $mockFilter.SmtpCredential = $mockFilter.Credential
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailAccount]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 1
+                $mockResult[0].InstanceName | Should-Be 'Finance'
+                $mockResult[0].ServerName | Should-Be 'sql-host'
+                ($null -eq $mockResult[0].Credential) | Should-BeTrue
+                $mockResult[0].SqlServerObject | Should-BeNull
+                $mockResult[0].AccountName | Should-Be 'Sender'
+                $mockResult[0].Authentication | Should-Be 'Basic'
+                $mockResult[0].EmailAddress | Should-Be 'reports@example.org'
+                $mockResult[0].MailServerName | Should-Be 'localhost'
+                $mockResult[0].TcpPort | Should-Be 25
+                $mockResult[0].EnableSsl | Should-BeFalse
+                ($null -eq $mockResult[0].SmtpCredential) | Should-BeTrue
+                ($null -eq $mockResult[0].SmtpUserName) | Should-BeTrue
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and $Credential.UserName -eq 'private-login'
+            }
+        }
+    }
+
+    Context 'When the filter matches no object' {
+        It 'Should return an empty array' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount] @{
+                    InstanceName = 'Finance'
+                    AccountName  = 'Missing'
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailAccount]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 0
+            }
+        }
+    }
+}
+
 Describe 'SqlDatabaseMailAccount\Get()' -Tag 'Get' {
     BeforeEach {
         InModuleScope -ScriptBlock $mockInitialize

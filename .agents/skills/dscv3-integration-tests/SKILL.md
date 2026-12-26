@@ -1,6 +1,6 @@
 ---
 name: dscv3-integration-tests
-description: Use only when creating a DSC v3 resource integration test.
+description: Create or update DSC v3 resource integration tests, including export.
 ---
 
 # DSC v3 resource integration tests
@@ -60,6 +60,29 @@ absence then presence for creation, or presence then absence for removal,
 using the resource's representation of existence. Pass the same desired
 input to both `test` calls and assert that `inDesiredState` changes from
 false to true.
+
+## Verify export when the manifest advertises it
+
+Keep the export cases from the template only for resources with `export`
+in `capabilities`. Run them while the test objects exist.
+
+1. Exercise `dsc resource export` without input and with a filter. The
+   adapter calls the parameterless overload only for empty input. If CI
+   needs a connection credential, pass it through standard input with
+   `--file -`. Test the parameterless overload separately.
+1. Check the exit code before parsing the document. Inspect
+   `resources[].type` and `resources[].properties`. Verify that the full
+   result includes each expected object and the filter excludes unrelated
+   objects. Check keys and actual settings independently of result order.
+1. **Never print the input, raw export, credentials, login names or
+   passwords.** Verify that credential and login properties are empty on
+   every result. Assert a Boolean so a failure cannot print a secret.
+1. Check that connection-only properties are empty in both exports. For
+   _Database Engine_ resources, check **Protocol** and **Port**. Verify
+   managed ports separately.
+1. Cover multiple matches, no matches and failed reads in unit tests.
+   Some PowerShell adapter versions fail on empty output. Report this
+   separately and keep the CLI exit-code check.
 
 ## Check that CI selects each new test file
 

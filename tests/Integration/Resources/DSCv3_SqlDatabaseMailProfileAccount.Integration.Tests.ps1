@@ -181,6 +181,74 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 $result.actualState.$property | Should-Be $DesiredProperties[$property]
             }
         }
+
+        if ($Scenario -eq 'Create')
+        {
+            It 'Should export all local instances with only the CI connection credential' {
+                $connection = @{ credential = $desired.Credential } | ConvertTo-Json -Compress
+                $outputJson = $connection | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC export failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+                $matchesForInstance = @($document.resources | Where-Object -FilterScript {
+                    $_.properties.InstanceName -eq $desired.InstanceName -and
+                        $_.properties.ProfileName -eq $desired.ProfileName -and
+                        $_.properties.AccountName -eq $desired.AccountName
+                })
+
+                $matchesForInstance.Count | Should-Be 1
+                $settings = $matchesForInstance[0].properties
+                foreach ($entry in $document.resources)
+                {
+                    ($null -eq $entry.properties.Credential) | Should-BeTrue
+                    $entry.properties.Port | Should-BeNull
+                    ([System.String]::IsNullOrEmpty($entry.properties.Protocol)) | Should-BeTrue
+                }
+
+                foreach ($property in $DesiredProperties.Keys)
+                {
+                    $settings.$property | Should-Be $DesiredProperties[$property]
+                }
+            }
+
+            It 'Should export only the requested resource and leave credentials empty' {
+                $filter = @{
+                    InstanceName = $desired.InstanceName
+                    Credential   = $desired.Credential
+                    ProfileName  = $desired.ProfileName
+                    AccountName  = $desired.AccountName
+                } | ConvertTo-Json -Compress
+
+                $outputJson = $filter | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC export failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+                $document.resources.Count | Should-Be 1
+                $document.resources[0].type | Should-Be 'SqlServerDsc/SqlDatabaseMailProfileAccount'
+                $settings = $document.resources[0].properties
+                $settings.InstanceName | Should-Be $desired.InstanceName
+                $settings.ProfileName | Should-Be $desired.ProfileName
+                $settings.AccountName | Should-Be $desired.AccountName
+                ($null -eq $settings.Credential) | Should-BeTrue
+                $settings.Port | Should-BeNull
+                ([System.String]::IsNullOrEmpty($settings.Protocol)) | Should-BeTrue
+
+                foreach ($property in $DesiredProperties.Keys)
+                {
+                    $settings.$property | Should-Be $DesiredProperties[$property]
+                }
+            }
+        }
     }
 
     AfterAll {

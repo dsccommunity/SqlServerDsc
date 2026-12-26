@@ -43,6 +43,46 @@ class ExampleItem : ResourceBase
         $this.ExcludeDscProperties += @('Name')
     }
 
+    # Keep both overloads for resources that can enumerate their objects.
+    static [ExampleItem[]] Export()
+    {
+        return [ExampleItem]::new().ExportInstances($null)
+    }
+
+    static [ExampleItem[]] Export([ExampleItem] $filteringInstance)
+    {
+        return [ExampleItem]::new().ExportInstances($filteringInstance)
+    }
+
+    # For SqlResourceBase subclasses, implement ExportFromServer($server) instead.
+    hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
+    {
+        $lookup = @{}
+        if ($null -ne $filteringInstance -and $filteringInstance.Name)
+        {
+            $lookup.Name = $filteringInstance.Name
+        }
+
+        try
+        {
+            $items = Get-ExampleItem @lookup -ErrorAction 'Stop'
+            $results = foreach ($item in $items)
+            {
+                # Only copy safe settings. Never return credentials or login names.
+                [ExampleItem] @{
+                    Name    = $item.Name
+                    Enabled = $item.IsEnabled
+                }
+            }
+
+            return @($results)
+        }
+        catch
+        {
+            throw $this.localizedData.ExportFailed
+        }
+    }
+
     [ExampleItem] Get()
     {
         return ([ResourceBase] $this).Get()

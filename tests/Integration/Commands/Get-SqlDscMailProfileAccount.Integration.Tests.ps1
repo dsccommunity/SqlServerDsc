@@ -24,6 +24,14 @@ Describe 'Get-SqlDscMailProfileAccount' -Tag @('Integration_SQL2017', 'Integrati
         $result.SequenceNumber | Should-Be 1
     }
 
+    It 'Should list the linked account and its profile' {
+        $result = @($server | Get-SqlDscMailProfileAccount -ProfileName $profileName -ErrorAction 'Stop')
+
+        $result.Count | Should-Be 1
+        $result[0].MailProfileName | Should-Be $profileName
+        $result[0].MailAccountName | Should-Be $accountName
+    }
+
     AfterAll {
         try
         {

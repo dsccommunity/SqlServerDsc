@@ -94,6 +94,131 @@ class SqlResourceBase : ResourceBase
         )
     }
 
+    # Remove this helper and its two messages once the bundled DscResource.Base
+    # supplies NewExportInstance() from dsccommunity/DscResource.Base#55.
+    hidden [ResourceBase] NewExportInstance([System.Collections.Hashtable] $properties)
+    {
+        $resourceType = $this.GetType()
+        $instance = [System.Activator]::CreateInstance($resourceType)
+        $exportable = @{}
+
+        foreach ($property in $resourceType.GetProperties())
+        {
+            if (-not $property.IsDefined([DscProperty], $true))
+            {
+                continue
+            }
+
+            # Clear credentials even if the constructor provided a default.
+            if ($property.PropertyType -in @([PSCredential], [SecureString], [PSCredential[]], [SecureString[]]))
+            {
+                $instance.($property.Name) = $null
+                continue
+            }
+
+            $exportable[$property.Name] = $true
+        }
+
+        foreach ($entry in $properties.GetEnumerator())
+        {
+            if (-not $exportable.ContainsKey($entry.Key))
+            {
+                $message = $this.localizedData.SqlResourceBase_InvalidExportProperty -f $entry.Key, $resourceType.Name
+                New-ArgumentException -ArgumentName 'properties' -Message $message
+            }
+
+            # Check values before PowerShell can convert them to the destination type.
+            foreach ($value in $entry.Value)
+            {
+                if ($value -is [PSCredential] -or $value -is [SecureString])
+                {
+                    $message = $this.localizedData.SqlResourceBase_SensitiveExportValue -f $entry.Key, $resourceType.Name
+                    New-ArgumentException -ArgumentName 'properties' -Message $message
+                }
+            }
+
+            $instance.($entry.Key) = $entry.Value
+        }
+
+        return $instance
+    }
+
+    # Each resource selects safe properties in ExportFromServer(). Never return the filter or the connection.
+    hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
+    {
+        if ($null -eq $filteringInstance)
+        {
+            $filteringInstance = $this
+        }
+
+        $results = foreach ($target in $filteringInstance.GetExportTargets())
+        {
+            try
+            {
+                $server = $target.GetServerObject()
+                $items = $filteringInstance.ExportFromServer($server)
+                foreach ($item in $items)
+                {
+                    $item.InstanceName = $target.InstanceName
+                    $item.ServerName = $target.ServerName
+                    $item
+                }
+            }
+            catch
+            {
+                # Do not include the original error. SQL Server can include the login name.
+                $message = $this.localizedData.SqlResourceBase_ExportFailed -f @(
+                    $this.GetType().Name, $target.ServerName, $target.InstanceName
+                )
+
+                New-InvalidOperationException -Message $message
+            }
+        }
+
+        return @($results)
+    }
+
+    # Keep connection inputs separate from the objects returned by Export().
+    hidden [SqlResourceBase[]] GetExportTargets()
+    {
+        $instanceNames = @($this.InstanceName)
+        if (-not $this.InstanceName)
+        {
+            if ($this.ServerName -ne (Get-ComputerName -ErrorAction 'Stop') -or $this.Port)
+            {
+                New-ArgumentException -ArgumentName 'InstanceName' -Message $this.localizedData.SqlResourceBase_ExportInstanceRequired
+            }
+
+            try
+            {
+                $instanceNames = Get-SqlDscInstalledInstance -ServiceType 'DatabaseEngine' -ErrorAction 'Stop' |
+                    Select-Object -ExpandProperty InstanceName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                New-InvalidOperationException -Message $this.localizedData.SqlResourceBase_DiscoveryFailed -ErrorRecord $_
+            }
+        }
+
+        $targets = foreach ($targetName in $instanceNames)
+        {
+            $target = [SqlResourceBase]::new()
+            $target.ServerName = $this.ServerName
+            $target.InstanceName = $targetName
+            $target.Port = $this.Port
+            $target.Credential = $this.Credential
+
+            if ($this.Protocol)
+            {
+                $target.Protocol = $this.Protocol
+            }
+
+            $target
+        }
+
+        return @($targets)
+    }
+
     <#
         Returns and reuses the server connection object. If the server connection
         object does not exist a connection to the SQL Server instance will occur.

@@ -14,6 +14,207 @@ BeforeAll {
     }
 }
 
+Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            [PSCustomObject] @{ InstanceName = 'First' }
+            [PSCustomObject] @{ InstanceName = 'Second' }
+        }
+
+        Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockProfile = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Alerts')
+            $mockProfile.Create()
+            $mockProfile.Description = 'On call'
+            $mockProfile.AddPrincipal('public', $true)
+            $mockOther = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Other')
+            $mockOther.Create()
+            $mockServer
+        }
+    }
+
+    Context 'When the target node has no Database Engine instances' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance
+        }
+
+        It 'Should return an empty array without connecting' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailProfile]::Export()
+
+                $mockResult.Count | Should-Be 0
+            }
+
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
+
+    Context 'When instance discovery fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                throw 'Registry read failed'
+            }
+        }
+
+        It 'Should propagate the discovery failure' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailProfile]::Export() } | Should-Throw -AllowNonTerminatingError
+            }
+
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
+
+    Context 'When a remote server has no instance filter' {
+        It 'Should require the instance name before discovery or connection' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{ ServerName = 'remote.example.org' }
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailProfile]::Export($mockFilter) } |
+                    Should-Throw -ExceptionMessage "*$($mockFilter.localizedData.SqlResourceBase_ExportInstanceRequired)*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
+
+    Context 'When the second instance rejects the login' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -ParameterFilter { $InstanceName -eq 'Second' } -MockWith {
+                throw 'Login failed for private-login'
+            }
+        }
+
+        It 'Should stop without disclosing the login or returning a partial export' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile]::new()
+                $mockExpected = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
+                    'SqlDatabaseMailProfile', $mockFilter.ServerName, 'Second'
+                )
+
+                Set-StrictMode -Version 1.0
+                $mockError = { [SqlDatabaseMailProfile]::Export($mockFilter) } | Should-Throw -AllowNonTerminatingError
+
+                $mockError.Exception.Message.EndsWith($mockExpected) | Should-BeTrue
+                $mockError.Exception.ToString().Contains('private-login') | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When a port is supplied without an instance name' {
+        It 'Should reject the filter before discovery or connection' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{
+                    Protocol = 'tcp'
+                    Port     = 50200
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailProfile]::Export($mockFilter) } |
+                    Should-Throw -ExceptionMessage "*$($mockFilter.localizedData.SqlResourceBase_ExportInstanceRequired)*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
+
+    Context 'When only connection credentials and a protocol are supplied' {
+        It 'Should use the protocol and credential for both connections and omit them from each result' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{
+                    Protocol   = 'tcp'
+                    Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailProfile]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 4
+                foreach ($mockItem in $mockResult)
+                {
+                    $mockItem.Protocol | Should-BeNull
+                    ($null -eq $mockItem.Credential) | Should-BeTrue
+                }
+            }
+
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 2 -Scope It -ParameterFilter {
+                $Protocol -eq 'tcp' -and $Credential.UserName -eq 'private-login'
+            }
+        }
+    }
+
+    Context 'When no filter is supplied' {
+        It 'Should enumerate all local Database Engine instances' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailProfile]::Export()
+
+                $mockResult.Count | Should-Be 4
+                Should-BeCollection -Actual $mockResult.InstanceName -Expected @('First', 'First', 'Second', 'Second') -IgnoreOrder
+            }
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceType -contains 'DatabaseEngine'
+            }
+        }
+    }
+
+    Context 'When the filter specifies a server and instance' {
+        It 'Should return only matching settings without connection or sign-in data' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile]::new()
+                $mockFilter.ServerName = 'sql-host'
+                $mockFilter.InstanceName = 'Finance'
+                $mockFilter.Protocol = 'tcp'
+                $mockFilter.Port = 50200
+                $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                $mockFilter.ProfileName = 'Alerts'
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailProfile]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 1
+                $mockResult[0].InstanceName | Should-Be 'Finance'
+                $mockResult[0].ServerName | Should-Be 'sql-host'
+                $mockResult[0].Protocol | Should-BeNull
+                $mockResult[0].Port | Should-BeNull
+                ($null -eq $mockResult[0].Credential) | Should-BeTrue
+                $mockResult[0].SqlServerObject | Should-BeNull
+                $mockResult[0].ProfileName | Should-Be 'Alerts'
+                $mockResult[0].PublicAccess | Should-Be 'Default'
+                $mockResult[0].Description | Should-Be 'On call'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and
+                    $Protocol -eq 'tcp' -and $Port -eq 50200 -and $Credential.UserName -eq 'private-login'
+            }
+        }
+    }
+
+    Context 'When the filter matches no object' {
+        It 'Should return an empty array' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{
+                    InstanceName = 'Finance'
+                    ProfileName  = 'Missing'
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlDatabaseMailProfile]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 0
+            }
+        }
+    }
+}
+
 Describe 'SqlDatabaseMailProfile\Get()' -Tag 'Get' {
     BeforeEach {
         InModuleScope -ScriptBlock $mockInitialize

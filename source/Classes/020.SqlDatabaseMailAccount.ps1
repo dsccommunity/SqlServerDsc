@@ -22,6 +22,14 @@
         `Set-SqlDscMailServer -Authentication Basic -SmtpCredential $credential`.
         Remove profile links before you delete the account.
 
+        ## Export settings with DSC v3
+
+        Use `dsc resource export` to read accounts on each local
+        Database Engine instance. Supply **InstanceName** to select one instance.
+        Use **AccountName** to select one Database Mail account.
+        Export never returns credentials, sign-in names or passwords.
+        For `Basic`, supply **SmtpCredential** before you apply the export.
+
         ## Known issues
 
         All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlDatabaseMailAccount).
@@ -168,6 +176,60 @@ class SqlDatabaseMailAccount : SqlResourceBase
         $this.ExcludeDscProperties += @('AccountName', 'SmtpCredential')
     }
 
+    static [SqlDatabaseMailAccount[]] Export()
+    {
+        return [SqlDatabaseMailAccount]::new().ExportInstances($null)
+    }
+
+    static [SqlDatabaseMailAccount[]] Export([SqlDatabaseMailAccount] $filteringInstance)
+    {
+        return [SqlDatabaseMailAccount]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [SqlDatabaseMailAccount[]] ExportFromServer([System.Object] $server)
+    {
+        $lookup = @{}
+        if ($this.AccountName)
+        {
+            $lookup.Name = $this.AccountName
+        }
+
+        $accounts = Get-SqlDscMailAccount -ServerObject $server @lookup -ErrorAction 'Stop'
+
+        $items = foreach ($account in $accounts)
+        {
+            $endpoint = Get-SqlDscMailServer -MailAccount $account -ErrorAction 'Stop'
+            $this.NewExportInstance(@{
+                AccountName    = $account.Name
+                EmailAddress   = $account.EmailAddress
+                DisplayName    = $account.DisplayName
+                ReplyToAddress = $account.ReplyToAddress
+                Description    = $account.Description
+                MailServerName = $endpoint.Name
+                TcpPort        = $endpoint.Port
+                EnableSsl      = $endpoint.EnableSsl
+                Authentication = [SqlDatabaseMailAccount]::GetAuthentication($endpoint)
+            })
+        }
+
+        return @($items)
+    }
+
+    hidden static [System.String] GetAuthentication([System.Object] $endpoint)
+    {
+        if ($endpoint.UseDefaultCredentials)
+        {
+            return 'Windows'
+        }
+
+        if ($endpoint.UserName)
+        {
+            return 'Basic'
+        }
+
+        return 'Anonymous'
+    }
+
     [SqlDatabaseMailAccount] Get()
     {
         return ([ResourceBase] $this).Get()
@@ -245,15 +307,10 @@ class SqlDatabaseMailAccount : SqlResourceBase
                 $state.MailServerName = $endpoint.Name
                 $state.TcpPort = $endpoint.Port
                 $state.EnableSsl = $endpoint.EnableSsl
-                $state.Authentication = 'Anonymous'
+                $state.Authentication = [SqlDatabaseMailAccount]::GetAuthentication($endpoint)
 
-                if ($endpoint.UseDefaultCredentials)
+                if ($state.Authentication -eq 'Basic')
                 {
-                    $state.Authentication = 'Windows'
-                }
-                elseif ($endpoint.UserName)
-                {
-                    $state.Authentication = 'Basic'
                     $state.SmtpUserName = $endpoint.UserName
                 }
             }

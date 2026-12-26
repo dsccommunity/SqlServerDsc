@@ -10,7 +10,7 @@ Describe 'Get-SqlDscMailProfileAccount' {
         @{
             MockCommandName        = 'Get-SqlDscMailProfileAccount'
             MockParameterSetName   = '__AllParameterSets'
-            MockExpectedParameters = '[-ServerObject] <Server> [-ProfileName] <string> [-AccountName] <string> [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerObject] <Server> [[-ProfileName] <string>] [[-AccountName] <string>] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -64,6 +64,35 @@ Describe 'Get-SqlDscMailProfileAccount' {
             $mockResult = $mockServer | Get-SqlDscMailProfileAccount -ProfileName Operations -AccountName Alerts
 
             $mockResult.SequenceNumber | Should-Be 1
+        }
+
+        It 'Should list both profiles that share the same account' {
+            $mockOther = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Backup')
+            $mockOther.Create()
+            $mockOther.AddAccount('Alerts', 0)
+
+            $mockResult = @($mockServer | Get-SqlDscMailProfileAccount)
+
+            Should-BeCollection -Actual $mockResult.MailProfileName -Expected @('Operations', 'Backup') -IgnoreOrder
+            $mockResult[1].MailAccountName | Should-Be 'Alerts'
+            $mockResult[1].SequenceNumber | Should-Be 0
+        }
+
+        It 'Should exclude other accounts in the same profile' {
+            $mockOther = [Microsoft.SqlServer.Management.Smo.Mail.MailAccount]::new($mockServer.Mail, 'Other')
+            $mockOther.Create()
+            $mockProfile.AddAccount('Other', 2)
+
+            $mockResult = @($mockServer | Get-SqlDscMailProfileAccount -AccountName Alerts)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].MailAccountName | Should-Be 'Alerts'
+        }
+
+        It 'Should propagate a failed account lookup' {
+            $mockServer.Mail.Accounts.MockRefreshException = 'Read failed'
+
+            $null = { Get-SqlDscMailProfileAccount -ServerObject $mockServer -ErrorAction 'Stop' } | Should-Throw
         }
     }
 }

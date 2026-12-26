@@ -14,6 +14,102 @@ BeforeAll {
     }
 }
 
+Describe 'SqlAgentMail\Export()' -Tag 'Export' {
+    BeforeAll {
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            [PSCustomObject] @{ InstanceName = 'First' }
+            [PSCustomObject] @{ InstanceName = 'Second' }
+        }
+
+        Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockProfile = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Alerts')
+            $mockProfile.Create()
+            $mockOther = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($mockServer.Mail, 'Other')
+            $mockOther.Create()
+            $mockServer.JobServer.AgentMailType = 'DatabaseMail'
+            $mockServer.JobServer.DatabaseMailProfile = 'Alerts'
+            $mockServer
+        }
+    }
+
+    Context 'When SQL Server Agent has no active mail profile' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            }
+        }
+
+        It 'Should export no association' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlAgentMail]::Export()
+
+                $mockResult.Count | Should-Be 0
+            }
+        }
+    }
+
+    Context 'When no filter is supplied' {
+        It 'Should enumerate all local Database Engine instances' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlAgentMail]::Export()
+
+                $mockResult.Count | Should-Be 2
+                Should-BeCollection -Actual $mockResult.InstanceName -Expected @('First', 'Second') -IgnoreOrder
+            }
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceType -contains 'DatabaseEngine'
+            }
+        }
+    }
+
+    Context 'When the filter specifies a server and instance' {
+        It 'Should return only matching settings without connection or sign-in data' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlAgentMail]::new()
+                $mockFilter.ServerName = 'sql-host'
+                $mockFilter.InstanceName = 'Finance'
+                $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                $mockFilter.ProfileName = 'Alerts'
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlAgentMail]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 1
+                $mockResult[0].InstanceName | Should-Be 'Finance'
+                $mockResult[0].ServerName | Should-Be 'sql-host'
+                ($null -eq $mockResult[0].Credential) | Should-BeTrue
+                $mockResult[0].SqlServerObject | Should-BeNull
+                $mockResult[0].ProfileName | Should-Be 'Alerts'
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and $Credential.UserName -eq 'private-login'
+            }
+        }
+    }
+
+    Context 'When the filter matches no active profile' {
+        It 'Should return an empty array' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlAgentMail] @{
+                    InstanceName = 'Finance'
+                    ProfileName  = 'Other'
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockResult = [SqlAgentMail]::Export($mockFilter)
+
+                $mockResult.Count | Should-Be 0
+            }
+        }
+    }
+}
+
 Describe 'SqlAgentMail\Get()' -Tag 'Get' {
     BeforeEach {
         InModuleScope -ScriptBlock $mockInitialize
