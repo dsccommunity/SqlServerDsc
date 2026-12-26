@@ -8,6 +8,14 @@ BeforeDiscovery {
 BeforeAll {
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlAgentMail'
+
+    # Installation stops the default instance, but unfiltered exports need both instances.
+    Start-Service -Name 'MSSQLSERVER' -Verbose -ErrorAction 'Stop'
+    Start-Service -Name 'SQLSERVERAGENT', 'SQLAgent$DSCSQLTEST' -Verbose -ErrorAction 'Stop'
+}
+
+AfterAll {
+    Stop-Service -Name 'MSSQLSERVER' -Force -Verbose -ErrorAction 'Stop'
 }
 
 Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
@@ -38,7 +46,11 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
         $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
         $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+
+        # Check both connections before export can use the default 600-second timeout.
+        $defaultServer = Connect-SqlDscDatabaseEngine -InstanceName 'MSSQLSERVER' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
+        Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
+        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
 
         $initialAgentXps = (Get-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -ErrorAction 'Stop').RunValue
 
@@ -238,19 +250,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
     AfterAll {
         $cleanupErrors = @()
-
-        # This is the last suite that exports all instances in the DSC v3 SQL Server jobs.
-        if ($env:SqlDscStopDefaultInstance -eq 'true')
-        {
-            try
-            {
-                Stop-Service -Name 'MSSQLSERVER' -Force -Verbose -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $cleanupErrors += $_
-            }
-        }
 
         try
         {
