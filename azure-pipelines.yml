@@ -1,1508 +1,316 @@
-trigger:
+# DIAGNOSTIC ONLY - do not merge. Reproduce issue #1293 without SQL Server.
+# Diagnostic rerun counter: 49
+trigger: none
+
+pr:
   branches:
     include:
     - main
-  paths:
-    include:
-    - source/*
-  tags:
-    include:
-    - "v*"
-    exclude:
-    - "*-*"
+  autoCancel: true
 
-variables:
-  buildFolderName: output
-  buildArtifactName: output
-  testResultFolderName: testResults
-  testArtifactName: 'testResults_$(System.JobAttempt)'
-  sourceFolderName: source
-  defaultBranch: main
+jobs:
+  - job: LCM_Busy_Reproduction
+    displayName: 'LCM busy reproduction (Windows Server 2025)'
+    pool:
+      vmImage: 'windows-2025'
+    timeoutInMinutes: 240
+    steps:
+      - checkout: self
+      - powershell: |
+          $ErrorActionPreference = 'Stop'
+          winrm quickconfig -quiet
+          if ($LASTEXITCODE -ne 0)
+          {
+              throw 'WinRM initialization failed.'
+          }
+        displayName: 'Configure WinRM'
+      - powershell: |
+          # Temporary diagnostics for issue #1293. This agent is disposable.
+          $ErrorActionPreference = 'Stop'
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
+          $started = Get-Date
+          $completed = 0
+          $iteration = 0
+          $phase = 'Initialization'
+          $diagnosticRoot = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath 'LcmBusyReproduction'
+          $null = New-Item -Path $diagnosticRoot -ItemType Directory -Force
+          $destination = Join-Path -Path $diagnosticRoot -ChildPath 'desired.txt'
 
-# cSpell: ignore setvariable updatebuildnumber DSCSQLTEST hqrmtest quickconfig dbatools
-stages:
-  - stage: Build
-    jobs:
-      - job: Package_Module
-        displayName: 'Package Module'
-        pool:
-          vmImage: 'windows-latest'
-        steps:
-          - pwsh: |
-              dotnet tool install --global GitVersion.Tool --version 5.*
-              $gitVersionObject = dotnet-gitversion | ConvertFrom-Json
-              $gitVersionObject.PSObject.Properties.ForEach{
-                  Write-Host -Object "Setting Task Variable '$($_.Name)' with value '$($_.Value)'."
-                  Write-Host -Object "##vso[task.setvariable variable=$($_.Name);]$($_.Value)"
+          function Wait-ForIdleLcmDiagnostic
+          {
+              # Same state test and two-second poll as DscResource.Test 0.20.0.
+              # Do not add a second CIM sample or an unconditional delay.
+              $sample = 0
+              do
+              {
+                  $sample++
+                  $state = (Get-DscLocalConfigurationManager -ErrorAction Stop).LCMState
+                  Write-Verbose -Verbose -Message ('LCM_SAMPLE iteration={0} phase={1} sample={2} elapsedMs={3} state={4}' -f $iteration, $phase, $sample, $clock.ElapsedMilliseconds, $state)
+                  if ($state -eq 'Busy')
+                  {
+                      Start-Sleep -Seconds 2
+                  }
+              } while ($state -eq 'Busy')
+          }
+
+          $script:retryCount = 0
+          $script:recoveredCount = 0
+          $script:retryByOperation = @{ Get = 0; Test = 0 }
+          $script:recoveredByOperation = @{ Get = 0; Test = 0 }
+          $script:refusalTimes = [System.Collections.Generic.List[datetime]]::new()
+
+          function Invoke-DscConfigurationWithRetry
+          {
+              param
+              (
+                  [ValidateSet('Get', 'Test')]
+                  [System.String] $Operation
+              )
+
+              $retryClock = [System.Diagnostics.Stopwatch]::StartNew()
+              $attempt = 0
+              $commandName = '{0}-DscConfiguration' -f $Operation
+              $expectedErrorId = if ($Operation -eq 'Get') { 'MI RESULT 1,Get-DscConfiguration' } else { 'MI RESULT 1' }
+
+              while ($true)
+              {
+                  $attempt++
+
+                  try
+                  {
+                      # Do not publish partial output from a failed attempt.
+                      if ($Operation -eq 'Get')
+                      {
+                          $configuration = Get-DscConfiguration -Verbose -ErrorAction Stop
+                      }
+                      else
+                      {
+                          $configuration = Test-DscConfiguration -Verbose -ErrorAction Stop
+                      }
+
+                      if ($attempt -gt 1)
+                      {
+                          $script:recoveredCount++
+                          $script:recoveredByOperation[$Operation]++
+                          Write-Verbose -Verbose -Message ('LCM_RETRY_RECOVERED iteration={0} phase={1} attempts={2} retryElapsedMs={3} elapsedMs={4}' -f $iteration, $Operation, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds)
+                      }
+
+                      return $configuration
+                  }
+                  catch
+                  {
+                      $isBusyFailure = $_.Exception -is [Microsoft.Management.Infrastructure.CimException] -and
+                          $_.FullyQualifiedErrorId -eq $expectedErrorId -and
+                          $_.Exception.Message -like ('*Cannot invoke the {0} cmdlet. The Consistency Check or Pull cmdlet is in progress*' -f $commandName)
+
+                      if (-not $isBusyFailure -or $retryClock.ElapsedMilliseconds -gt 29000)
+                      {
+                          throw
+                      }
+
+                      $refusalUtc = [System.DateTime]::UtcNow
+                      $script:refusalTimes.Add($refusalUtc)
+                      $script:retryCount++
+                      $script:retryByOperation[$Operation]++
+                      Write-Verbose -Verbose -Message ('LCM_RETRY busySignature=True iteration={0} phase={1} attempt={2} retryElapsedMs={3} elapsedMs={4} utc={5:o} errorId={6} message={7}' -f $iteration, $Operation, $attempt, $retryClock.ElapsedMilliseconds, $clock.ElapsedMilliseconds, $refusalUtc, $_.FullyQualifiedErrorId, $_.Exception.Message)
+                      Start-Sleep -Seconds 1
+
+                      if ($retryClock.ElapsedMilliseconds -ge 30000)
+                      {
+                          throw
+                      }
+                  }
               }
-              Write-Host -Object "##vso[build.updatebuildnumber]$($gitVersionObject.FullSemVer)"
-            displayName: Calculate ModuleVersion (GitVersion)
-          - pwsh: |
-              <#
-                  This is intentionally not saved to RequiredModules. It is only
-                  used for creating documentation and should not be part of the
-                  build artifact.
-              #>
-              Write-Information -MessageData 'Removing SqlServer and SQLPS from the CI worker.' -InformationAction Continue
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-              Write-Information -MessageData 'Installing latest SqlServer on the CI worker' -InformationAction Continue
-              Install-PSResource -Name SqlServer -Repository PSGallery -TrustRepository -Scope CurrentUser -Confirm:$false -Verbose
-              Get-Module -Name SqlServer -ListAvailable |
-                  Select-Object -Property Name,Version,@{Name='Prerelease'; Expression={$_.PrivateData.PSData.Prerelease}}, Path
-            displayName: Install SqlServer module
-          - task: PowerShell@2
-            name: package
-            displayName: 'Build & Package Module'
-            inputs:
-              filePath: './build.ps1'
-              arguments: '-ResolveDependency -tasks pack'
-              pwsh: true
-            env:
-              ModuleVersion: $(NuGetVersionV2)
-          - task: PublishPipelineArtifact@1
-            displayName: 'Publish Build Artifact'
-            inputs:
-              targetPath: '$(buildFolderName)/'
-              artifact: $(buildArtifactName)
-              publishLocation: 'pipeline'
-              parallel: true
+          }
 
-  - stage: Quality_Test_and_Unit_Test
-    displayName: 'Quality Test and Unit Test'
-    dependsOn: Build
-    jobs:
-      - job: Determine_DSC_Resource_Test_Requirements
-        displayName: 'Determine DSC Resource Test Requirements'
-        pool:
-          vmImage: 'windows-latest'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: determineDscResourceTests
-            displayName: 'Determine if DSC Resource Integration Tests Should Run'
-            inputs:
-              targetType: 'inline'
-              script: |
-                # Determine if we should run DSC resource integration tests based on branch logic
-                $shouldRun = $false
+          function Assert-DiagnosticCompliance
+          {
+              param ($Result)
 
-                if ($env:SYSTEM_PULLREQUEST_TARGETBRANCH)
-                {
-                    $targetBranch = "origin/$env:SYSTEM_PULLREQUEST_TARGETBRANCH"
-                    Write-Host "Pull request detected, targeting branch $targetBranch. Using script analysis to determine test requirements."
-                    $shouldRun = & ./.build/Test-ShouldRunDscResourceIntegrationTests.ps1 -BaseBranch $targetBranch -CurrentBranch 'HEAD'
-                }
-                elseif ($env:BUILD.SOURCEBRANCHNAME -eq '$(defaultBranch)')
-                {
-                    Write-Host "Target is default branch ($(defaultBranch)). Always running DSC resource integration tests."
-                    $shouldRun = $true
-                }
-                else
-                {
-                    Write-Host "Target is non-default branch ($env:BUILD.SOURCEBRANCH). Using script analysis to determine test requirements against default branch."
-                    $shouldRun = & ./.build/Test-ShouldRunDscResourceIntegrationTests.ps1 -BaseBranch "origin/$(defaultBranch)" -CurrentBranch 'HEAD' -UseMergeBase
-                }
+              $values = @($Result)
+              if ($values.Count -ne 1 -or -not (
+                  ($values[0] -is [bool] -and $values[0] -eq $true) -or
+                  ($values[0] -is [string] -and $values[0] -eq 'True')
+              ))
+              {
+                  throw 'Test-DscConfiguration did not return exactly one true result.'
+              }
+          }
 
-                # Set Azure DevOps output variable for pipeline conditions
-                Write-Host "##vso[task.setvariable variable=ShouldRunDscResourceIntegrationTests;isOutput=true]$shouldRun"
+          configuration DiagnosticLcmSettings
+          {
+              LocalConfigurationManager
+              {
+                  ConfigurationMode = 'ApplyOnly'
+              }
+          }
 
-                Write-Host "Variable ShouldRunDscResourceIntegrationTests is set to: $shouldRun"
-              pwsh: true
-
-      - job: Test_QA
-        displayName: 'QA Test'
-        pool:
-          vmImage: 'windows-latest'
-        timeoutInMinutes: '0'
-        variables:
-          # This sets environment variable $env:SqlServerDscCI.
-          SqlServerDscCI: true
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          # This task need to use Windows PowerShell due to a bug in PS7 that cannot
-          # find/use class-based DSC resources that uses inheritance, which result in
-          # the examples cannot compile. See the following issue for more information:
-          # https://github.com/dsccommunity/DnsServerDsc/issues/268#issuecomment-918505230
-          - powershell: |
-              # Workaround for issue https://github.com/dsccommunity/DscResource.Test/issues/100
-              ./build.ps1 -Task noop
-
-              $pesterConfig = New-PesterConfiguration
-              $pesterConfig.Run.Path = '.\tests\QA'
-              $pesterConfig.Run.Throw = $true
-              $pesterConfig.Output.Verbosity = 'Detailed'
-              $pesterConfig.TestResult.Enabled = $true
-              $pesterConfig.TestResult.OutputFormat = 'NUnitXml'
-              $pesterConfig.TestResult.OutputPath = ".\$(buildFolderName)\$(testResultFolderName)\NUnit_QA.xml"
-
-              Invoke-Pester -Configuration $pesterConfig
-            name: qualityTest
-            displayName: 'Run SqlServerDsc QA Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit_QA.xml'
-              testRunTitle: 'QA'
-
-      - job: Test_HQRM
-        displayName: 'HQRM Test'
-        pool:
-          vmImage: 'windows-latest'
-        timeoutInMinutes: '0'
-        variables:
-          # This sets environment variable $env:SqlServerDscCI.
-          SqlServerDscCI: true
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: test
-            displayName: 'Run HQRM Test'
-            inputs:
-              filePath: './build.ps1'
-              arguments: '-Tasks hqrmtest'
-              pwsh: false
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'HQRM'
-
-      - job: Test_Unit_WindowsPowerShell
-        displayName: 'Unit (Windows PowerShell 5.1)'
-        pool:
-          vmImage: 'windows-latest'
-        variables:
-          SqlServerDscCI: true
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - powershell: |
-              ./build.ps1 -Tasks noop
-              $PSVersionTable.PSVersion
-
-              $pesterConfig = New-PesterConfiguration
-              $pesterConfig.Run.Path = 'tests/Unit'
-              $pesterConfig.Run.Throw = $true
-              $pesterConfig.Output.Verbosity = 'Detailed'
-              $pesterConfig.TestResult.Enabled = $true
-              $pesterConfig.TestResult.OutputFormat = 'NUnitXml'
-              $pesterConfig.TestResult.OutputPath = './$(buildFolderName)/$(testResultFolderName)/NUnit_WindowsPowerShell.xml'
-              Invoke-Pester -Configuration $pesterConfig
-            displayName: 'Run Unit Test in Windows PowerShell 5.1'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit_WindowsPowerShell.xml'
-              testRunTitle: 'Unit (Windows PowerShell 5.1)'
-              failTaskOnMissingResultsFile: true
-
-      - job: Test_Unit
-        displayName: 'Unit (PowerShell 7)'
-        pool:
-          vmImage: 'windows-latest'
-        timeoutInMinutes: '0'
-        variables:
-          # This sets environment variable $env:SqlServerDscCI.
-          SqlServerDscCI: true
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: test
-            displayName: 'Run Unit Test'
-            inputs:
-              filePath: './build.ps1'
-              arguments: "-Tasks test -PesterPath 'tests/Unit'"
-              pwsh: true
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Unit (PowerShell 7 on Windows Server)'
-          - task: PublishPipelineArtifact@1
-            displayName: 'Publish Test Artifact'
-            condition: succeededOrFailed()
-            inputs:
-              targetPath: '$(buildFolderName)/$(testResultFolderName)/'
-              artifactName: $(testArtifactName)
-
-      - job: Code_Coverage
-        displayName: 'Publish Code Coverage'
-        dependsOn: Test_Unit
-        condition: succeededOrFailed()
-        pool:
-          vmImage: 'ubuntu-latest'
-        timeoutInMinutes: '0'
-        steps:
-          - pwsh: |
-              $repositoryOwner,$repositoryName = $env:BUILD_REPOSITORY_NAME -split '/'
-              echo "##vso[task.setvariable variable=RepositoryOwner;isOutput=true]$repositoryOwner"
-              echo "##vso[task.setvariable variable=RepositoryName;isOutput=true]$repositoryName"
-            name: dscBuildVariable
-            displayName: 'Set Environment Variables'
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Test Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(testArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)/$(testResultFolderName)'
-          - task: PublishCodeCoverageResults@1
-            displayName: 'Publish Code Coverage to Azure DevOps'
-            inputs:
-              codeCoverageTool: 'JaCoCo'
-              summaryFileLocation: '$(Build.SourcesDirectory)/$(buildFolderName)/$(testResultFolderName)/JaCoCo_coverage.xml'
-              pathToSources: '$(Build.SourcesDirectory)/$(sourceFolderName)/'
-          - script: |
-              bash <(curl -s https://codecov.io/bash) -f "./$(buildFolderName)/$(testResultFolderName)/JaCoCo_coverage.xml" -F unit
-            displayName: 'Publish Code Coverage to Codecov.io'
-
-  - stage: Integration_Test_Commands_SqlServer
-    displayName: 'Integration Test Commands - SQL Server'
-    dependsOn: Quality_Test_and_Unit_Test
-    jobs:
-      - job: Test_Integration
-        displayName: 'Commands'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 0
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Save-SqlDscSqlServerMediaFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Import-SqlDscPreferredModule.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Commands/PostInstallationConfiguration.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Commands/New-SqlDscFileGroup.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscDataFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Add-SqlDscFileGroup.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertTo-SqlDscFileGroup.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertTo-SqlDscDataFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscSetupLog.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Update-SqlDscServer.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Update-SqlDscServerEdition.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Initialize-SqlDscFailoverCluster.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Install-SqlDscFailoverCluster.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Connect-SqlDscDatabaseEngine.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disconnect-SqlDscDatabaseEngine.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Invoke-SqlDscQuery.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Invoke-SqlDscScalarQuery.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscDateTime.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Commands/Assert-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscConfigurationOption.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscPreferredModule.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscConfigurationOption.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscConfigurationOption.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscStartupParameter.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsSupportedFeature.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscManagedComputer.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscTraceFlag.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscManagedComputerInstance.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscManagedComputerService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscServerProtocolName.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertTo-SqlDscEditionName.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscServerProtocol.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscServerProtocolTcpIp.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscTraceFlag.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsLoginEnabled.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscRole.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRole.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscStartupParameter.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsRole.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsDatabasePrincipal.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Grant-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertFrom-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertTo-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Deny-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Revoke-SqlDscServerPermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertFrom-SqlDscDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscDatabaseSnapshot.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Backup-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscBackupFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscBackupFileList.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Restore-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Resume-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Suspend-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscCompatibilityLevel.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscDatabaseProperty.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscDatabaseOwner.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscDatabaseDefaultFileGroup.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscDatabaseDefaultFullTextCatalog.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscDatabaseProperty.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/ConvertTo-SqlDscDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscAuditSpecification.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscAgentAlertProperty.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscIsAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Assert-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Add-SqlDscTraceFlag.Integration.Tests.ps1'
-                  # Group 7
-                  'tests/Integration/Commands/Remove-SqlDscAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscAudit.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRole.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscLogin.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscTraceFlag.Integration.Tests.ps1'
-                  # Group 8
-                  'tests/Integration/Commands/Repair-SqlDscServer.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Initialize-SqlDscRebuildDatabase.Integration.Tests.ps1'
-                  # Group 9
-                  'tests/Integration/Commands/Uninstall-SqlDscServer.Integration.Tests.ps1'
+          configuration DiagnosticFile
+          {
+              param
+              (
+                  [System.String] $DestinationPath,
+                  [System.String] $DesiredContent
               )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Commands ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
 
-  - stage: Integration_Test_Commands_SqlServer_PreparedImage
-    displayName: 'Integration Test Commands - SQL Server (Prepared Image)'
-    dependsOn: Quality_Test_and_Unit_Test
-    jobs:
-      - job: Test_Integration_PreparedImage
-        displayName: 'Commands - Prepared Image'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              Write-Information -MessageData 'Removing pre-installed SQL Server components that conflict with PrepareImage...' -InformationAction Continue
-              & ./tests/Integration/Commands/Scripts/Remove-SqlServerFromCIImage.ps1 -Confirm:$false -InformationAction Continue -Verbose
-            name: removeSqlServerComponents
-            displayName: 'Remove pre-installed SQL Server components'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order for prepared image workflow.
-                  # Group 0
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Save-SqlDscSqlServerMediaFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Import-SqlDscPreferredModule.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Initialize-SqlDscImage.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Commands/Complete-SqlDscImage.Integration.Tests.ps1'
-                  # Group 9
-                  'tests/Integration/Commands/Uninstall-SqlDscServer.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Commands - Prepared Image ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+              Import-DscResource -ModuleName PSDesiredStateConfiguration
+              Node localhost
+              {
+                  File SampleFile
+                  {
+                      DestinationPath = $DestinationPath
+                      Ensure = 'Present'
+                      Type = 'File'
+                      Contents = $DesiredContent
+                  }
+              }
+          }
 
-  - stage: Integration_Test_Commands_ReportingServices
-    displayName: 'Integration Test Commands - Reporting Services'
-    dependsOn: Build #Integration_Test_Commands_SqlServer
-    jobs:
-      - job: Test_Integration
-        displayName: 'Commands'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017_RS'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019_RS'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019_RS'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022_RS'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022_RS'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 0
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Prerequisites.RSDB.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Save-SqlDscSqlServerMediaFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Import-SqlDscPreferredModule.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Install-SqlDscReportingService.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Commands/Get-SqlDscInstalledInstance.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSPackage.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSSetupConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSVersion.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSWebPortalApplicationName.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscRSInstalled.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseScript.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseRightsScript.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Commands/Get-SqlDscRSConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscRsSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscRsSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSVirtualDirectory.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Add-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSDatabaseConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseUpgradeScript.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Restart-SqlDscRSService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscRSInitialized.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSLogPath.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSConfigFile.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Commands/Initialize-SqlDscRS.Integration.Tests.ps1'
-                  # Group 5 - Post-initialization validation
-                  'tests/Integration/Commands/Post.Initialization.RS.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSUrl.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSIPAddress.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSDatabaseInstallation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSExecutionLog.Integration.Tests.ps1'
-                  # Group 6 - Service account change
-                  'tests/Integration/Commands/Set-SqlDscRSServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Post.ServiceAccountChange.SQL2017.RS.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Post.ServiceAccountChange.SQL2019-2022.RS.Integration.Tests.ps1'
-                  # Group 7
-                  'tests/Integration/Commands/Set-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSSmtpConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  # Group 8
-                  'tests/Integration/Commands/Repair-SqlDscReportingService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSEncryptedInformation.Integration.Tests.ps1'
-                  # Group 9
-                  'tests/Integration/Commands/Stop-SqlDscRSWindowsService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Start-SqlDscRSWindowsService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Stop-SqlDscRSWebService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Start-SqlDscRSWebService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSDatabaseTimeout.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Uninstall-SqlDscReportingService.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Commands ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+          try
+          {
+              Write-Verbose -Verbose -Message ('ENVIRONMENT PowerShell={0} Windows={1} ImageOS={2} ImageVersion={3}' -f $PSVersionTable.PSVersion, [System.Environment]::OSVersion.Version, $env:ImageOS, $env:ImageVersion)
+              Get-Module -Name PSDesiredStateConfiguration -ListAvailable | Select-Object Name, Version, Path
+              $metaPath = Join-Path -Path $diagnosticRoot -ChildPath 'meta'
+              $null = DiagnosticLcmSettings -OutputPath $metaPath
+              Set-DscLocalConfigurationManager -Path $metaPath -Force -Verbose -ErrorAction Stop
+              Wait-ForIdleLcmDiagnostic
+              $initialLcm = Get-DscLocalConfigurationManager -ErrorAction Stop
+              $initialLcm | Select-Object LCMState, ConfigurationMode, RefreshMode, LCMVersion
+              if ($initialLcm.ConfigurationMode -ne 'ApplyOnly')
+              {
+                  throw 'LCM configuration mode is not ApplyOnly.'
+              }
 
-  - stage: Integration_Test_Commands_BIReportServer
-    displayName: 'Integration Test Commands - BI Report Server'
-    dependsOn: Build #Integration_Test_Commands_SqlServer
-    jobs:
-      - job: Test_Integration
-        displayName: 'Commands'
-        strategy:
-          matrix:
-            PowerBI_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-            PowerBI_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 0
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Prerequisites.RSDB.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Save-SqlDscSqlServerMediaFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Import-SqlDscPreferredModule.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Install-SqlDscPowerBIReportServer.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Commands/Get-SqlDscInstalledInstance.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSPackage.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSSetupConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSVersion.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSWebPortalApplicationName.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscRSInstalled.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseScript.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseRightsScript.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Commands/Get-SqlDscRSConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Enable-SqlDscRsSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Disable-SqlDscRsSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSVirtualDirectory.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Add-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSDatabaseConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseUpgradeScript.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Restart-SqlDscRSService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Test-SqlDscRSInitialized.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSLogPath.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSConfigFile.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Commands/Initialize-SqlDscRS.Integration.Tests.ps1'
-                  # Group 5 - Post-initialization validation
-                  'tests/Integration/Commands/Post.Initialization.RS.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSUrl.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSIPAddress.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSDatabaseInstallation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSExecutionLog.Integration.Tests.ps1'
-                  # Group 6 - Service account change
-                  'tests/Integration/Commands/Set-SqlDscRSServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Post.ServiceAccountChange.PowerBI.RS.Integration.Tests.ps1'
-                  # Group 7
-                  'tests/Integration/Commands/Set-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSSmtpConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  # Group 8
-                  'tests/Integration/Commands/Repair-SqlDscPowerBIReportServer.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/New-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSEncryptedInformation.Integration.Tests.ps1'
-                  # Group 9
-                  'tests/Integration/Commands/Stop-SqlDscRSWindowsService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Start-SqlDscRSWindowsService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Stop-SqlDscRSWebService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Start-SqlDscRSWebService.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSDatabaseTimeout.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Uninstall-SqlDscPowerBIReportServer.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Commands ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+              for ($iteration = 1; $iteration -le 1000; $iteration++)
+              {
+                  # Alternate content so each iteration actually applies a change.
+                  $expectedContent = 'Diagnostic content {0}' -f ($iteration % 2)
+                  $phase = 'Compile'
+                  $mofPath = Join-Path -Path $diagnosticRoot -ChildPath 'configuration'
+                  $null = DiagnosticFile -DestinationPath $destination -DesiredContent $expectedContent -OutputPath $mofPath
 
-  - stage: Integration_Test_Commands_BIReportServer_Secure
-    displayName: 'Integration Test Commands - BI Report Server SSL/TLS'
-    dependsOn: Build #Integration_Test_Commands_SqlServer
-    jobs:
-      - job: Test_Integration
-        displayName: 'Commands'
-        strategy:
-          matrix:
-            PowerBI_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-            PowerBI_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 0
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Prerequisites.RSDB.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Save-SqlDscSqlServerMediaFile.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Import-SqlDscPreferredModule.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Install-SqlDscPowerBIReportServer.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseScript.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Request-SqlDscRSDatabaseRightsScript.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Commands/Enable-SqlDscRsSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSVirtualDirectory.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Pre.Set-SqlDscRSUrlReservation.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Add-SqlDscRSSslCertificateBinding.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSDatabaseConnection.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Restart-SqlDscRSService.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Commands/Initialize-SqlDscRS.Integration.Tests.ps1'
-                  # Group 5 - Post-initialization validation
-                  'tests/Integration/Commands/Post.Certificate.RS.Integration.Tests.ps1'
-                  # Group 6
-                  'tests/Integration/Commands/Get-SqlDscRSSslCertificate.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Get-SqlDscRSSslCertificateBinding.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSSslCertificateBinding.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSSslCertificateBinding.Integration.Tests.ps1'
-                  # Group 7
-                  'tests/Integration/Commands/Set-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSSmtpConfiguration.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Remove-SqlDscRSUnattendedExecutionAccount.Integration.Tests.ps1'
-                  # Group 8 - Service account change with encryption key backup/restore
-                  'tests/Integration/Commands/Pre.ServiceAccountChange.Secure.RS.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Backup-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Set-SqlDscRSServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Mid.ServiceAccountChange.Secure.RS.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Restore-SqlDscRSEncryptionKey.Integration.Tests.ps1'
-                  'tests/Integration/Commands/Post.ServiceAccountChange.Secure.RS.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Commands ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+                  $phase = 'Start'
+                  Write-Verbose -Verbose -Message ('LCM_START iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+                  Start-DscConfiguration -Path $mofPath -ComputerName localhost -Wait -Force -Verbose -ErrorAction Stop
+                  Write-Verbose -Verbose -Message ('LCM_START_COMPLETE iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+                  $phase = 'AfterStart'
+                  Wait-ForIdleLcmDiagnostic
 
-  - stage: Integration_Test_Resources_SqlServer
-    displayName: 'Integration Test Resources - SQL Server'
-    dependsOn: Quality_Test_and_Unit_Test
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
-                  'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlLogin.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlEndpoint.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseMail.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseDefaultLocation.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAlwaysOnService.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentFailsafe.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlTraceFlag.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRole.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlRS_Default.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlReplication.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAudit.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAuditSpecification.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Resources/DSC_SqlScript.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlPermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlWindowsFirewall.Integration.Tests.ps1'
-                  # Group 5
-                  'tests/Integration/Resources/DSC_SqlSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlScriptQuery.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlProtocol.Integration.Tests.ps1'
-                  # Group 6 (tests makes changes that could make SQL Server to loose connectivity)
-                  'tests/Integration/Resources/DSC_SqlProtocolTcpIp.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseObjectPermission.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration Resources ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+                  $phase = 'Get'
+                  Write-Verbose -Verbose -Message ('LCM_GET iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+                  $current = Invoke-DscConfigurationWithRetry -Operation Get
+                  Write-Verbose -Verbose -Message ('LCM_GET_COMPLETE iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+                  $phase = 'AfterGet'
+                  Wait-ForIdleLcmDiagnostic
 
-  - stage: Integration_Test_Resources_SqlServer_dbatools
-    displayName: 'Integration Test Resources - SQL Server (dbatools)'
-    dependsOn: Integration_Test_Resources_SqlServer
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        variables:
-          SMODefaultModuleName: 'dbatools'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              # Make sure to keep SQLPS so that Invoke-SqlCmd is available.
-              Remove-PowerShellModuleFromCI -Name @('SqlServer')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
-                  'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlAgentAlert.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlLogin.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlEndpoint.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseMail.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseDefaultLocation.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAlwaysOnService.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentOperator.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlServiceAccount.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAgentFailsafe.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlTraceFlag.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRole.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlRS_Default.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseUser.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlReplication.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAudit.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlAuditSpecification.Integration.Tests.ps1'
-                  # Group 4
-                  'tests/Integration/Resources/DSC_SqlScript.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabasePermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlPermission.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlWindowsFirewall.Integration.Tests.ps1'
-                  # Group 5
-                  'tests/Integration/Resources/DSC_SqlSecureConnection.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlScriptQuery.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlProtocol.Integration.Tests.ps1'
-                  # Group 6 (tests makes changes that could make SQL Server to loose connectivity)
-                  'tests/Integration/Resources/DSC_SqlProtocolTcpIp.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSC_SqlDatabaseObjectPermission.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration (dbatools) ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+                  $phase = 'Assert'
+                  if ($current.Ensure -ne 'Present' -or (Get-Content -LiteralPath $destination -Raw) -ne $expectedContent)
+                  {
+                      throw 'The File resource did not report or contain the expected state.'
+                  }
+                  Wait-ForIdleLcmDiagnostic
 
-  - stage: Integration_Test_Resources_ReportingServices
-    displayName: 'Integration Test Resources - Reporting Services'
-    dependsOn: Integration_Test_Resources_SqlServer
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2019_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2022_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-        variables:
-          SKIP_DATABASE_ENGINE_DEFAULT_INSTANCE: true
-          SKIP_ANALYSIS_MULTI_INSTANCE: true
-          SKIP_ANALYSIS_TABULAR_INSTANCE: true
-          SMODefaultModuleName: 'SqlServer'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
-                  'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRS.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Reporting Services Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration RS ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
+                  $phase = 'Test'
+                  Write-Verbose -Verbose -Message ('LCM_TEST iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+                  $testResult = Invoke-DscConfigurationWithRetry -Operation Test
+                  Assert-DiagnosticCompliance -Result $testResult
+                  $phase = 'AfterTest'
+                  Wait-ForIdleLcmDiagnostic
+                  $completed++
+                  Write-Verbose -Verbose -Message ('LCM_ITERATION_PASSED iteration={0} elapsedMs={1}' -f $iteration, $clock.ElapsedMilliseconds)
+              }
 
-  - stage: Integration_Test_Resources_PowerBIReportServer
-    displayName: 'Integration Test Resources - Power BI Report Server'
-    dependsOn: Quality_Test_and_Unit_Test
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            PowerBI_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-            PowerBI_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-        variables:
-          SKIP_DATABASE_ENGINE_DEFAULT_INSTANCE: true
-          SKIP_ANALYSIS_MULTI_INSTANCE: true
-          SKIP_ANALYSIS_TABULAR_INSTANCE: true
-          SMODefaultModuleName: 'SqlServer'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
-                  'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRS.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Reporting Services Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration RS ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
-
-  - stage: Integration_Test_DSCv3_Resources_PowerBIReportServer
-    displayName: 'Integration Test DSCv3 Resources - Power BI Report Server'
-    #dependsOn: Quality_Test_and_Unit_Test
-    dependsOn: Build
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            PowerBI_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-            PowerBI_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_PowerBI'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: 120
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - pwsh: |
-              Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
-              #Install-DscExe -Force -Verbose
-              Install-DscExe -IncludePrerelease -Force -Verbose
-            name: installDSCv3
-            displayName: 'Install DSCv3'
-          - pwsh: |
-              # Install-DscExe installs in the path $env:LOCALAPPDATA\dsc
-              $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              # Make the built module available to the current session.
-              ./build.ps1 -Tasks noop
-              Get-Module -Name SqlServerDsc -ListAvailable
-              # Output DSCv3 version
-              dsc --version
-              # Get the list of available resources.
-              'Native resources:'
-              dsc resource list
-              'Resources using adapter Microsoft.Windows/WindowsPowerShell:'
-              dsc resource list --adapter Microsoft.Windows/WindowsPowerShell
-
-              Get-ChildItem -Path (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc') -Recurse -Filter '*.json'
-              $cacheFile = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc/WindowsPSAdapterCache.json'
-              $getConfig = Get-Content -Path $cacheFile -Raw | ConvertFrom-Json
-              Write-Verbose -Message "WindowsPSAdapterCache.json content:`n $($getConfig | ConvertTo-Json -Depth 10)" -Verbose
-            name: getDSCv3AvailableResources
-            displayName: 'Get DSCv3 Available Resources'
-          - pwsh: |
-              # Install-DscExe installed in the path $env:LOCALAPPDATA\dsc
-              $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Prerequisites
-                  # TODO: Move the prerequisites tests to generic folder than Commands
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  # Group 1
-                  #'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSCv3_SqlRSSetup.Integration.Tests.ps1'
-                  # Group 3
-                  #'tests/Integration/Resources/DSC_SqlRS.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Reporting Services Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration RS ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
-
-  - stage: Integration_Test_DSCv3_Resources_SqlServer
-    displayName: 'Integration Test DSCv3 Resources - SQL Server'
-    dependsOn: Build
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-            SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: 120
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-              Remove-Module -Name CommonTestHelper
-            name: cleanCIWorker
-            displayName: 'Clean CI worker'
-          - pwsh: |
-              Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
-              Install-DscExe -IncludePrerelease -Force -Verbose
-            name: installDSCv3
-            displayName: 'Install DSCv3'
-          - pwsh: |
-              # Install-DscExe installs in the path $env:LOCALAPPDATA\dsc
-              $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              # Make the built module available to the current session.
-              ./build.ps1 -Tasks noop
-              Get-Module -Name SqlServerDsc -ListAvailable
-              # Output DSCv3 version
-              dsc --version
-              # Get the list of available resources.
-              'Native resources:'
-              dsc resource list
-              'Resources using adapter Microsoft.Windows/WindowsPowerShell:'
-              dsc resource list --adapter Microsoft.Windows/WindowsPowerShell
-            name: getDSCv3AvailableResources
-            displayName: 'Get DSCv3 Available Resources'
-          - pwsh: |
-              # Install-DscExe installed in the path $env:LOCALAPPDATA\dsc
-              $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Prerequisites
-                  'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  # Group 1
-                  'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSCv3_SqlDatabase.Integration.Tests.ps1'
-                  'tests/Integration/Resources/DSCv3_SqlAuditSpecification.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run DSCv3 SQL Server Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration DSCv3 SQL Server ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
-
-  - stage: Integration_Test_Resources_ReportingServices_dbatools
-    displayName: 'Integration Test Resources - Reporting Services (dbatools)'
-    dependsOn: Integration_Test_Resources_SqlServer
-    condition: |
-      and(
-        succeeded(),
-        eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
-      )
-    jobs:
-      - job: Test_Integration
-        displayName: 'Integration'
-        strategy:
-          matrix:
-            SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-            SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-            SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-        variables:
-          SKIP_DATABASE_ENGINE_DEFAULT_INSTANCE: true
-          SKIP_ANALYSIS_MULTI_INSTANCE: true
-          SKIP_ANALYSIS_TABULAR_INSTANCE: true
-          SMODefaultModuleName: 'dbatools'
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: '120'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Group 1
-                  'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
-                  'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
-                  # Group 3
-                  'tests/Integration/Resources/DSC_SqlRS.Integration.Tests.ps1'
-              )
-            name: test
-            displayName: 'Run Reporting Services Integration Test'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'Integration RS (dbatools) ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
-
-  - stage: Deploy
-    dependsOn:
-    - Quality_Test_and_Unit_Test
-    - Integration_Test_Commands_SqlServer
-    - Integration_Test_Commands_SqlServer_PreparedImage
-    - Integration_Test_Commands_ReportingServices
-    - Integration_Test_Commands_BIReportServer
-    - Integration_Test_Commands_BIReportServer_Secure
-    - Integration_Test_Resources_SqlServer
-    - Integration_Test_Resources_SqlServer_dbatools
-    - Integration_Test_Resources_ReportingServices
-    - Integration_Test_Resources_PowerBIReportServer
-    - Integration_Test_Resources_ReportingServices_dbatools
-    condition: |
-      and(
-        succeeded(),
-        or(
-          eq(variables['Build.SourceBranch'], 'refs/heads/main'),
-          startsWith(variables['Build.SourceBranch'], 'refs/tags/')
-        ),
-        contains(variables['System.TeamFoundationCollectionUri'], 'dsccommunity')
-      )
-    jobs:
-      - job: Deploy_Module
-        displayName: 'Deploy Module'
-        pool:
-          vmImage: 'ubuntu-latest'
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: publishRelease
-            displayName: 'Publish Release'
-            inputs:
-              filePath: './build.ps1'
-              arguments: '-tasks publish'
-              pwsh: true
-            env:
-              GitHubToken: $(GitHubToken)
-              GalleryApiToken: $(GalleryApiToken)
-              ReleaseBranch: $(defaultBranch)
-              MainGitBranch: $(defaultBranch)
-          - task: PowerShell@2
-            name: sendChangelogPR
-            displayName: 'Send Changelog PR'
-            inputs:
-              filePath: './build.ps1'
-              arguments: '-tasks Create_ChangeLog_GitHub_PR'
-              pwsh: true
-            env:
-              GitHubToken: $(GitHubToken)
-              ReleaseBranch: $(defaultBranch)
-              MainGitBranch: $(defaultBranch)
+              # Negative control after the hot loop: actual noncompliance must not be truthy.
+              $phase = 'NegativeControl'
+              $noncompliantContent = 'Diagnostic negative control'
+              Set-Content -LiteralPath $destination -Value $noncompliantContent -NoNewline
+              $negativeResult = Test-DscConfiguration -Verbose -ErrorAction Stop
+              $negativeValues = @($negativeResult)
+              if ($negativeValues.Count -ne 1 -or -not (
+                  ($negativeValues[0] -is [bool] -and $negativeValues[0] -eq $false) -or
+                  ($negativeValues[0] -is [string] -and $negativeValues[0] -eq 'False')
+              ))
+              {
+                  throw 'The negative control did not return exactly one false result.'
+              }
+              $rejected = $false
+              try
+              {
+                  Assert-DiagnosticCompliance -Result $negativeResult
+              }
+              catch
+              {
+                  if ($_.Exception.Message -ne 'Test-DscConfiguration did not return exactly one true result.')
+                  {
+                      throw
+                  }
+                  $rejected = $true
+              }
+              if (-not $rejected -or (Get-Content -LiteralPath $destination -Raw) -ne $noncompliantContent)
+              {
+                  throw 'The negative control was not rejected or unexpectedly changed state.'
+              }
+              Write-Verbose -Verbose -Message ('LCM_NEGATIVE_CONTROL_PASSED resultType={0}' -f $negativeResult.GetType().FullName)
+          }
+          catch
+          {
+              $originalError = $_
+              $isBusyFailure = $originalError.Exception -is [Microsoft.Management.Infrastructure.CimException] -and $originalError.Exception.Message -match 'The Consistency Check or Pull cmdlet is in progress'
+              Write-Verbose -Verbose -Message ('LCM_FAILURE busySignature={0} iteration={1} phase={2} elapsedMs={3} completed={4}' -f $isBusyFailure, $iteration, $phase, $clock.ElapsedMilliseconds, $completed)
+              $originalError | Format-List * -Force | Out-String | Write-Verbose -Verbose
+              $originalError.Exception | Format-List * -Force | Out-String | Write-Verbose -Verbose
+              try
+              {
+                  Get-DscLocalConfigurationManager -ErrorAction Stop | Format-List * | Out-String | Write-Verbose -Verbose
+                  Get-DscConfigurationStatus -All -ErrorAction Stop | Select-Object -First 10 | Format-List * | Out-String | Write-Verbose -Verbose
+              }
+              catch
+              {
+                  Write-Verbose -Verbose -Message ('Post-failure LCM state query failed: {0}' -f $_.Exception.Message)
+              }
+              throw $originalError
+          }
+          finally
+          {
+              Write-Verbose -Verbose -Message ('LCM_SUMMARY completed={0} elapsedMs={1} utc={2:o}' -f $completed, $clock.ElapsedMilliseconds, [System.DateTime]::UtcNow)
+              Write-Verbose -Verbose -Message ('LCM_RETRY_SUMMARY retries={0} recovered={1}' -f $script:retryCount, $script:recoveredCount)
+              Write-Verbose -Verbose -Message ('LCM_RETRY_PHASE_SUMMARY phase=Get retries={0} recovered={1}' -f $script:retryByOperation.Get, $script:recoveredByOperation.Get)
+              Write-Verbose -Verbose -Message ('LCM_RETRY_PHASE_SUMMARY phase=Test retries={0} recovered={1}' -f $script:retryByOperation.Test, $script:recoveredByOperation.Test)
+              # Capture each refusal's event window after the experiment, before the capped tail.
+              foreach ($refusalUtc in $script:refusalTimes)
+              {
+                  try
+                  {
+                      Get-WinEvent -FilterHashtable @{
+                          LogName = 'Microsoft-Windows-DSC/Operational'
+                          StartTime = $refusalUtc.AddSeconds(-2).ToLocalTime()
+                          EndTime = $refusalUtc.AddSeconds(2).ToLocalTime()
+                      } -ErrorAction Stop |
+                          Sort-Object -Property TimeCreated |
+                          ForEach-Object {
+                              Write-Verbose -Verbose -Message ('LCM_RETRY_EVENT refusalUtc={0:o} utc={1:o} id={2} activity={3} message={4}' -f $refusalUtc, $_.TimeCreated.ToUniversalTime(), $_.Id, $_.ActivityId, $_.Message)
+                          }
+                  }
+                  catch
+                  {
+                      Write-Verbose -Verbose -Message ('DSC refusal event log query failed: {0}' -f $_.Exception.Message)
+                  }
+              }
+              # Read events only after the experiment to avoid changing the race.
+              try
+              {
+                  Get-WinEvent -FilterHashtable @{
+                      LogName = 'Microsoft-Windows-DSC/Operational'
+                      StartTime = $started
+                  } -MaxEvents 300 -ErrorAction Stop |
+                      Sort-Object -Property TimeCreated |
+                      ForEach-Object {
+                          Write-Verbose -Verbose -Message ('LCM_EVENT utc={0:o} id={1} activity={2} message={3}' -f $_.TimeCreated.ToUniversalTime(), $_.Id, $_.ActivityId, $_.Message)
+                      }
+              }
+              catch
+              {
+                  Write-Verbose -Verbose -Message ('DSC event log query failed: {0}' -f $_.Exception.Message)
+              }
+          }
+        displayName: 'Repeat Start, Wait, Get and Test (1000 iterations)'
