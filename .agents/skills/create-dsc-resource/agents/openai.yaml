@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create a DSC Resource"
+  short_description: "Build a class-based DSC resource with public commands"
+  default_prompt: "Use $create-dsc-resource to implement a class-based DSC resource from this ticket or feature description."

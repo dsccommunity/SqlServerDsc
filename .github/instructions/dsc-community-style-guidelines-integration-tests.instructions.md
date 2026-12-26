@@ -1,6 +1,6 @@
 ---
 description: Guidelines for implementing integration tests for commands and DSC resources.
-applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
+applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1,tests/[iI]ntegration/[rR]esources/*.[cC]onfig.ps1"
 ---
 
 # Integration Tests Guidelines
@@ -12,7 +12,8 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
 - Every DSC resource requires an integration test that applies a DSC
   configuration through the Local Configuration Manager (LCM). Place it in
   `tests/Integration/Resources/DSC_{ResourceFriendlyName}.Integration.Tests.ps1`.
-- DSC v3 integration tests are optional additions to the required LCM test.
+- For each new class-based resource, add a [DSC v3 integration test](#dsc-v3-resource-header)
+  as well as the LCM test. For other resources, DSC v3 coverage is optional.
 - By default, group all scenarios in a DSC resource integration test file
   under one `Describe` block.
 - No mocking - real environment only
@@ -24,10 +25,25 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1"
 - Call commands with `-Force` parameter where applicable (avoids prompting).
 - Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
+## LCM configurations
+
+Define one named `Configuration` per scenario in
+`tests/Integration/Resources/DSC_{ResourceFriendlyName}.config.ps1`.
+Use `DSC_{ResourceFriendlyName}_{Scenario}_Config`, for example
+`DSC_SqlAuditSpecification_Create_Config`. Each configuration declares
+the properties for that scenario. Put shared node settings in
+`ConfigurationData`.
+
+When scenarios share the same test steps, pair each **ConfigurationName**
+with its expected results in `BeforeDiscovery`. Use `Context -ForEach` to
+run the steps for each case. Compile the selected configuration with
+`& $ConfigurationName @configurationParameters` in the test. Keep scenario
+selection in the test data so each configuration can compile on its own.
+
 ## Integration test headers
 
-Start each new file with the header for its test type before the
-first `Describe` block.
+In each new `*.Integration.Tests.ps1` file, put the header for its test type
+before the first `Describe` block.
 
 ### DSC v3 resource header
 
