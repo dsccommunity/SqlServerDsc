@@ -1,5 +1,5 @@
 # DIAGNOSTIC ONLY - do not merge. Reproduce issue #1293 without SQL Server.
-# Diagnostic rerun counter: 13
+# Diagnostic rerun counter: 14
 trigger: none
 
 pr:
