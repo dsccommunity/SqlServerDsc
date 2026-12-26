@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     change on separate accounts with a local _Mailpit_ server.
     `Get-SqlDscMailProfileAccount` can list all links or filter by profile,
     account or both. Enable `Agent XPs` before you change the mail settings
-    for _SQL Server Agent_.
+    for _SQL Server Agent_. The DSC v3 integration tests restart the default
+    instance and check Agent mail settings on both instances before export.
     ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
 - _SqlAuditSpecification_
   - Create, update or remove a server audit specification. Use **ActionGroups**
