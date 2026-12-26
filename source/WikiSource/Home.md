@@ -18,9 +18,8 @@ for these deprecated resources. These resources will be removed
 in a future release.
 
 - The MOF-based *SqlDatabaseMail* resource is deprecated and will be removed
-  in a future release. See
-  [Configure Database Mail](Configure-Database-Mail) to migrate to the
-  class-based resources.
+  in a future release. See the wiki page *Configure Database Mail* to migrate
+  to the class-based resources.
 
 ## Getting started
 
