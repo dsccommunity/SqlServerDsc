@@ -43,6 +43,63 @@ class ExampleItem : ResourceBase
         $this.ExcludeDscProperties += @('Name')
     }
 
+    # Keep both overloads for resources that can enumerate their objects.
+    static [ExampleItem[]] Export()
+    {
+        return [ExampleItem]::new().ExportInstances($null)
+    }
+
+    static [ExampleItem[]] Export([ExampleItem] $filteringInstance)
+    {
+        return [ExampleItem]::new().ExportInstances($filteringInstance)
+    }
+
+    # SqlResourceBase already implements this method. Its subclasses return
+    # [System.Collections.Hashtable[]] from ExportFromServer($server).
+    hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
+    {
+        $lookup = @{}
+        if ($null -ne $filteringInstance)
+        {
+            if ($null -ne $filteringInstance.Enabled -or $filteringInstance.Ensure -ne [Ensure]::Present)
+            {
+                New-ArgumentException -ArgumentName 'filteringInstance' -Message $this.localizedData.UnsupportedExportFilter
+            }
+
+            if ($null -ne $filteringInstance.Name)
+            {
+                if ([System.String]::IsNullOrWhiteSpace($filteringInstance.Name))
+                {
+                    New-ArgumentException -ArgumentName 'Name' -Message $this.localizedData.BlankExportName
+                }
+
+                $lookup.Name = $filteringInstance.Name
+            }
+        }
+
+        try
+        {
+            $items = Get-ExampleItem @lookup -ErrorAction 'Stop'
+            $results = foreach ($item in $items)
+            {
+                # Supply all keys and mandatory settings. Omit credentials and login names.
+                $properties = @{
+                    Name    = $item.Name
+                    Enabled = $item.IsEnabled
+                }
+
+                # Use $this.NewExportInstance($properties) if the selected base provides it.
+                [ExampleItem] $properties
+            }
+
+            return @($results)
+        }
+        catch
+        {
+            throw $this.localizedData.ExportFailed
+        }
+    }
+
     [ExampleItem] Get()
     {
         return ([ResourceBase] $this).Get()

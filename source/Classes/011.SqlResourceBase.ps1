@@ -94,6 +94,193 @@ class SqlResourceBase : ResourceBase
         )
     }
 
+    # Remove NewExportInstance(), AssertExportValue() and SRB0005-SRB0007
+    # when the bundled DscResource.Base includes dsccommunity/DscResource.Base#55.
+    hidden [ResourceBase] NewExportInstance([System.Collections.Hashtable] $properties)
+    {
+        $resourceType = $this.GetType()
+        $instance = [System.Activator]::CreateInstance($resourceType)
+        $exportable = @{}
+
+        foreach ($property in $resourceType.GetProperties())
+        {
+            $attribute = [System.Attribute]::GetCustomAttribute($property, [DscProperty])
+
+            if ($null -eq $attribute)
+            {
+                continue
+            }
+
+            # Clear credentials even if the constructor provided a default.
+            if ($property.PropertyType -in @([PSCredential], [SecureString], [PSCredential[]], [SecureString[]]))
+            {
+                $instance.($property.Name) = $null
+                continue
+            }
+
+            $exportable[$property.Name] = $attribute
+        }
+
+        foreach ($entry in $properties.GetEnumerator())
+        {
+            if (-not $exportable.ContainsKey($entry.Key))
+            {
+                $message = $this.localizedData.SqlResourceBase_InvalidExportProperty -f $entry.Key, $resourceType.Name
+                New-ArgumentException -ArgumentName 'properties' -Message $message
+            }
+
+            # Check values before PowerShell can convert them to the destination type.
+            $this.AssertExportValue($entry.Key, $entry.Value)
+            $instance.($entry.Key) = $entry.Value
+        }
+
+        foreach ($name in $exportable.Keys)
+        {
+            $attribute = $exportable[$name]
+
+            if ($name -eq 'Ensure' -and -not $properties.ContainsKey($name))
+            {
+                $instance.Ensure = [Ensure]::Present
+            }
+            elseif (($attribute.Key -or $attribute.Mandatory) -and $null -eq $properties[$name])
+            {
+                $message = $this.localizedData.SqlResourceBase_MissingExportProperty -f $name, $resourceType.Name
+                New-InvalidDataException -ErrorId 'SRB0007' -Message $message
+            }
+
+            # Check constructor defaults and the values after type conversion.
+            $this.AssertExportValue($name, $instance.$name)
+        }
+
+        return $instance
+    }
+
+    hidden [void] AssertExportValue([System.String] $name, [System.Object] $value)
+    {
+        foreach ($item in $value)
+        {
+            if ($item -is [PSCredential] -or $item -is [SecureString])
+            {
+                $message = $this.localizedData.SqlResourceBase_SensitiveExportValue -f $name, $this.GetType().Name
+                New-InvalidDataException -ErrorId 'SRB0006' -Message $message
+            }
+        }
+    }
+
+    hidden [void] AssertExportFilter()
+    {
+        foreach ($property in $this.GetType().GetProperties())
+        {
+            $attribute = [System.Attribute]::GetCustomAttribute($property, [DscProperty])
+            $name = $property.Name
+
+            if ($null -eq $attribute -or $null -eq $this.$name -or $name -in @('Credential', 'Protocol', 'Port'))
+            {
+                continue
+            }
+
+            if ($attribute.Key -or $name -eq 'ServerName')
+            {
+                if ([System.String]::IsNullOrWhiteSpace($this.$name))
+                {
+                    $message = $this.localizedData.SqlResourceBase_BlankExportFilter -f $name
+                    New-ArgumentException -ArgumentName $name -Message $message
+                }
+
+                continue
+            }
+
+            # A typed filter has this default even when the caller omits Ensure.
+            if ($name -eq 'Ensure' -and $this.$name -eq [Ensure]::Present)
+            {
+                continue
+            }
+
+            $message = $this.localizedData.SqlResourceBase_UnsupportedExportFilter -f $name, $this.GetType().Name
+            New-ArgumentException -ArgumentName $name -Message $message
+        }
+    }
+
+    # Each resource selects safe properties in ExportFromServer(). Never return the filter or the connection.
+    hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
+    {
+        if ($null -eq $filteringInstance)
+        {
+            $filteringInstance = $this
+        }
+        else
+        {
+            $filteringInstance.AssertExportFilter()
+        }
+
+        $results = foreach ($target in $filteringInstance.GetExportTargets())
+        {
+            try
+            {
+                $server = $target.GetServerObject()
+                $items = $filteringInstance.ExportFromServer($server)
+                foreach ($properties in $items)
+                {
+                    $properties.InstanceName = $target.InstanceName
+                    $properties.ServerName = $target.ServerName
+                    $this.NewExportInstance($properties)
+                }
+            }
+            catch
+            {
+                # Do not include the original error. SQL Server can include the login name.
+                $message = $this.localizedData.SqlResourceBase_ExportFailed -f @(
+                    $this.GetType().Name, $target.ServerName, $target.InstanceName
+                )
+
+                New-InvalidOperationException -Message $message
+            }
+        }
+
+        return @($results)
+    }
+
+    # Keep connection inputs separate from the objects returned by Export().
+    hidden [SqlResourceBase[]] GetExportTargets()
+    {
+        $instanceNames = @($this.InstanceName)
+        if (-not $this.InstanceName)
+        {
+            if ($this.ServerName -ne (Get-ComputerName -ErrorAction 'Stop') -or $this.Port)
+            {
+                New-ArgumentException -ArgumentName 'InstanceName' -Message $this.localizedData.SqlResourceBase_ExportInstanceRequired
+            }
+
+            try
+            {
+                $instanceNames = Get-SqlDscInstalledInstance -ServiceType 'DatabaseEngine' -ErrorAction 'Stop' |
+                    Select-Object -ExpandProperty InstanceName -ErrorAction 'Stop'
+            }
+            catch
+            {
+                New-InvalidOperationException -Message $this.localizedData.SqlResourceBase_DiscoveryFailed -ErrorRecord $_
+            }
+        }
+
+        $targets = foreach ($targetName in $instanceNames)
+        {
+            $target = [SqlResourceBase]::new()
+            $target.ServerName = $this.ServerName
+            $target.InstanceName = $targetName
+            $target.Port = $this.Port
+            $target.Credential = $this.Credential
+
+            if ($this.Protocol)
+            {
+                $target.Protocol = $this.Protocol
+            }
+
+            $target
+        }
+
+        return @($targets)
+    }
+
     <#
         Returns and reuses the server connection object. If the server connection
         object does not exist a connection to the SQL Server instance will occur.

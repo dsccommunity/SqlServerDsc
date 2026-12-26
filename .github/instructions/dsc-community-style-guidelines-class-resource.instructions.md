@@ -35,6 +35,16 @@ product operations in public commands that users can call without DSC.
 - In `Modify()`, use the supplied differences to select the public commands
   that apply the desired state.
 
+## DSC v3 export
+
+Support export when the resource can meaningfully enumerate the objects
+it manages. Use the `create-dsc-resource` skill when adding or changing
+export behavior.
+
+**Never export credentials, sign-in names or passwords.** Leave these
+properties empty, including inherited properties. Keep secrets out of
+diagnostics and error messages.
+
 ## When an object or prerequisite is missing
 
 Handle missing prerequisites independently of resource execution order.

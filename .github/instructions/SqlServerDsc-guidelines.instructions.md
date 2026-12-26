@@ -62,6 +62,13 @@ or through a suitable subclass. Its constructor calls `ResourceBase` with
 Use `base ()` when the immediate parent is `SqlResourceBase`. Reuse the
 inherited connection properties, `Reasons` and `GetServerObject()`.
 
+For _Database Engine_ exports, let `SqlResourceBase.ExportInstances()`
+validate filters, discover instances and connect. In `ExportFromServer($server)`,
+apply the resource keys on `$this` and return a `[System.Collections.Hashtable[]]`
+with one set of safe DSC properties per match. The base class adds
+**ServerName** and **InstanceName** before it calls `NewExportInstance()`.
+Leave **Protocol**, **Port** and **Credential** empty.
+
 ## SQL Server Interaction
 
 - Always prefer SMO over T-SQL.

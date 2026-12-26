@@ -123,6 +123,52 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
             }
         }
 
+        # Keep these tests for resources that advertise export.
+        if ($Scenario -eq 'Create')
+        {
+            It 'Should include the created item in the full export' {
+                $outputJson = dsc resource export --resource ExampleModule/ExampleResource --output-format json
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC export failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+                $exported = @($document.resources | Where-Object -FilterScript {
+                    $_.properties.Name -eq $desired.Name
+                })
+
+                $exported.Count | Should-Be 1
+                $exported[0].properties.Mode | Should-Be $desired.Mode
+                foreach ($entry in $document.resources)
+                {
+                    # Check all credential and login properties declared by the resource.
+                    ($null -eq $entry.properties.Credential) | Should-BeTrue
+                }
+            }
+
+            It 'Should export only the selected item' {
+                $filter = @{ name = $desired.Name } | ConvertTo-Json -Compress
+                $outputJson = $filter | dsc resource export --resource ExampleModule/ExampleResource --output-format json --file -
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC export failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+                $document.resources.Count | Should-Be 1
+                $document.resources[0].type | Should-Be 'ExampleModule/ExampleResource'
+                $settings = $document.resources[0].properties
+                $settings.Name | Should-Be $desired.Name
+                $settings.Mode | Should-Be $desired.Mode
+                ($null -eq $settings.Credential) | Should-BeTrue
+            }
+        }
+
         It 'Should report compliance after <Scenario>' {
             $result = dsc --trace-level info resource test --resource ExampleModule/ExampleResource --output-format json --input $desiredJson |
                 ConvertFrom-Json -ErrorAction 'Stop'

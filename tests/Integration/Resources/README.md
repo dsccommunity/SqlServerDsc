@@ -297,14 +297,18 @@ worker.*
 *The integration tests will clean up and not leave anything on the build
 worker.*
 
-### SqlDatabaseMail
+### Database Mail classes
 
-**Run order:** 2
+The _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
+_SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
+tests configure `DSCSQLTEST` in group 2. The LCM jobs run after _SqlSetup_.
+Each suite removes its test objects or restores the previous instance settings.
 
-**Depends on:** SqlSetup
-
-*The integration tests will clean up and not leave anything on the build
-worker.*
+DSC v3 also exports settings from every installed instance. Each Database
+Mail test file starts `MSSQLSERVER` in `BeforeAll` and stops it in `AfterAll`
+to free memory on the CI worker. The tests use the CI credential to check
+both `MSSQLSERVER` and `DSCSQLTEST` with a 30-second timeout per connection.
+The _SqlAgentMail_ tests also start SQL Server Agent on both instances.
 
 ### SqlEndpoint
 
