@@ -50,7 +50,6 @@ Describe 'SqlDatabaseMailConfiguration\Export()' -Tag 'Export' {
                 $mockFilter.ServerName = 'sql-host'
                 $mockFilter.InstanceName = 'Finance'
                 $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
-                $mockFilter.LoggingLevel = 'Normal'
 
                 Set-StrictMode -Version 1.0
                 $mockResult = [SqlDatabaseMailConfiguration]::Export($mockFilter)
@@ -67,6 +66,24 @@ Describe 'SqlDatabaseMailConfiguration\Export()' -Tag 'Export' {
             Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and $Credential.UserName -eq 'private-login'
             }
+        }
+    }
+
+    Context 'When the filter includes a logging level' {
+        It 'Should reject the setting before discovering or connecting to any instance' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailConfiguration] @{ LoggingLevel = 'Normal' }
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f @(
+                    'LoggingLevel', 'SqlDatabaseMailConfiguration'
+                )
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailConfiguration]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
         }
     }
 }

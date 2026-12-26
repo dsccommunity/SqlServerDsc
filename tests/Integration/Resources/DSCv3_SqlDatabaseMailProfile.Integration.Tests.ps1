@@ -184,6 +184,27 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
         if ($Scenario -eq 'Create')
         {
+            It 'Should reject an export filter with <Reason>' -ForEach @(
+                @{
+                    Reason  = 'a blank profile name'
+                    Filter  = @{ ProfileName = ' ' }
+                    ErrorId = 'SRB0008'
+                }
+                @{
+                    Reason  = 'a profile setting'
+                    Filter  = @{ PublicAccess = 'Private' }
+                    ErrorId = 'SRB0009'
+                }
+            ) {
+                $inputJson = (@{ InstanceName = $desired.InstanceName } + $Filter) | ConvertTo-Json -Compress
+                $PSNativeCommandUseErrorActionPreference = $false
+                $diagnostic = $inputJson | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfile --file - 2>&1
+                $dscExitCode = $LASTEXITCODE
+
+                $dscExitCode | Should-NotBe 0
+                (($diagnostic -join ' ').Contains($ErrorId)) | Should-BeTrue -Because 'the resource must reject the filter'
+            }
+
             It 'Should export all local instances with only the CI connection credential' {
                 $connection = @{ credential = $desired.Credential } | ConvertTo-Json -Compress
                 $outputJson = $connection | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfile --output-format json --file -

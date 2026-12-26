@@ -24,6 +24,7 @@
         Use `dsc resource export` to read the active profile on each local
         Database Engine instance. Supply **InstanceName** to select one instance.
         Use **ProfileName** to check for a specific active profile.
+        Omit unused keys. Blank keys and unsupported filters cause an error.
         Export never returns credentials, sign-in names or passwords.
 
         ## Known issues
@@ -96,7 +97,7 @@ class SqlAgentMail : SqlResourceBase
         return [SqlAgentMail]::new().ExportInstances($filteringInstance)
     }
 
-    hidden [SqlAgentMail[]] ExportFromServer([System.Object] $server)
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
     {
         $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
         if ($agent.AgentMailType -ne 'DatabaseMail' -or -not $agent.DatabaseMailProfile)
@@ -119,9 +120,9 @@ class SqlAgentMail : SqlResourceBase
             }
         }
 
-        return @($this.NewExportInstance(@{
+        return @(@{
             ProfileName = $active.Name
-        }))
+        })
     }
 
     [SqlAgentMail] Get()

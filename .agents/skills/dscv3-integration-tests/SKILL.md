@@ -74,6 +74,8 @@ in `capabilities`. Run them while the test objects exist.
    `resources[].type` and `resources[].properties`. Verify that the full
    result includes each expected object and the filter excludes unrelated
    objects. Check keys and actual settings independently of result order.
+1. For a blank key or unsupported filter, check for a nonzero exit code
+   and the expected validation error. An unrelated failure must fail the test.
 1. **Never print the input, raw export, credentials, login names or
    passwords.** Verify that credential and login properties are empty on
    every result. Assert a Boolean so a failure cannot print a secret.

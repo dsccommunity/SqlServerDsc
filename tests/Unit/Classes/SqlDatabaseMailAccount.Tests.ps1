@@ -60,7 +60,6 @@ Describe 'SqlDatabaseMailAccount\Export()' -Tag 'Export' {
                 $mockFilter.InstanceName = 'Finance'
                 $mockFilter.Credential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
                 $mockFilter.AccountName = 'Sender'
-                $mockFilter.SmtpCredential = $mockFilter.Credential
 
                 Set-StrictMode -Version 1.0
                 $mockResult = [SqlDatabaseMailAccount]::Export($mockFilter)
@@ -84,6 +83,27 @@ Describe 'SqlDatabaseMailAccount\Export()' -Tag 'Export' {
             Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServerName -eq 'sql-host' -and $InstanceName -eq 'Finance' -and $Credential.UserName -eq 'private-login'
             }
+        }
+    }
+
+    Context 'When the filter includes an SMTP credential' {
+        It 'Should reject it before discovery without exposing the sign-in name' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount]::new()
+                $mockFilter.SmtpCredential = [PSCredential]::new('private-login', [System.Security.SecureString]::new())
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f @(
+                    'SmtpCredential', 'SqlDatabaseMailAccount'
+                )
+
+                Set-StrictMode -Version 1.0
+                $mockError = { [SqlDatabaseMailAccount]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+
+                $mockError.Exception.ToString().Contains('private-login') | Should-BeFalse
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
         }
     }
 

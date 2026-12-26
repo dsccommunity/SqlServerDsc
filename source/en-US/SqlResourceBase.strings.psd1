@@ -11,4 +11,7 @@ ConvertFrom-StringData @'
     SqlResourceBase_ExportFailed = Could not export '{0}' from the SQL Server instance '{2}' on '{1}'. Check connectivity and read access. (SRB0004)
     SqlResourceBase_InvalidExportProperty = Cannot export property '{0}' of resource '{1}'. Specify a DSC property that does not hold credentials or secure strings. (SRB0005)
     SqlResourceBase_SensitiveExportValue = Cannot export a credential or secure string in property '{0}' of resource '{1}'. (SRB0006)
+    SqlResourceBase_MissingExportProperty = Specify a value for required property '{0}' to export resource '{1}'. (SRB0007)
+    SqlResourceBase_BlankExportFilter = Supply a nonblank value for '{0}' or omit it from the export filter. (SRB0008)
+    SqlResourceBase_UnsupportedExportFilter = Cannot filter '{1}' by '{0}'. Supply only resource keys and SQL Server connection settings. (SRB0009)
 '@

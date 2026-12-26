@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
     to manage settings separately in PowerShell DSC and DSC v3. Use
     `dsc resource export` to read all local instances or select an instance
-    and filter by resource keys. Exports leave the SQL connection protocol,
+    and filter by resource keys. Blank keys and unsupported filters stop
+    the export. Exports leave the SQL connection protocol,
     port, credentials, sign-in names and passwords empty. The SMTP port
     stays in the account settings. Existing _SqlDatabaseMail_ configurations
     continue to use the MOF resource.

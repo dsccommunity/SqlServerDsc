@@ -135,17 +135,19 @@ Preserve the existing LCM methods and properties. Reuse the bundled base
 class's `ExportInstances()` if it handles discovery. Otherwise, implement
 it as shown in the template.
 
-1. Define the unfiltered scope and the supported filter keys. Match supplied
-   keys using the product's lookup rules. Return an empty array for no
-   matches. Stop on a failed read before returning any partial results.
-1. Build a fresh instance per match from an explicit list of safe DSC
-   properties. Use `$this.NewExportInstance()` when available. Check inherited
-   properties, constructor defaults, strings and nested objects for secrets.
-   Never return the filter, connection or product object.
-1. Include the object's identity and current managed settings. Leave
-   connection-only inputs empty. Read managed network settings from the
-   target. For example, a connection uses one port even if the target
-   listens on several.
+1. Define the unfiltered scope, filter keys and connection inputs. Reject
+   blank keys and unsupported filters before discovery. Check the defaults
+   on a new filter instance. Omitted keys must allow partial matches.
+   Apply each supplied key using the product's lookup rules. Return an
+   empty array for no matches. Stop on a failed read.
+1. Build a fresh instance per match. Pass all exportable keys, including
+   inherited keys, and mandatory settings to `NewExportInstance()`. It
+   defaults **Ensure** to `Present`. If the base class lacks this helper,
+   construct the resource from the same explicit list of safe properties.
+   Preserve `$false` and `0`.
+1. Read managed settings from the target. Leave connection-only inputs
+   empty. Never return credentials, sign-in names or passwords. Check
+   constructor defaults, strings and nested objects for secrets.
 1. Document the scope, show a filtered example and list the credentials
    users must supply before applying an export. Where possible, verify that
    different connections to the same object return the same settings.

@@ -24,6 +24,7 @@
         Use `dsc resource export` to read profile links on each local
         Database Engine instance. Supply **InstanceName** to select one instance.
         Filter by **ProfileName**, **AccountName** or both.
+        Omit unused keys. Blank keys and unsupported filters cause an error.
         Export never returns credentials, sign-in names or passwords.
 
         ## Known issues
@@ -114,7 +115,7 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
         return [SqlDatabaseMailProfileAccount]::new().ExportInstances($filteringInstance)
     }
 
-    hidden [SqlDatabaseMailProfileAccount[]] ExportFromServer([System.Object] $server)
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
     {
         $lookup = @{}
         if ($this.ProfileName)
@@ -131,11 +132,11 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
 
         $items = foreach ($link in $links)
         {
-            $this.NewExportInstance(@{
+            @{
                 ProfileName    = $link.MailProfileName
                 AccountName    = $link.MailAccountName
                 SequenceNumber = $link.SequenceNumber
-            })
+            }
         }
 
         return @($items)

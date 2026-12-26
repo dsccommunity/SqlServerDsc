@@ -22,6 +22,7 @@
 
         Use `dsc resource export` to read the logging level on each local
         Database Engine instance. Supply **InstanceName** to select one instance.
+        Omit unused keys. Blank keys and unsupported filters cause an error.
         Export never returns credentials, sign-in names or passwords.
 
         ## Known issues
@@ -86,11 +87,11 @@ class SqlDatabaseMailConfiguration : SqlResourceBase
         return [SqlDatabaseMailConfiguration]::new().ExportInstances($filteringInstance)
     }
 
-    hidden [SqlDatabaseMailConfiguration[]] ExportFromServer([System.Object] $server)
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
     {
-        return @($this.NewExportInstance(@{
+        return @(@{
             LoggingLevel = Get-SqlDscMailConfiguration -ServerObject $server -ErrorAction 'Stop'
-        }))
+        })
     }
 
     [SqlDatabaseMailConfiguration] Get()

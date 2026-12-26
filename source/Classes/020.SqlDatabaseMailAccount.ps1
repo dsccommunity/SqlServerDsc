@@ -27,6 +27,7 @@
         Use `dsc resource export` to read accounts on each local
         Database Engine instance. Supply **InstanceName** to select one instance.
         Use **AccountName** to select one Database Mail account.
+        Omit unused keys. Blank keys and unsupported filters cause an error.
         Export never returns credentials, sign-in names or passwords.
         For `Basic`, supply **SmtpCredential** before you apply the export.
 
@@ -186,7 +187,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
         return [SqlDatabaseMailAccount]::new().ExportInstances($filteringInstance)
     }
 
-    hidden [SqlDatabaseMailAccount[]] ExportFromServer([System.Object] $server)
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
     {
         $lookup = @{}
         if ($this.AccountName)
@@ -199,7 +200,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
         $items = foreach ($account in $accounts)
         {
             $endpoint = Get-SqlDscMailServer -MailAccount $account -ErrorAction 'Stop'
-            $this.NewExportInstance(@{
+            @{
                 AccountName    = $account.Name
                 EmailAddress   = $account.EmailAddress
                 DisplayName    = $account.DisplayName
@@ -209,7 +210,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
                 TcpPort        = $endpoint.Port
                 EnableSsl      = $endpoint.EnableSsl
                 Authentication = [SqlDatabaseMailAccount]::GetAuthentication($endpoint)
-            })
+            }
         }
 
         return @($items)

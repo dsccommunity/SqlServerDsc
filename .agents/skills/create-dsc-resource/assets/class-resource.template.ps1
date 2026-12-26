@@ -54,13 +54,27 @@ class ExampleItem : ResourceBase
         return [ExampleItem]::new().ExportInstances($filteringInstance)
     }
 
-    # For SqlResourceBase subclasses, implement ExportFromServer($server) instead.
+    # SqlResourceBase already implements this method. Its subclasses return
+    # [System.Collections.Hashtable[]] from ExportFromServer($server).
     hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
     {
         $lookup = @{}
-        if ($null -ne $filteringInstance -and $filteringInstance.Name)
+        if ($null -ne $filteringInstance)
         {
-            $lookup.Name = $filteringInstance.Name
+            if ($null -ne $filteringInstance.Enabled -or $filteringInstance.Ensure -ne [Ensure]::Present)
+            {
+                New-ArgumentException -ArgumentName 'filteringInstance' -Message $this.localizedData.UnsupportedExportFilter
+            }
+
+            if ($null -ne $filteringInstance.Name)
+            {
+                if ([System.String]::IsNullOrWhiteSpace($filteringInstance.Name))
+                {
+                    New-ArgumentException -ArgumentName 'Name' -Message $this.localizedData.BlankExportName
+                }
+
+                $lookup.Name = $filteringInstance.Name
+            }
         }
 
         try
@@ -68,11 +82,14 @@ class ExampleItem : ResourceBase
             $items = Get-ExampleItem @lookup -ErrorAction 'Stop'
             $results = foreach ($item in $items)
             {
-                # Only copy safe settings. Never return credentials or login names.
-                [ExampleItem] @{
+                # Supply all keys and mandatory settings. Omit credentials and login names.
+                $properties = @{
                     Name    = $item.Name
                     Enabled = $item.IsEnabled
                 }
+
+                # Use $this.NewExportInstance($properties) if the selected base provides it.
+                [ExampleItem] $properties
             }
 
             return @($results)

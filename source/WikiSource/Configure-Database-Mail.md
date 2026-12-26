@@ -159,6 +159,12 @@ $filter | dsc resource export --resource $type --file -
 | _SqlAgentMail_ | The active Database Mail profile, if any | **ProfileName** |
 <!-- markdownlint-enable MD013 -->
 
+Omit a key to match all its values. A blank key stops the export. Supply
+only connection settings and the filters in the table. For example,
+**LoggingLevel** and **EnableSsl** are settings that the export reads.
+You cannot use them to select objects. Each exported object that has
+**Ensure** uses `Present`. The export rejects `Ensure = Absent`.
+
 > [!IMPORTANT]
 > Export never returns credentials, sign-in names or passwords.
 > **Credential**, **SmtpCredential** and **SmtpUserName** stay empty.
