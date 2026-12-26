@@ -42,10 +42,17 @@ organized by Azure Pipeline job.**
 
 Tests for SQL Server Database Engine commands.
 
+Only this job prepares _Mailpit_ for `Set-SqlDscMailServer`. Group 0 checks
+the SHA256 hash of the Windows archive before it extracts the files. The
+delivery tests start _Mailpit_ on `127.0.0.1` with SMTP port `1025` and
+HTTP port `8025`. They use disposable credentials, stop _Mailpit_ and
+restore the previous `Database Mail XPs` setting.
+
 <!-- markdownlint-disable MD013 -->
 Command | Run order # | Depends on # | Use instance | Creates persistent objects
 --- | --- | --- | --- | ---
 Prerequisites | 0 | - | - | Sets up dependencies
+Prerequisites.Mailpit | 0 | - | - | Temporary Mailpit directory
 Get-SqlDscPreferredModule | 1 | 0 (Prerequisites) | - | -
 Save-SqlDscSqlServerMediaFile | 0 | - | - | Downloads SQL Server media files
 ConvertTo-SqlDscEditionName | 0 | - | - | -
@@ -134,7 +141,7 @@ Set-SqlDscMailAccount | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQL
 Set-SqlDscMailConfiguration | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscMailProfile | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscMailProfileAccount | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
-Set-SqlDscMailServer | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
+Set-SqlDscMailServer | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites, Prerequisites.Mailpit) | DSCSQLTEST | -
 Test-SqlDscMailAccount | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Test-SqlDscMailProfile | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -
 Set-SqlDscAgentAlert | 4 | 1 (Install-SqlDscServer), 0 (Prerequisites) | DSCSQLTEST | -

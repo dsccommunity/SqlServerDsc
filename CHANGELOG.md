@@ -27,7 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     which defaults change during migration and how to remove a configuration.
   - Use the new `*-SqlDscMail*` and `*-SqlDscAgentMail` commands to configure
     mail. Enable SMTP encryption and choose anonymous, Windows or Basic
-    authentication. Use `Set-SqlDscMailServer` to rotate a password.
+    authentication. Use `Set-SqlDscMailServer` to rotate a password. The
+    integration tests check authenticated delivery before and after a port
+    change on separate accounts with a local _Mailpit_ server.
     `Get-SqlDscMailProfileAccount` can list all links or filter by profile,
     account or both. Enable `Agent XPs` before you change the mail settings
     for _SQL Server Agent_.
