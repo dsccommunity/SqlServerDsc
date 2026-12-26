@@ -2,13 +2,13 @@
 name: create-dsc-resource
 description: >-
   Create a DSC resource from a ticket or a description of the required
-  behavior. Use when asked to implement a new class-based DSC resource
-  or convert a MOF-based resource to a PowerShell class.
+  behavior. Use for new class-based resources, conversions and resource
+  deprecations.
 ---
 
 # Create a class-based DSC resource
 
-Build one _PowerShell_ class for both _PowerShell DSC_ and _DSC v3_.
+Use one _PowerShell_ class per resource for both _PowerShell DSC_ and _DSC v3_.
 Users must be able to perform each operation from the command line with
 the module's public commands, independently of DSC.
 
@@ -24,13 +24,32 @@ Check comparable resources, the module's dependencies and the product API.
 Resolve questions from these sources first. Ask the user when a remaining
 choice changes the public interface or behavior.
 
-Compare the proposed name with exported resource names, including each MOF
-`FriendlyName`. Ignore case. Replacing a MOF resource under the same name is
-a breaking change. Compare its schema, defaults and behavior with the new
-design.
-Explain the benefits, affected configurations and migration steps. Offer
-to keep the MOF resource and give the class a different name. Get explicit
-approval before you replace the MOF resource.
+Compare proposed names with exported resource names, including each MOF
+`FriendlyName`. Ignore case. Replacing a MOF resource under the same name
+can break existing configurations. Explain the impact and migration steps.
+Offer to keep the MOF resource and give the class a different name. Get
+explicit approval before replacing the MOF resource.
+
+### Preserve existing functionality
+
+Apply this check only when converting a resource or deprecating one that
+provides some of the same functionality. Compare the old resource with the
+complete set of replacements, even when the names differ.
+
+1. Read the schema, implementation, examples and tests. Verify intended
+   behavior against the product API. Identify defects separately.
+1. Map every property, example and supported scenario to the replacement
+   resources and settings. Compare keys, defaults, omitted values,
+   prerequisites, creation, updates, removal and effects on shared objects.
+   Explain how users can reproduce the old result when defaults or steps
+   change.
+1. Carry each scenario into the replacement tests. Check the assertions
+   before retiring the old tests. Report any cases that still need CI.
+
+The replacements may add or improve functionality. Preserve every supported
+capability unless the user explicitly accepts that specific loss. Close each
+gap or obtain that decision before completing the conversion or deprecation.
+Approval to change a name does not cover a loss of functionality.
 
 ## Implement the public commands first
 
@@ -104,6 +123,39 @@ changes, follow `ConvertFrom-CompareResult` in `Set()`.
 - Distinguish permission to replace an object from suppression of command
   prompts. After creation or replacement, apply any requested settings
   that the operation reset, even if they matched before the change.
+
+## Document a feature that uses several resources
+
+When users need several resources for one task, provide a complete example
+under `source/Examples/Resources/`. Use **DependsOn** for the dependencies.
+Add a plain-language guide under `source/WikiSource/` with `Category: How-to`
+in the YAML front matter. Link to the example.
+
+- Show which resources are required, optional or already available. Use a
+  table and a dependency tree to show which steps can run independently.
+- Explain prerequisites, manual steps, how to verify the result and how
+  to remove the setup without deleting shared objects. Use GitHub alerts
+  for risks or easy-to-miss actions.
+- For a migration, show how to preserve existing settings and data.
+
+Check the guide against the example and verify the generated sidebar entry.
+
+## Deprecate a resource
+
+When the user requests deprecation, keep the implementation, schema,
+localized messages and export available until removal. For an overlapping
+replacement, complete the functionality comparison first.
+
+1. Document the migration path. List the resource in the deprecated section
+   of `source/WikiSource/Home.md`. State that a future release will remove it.
+1. Put `### Deprecated` first under `## [Unreleased]` in `CHANGELOG.md`.
+   Reuse the section if it exists. Identify the replacement and link to
+   migration guidance when available.
+1. Remove the old resource's documentation, examples, unit tests, integration
+   tests and test configurations. Remove their references from the CI jobs
+   and test guides. Keep shared files that other resources still use.
+1. Verify that the built module still exports the deprecated resource and
+   that CI selects the replacement tests. Check for stale file references.
 
 ## Verify the complete change
 

@@ -297,14 +297,13 @@ worker.*
 *The integration tests will clean up and not leave anything on the build
 worker.*
 
-### SqlDatabaseMail
+### Database Mail classes
 
-**Run order:** 2
-
-**Depends on:** SqlSetup
-
-*The integration tests will clean up and not leave anything on the build
-worker.*
+The _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
+_SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
+tests run in group 2 on `DSCSQLTEST`. The LCM jobs run after _SqlSetup_.
+The DSC v3 jobs run after `Install-SqlDscServer`. Each suite removes its
+test objects or restores the previous instance settings.
 
 ### SqlEndpoint
 

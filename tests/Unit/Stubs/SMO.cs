@@ -486,6 +486,7 @@ namespace Microsoft.SqlServer.Management.Smo
     //  DSC_SqlLogin
     public class Server
     {
+        public Mail.SqlMail Mail = new Mail.SqlMail();
         public ServerAuditSpecificationCollection ServerAuditSpecifications = new ServerAuditSpecificationCollection();
         public AvailabilityGroupCollection AvailabilityGroups = new AvailabilityGroupCollection();
         public Microsoft.SqlServer.Management.Common.ServerConnection ConnectionContext;
@@ -2960,6 +2961,15 @@ namespace Microsoft.SqlServer.Management.Smo.Agent
     {
         // Constructor
         public JobServer() { }
+        public string AgentMailType = "SqlAgentMail";
+        public string DatabaseMailProfile;
+        public int AlterCount;
+        public Exception MockRefreshException;
+        public void Refresh()
+        {
+            if (MockRefreshException != null) { throw MockRefreshException; }
+        }
+        public void Alter() { AlterCount++; }
 
         private Microsoft.SqlServer.Management.Smo.Agent.AlertCollection alerts;
         public Exception MockAlertsException;
@@ -3312,6 +3322,167 @@ namespace Microsoft.SqlServer.Management.Common
         public object ExecuteScalar(string query)
         {
             return null;
+        }
+    }
+}
+
+namespace Microsoft.SqlServer.Management.Smo.Mail
+{
+    public class SqlMail
+    {
+        public MailCollection<MailAccount> Accounts = new MailCollection<MailAccount>();
+        public MailCollection<MailProfile> Profiles = new MailCollection<MailProfile>();
+        public MailCollection<ConfigurationValue> ConfigurationValues = new MailCollection<ConfigurationValue>();
+
+        public SqlMail()
+        {
+            ConfigurationValues.Add(new ConfigurationValue { Name = "LoggingLevel", Value = "2" });
+        }
+    }
+
+    public class MailCollection<T> : List<T> where T : MailItem
+    {
+        public StringComparer NameComparer = StringComparer.Ordinal;
+        public Exception MockRefreshException;
+        public T this[string name]
+        {
+            get { return this.FirstOrDefault(item => NameComparer.Equals(item.Name, name)); }
+        }
+
+        public void Refresh()
+        {
+            if (MockRefreshException != null) { throw MockRefreshException; }
+        }
+    }
+
+    public class MailItem
+    {
+        public string Name, Description;
+        public int ID, AlterCount, DropCount, CreateCount;
+        public Exception MockAlterException;
+        public void Refresh() { }
+        public void Alter()
+        {
+            AlterCount++;
+            if (MockAlterException != null) { throw MockAlterException; }
+        }
+    }
+
+    public class ConfigurationValue : MailItem
+    {
+        public string Value;
+    }
+
+    public class MailAccount : MailItem
+    {
+        public SqlMail Parent;
+        public string EmailAddress, DisplayName, ReplyToAddress;
+        public MailCollection<MailServer> MailServers = new MailCollection<MailServer>();
+
+        public MailAccount(SqlMail parent, string name)
+        {
+            Parent = parent;
+            Name = name;
+        }
+
+        public void Create()
+        {
+            CreateCount++;
+            ID = Parent.Accounts.Count + 1;
+            Parent.Accounts.Add(this);
+            MailServers.Add(new MailServer { Name = "localhost", Port = 25 });
+        }
+
+        public string[] GetAccountProfileNames()
+        {
+            return Parent.Profiles.Where(profile => profile.Accounts.Select("AccountID = " + ID).Length > 0)
+                .Select(profile => profile.Name).ToArray();
+        }
+
+        public void Drop()
+        {
+            DropCount++;
+            Parent.Accounts.Remove(this);
+        }
+    }
+
+    public class MailServer : MailItem
+    {
+        public int Port, RenameCount, SetPasswordCount, SetAccountCount;
+        public bool NoCredentialChange, UseDefaultCredentials, EnableSsl, PreservedOnRename;
+        public string UserName;
+
+        public void Rename(string name)
+        {
+            RenameCount++;
+            PreservedOnRename = NoCredentialChange;
+            Name = name;
+        }
+
+        public void SetAccount(string userName, SecureString password)
+        {
+            SetAccountCount++;
+            UserName = userName;
+        }
+
+        public void SetPassword(string password) { SetPasswordCount++; }
+    }
+
+    public class MailProfile : MailItem
+    {
+        public SqlMail Parent;
+        public DataTable Accounts = new DataTable();
+        public DataTable Principals = new DataTable();
+        public int AddAccountCount, RemoveAccountCount, AddPrincipalCount, RemovePrincipalCount;
+
+        public MailProfile(SqlMail parent, string name)
+        {
+            Parent = parent;
+            Name = name;
+            Accounts.Columns.Add("AccountID", typeof(int));
+            Accounts.Columns.Add("SequenceNumber", typeof(int));
+            Principals.Columns.Add("PrincipalID", typeof(int));
+            Principals.Columns.Add("IsDefault", typeof(bool));
+        }
+
+        public void Create()
+        {
+            CreateCount++;
+            ID = Parent.Profiles.Count + 1;
+            Parent.Profiles.Add(this);
+        }
+
+        public void Drop()
+        {
+            DropCount++;
+            Parent.Profiles.Remove(this);
+        }
+
+        public DataTable EnumAccounts() { return Accounts; }
+        public DataTable EnumPrincipals() { return Principals; }
+
+        public void AddAccount(string name, int sequence)
+        {
+            AddAccountCount++;
+            Accounts.Rows.Add(Parent.Accounts[name].ID, sequence);
+        }
+
+        public void RemoveAccount(string name)
+        {
+            RemoveAccountCount++;
+            Accounts.Rows.Remove(Accounts.Select("AccountID = " + Parent.Accounts[name].ID).Single());
+        }
+
+        public void AddPrincipal(string name, bool isDefault)
+        {
+            AddPrincipalCount++;
+            Principals.Rows.Add(0, isDefault);
+        }
+
+        public void RemovePrincipal(string name)
+        {
+            RemovePrincipalCount++;
+            Principals.Rows.Remove(Principals.Select("PrincipalID = 0").Single());
         }
     }
 }

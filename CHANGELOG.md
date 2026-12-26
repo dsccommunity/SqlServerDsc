@@ -5,8 +5,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- The MOF-based _SqlDatabaseMail_ resource is deprecated and will be removed
+  in a future release. This release removes its documentation, examples,
+  unit tests and integration tests. See the _Configure Database Mail_ wiki
+  guide to migrate to the class-based resources.
+
 ### Added
 
+- _Database Mail_
+  - Use _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
+    _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
+    to manage settings separately in PowerShell DSC and DSC v3. Existing
+    _SqlDatabaseMail_ configurations continue to use the MOF resource.
+    The _Configure Database Mail_ wiki guide explains the resource order,
+    which defaults change during migration and how to remove a configuration.
+  - Use the new `*-SqlDscMail*` and `*-SqlDscAgentMail` commands to configure
+    mail. Enable SMTP encryption and choose anonymous, Windows or Basic
+    authentication. Use `Set-SqlDscMailServer` to rotate a password.
+    ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
 - _SqlAuditSpecification_
   - Create, update or remove a server audit specification. Use **ActionGroups**
     for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
@@ -68,7 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
-    It covers when to provide separate `Enable-*` and `Disable-*` commands.
+    It covers when to provide separate `Enable-*` and `Disable-*` commands,
+    how to preserve functionality during migration, how to deprecate a
+    resource and how to document features that use several resources.
     Updated the integration test requirements for _PowerShell DSC_ and
     _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
     when setup and cleanup repeat across files.
@@ -91,7 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
-    `.github/instructions/` that match each file's path.
+    `.github/instructions/` that match each file's full repository-relative
+    path and to read them in small batches.
+    `Get-ApplicableInstruction.ps1` shows the glob patterns for each instruction
+    file or lists the files that match one or more repository paths.
     Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
@@ -128,6 +151,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The _Database Mail_ LCM integration tests now compare the result of
+  `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_
+  returns when the node is in the desired state.
+- The _SqlDatabaseMailAccount_ unit tests now verify that the resource rejects
+  invalid SMTP credential settings before it connects to _SQL Server_.
 - `Set-SqlDscRSServiceAccount`
   - If the service fails to restart, the command reports that the account
     changed and returns no configuration, even with **PassThru**.
@@ -262,9 +290,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
-  - The build adds a missing final newline to generated DSC adapted resource
-    manifests so they pass the HQRM file formatting checks.
-    ([issue #14](https://github.com/dsccommunity/DscResource.Authoring/issues/14))
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
     independent pipeline item. For example, if a login is missing,

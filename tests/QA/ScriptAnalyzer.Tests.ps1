@@ -95,6 +95,24 @@ Describe 'Script Analyzer Rules' {
                     $_.RuleName -notin $parseErrorTypes
                 }
 
+            # A resource can use InstanceName as its only key. Check inheritance
+            # with the PowerShell parser before dismissing an isolated file error.
+            if ($RelativePath -like 'source/Classes/*' -and $pssaError.RuleName -contains 'DscResourceMissingKeyProperty')
+            {
+                $parent = Get-Content -Path "$repositoryPath/source/Classes/011.SqlResourceBase.ps1" -Raw
+                $resource = Get-Content -Path $ScriptPath -Raw
+                $parseErrors = $null
+                $null = [System.Management.Automation.Language.Parser]::ParseInput(
+                    "$parent`n$resource", [ref] $null, [ref] $parseErrors
+                )
+
+                if ($parseErrors.ErrorId -notcontains 'DscResourceMissingKeyProperty')
+                {
+                    $pssaError = $pssaError |
+                        Where-Object -FilterScript { $_.RuleName -ne 'DscResourceMissingKeyProperty' }
+                }
+            }
+
             $report = $pssaError | Format-Table -AutoSize | Out-String -Width 200
 
             $pssaError | Should-BeCollection -Because "all script analyzer rules should pass.`r`n`r`n $report`r`n" -Count 0

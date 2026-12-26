@@ -40,6 +40,12 @@ run the steps for each case. Compile the selected configuration with
 `& $ConfigurationName @configurationParameters` in the test. Keep scenario
 selection in the test data so each configuration can compile on its own.
 
+In _Windows PowerShell_ LCM tests, `Test-DscConfiguration` without
+**Detailed** returns a string. Use `Should-Be 'True'` when the node is in
+the desired state and `Should-Be 'False'` when it is not. Compare the string
+directly because casting either nonempty string to `[System.Boolean]`
+returns `$true`.
+
 ## Integration test headers
 
 In each new `*.Integration.Tests.ps1` file, put the header for its test type
