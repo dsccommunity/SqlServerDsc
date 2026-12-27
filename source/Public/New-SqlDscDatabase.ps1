@@ -887,10 +887,25 @@ function New-SqlDscDatabase
                     {
                         $catalogCollationValue = switch ($CatalogCollation)
                         {
-                            'Database Default' { 'DatabaseDefault' }
-                            'Latin1_General_100_CI_AS_KS_WS_SC' { 'ContainedDatabaseFixedCollation' }
-                            'SQL_Latin1_General_CP1_CI_AS' { 'SQLLatin1GeneralCP1CIAS' }
-                            default { $CatalogCollation }
+                            'Database Default'
+                            {
+                                'DatabaseDefault'
+                            }
+
+                            'Latin1_General_100_CI_AS_KS_WS_SC'
+                            {
+                                'ContainedDatabaseFixedCollation'
+                            }
+
+                            'SQL_Latin1_General_CP1_CI_AS'
+                            {
+                                'SQLLatin1GeneralCP1CIAS'
+                            }
+
+                            default
+                            {
+                                $CatalogCollation
+                            }
                         }
 
                         $sqlDatabaseObjectToCreate.CatalogCollation = $catalogCollationValue
