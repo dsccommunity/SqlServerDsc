@@ -23,7 +23,12 @@
     xDscResourceDesigner           = 'latest'
 
     # Build dependencies needed for using the module
-    'DscResource.Base'             = 'latest'
+    'DscResource.Base' = @{
+        Version    = 'latest'
+        Parameters = @{
+            AllowPrerelease = $true
+        }
+    }
     'DscResource.Common'           = 'latest'
 
     # Analyzer rules

@@ -87,7 +87,6 @@ test_script:
         #'tests/Integration/Resources/DSC_SqlAgentAlert.Integration.Tests.ps1'
         #'tests/Integration/Resources/DSC_SqlLogin.Integration.Tests.ps1'
         #'tests/Integration/Resources/DSC_SqlEndpoint.Integration.Tests.ps1'
-        #'tests/Integration/Resources/DSC_SqlDatabaseMail.Integration.Tests.ps1'
         'tests/Integration/Resources/DSC_SqlRSSetup.Integration.Tests.ps1'
         #'tests/Integration/Resources/DSC_SqlDatabaseDefaultLocation.Integration.Tests.ps1'
         #'tests/Integration/Resources/DSC_SqlDatabase.Integration.Tests.ps1'

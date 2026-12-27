@@ -8,7 +8,7 @@ applyTo: "source/[cC]lasses/**/*.ps1"
 Apply these rules to classes with the `[DscResource()]` attribute.
 Follow the [resource documentation guidelines][help] for class help.
 
-[help]: ./SqlServerDsc-resource-documentation.instructions.md
+[help]: ./dsc-community-style-guidelines-resource-documentation.instructions.md
 
 ## Class and properties
 
@@ -34,6 +34,16 @@ product operations in public commands that users can call without DSC.
   public commands. Return a hashtable of current DSC property values.
 - In `Modify()`, use the supplied differences to select the public commands
   that apply the desired state.
+
+## DSC v3 export
+
+Support export when the resource can meaningfully enumerate the objects
+it manages. Use the `create-dsc-resource` skill when adding or changing
+export behavior.
+
+**Never export credentials, sign-in names or passwords.** Leave these
+properties empty, including inherited properties. Keep secrets out of
+diagnostics and error messages.
 
 ## When an object or prerequisite is missing
 

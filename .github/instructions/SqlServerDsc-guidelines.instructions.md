@@ -32,12 +32,7 @@ Update `.build/README.md` only when you add, remove, or rename a script in
 `.build/` or change its documented behavior. Keep each section specific to
 one script in that directory.
 
-Follow the [resource documentation guidelines][resource-docs] when you write
-or review a DSC resource class's `.DESCRIPTION` or `.PARAMETER` sections,
-parameter descriptions in a `.schema.mof` file, or DSC resource examples.
-
 [ste]: https://www.asd-ste100.org/
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
 
 ### Validate command examples
 
@@ -61,6 +56,13 @@ or through a suitable subclass. Its constructor calls `ResourceBase` with
 `$PSScriptRoot` and excludes the connection properties from comparison.
 Use `base ()` when the immediate parent is `SqlResourceBase`. Reuse the
 inherited connection properties, `Reasons` and `GetServerObject()`.
+
+For _Database Engine_ exports, let `SqlResourceBase.ExportInstances()`
+validate filters, discover instances and connect. In `ExportFromServer($server)`,
+apply the resource keys on `$this` and return a `[System.Collections.Hashtable[]]`
+with one set of safe DSC properties per match. The base class adds
+**ServerName** and **InstanceName** before it calls `NewExportInstance()`.
+Leave **Protocol**, **Port** and **Credential** empty.
 
 ## SQL Server Interaction
 

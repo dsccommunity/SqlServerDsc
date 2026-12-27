@@ -40,6 +40,12 @@ run the steps for each case. Compile the selected configuration with
 `& $ConfigurationName @configurationParameters` in the test. Keep scenario
 selection in the test data so each configuration can compile on its own.
 
+In _Windows PowerShell_ LCM tests, `Test-DscConfiguration` without
+**Detailed** returns a string. Use `Should-Be 'True'` when the node is in
+the desired state and `Should-Be 'False'` when it is not. Compare the string
+directly because casting either nonempty string to `[System.Boolean]`
+returns `$true`.
+
 ## Integration test headers
 
 In each new `*.Integration.Tests.ps1` file, put the header for its test type
@@ -47,8 +53,11 @@ before the first `Describe` block.
 
 ### DSC v3 resource header
 
-When creating an integration test for a DSC v3 resource,
-call the Skill tool with "dscv3-integration-tests".
+When creating or updating a DSC v3 resource integration test, call the
+Skill tool with "dscv3-integration-tests". Cover each capability in the
+built adapted resource manifest. For export, verify the scope, filters
+and absence of credentials in the serialized configuration. Keep LCM
+coverage for the same class.
 
 ### Class-based and MOF-based resources header
 

@@ -70,7 +70,7 @@ Class-based DSC resources use a separate documentation process that
 supports Markdown in the class's comment-based help. Follow the
 [resource documentation guidelines][resource-docs] for these classes.
 
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+[resource-docs]: ./dsc-community-style-guidelines-resource-documentation.instructions.md
 
 - Always add comment-based help to all functions and scripts
 - Comment-based help: SYNOPSIS, DESCRIPTION (40+ chars), PARAMETER, EXAMPLE sections before function/class

@@ -13,7 +13,6 @@ BuildWorkflow:
     - Build_NestedModules_ModuleBuilder
     - Create_Changelog_Release_Output
     - Create_DscAdaptedResourceManifests
-    - Add_DscAdaptedResourceManifest_Newline
 
   docs:
     - Clean_WikiContent_Folder
@@ -41,23 +40,6 @@ BuildWorkflow:
     - Publish_Release_To_GitHub
     - Publish_Module_To_gallery
     - Publish_GitHub_Wiki_Content
-
-  Add_DscAdaptedResourceManifest_Newline: |
-    {
-        # Remove this task once DscResource.Authoring adds the final newline.
-        # https://github.com/dsccommunity/SqlServerDsc/issues/2599
-        . Set-SamplerTaskVariable
-
-        $manifests = Get-ChildItem -LiteralPath $BuiltModuleBase -Filter '*.dsc.adaptedResource.json' -File -ErrorAction Stop
-
-        foreach ($manifest in $manifests)
-        {
-            if (-not [System.IO.File]::ReadAllText($manifest.FullName).EndsWith("`n"))
-            {
-                [System.IO.File]::AppendAllText($manifest.FullName, [System.Environment]::NewLine)
-            }
-        }
-    }
 
   Check_SqlServer_Availability: |
     {

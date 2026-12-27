@@ -37,6 +37,72 @@ Describe 'SqlResourceBase' {
     }
 }
 
+Describe 'SqlResourceBase\AssertExportFilter()' -Tag 'AssertExportFilter' {
+    Context 'When a filter contains a blank name' {
+        It 'Should reject blank <MockName> instead of exporting all matches' -ForEach @(
+            @{
+                MockName  = 'ServerName'
+                MockValue = ' '
+            }
+            @{
+                MockName  = 'InstanceName'
+                MockValue = ''
+            }
+            @{
+                MockName  = 'ProfileName'
+                MockValue = ' '
+            }
+            @{
+                MockName  = 'AccountName'
+                MockValue = ''
+            }
+        ) {
+            InModuleScope -Parameters @{
+                MockName  = $MockName
+                MockValue = $MockValue
+            } -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfileAccount]::new()
+                $mockFilter.$MockName = $MockValue
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_BlankExportFilter -f $MockName
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockFilter.AssertExportFilter() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
+    Context 'When a filter sets a property that cannot select an object' {
+        It 'Should reject the unsupported filter <MockName>' -ForEach @(
+            @{
+                MockName  = 'EnableSsl'
+                MockValue = $false
+            }
+            @{
+                MockName  = 'Ensure'
+                MockValue = 'Absent'
+            }
+            @{
+                MockName  = 'Description'
+                MockValue = ''
+            }
+        ) {
+            InModuleScope -Parameters @{
+                MockName  = $MockName
+                MockValue = $MockValue
+            } -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount]::new()
+                $mockFilter.$MockName = $MockValue
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f $MockName, 'SqlDatabaseMailAccount'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockFilter.AssertExportFilter() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+}
+
 Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
     Context 'When the connection fails' {
         BeforeAll {
@@ -205,7 +271,7 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
             $result = $mockSqlResourceBaseInstance.GetServerObject()
             $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Server'
 
-            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine -Scope It
         }
     }
 }

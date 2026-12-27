@@ -2,14 +2,22 @@
 
 ## Instruction selection
 
-Before you create, change, review, or test a file, check the `applyTo` patterns
-in the YAML front matter of each `.github/instructions/*.instructions.md` file.
-Match the path relative to the repository root against each glob. Treat commas
-outside braces as pattern separators.
+Before working on files, run
+`pwsh -File .github/scripts/Get-ApplicableInstruction.ps1` from the repository
+root once per session. Reuse the map until the instruction files change.
+If the helper is unavailable, use `applyTo` in
+`.github/instructions/*.instructions.md` and split at commas outside braces.
 
-Read and follow all matching instructions, including those with `applyTo: "**"`.
-If instructions conflict, _SqlServerDsc_ rules take precedence over general
-project rules.
+Before creating, changing, reviewing or testing a file, match its entire
+repository-relative path against the glob patterns in the map. `*` stays
+within one path segment. `**/` matches zero or more directories. A standalone
+`**` matches every file. If a match is unclear, pass the paths to the helper.
+
+Read up to three instruction files per tool response. Use a separate tool
+call for each batch, with no other output. If a response is truncated, read
+the missing sections before proceeding. Reuse instructions already read.
+Follow all matching instructions. _SqlServerDsc_ rules take precedence over
+general project rules.
 
 ## Unit test scope
 
