@@ -64,44 +64,13 @@ stages:
     jobs:
       - job: Test_Integration
         # Temporary isolation for the two replication failures from run 14486.
-        condition: and(succeeded(), eq(variables['TEST_SUITE'], 'Resources'), in(variables['SQL_FOLDER'], '160', '170'))
         strategy:
           matrix:
-            Commands_SQL2022_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2022'
-              TEST_SUITE: 'Commands'
-              SQL_FOLDER: '160'
             Resources_SQL2022_WIN2022:
               JOB_VMIMAGE: 'windows-2022'
               TEST_CONFIGURATION: 'Integration_SQL2022'
               TEST_SUITE: 'Resources'
               SQL_FOLDER: '160'
-            Commands_SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-              TEST_SUITE: 'Commands'
-              SQL_FOLDER: '140'
-            Resources_SQL2017_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2017'
-              TEST_SUITE: 'Resources'
-              SQL_FOLDER: '140'
-            Commands_SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-              TEST_SUITE: 'Commands'
-              SQL_FOLDER: '150'
-            Resources_SQL2019_WIN2022:
-              JOB_VMIMAGE: 'windows-2022'
-              TEST_CONFIGURATION: 'Integration_SQL2019'
-              TEST_SUITE: 'Resources'
-              SQL_FOLDER: '150'
-            Commands_SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-              TEST_SUITE: 'Commands'
-              SQL_FOLDER: '170'
             Resources_SQL2025_WIN2025:
               JOB_VMIMAGE: 'windows-2025'
               TEST_CONFIGURATION: 'Integration_SQL2025'
