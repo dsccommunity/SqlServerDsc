@@ -18,8 +18,11 @@
 
     .PARAMETER CatalogCollation
         Specifies the collation type for the system catalog. Valid values are
-        DATABASE_DEFAULT and SQL_Latin1_General_CP1_CI_AS. This property can
-        only be set during database creation and cannot be modified afterward.
+        DatabaseDefault (0), ContainedDatabaseFixedCollation (1), and
+        SQLLatin1GeneralCP1CIAS (2). The SMO display names Database Default,
+        Latin1_General_100_CI_AS_KS_WS_SC, and SQL_Latin1_General_CP1_CI_AS
+        are also accepted.
+        You can specify this property only during database creation.
         This parameter requires SQL Server 2019 (version 15) or later.
 
     .PARAMETER CompatibilityLevel
@@ -364,7 +367,12 @@ function New-SqlDscDatabase
         $Collation,
 
         [Parameter(ParameterSetName = 'Database')]
-        [Microsoft.SqlServer.Management.Smo.CatalogCollationType]
+        [ValidateSet(
+            'DatabaseDefault', 'ContainedDatabaseFixedCollation', 'SQLLatin1GeneralCP1CIAS',
+            'Database Default', 'Latin1_General_100_CI_AS_KS_WS_SC', 'SQL_Latin1_General_CP1_CI_AS',
+            '0', '1', '2'
+        )]
+        [System.String]
         $CatalogCollation,
 
         [Parameter(ParameterSetName = 'Database')]
@@ -877,7 +885,15 @@ function New-SqlDscDatabase
 
                     if ($PSBoundParameters.ContainsKey('CatalogCollation'))
                     {
-                        $sqlDatabaseObjectToCreate.CatalogCollation = $CatalogCollation
+                        $catalogCollationValue = switch ($CatalogCollation)
+                        {
+                            'Database Default' { 'DatabaseDefault' }
+                            'Latin1_General_100_CI_AS_KS_WS_SC' { 'ContainedDatabaseFixedCollation' }
+                            'SQL_Latin1_General_CP1_CI_AS' { 'SQLLatin1GeneralCP1CIAS' }
+                            default { $CatalogCollation }
+                        }
+
+                        $sqlDatabaseObjectToCreate.CatalogCollation = $catalogCollationValue
                     }
 
                     if ($PSBoundParameters.ContainsKey('CompatibilityLevel'))

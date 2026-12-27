@@ -173,6 +173,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `New-SqlDscDatabase` can create a database with _SQLPS_ from SQL Server
+  2017 when you omit **CatalogCollation**. The command no longer requires
+  the SMO catalog collation type to bind other parameters
+  ([issue #2610](https://github.com/dsccommunity/SqlServerDsc/issues/2610)).
 - The _Database Mail_ LCM integration tests now compare the result of
   `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_
   returns when the node is in the desired state.
