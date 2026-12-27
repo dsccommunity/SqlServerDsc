@@ -63,6 +63,8 @@ stages:
       SKIP_ANALYSIS_TABULAR_INSTANCE: 'true'
     jobs:
       - job: Test_Integration
+        # Temporary isolation for the two replication failures from run 14486.
+        condition: and(succeeded(), eq(variables['TEST_SUITE'], 'Resources'), in(variables['SQL_FOLDER'], '160', '170'))
         strategy:
           matrix:
             Commands_SQL2022_WIN2022:
@@ -247,6 +249,25 @@ stages:
                           [System.Reflection.AssemblyName]::GetAssemblyName($_.FullName).FullName
                           $_.FullName
                       }
+
+                  # Probe the constructor only in this disposable Windows PowerShell process.
+                  $required = $replication.GetReferencedAssemblies() |
+                      Where-Object -Property Name -EQ 'Microsoft.SqlServer.ConnectionInfo'
+                  $path = "$env:ProgramFiles\Microsoft SQL Server\$env:SQL_FOLDER\COM\Microsoft.SqlServer.ConnectionInfo.dll"
+                  if ([System.Reflection.AssemblyName]::GetAssemblyName($path).FullName -ne $required.FullName)
+                  {
+                      throw 'The installed COM assembly does not match the RMO reference.'
+                  }
+
+                  $connectionAssembly = [System.Reflection.Assembly]::LoadFrom($path)
+                  $connectionAssembly | Format-List -Property FullName, Location
+                  $connectionType = $connectionAssembly.GetType('Microsoft.SqlServer.Management.Common.ServerConnection', $true)
+                  $connection = [System.Activator]::CreateInstance($connectionType, [object[]] @('localhost\DSCSQLTEST'))
+                  $connection.GetType().AssemblyQualifiedName
+                  $runtimeRmo = [System.Reflection.Assembly]::Load($identity)
+                  $serverType = $runtimeRmo.GetType('Microsoft.SqlServer.Replication.ReplicationServer', $true)
+                  $server = [System.Activator]::CreateInstance($serverType, [object[]] @($connection))
+                  $server.GetType().AssemblyQualifiedName
               }
             displayName: 'Verify SQLPS selection and report SMO assemblies'
           - powershell: |
@@ -445,6 +466,7 @@ stages:
                   )
               }
 
+              $tests = $tests -like '*/DSC_SqlReplication.Integration.Tests.ps1'
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
             displayName: 'Run SQLPS integration tests for $(TEST_SUITE)'
           - task: PublishTestResults@2
