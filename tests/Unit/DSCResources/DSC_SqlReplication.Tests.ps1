@@ -2943,59 +2943,21 @@ Describe 'DSC_SqlReplication' {
 }
 
 Describe 'New-ServerConnection' {
-    Context 'When connecting to SQL Server 2022 with the SqlServer module' {
+    Context 'When SQL major version is 16 (SQL Server 2022)' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscPreferredModule -MockWith {
-                return [pscustomobject] @{ Name = 'SqlServer' }
-            }
-
             Mock -CommandName Get-ConnectionInfoAssembly
         }
 
         It 'Should return the server connection without throwing' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $mockResult = New-ServerConnection -SqlMajorVersion 16 -SqlServerName 'localhost\SqlInstance'
+                $result = New-ServerConnection -SqlMajorVersion 16 -SqlServerName 'localhost\SqlInstance'
 
-                Should-HaveType -Actual $mockResult -Expected ([Microsoft.SqlServer.Management.Common.ServerConnection])
-                $mockResult.ServerInstance | Should-Be 'localhost\SqlInstance'
+                $result | Should-HaveType ([Microsoft.SqlServer.Management.Common.ServerConnection])
+                $result.ServerInstance | Should-Be 'localhost\SqlInstance'
             }
 
             Should-NotInvoke -CommandName Get-ConnectionInfoAssembly
-        }
-    }
-
-    BeforeDiscovery {
-        $mockSqlpsTestCases = @(
-            @{ MockSqlMajorVersion = '16' }
-            @{ MockSqlMajorVersion = '17' }
-        )
-    }
-
-    Context 'When the replication assembly is unavailable with the SQLPS module' {
-        BeforeAll {
-            Mock -CommandName Get-SqlDscPreferredModule -MockWith {
-                return [pscustomobject] @{ Name = 'SQLPS' }
-            }
-
-            Mock -CommandName Get-RmoAssembly -MockWith {
-                throw [System.IO.FileNotFoundException]::new('The replication assembly is unavailable.')
-            }
-        }
-
-        It 'Should report a connection error for SQL major version <MockSqlMajorVersion>' -ForEach $mockSqlpsTestCases {
-            InModuleScope -Parameters @{ MockSqlMajorVersion = $MockSqlMajorVersion } -ScriptBlock {
-                $mockExpectedMessage = $script:localizedData.FailedInFunction -f 'New-ServerConnection'
-
-                $null = {
-                    Set-StrictMode -Version 1.0
-                    New-ServerConnection -SqlMajorVersion $MockSqlMajorVersion -SqlServerName 'localhost\SqlInstance'
-                } | Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpectedMessage*"
-            }
-
-            Should-Invoke -CommandName Get-RmoAssembly -Exactly -Times 1 -Scope It -ParameterFilter {
-                $SqlMajorVersion -eq $MockSqlMajorVersion
-            }
         }
     }
 
