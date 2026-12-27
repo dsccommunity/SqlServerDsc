@@ -448,7 +448,41 @@ function New-ServerConnection
         $SqlServerName
     )
 
-    if ($SqlMajorVersion -in @(16, 17))
+    if ($SqlMajorVersion -in @(16, 17) -and (Get-SqlDscPreferredModule -ErrorAction 'Stop').Name -eq 'SQLPS')
+    {
+        # RMO requires a different ConnectionInfo identity from the one SQLPS loads.
+        try
+        {
+            $replicationAssembly = Get-RmoAssembly -SqlMajorVersion $SqlMajorVersion -ErrorAction 'Stop'
+            $requiredAssembly = $replicationAssembly.GetReferencedAssemblies() |
+                Where-Object -Property Name -EQ 'Microsoft.SqlServer.ConnectionInfo'
+            $programFiles = [System.Environment]::GetFolderPath('ProgramFiles')
+            $relativePath = "Microsoft SQL Server\${SqlMajorVersion}0\COM\Microsoft.SqlServer.ConnectionInfo.dll"
+            $assemblyPath = Join-Path -Path $programFiles -ChildPath $relativePath -ErrorAction 'Stop'
+            $assemblyName = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyPath)
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($script:localizedData.FailedInFunction -f $MyInvocation.MyCommand.Name) -ErrorRecord $_
+        }
+
+        if ($assemblyName.FullName -ne $requiredAssembly.FullName)
+        {
+            New-InvalidOperationException -Message ($script:localizedData.ConnectionInfoMismatch -f $assemblyPath, $requiredAssembly.FullName)
+        }
+
+        try
+        {
+            $connectionAssembly = [System.Reflection.Assembly]::LoadFrom($assemblyPath)
+            $connectionType = $connectionAssembly.GetType('Microsoft.SqlServer.Management.Common.ServerConnection', $true)
+            $serverConnection = [System.Activator]::CreateInstance($connectionType, [System.Object[]] @($SqlServerName))
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($script:localizedData.FailedInFunction -f $MyInvocation.MyCommand.Name) -ErrorRecord $_
+        }
+    }
+    elseif ($SqlMajorVersion -in @(16, 17))
     {
         <#
             For SQL Server 2022 the object must be created with New-Object and

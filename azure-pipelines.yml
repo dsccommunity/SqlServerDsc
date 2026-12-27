@@ -219,24 +219,11 @@ stages:
                           $_.FullName
                       }
 
-                  # Probe the constructor only in this disposable Windows PowerShell process.
-                  $required = $replication.GetReferencedAssemblies() |
-                      Where-Object -Property Name -EQ 'Microsoft.SqlServer.ConnectionInfo'
-                  $path = "$env:ProgramFiles\Microsoft SQL Server\$env:SQL_FOLDER\COM\Microsoft.SqlServer.ConnectionInfo.dll"
-                  if ([System.Reflection.AssemblyName]::GetAssemblyName($path).FullName -ne $required.FullName)
-                  {
-                      throw 'The installed COM assembly does not match the RMO reference.'
-                  }
-
-                  $connectionAssembly = [System.Reflection.Assembly]::LoadFrom($path)
-                  $connectionAssembly | Format-List -Property FullName, Location
-                  $connectionType = $connectionAssembly.GetType('Microsoft.SqlServer.Management.Common.ServerConnection', $true)
-                  $connection = [System.Activator]::CreateInstance($connectionType, [object[]] @('localhost\DSCSQLTEST'))
-                  $connection.GetType().AssemblyQualifiedName
-                  $runtimeRmo = [System.Reflection.Assembly]::Load($identity)
-                  $serverType = $runtimeRmo.GetType('Microsoft.SqlServer.Replication.ReplicationServer', $true)
-                  $server = [System.Activator]::CreateInstance($serverType, [object[]] @($connection))
-                  $server.GetType().AssemblyQualifiedName
+                  Get-ChildItem -Path $roots -Filter 'System.Memory.dll' -File -Recurse -ErrorAction SilentlyContinue |
+                      ForEach-Object -Process {
+                          [System.Reflection.AssemblyName]::GetAssemblyName($_.FullName).FullName
+                          $_.FullName
+                      }
               }
             displayName: 'Verify SQLPS selection and report SMO assemblies'
           - powershell: |
