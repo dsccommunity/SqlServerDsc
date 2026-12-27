@@ -75,6 +75,36 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2022'
               TEST_SUITE: 'Resources'
               SQL_FOLDER: '160'
+            Commands_SQL2017_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2017'
+              TEST_SUITE: 'Commands'
+              SQL_FOLDER: '140'
+            Resources_SQL2017_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2017'
+              TEST_SUITE: 'Resources'
+              SQL_FOLDER: '140'
+            Commands_SQL2019_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2019'
+              TEST_SUITE: 'Commands'
+              SQL_FOLDER: '150'
+            Resources_SQL2019_WIN2022:
+              JOB_VMIMAGE: 'windows-2022'
+              TEST_CONFIGURATION: 'Integration_SQL2019'
+              TEST_SUITE: 'Resources'
+              SQL_FOLDER: '150'
+            Commands_SQL2025_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2025'
+              TEST_SUITE: 'Commands'
+              SQL_FOLDER: '170'
+            Resources_SQL2025_WIN2025:
+              JOB_VMIMAGE: 'windows-2025'
+              TEST_CONFIGURATION: 'Integration_SQL2025'
+              TEST_SUITE: 'Resources'
+              SQL_FOLDER: '170'
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: 120
@@ -186,6 +216,11 @@ stages:
               [System.AppDomain]::CurrentDomain.GetAssemblies() |
                   Where-Object -Property FullName -Like 'Microsoft.SqlServer.*' |
                   Format-List -Property FullName, Location
+            displayName: 'Verify SQLPS selection and report SMO assemblies'
+          - powershell: |
+              # Keep the build dependencies first. The diagnostic refresh sorts PSModulePath.
+              $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+              $env:PSModulePath = (("$env:PSModulePath;$machinePath" -split ';') | Select-Object -Unique) -join ';'
 
               if ($env:TEST_SUITE -eq 'Commands')
               {
@@ -369,7 +404,7 @@ stages:
               }
 
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
-            displayName: 'Verify SQLPS and run $(TEST_SUITE)'
+            displayName: 'Run SQLPS integration tests for $(TEST_SUITE)'
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
