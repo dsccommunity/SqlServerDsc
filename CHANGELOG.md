@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlServerDsc_
+  - Add CI jobs to check Database Engine commands and DSC resources with
+    the _SQLPS_ module that SQL Server Setup installs
+    ([issue #2610](https://github.com/dsccommunity/SqlServerDsc/issues/2610)).
 - _Database Mail_
   - Use _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
     _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_

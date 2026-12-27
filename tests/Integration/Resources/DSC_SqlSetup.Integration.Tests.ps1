@@ -174,7 +174,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
 
     Context ('When using configuration <_>') -ForEach @(
         "$($script:dscResourceName)_InstallSMOModule_Config"
-    ) {
+    ) -Skip:($env:TEST_SMO_PROVIDER -eq 'SQLPS') {
         BeforeAll {
             $configurationName = $_
         }

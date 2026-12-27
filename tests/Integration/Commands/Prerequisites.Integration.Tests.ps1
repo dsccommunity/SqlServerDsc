@@ -190,7 +190,7 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'When checking the SqlServer module prerequisites' {
+    Context 'When checking the SqlServer module prerequisites' -Skip:($env:TEST_SMO_PROVIDER -eq 'SQLPS') {
         It 'Should have the minimum required version of Microsoft.PowerShell.PSResourceGet' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
             $module = Get-Module -Name 'Microsoft.PowerShell.PSResourceGet' -ListAvailable
 

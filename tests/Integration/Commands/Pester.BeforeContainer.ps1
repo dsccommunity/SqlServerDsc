@@ -42,7 +42,11 @@ BeforeDiscovery {
     }
 
     Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
-    Install-SqlServerModuleForCI -Version $requiredVersion -ErrorAction 'Stop'
+
+    if ($env:TEST_SMO_PROVIDER -ne 'SQLPS')
+    {
+        Install-SqlServerModuleForCI -Version $requiredVersion -ErrorAction 'Stop'
+    }
 }
 
 BeforeAll {
@@ -53,5 +57,8 @@ BeforeAll {
     Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
     # Sampler can import SqlServerDsc before discovery installs the SQL module.
-    Import-SqlDscPreferredModule -ErrorAction 'Stop'
+    if ($env:TEST_SMO_PROVIDER -ne 'SQLPS' -or $env:SQLPS_SETUP -ne 'true')
+    {
+        Import-SqlDscPreferredModule -ErrorAction 'Stop'
+    }
 }
