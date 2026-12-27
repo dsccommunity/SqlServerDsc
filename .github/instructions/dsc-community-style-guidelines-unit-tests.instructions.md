@@ -5,6 +5,8 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 
 # Unit Tests Guidelines
 
+When you write, update or review unit tests, invoke `pester-unit-tests`.
+
 - For localized strings, get the expected text with
   `InModuleScope -ScriptBlock { $script:localizedData.Key }`. Format it with
   the test inputs as needed. This applies to wildcard matches in

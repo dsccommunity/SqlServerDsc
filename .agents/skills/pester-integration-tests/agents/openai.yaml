@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pester Integration Tests"
+  short_description: "Write and review tests against real dependencies"
+  default_prompt: "Use $pester-integration-tests to define, write or review Pester integration tests and verify their isolation and cleanup."

@@ -19,10 +19,11 @@ the missing sections before proceeding. Reuse instructions already read.
 Follow all matching instructions. _SqlServerDsc_ rules take precedence over
 general project rules.
 
-## Unit test scope
+## Test acceptance criteria
 
-When you write, update, or review unit tests or their acceptance criteria,
-call the Skill tool with "pester-unit-tests".
+When you write, update or review acceptance criteria, call the Skill tool
+with `pester-unit-tests` for unit tests or `pester-integration-tests` for
+integration tests. For test files, follow the applicable test instructions.
 
 ## Issue tracker
 

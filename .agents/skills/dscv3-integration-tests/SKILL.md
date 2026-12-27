@@ -1,22 +1,20 @@
 ---
 name: dscv3-integration-tests
-description: Create or update DSC v3 resource integration tests, including export.
+description: Write or review DSC v3 integration tests, including export.
 ---
 
 # DSC v3 resource integration tests
 
-## Place the test in its CI environment
+Invoke `pester-integration-tests` for the test environment, real
+dependencies, isolation, cleanup and test selection.
 
-Copy the [template](assets/resource-integration.template.ps1) to
+## Prepare the resource test
+
+For a new test, copy the [template](assets/resource-integration.template.ps1) to
 `tests/Integration/Resources/DSCv3_{ResourceFriendlyName}.Integration.Tests.ps1`.
-Follow the project's integration test instructions for coverage. Keep the
-Local Configuration Manager (LCM) test separate from the DSC v3 test.
-
-Exercise the installed resource against real objects in CI only.
-Use `Get-ComputerName` for the CI host name where that helper is available.
-For PowerShell setup and cleanup commands, use `-Force` where needed to prevent
-prompts and `-ErrorAction 'Stop'` where supported. For expected PowerShell
-errors, use `Should-Throw` without matching exception message text.
+Exercise the installed resource. Follow the project's integration test
+instructions for coverage. Keep the Local Configuration Manager (LCM)
+test separate from the DSC v3 test.
 
 ## Adapt the template
 
@@ -79,17 +77,7 @@ in `capabilities`. Run them while the test objects exist.
 1. **Never print the input, raw export, credentials, login names or
    passwords.** Verify that credential and login properties are empty on
    every result. Assert a Boolean so a failure cannot print a secret.
-1. Check that connection-only properties are empty in both exports. For
-   _Database Engine_ resources, check **Protocol** and **Port**. Verify
-   managed ports separately.
+1. Check that connection-only properties are empty in both exports.
 1. Cover multiple matches, no matches and failed reads in unit tests.
    Some PowerShell adapter versions fail on empty output. Report this
    separately and keep the CLI exit-code check.
-
-## Check that CI selects each new test file
-
-Follow the integration job's configuration to the script or settings that
-select its Pester tests. For automatic discovery, place each new file where
-its path and name match the job's discovery rules. For an explicit file
-list, add any missing path after the tests it depends on. Check that the
-job's path and tag filters include the intended tests in every new file.

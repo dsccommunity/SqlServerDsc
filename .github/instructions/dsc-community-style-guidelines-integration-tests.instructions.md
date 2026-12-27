@@ -5,6 +5,12 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1,tests/[iI]ntegra
 
 # Integration Tests Guidelines
 
+When you write, update or review integration tests, call the skill
+for the test type.
+
+- For DSC v3 resources, call the skill tool with `dscv3-integration-tests`.
+- For commands and LCM resources, call the skill tool with `pester-integration-tests`.
+
 ## Requirements
 
 - Put command tests in
@@ -16,14 +22,7 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1,tests/[iI]ntegra
   as well as the LCM test. For other resources, DSC v3 coverage is optional.
 - By default, group all scenarios in a DSC resource integration test file
   under one `Describe` block.
-- No mocking - real environment only
-- Cover all scenarios and code paths
 - Use `Get-ComputerName` for computer names in CI
-- Avoid matching exception messages with `-ExceptionMessage` in `Should-Throw`
-  assertions
-- Run integration tests only in CI.
-- Call commands with `-Force` parameter where applicable (avoids prompting).
-- Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
 ## LCM configurations
 
@@ -53,11 +52,8 @@ before the first `Describe` block.
 
 ### DSC v3 resource header
 
-When creating or updating a DSC v3 resource integration test, call the
-Skill tool with "dscv3-integration-tests". Cover each capability in the
-built adapted resource manifest. For export, verify the scope, filters
-and absence of credentials in the serialized configuration. Keep LCM
-coverage for the same class.
+Use the template in `dscv3-integration-tests`. Cover each capability in
+the built adapted resource manifest.
 
 ### Class-based and MOF-based resources header
 

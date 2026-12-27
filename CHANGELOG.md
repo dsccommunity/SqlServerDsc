@@ -131,8 +131,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     file or lists the files that match one or more repository paths.
     Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
-    The skill specifies **-Actual** and **-Expected** for `Should-HaveType`
-    to preserve the type of collection inputs.
+  - Added the `pester-tests` skill for shared setup, data-driven tests,
+    assertions and cleanup. It covers null values, required properties,
+    collection contents and result counts. It specifies **-Actual** and
+    **-Expected** for `Should-HaveType` to preserve collection types.
+    It directs agents to follow only the applicable skills and instructions
+    for test rules.
+    The unit test skill and the new `pester-integration-tests` skill use
+    this guidance. The integration skill covers real dependencies, test
+    isolation and state changes, including DSC v3 resource tests.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified

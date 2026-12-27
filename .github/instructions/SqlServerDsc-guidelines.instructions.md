@@ -10,7 +10,7 @@ applyTo: "**"
 - Run tests without coverage (wildcards allowed): `Invoke-PesterJob -Path '{tests filepath}' -SkipCodeCoverage`
 - Run tests with coverage (wildcards allowed): `Invoke-PesterJob -Path '{tests filepath}' -EnableSourceLineMapping -FilterCodeCoverageResult '{pattern}'`
 - Run QA tests: `Invoke-PesterJob -Path 'tests/QA' -SkipCodeCoverage`
-- Never run integration tests locally
+- Run integration tests only in CI. Never run them locally.
 
 ### SMO stubs
 
@@ -97,6 +97,9 @@ case-sensitive collation.
 ## Tests Requirements
 
 - Integration tests:
+  - For both filtered and unfiltered DSC v3 _Database Engine_ exports,
+    check that **Protocol** and **Port** are empty. Verify managed ports
+    separately.
   - Use `Connect-SqlDscDatabaseEngine` for SQL Server DB session, and always with correct CI credentials
   - Test config: tests/Integration/Commands/README.md and tests/Integration/Resources/README.md
   - Integration test script files must be added to a group within the test stage in ./azure-pipelines.yml.
