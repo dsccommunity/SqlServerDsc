@@ -63,7 +63,7 @@ stages:
       SKIP_ANALYSIS_TABULAR_INSTANCE: 'true'
     jobs:
       - job: Test_Integration
-        # Temporary isolation for the two replication failures from run 14486.
+        # Inspect the underlying SQL Server 2022 replication connection error.
         strategy:
           matrix:
             Resources_SQL2022_WIN2022:
@@ -71,11 +71,6 @@ stages:
               TEST_CONFIGURATION: 'Integration_SQL2022'
               TEST_SUITE: 'Resources'
               SQL_FOLDER: '160'
-            Resources_SQL2025_WIN2025:
-              JOB_VMIMAGE: 'windows-2025'
-              TEST_CONFIGURATION: 'Integration_SQL2025'
-              TEST_SUITE: 'Resources'
-              SQL_FOLDER: '170'
         pool:
           vmImage: $(JOB_VMIMAGE)
         timeoutInMinutes: 120

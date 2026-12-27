@@ -534,7 +534,14 @@ function New-ReplicationServer
     )
 
     $rmo = Get-RmoAssembly -SqlMajorVersion $SqlMajorVersion
-    $localReplicationServer = New-Object $rmo.GetType('Microsoft.SqlServer.Replication.ReplicationServer') $ServerConnection
+    try
+    {
+        $localReplicationServer = New-Object $rmo.GetType('Microsoft.SqlServer.Replication.ReplicationServer') $ServerConnection -ErrorAction 'Stop'
+    }
+    catch
+    {
+        New-InvalidOperationException -Message ($script:localizedData.FailedInFunction -f $MyInvocation.MyCommand.Name) -ErrorRecord $_
+    }
 
     return $localReplicationServer;
 }
