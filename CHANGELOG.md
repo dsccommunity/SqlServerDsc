@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server Setup installs
     ([issue #2610](https://github.com/dsccommunity/SqlServerDsc/issues/2610)).
+  - Document the _SqlReplication_ dependency conflict with _SQLPS_ on
+    SQL Server 2022 and 2025. Use the _SqlServer_ module on those nodes.
 - _Database Mail_
   - Use _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
     _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_

@@ -8,6 +8,9 @@ BeforeDiscovery {
     #>
     $script:dscResourceFriendlyName = 'SqlReplication'
     $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
+
+    # The SQLPS job compares the installed RMO reference with the loaded ConnectionInfo assembly.
+    $script:skipReplication = $env:TEST_SMO_PROVIDER -eq 'SQLPS' -and $env:SQLPS_RMO_MISMATCH -eq 'true'
 }
 
 BeforeAll {
@@ -60,7 +63,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
 
     Context ('When using configuration <_>') -ForEach @(
         "$($script:dscResourceName)_AddDistributor_Config"
-    ) {
+    ) -Skip:$script:skipReplication {
         BeforeAll {
             $configurationName = $_
         }
@@ -115,7 +118,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
 
     Context ('When using configuration <_>') -ForEach @(
         "$($script:dscResourceName)_AddPublisher_Config"
-    ) {
+    ) -Skip:$script:skipReplication {
         BeforeAll {
             $configurationName = $_
         }
@@ -170,7 +173,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
 
     Context ('When using configuration <_>') -ForEach @(
         "$($script:dscResourceName)_RemovePublisher_Config"
-    ) {
+    ) -Skip:$script:skipReplication {
         BeforeAll {
             $configurationName = $_
         }
@@ -225,7 +228,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
 
     Context ('When using configuration <_>') -ForEach @(
         "$($script:dscResourceName)_RemoveDistributor_Config"
-    ) {
+    ) -Skip:$script:skipReplication {
         BeforeAll {
             $configurationName = $_
         }
