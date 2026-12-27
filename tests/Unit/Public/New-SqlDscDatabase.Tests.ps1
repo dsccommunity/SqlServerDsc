@@ -165,29 +165,29 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
         BeforeDiscovery {
             $mockCatalogCollationCases = @(
                 @{
-                    MockCatalogCollation = 'Database Default'
+                    MockCatalogCollation         = 'Database Default'
                     MockExpectedCatalogCollation = 'DatabaseDefault'
                 }
                 @{
-                    MockCatalogCollation = 'Latin1_General_100_CI_AS_KS_WS_SC'
+                    MockCatalogCollation         = 'Latin1_General_100_CI_AS_KS_WS_SC'
                     MockExpectedCatalogCollation = 'ContainedDatabaseFixedCollation'
                 }
                 @{
-                    MockCatalogCollation = 'SQL_Latin1_General_CP1_CI_AS'
+                    MockCatalogCollation         = 'SQL_Latin1_General_CP1_CI_AS'
                     MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
                 }
                 @{
-                    MockCatalogCollation = 2
+                    MockCatalogCollation         = 2
                     MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
                 }
                 @{
-                    MockCatalogCollation = [Microsoft.SqlServer.Management.Smo.CatalogCollationType]::SQLLatin1GeneralCP1CIAS
+                    MockCatalogCollation         = [Microsoft.SqlServer.Management.Smo.CatalogCollationType]::SQLLatin1GeneralCP1CIAS
                     MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
                 }
             )
         }
 
-        It 'Should set catalog collation to <MockExpectedCatalogCollation> for <MockCatalogCollation>' -ForEach $mockCatalogCollationCases {
+        It 'Should apply catalog collation <MockCatalogCollation>' -ForEach $mockCatalogCollationCases {
             $mockParameters = @{
                 ServerObject     = $mockServerObject
                 Name             = 'Sales'

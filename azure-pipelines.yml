@@ -216,6 +216,38 @@ stages:
               [System.AppDomain]::CurrentDomain.GetAssemblies() |
                   Where-Object -Property FullName -Like 'Microsoft.SqlServer.*' |
                   Format-List -Property FullName, Location
+
+              if ($env:TEST_SUITE -eq 'Resources')
+              {
+                  # Compare the installed RMO references with the SQLPS assemblies.
+                  $major = [int] $env:SQL_FOLDER / 10
+                  $identity = "Microsoft.SqlServer.Rmo, Version=$major.0.0.0, Culture=neutral, PublicKeyToken=89845dcd8080cc91"
+                  try
+                  {
+                      $replication = [System.Reflection.Assembly]::ReflectionOnlyLoad($identity)
+                      $replication | Format-List -Property FullName, Location
+                      $replication.GetReferencedAssemblies() |
+                          Where-Object -Property Name -Like 'Microsoft.SqlServer.*' |
+                          Select-Object -ExpandProperty FullName
+                  }
+                  catch
+                  {
+                      Write-Warning -Message "Could not read the RMO references. $_"
+                  }
+
+                  # Inspect file metadata without loading another provider into the process.
+                  $roots = @(
+                      "$env:ProgramFiles\Microsoft SQL Server"
+                      "${env:ProgramFiles(x86)}\Microsoft SQL Server"
+                      "$env:SystemRoot\assembly\GAC_MSIL\Microsoft.SqlServer.ConnectionInfo"
+                      "$env:SystemRoot\Microsoft.NET\assembly\GAC_MSIL\Microsoft.SqlServer.ConnectionInfo"
+                  )
+                  Get-ChildItem -Path $roots -Filter 'Microsoft.SqlServer.ConnectionInfo.dll' -File -Recurse -ErrorAction SilentlyContinue |
+                      ForEach-Object -Process {
+                          [System.Reflection.AssemblyName]::GetAssemblyName($_.FullName).FullName
+                          $_.FullName
+                      }
+              }
             displayName: 'Verify SQLPS selection and report SMO assemblies'
           - powershell: |
               # LCM adds the build folders to the machine path after the agent's Pester 5.

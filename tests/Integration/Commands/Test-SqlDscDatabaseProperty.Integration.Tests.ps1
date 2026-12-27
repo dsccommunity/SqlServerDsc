@@ -55,7 +55,6 @@ BeforeDiscovery {
         @{ PropertyName = 'IsSqlDwEdition'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
         @{ PropertyName = 'IsSystemObject'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
         @{ PropertyName = 'IsVarDecimalStorageFormatEnabled'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
-        @{ PropertyName = 'IsVarDecimalStorageFormatSupported'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
         @{ PropertyName = 'LocalCursorsDefault'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
         @{ PropertyName = 'NestedTriggersEnabled'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
         @{ PropertyName = 'NumericRoundAbortEnabled'; DatabaseName = $script:persistentTestDatabase; TestValue = $true }
@@ -169,6 +168,31 @@ Describe 'Test-SqlDscDatabaseProperty' -Tag @('Integration_SQL2017', 'Integratio
 
     Context 'When testing all database properties with persistent test database' {
         Context 'When testing Boolean properties' {
+            It 'Should check variable decimal storage support for <TestValue> or report an unavailable property' -ForEach @(
+                @{ DatabaseName = $script:persistentTestDatabase; TestValue = $true }
+                @{ DatabaseName = $script:persistentTestDatabase; TestValue = $false }
+            ) {
+                $databaseObject = $script:serverObject.Databases[$DatabaseName]
+                $testParameters = @{
+                    ServerObject                       = $script:serverObject
+                    Name                               = $DatabaseName
+                    IsVarDecimalStorageFormatSupported = $TestValue
+                    ErrorAction                        = 'Stop'
+                }
+
+                # The SMO assembly in SQLPS 14 lacks this property.
+                if ($null -eq $databaseObject.PSObject.Properties['IsVarDecimalStorageFormatSupported'])
+                {
+                    $null = { Test-SqlDscDatabaseProperty @testParameters } |
+                        Should-Throw -FullyQualifiedErrorId 'TSDDP0001,Test-SqlDscDatabaseProperty'
+                }
+                else
+                {
+                    $result = Test-SqlDscDatabaseProperty @testParameters
+                    $result | Should-Be ($databaseObject.IsVarDecimalStorageFormatSupported -eq $TestValue)
+                }
+            }
+
             It 'Should return expected result when property <PropertyName> is tested with value $true' -ForEach ($script:testDatabaseTestCases | Where-Object { $_.TestValue }) {
                 $databaseObject = $script:serverObject.Databases[$DatabaseName]
                 $actualValue = $databaseObject.$PropertyName
