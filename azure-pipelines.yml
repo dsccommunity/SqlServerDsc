@@ -23,8 +23,8 @@ variables:
 stages:
   - stage: Build
     jobs:
-      - job: Package_Module
-        displayName: 'Package Module'
+      - job: Build_Module
+        displayName: 'Build Module'
         pool:
           vmImage: 'windows-latest'
         steps:
@@ -38,8 +38,8 @@ stages:
               Write-Host -Object "##vso[build.updatebuildnumber]$($gitVersionObject.FullSemVer)"
             displayName: Calculate ModuleVersion (GitVersion)
           - task: PowerShell@2
-            name: package
-            displayName: 'Build & Package Module'
+            name: build
+            displayName: 'Build module for integration tests'
             inputs:
               filePath: './build.ps1'
               arguments: '-ResolveDependency -tasks build'
@@ -93,8 +93,13 @@ stages:
               script: 'winrm quickconfig -quiet'
               pwsh: false
           - powershell: |
+              # Match the paths that Get-SqlDscPreferredModule -Refresh searches.
+              $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+              $userPath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'User')
+              $paths = "$env:PSModulePath;$userPath;$machinePath" -split ';' | Where-Object { $_ }
+              $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
               Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
+              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS', 'dbatools')
               Remove-Module -Name CommonTestHelper
 
               if ($env:SMODefaultModuleName -or $env:SMODefaultModuleVersion)
@@ -123,10 +128,14 @@ stages:
               }
 
               ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $setup
-              if ($env:IsoDrivePath)
+              # Commands reuse the mounted drive. The firewall resource also needs the ISO file.
+              foreach ($variableName in @('IsoDriveLetter', 'IsoDrivePath', 'IsoImagePath'))
               {
-                  Write-Information -MessageData "##vso[task.setvariable variable=IsoDrivePath]$env:IsoDrivePath" -InformationAction Continue
-                  Write-Information -MessageData "##vso[task.setvariable variable=IsoDriveLetter]$env:IsoDriveLetter" -InformationAction Continue
+                  $value = [System.Environment]::GetEnvironmentVariable($variableName)
+                  if ($value)
+                  {
+                      Write-Information -MessageData "##vso[task.setvariable variable=$variableName]$value" -InformationAction Continue
+                  }
               }
             env:
               SQLPS_SETUP: 'true'
