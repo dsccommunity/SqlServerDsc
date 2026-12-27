@@ -131,12 +131,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     file or lists the files that match one or more repository paths.
     Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
+    The skill specifies **-Actual** and **-Expected** for `Should-HaveType`
+    to preserve the type of collection inputs.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
     for MOF-based and class-based resources. The guidance covers how to
-    document the minimum permissions for each operation.
+    document the minimum permissions for each operation. Separated the
+    shared DSC resource documentation guidelines from the _SqlServerDsc_
+    requirements so other projects can reuse them.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Integration tests now share the _DscResource.Test_ import during
@@ -443,6 +447,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- _Database Mail_ resources now use _DscResource.Base_ to create each
+  exported instance and check its required properties and credential types.
 - SqlReplication
   - Updated unit test names and formatting. Tests now specify the script
     scope for shared test parameters. Each `Should-Invoke` assertion

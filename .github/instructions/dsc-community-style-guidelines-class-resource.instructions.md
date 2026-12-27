@@ -8,7 +8,7 @@ applyTo: "source/[cC]lasses/**/*.ps1"
 Apply these rules to classes with the `[DscResource()]` attribute.
 Follow the [resource documentation guidelines][help] for class help.
 
-[help]: ./SqlServerDsc-resource-documentation.instructions.md
+[help]: ./dsc-community-style-guidelines-resource-documentation.instructions.md
 
 ## Class and properties
 

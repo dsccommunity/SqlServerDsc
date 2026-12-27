@@ -32,12 +32,7 @@ Update `.build/README.md` only when you add, remove, or rename a script in
 `.build/` or change its documented behavior. Keep each section specific to
 one script in that directory.
 
-Follow the [resource documentation guidelines][resource-docs] when you write
-or review a DSC resource class's `.DESCRIPTION` or `.PARAMETER` sections,
-parameter descriptions in a `.schema.mof` file, or DSC resource examples.
-
 [ste]: https://www.asd-ste100.org/
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
 
 ### Validate command examples
 

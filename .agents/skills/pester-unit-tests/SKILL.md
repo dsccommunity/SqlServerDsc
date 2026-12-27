@@ -30,6 +30,8 @@ Add custom logic only for behavior that the command cannot verify.
 - If you expect success, call the command directly.
 - For mocked commands, use `Should-Invoke` or `Should-NotInvoke`.
   For .NET methods, use a counter on each stub object.
+- For `Should-HaveType`, always use **-Actual** and **-Expected**. Passing
+  the value directly preserves its type even if it becomes a collection.
 
 ### Error handling
 
@@ -46,9 +48,8 @@ Choose the assertion by what the command must do after an error.
   `$mockResult = @(Get-Example -ErrorAction 'Continue' 2>&1)`. When order
   matters, check the count and each record in sequence. For example, if
   the second input fails, check the first result, the error, and the
-  third result.
-  Use `Should-HaveType ([System.Management.Automation.ErrorRecord])` and
-  check the expected error details.
+  third result. Check the error type with `Should-HaveType` and verify
+  the expected error details.
 
 Assign the result of `Should-Throw` to `$null` unless you need the error
 record. If _PowerShell_ wraps the exception, inspect the cause on that

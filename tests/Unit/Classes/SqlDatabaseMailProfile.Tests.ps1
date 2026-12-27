@@ -105,6 +105,31 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
         }
     }
 
+    Context 'When a returned profile has no name' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscMailProfile -MockWith {
+                [PSCustomObject] @{
+                    Name         = $null
+                    Description  = 'On call'
+                    PublicAccess = 'Private'
+                }
+            }
+        }
+
+        It 'Should stop the export and identify the affected SQL Server instance' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{ InstanceName = 'Finance' }
+                $mockExpected = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
+                    'SqlDatabaseMailProfile', $mockFilter.ServerName, 'Finance'
+                )
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailProfile]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpected*"
+            }
+        }
+    }
+
     Context 'When a port is supplied without an instance name' {
         It 'Should reject the filter before discovery or connection' {
             InModuleScope -ScriptBlock {
@@ -186,6 +211,7 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
                 ($null -eq $mockResult[0].Credential) | Should-BeTrue
                 $mockResult[0].SqlServerObject | Should-BeNull
                 $mockResult[0].ProfileName | Should-Be 'Alerts'
+                $mockResult[0].Ensure | Should-Be ([Ensure]::Present)
                 $mockResult[0].PublicAccess | Should-Be 'Default'
                 $mockResult[0].Description | Should-Be 'On call'
             }
