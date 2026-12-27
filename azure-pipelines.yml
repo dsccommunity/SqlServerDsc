@@ -218,9 +218,19 @@ stages:
                   Format-List -Property FullName, Location
             displayName: 'Verify SQLPS selection and report SMO assemblies'
           - powershell: |
-              # Keep the build dependencies first. The diagnostic refresh sorts PSModulePath.
+              # LCM adds the build folders to the machine path after the agent's Pester 5.
+              # The build only prepends missing folders, so put the project dependencies first.
+              $outputFolder = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '$(buildFolderName)'
               $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-              $env:PSModulePath = (("$env:PSModulePath;$machinePath" -split ';') | Select-Object -Unique) -join ';'
+              $paths = @(
+                  Join-Path -Path $outputFolder -ChildPath 'builtModule'
+                  Join-Path -Path $outputFolder -ChildPath 'RequiredModules'
+                  $env:PSModulePath -split ';'
+                  $machinePath -split ';'
+              )
+              $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
+              Import-Module -Name Pester -MinimumVersion '6.2.0' -ErrorAction Stop
+              Get-Module -Name Pester | Format-List -Property Version, Path
 
               if ($env:TEST_SUITE -eq 'Commands')
               {
