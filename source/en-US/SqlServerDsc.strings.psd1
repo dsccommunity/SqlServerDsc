@@ -27,7 +27,6 @@ ConvertFrom-StringData @'
     Install_SqlDscServerUpdatePackage_ShouldProcessDescription = Update SQL Server instance '{0}' to build '{1}'.
     Install_SqlDscServerUpdatePackage_ShouldProcessConfirmation = Update SQL Server instance '{0}' to build '{1}'?
     Install_SqlDscServerUpdatePackage_ShouldProcessCaption = Install a SQL Server update
-    Assert_SqlServerUpdateRestartDetection_VersionUnavailable = Install a release of DscResource.Common that includes the Test-PendingRestart correction from issue 192 before applying a SQL Server update. (ASSURD0001)
     Install_SqlDscServerUpdatePackage_StageAlreadyRemoved = The temporary directory '{0}' is already absent.
     Use_SqlServerUpdateFilePath_InvalidProvider = The path '{0}' must use the FileSystem provider. (USSUFP0001)
     Use_SqlServerUpdateFilePath_ConnectDescription = Connect to the network share '{0}' with the supplied credentials.

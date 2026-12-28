@@ -373,17 +373,9 @@ when the scenario approves that build. The instance resource tests use
 agent already needs one. A blocked suite reports which tests still need
 verification.
 
-Before SQL Server Setup, the job checks the *DscResource.Common* release
-bundled with the built module. The check uses temporary user registry
-fixtures to exercise the Component-Based Servicing and Windows Update
-cases from [DscResource.Common #192]. The hosted agents have no
-Configuration Manager client. Live verification of that client belongs
-to *DscResource.Common*.
-
 Run the integration tests only in Windows CI.
 
 [SQL Server 2022 Developer ISO]: https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso
-[DscResource.Common #192]: https://github.com/dsccommunity/DscResource.Common/issues/192
 
 ## Integration Tests
 

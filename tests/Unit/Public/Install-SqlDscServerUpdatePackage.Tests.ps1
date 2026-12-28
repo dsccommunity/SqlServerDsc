@@ -66,7 +66,6 @@ Describe 'Install-SqlDscServerUpdatePackage' {
 
             Mock -CommandName Test-PendingRestart -MockWith { return $script:mockPendingRestart }
             Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { return $script:mockPackageAuthentic }
-            Mock -CommandName Assert-SqlServerUpdateRestartDetection
         }
 
         BeforeEach {

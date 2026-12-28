@@ -19,8 +19,6 @@ branch. Use the update for your instance's servicing branch.
 - The target instance must run _SQL Server Database Engine_ 2017 or later.
 - Install the _SqlServer_ or _SQLPS_ PowerShell module. Use _SqlServer_ on
   SQL Server 2017.
-- Use a build of _SqlServerDsc_ with the correction to restart detection
-  from [DscResource.Common issue 192][restart-fix].
 - Start the Database Engine and verify that the execution account can
   connect to it. Service startup is a separate operation.
 - Create the package folder and set its permissions before publishing
@@ -240,7 +238,6 @@ must be removed.
 [share]: https://github.com/dsccommunity/SqlServerDsc/blob/main/source/Examples/Resources/SqlServerUpdate/2-UseApprovedUpdatesFromShare.ps1
 [save]: https://github.com/dsccommunity/SqlServerDsc/blob/main/source/Examples/Resources/SqlServerUpdatePackageFile/1-SaveApprovedUpdate.ps1
 [remove]: https://github.com/dsccommunity/SqlServerDsc/blob/main/source/Examples/Resources/SqlServerUpdatePackageFile/2-WithdrawApprovedUpdate.ps1
-[restart-fix]: https://github.com/dsccommunity/DscResource.Common/issues/192
 [workbook]: https://aka.ms/sqlserverbuilds
 [mof]: https://learn.microsoft.com/en-us/powershell/dsc/pull-server/securemof?view=dsc-1.1
 [branches]: https://learn.microsoft.com/en-us/troubleshoot/sql/releases/new-mu-servicing-model

@@ -231,7 +231,6 @@ function Install-SqlDscServerUpdatePackage
 
     try
     {
-        Assert-SqlServerUpdateRestartDetection -ErrorAction 'Stop'
         $pendingRestart = Test-PendingRestart -ErrorAction 'Stop'
     }
     catch

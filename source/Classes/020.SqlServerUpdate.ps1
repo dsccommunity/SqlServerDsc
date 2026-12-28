@@ -15,7 +15,6 @@
         - The execution account must be able to read local SQL Server registration,
           check the service and connect to the running instance. To install, it
           must also be able to run SQL Server Setup with elevated privileges.
-        - Use a module build with the fix for _DscResource.Common_ issue 192.
 
         ## Approve an update
 

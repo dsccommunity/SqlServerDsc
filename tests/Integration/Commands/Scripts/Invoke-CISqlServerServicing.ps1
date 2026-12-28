@@ -3,10 +3,9 @@
         Runs one isolated SQL Server servicing suite in Windows CI.
 
     .DESCRIPTION
-        Provisions a fresh SQL Server 2022 RTM instance and checks the bundled
-        restart dependency. Runs each selected Pester file in sequence. Stops
-        before the next file if the current file fails, the expected build
-        cannot be verified or Windows requires a reboot.
+        Provisions a fresh SQL Server 2022 RTM instance and runs each selected
+        Pester file in sequence. Stops before the next file if the current file
+        fails, the expected build cannot be verified or Windows requires a reboot.
 
     .PARAMETER Suite
         Selects a command, LCM or DSC v3 suite and its servicing branch.
@@ -114,7 +113,15 @@ if ($env:TF_BUILD -ne 'True' -or ($PSVersionTable.PSEdition -ne 'Desktop' -and -
 
 $env:TEST_CONFIGURATION = 'Integration_SQL2022'
 $env:SQLSERVICING_SUITE = $Suite
-$env:SQLSERVICING_SCENARIO = if ($Suite -eq 'CommandsCu') { 'Cu' } else { 'Gdr' }
+$env:SQLSERVICING_SCENARIO = if ($Suite -eq 'CommandsCu')
+{
+    'Cu'
+}
+else
+{
+    'Gdr'
+}
+
 $env:SQLSERVICING_INSTANCE = 'DSCSQLTEST'
 $jobDirectory = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath ('SqlServicing_{0}' -f [System.Guid]::NewGuid().ToString('N'))
 $env:SQLSERVICING_FIXTURE_PATH = Join-Path -Path $jobDirectory -ChildPath 'Fixtures'
@@ -129,8 +136,6 @@ Install-SqlServerModuleForCI -Version '22.2.0' -ErrorAction 'Stop'
 Import-Module -Name 'SqlServerDsc' -ErrorAction 'Stop'
 Import-SqlDscPreferredModule -ErrorAction 'Stop'
 Import-Module -Name 'Pester' -MinimumVersion '6.2.0' -ErrorAction 'Stop'
-
-& "$PSScriptRoot/Assert-CIPendingRestartDependency.ps1"
 
 $sqlServerDsc = Get-Module -Name 'SqlServerDsc'
 
@@ -181,7 +186,14 @@ finally
 $currentState = $rtm
 $endStateByTest = @{
     'Commands/Install-SqlDscServerUpdatePackage' = $cu1
-    'Commands/Update-SqlDscServerPatchLevel'     = if ($Suite -eq 'CommandsCu') { $cu14Security } else { $gdr }
+    'Commands/Update-SqlDscServerPatchLevel'     = if ($Suite -eq 'CommandsCu')
+    {
+        $cu14Security
+    }
+    else
+    {
+        $gdr
+    }
     'Resources/DSC_SqlServerUpdate'             = $gdr
     'Resources/DSCv3_SqlServerUpdate'           = $gdr
 }
