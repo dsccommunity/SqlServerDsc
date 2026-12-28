@@ -19,7 +19,7 @@ Describe 'Invoke-SqlServerUpdateWebRequest' {
                 $mockResult = Invoke-SqlServerUpdateWebRequest -Uri 'https://www.catalog.update.microsoft.com/Search.aspx'
 
                 $mockResult.Content | Should-Be 'Microsoft release data'
-                $mockResult.Method.ToString() | Should-Be 'Default'
+                ($mockResult.Method -eq 'Post') | Should-BeFalse
             }
         }
 

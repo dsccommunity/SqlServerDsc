@@ -30,7 +30,7 @@ branch. Use the update for your instance's servicing branch.
 Use standalone instances, including availability group replicas. Schedule
 each replica and manage failover separately. For initial installation or a
 major version upgrade, use the separate _SqlSetup_ workflow. This guide
-covers same-major updates and excludes failover cluster instances.
+covers updates within the current major version on standalone instances.
 
 > [!WARNING]
 > Prepare a manual recovery plan before applying an update. SQL Server Setup
@@ -206,7 +206,7 @@ build and branch. Wait until Windows no longer requires a reboot and the
 running build is verified before you apply another patch. If Setup fails
 or the build differs from the target, inspect the [Setup logs][logs].
 
-## Export the approved state with DSC v3
+## Export a baseline or package list with DSC v3
 
 Supply a local instance filter to read the observed build as a minimum, or
 a directory filter to list the update packages in one folder.

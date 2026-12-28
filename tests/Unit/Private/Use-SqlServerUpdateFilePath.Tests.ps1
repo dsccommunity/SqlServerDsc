@@ -40,4 +40,48 @@ Describe 'Use-SqlServerUpdateFilePath' {
             }
         }
     }
+
+    Context 'When credentials are supplied for a Windows network share' -Skip:($PSVersionTable.PSEdition -ne 'Desktop' -and -not $IsWindows) {
+        BeforeAll {
+            Mock -CommandName 'New-PSDrive'
+            Mock -CommandName 'Remove-PSDrive'
+        }
+
+        It 'Should release the share connection after a failed operation' {
+            InModuleScope -ScriptBlock {
+                $mockCredential = [System.Management.Automation.PSCredential]::new(
+                    'FixtureUser', [System.Security.SecureString]::new()
+                )
+                $mockPath = '\\fixture.invalid\approved\package.exe'
+
+                Set-StrictMode -Version 1.0
+                $null = {
+                    Use-SqlServerUpdateFilePath -Path $mockPath -SourceCredential $mockCredential -Force -Operation {
+                        throw 'Fixture cannot be read.'
+                    }
+                } | Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Fixture cannot be read.'
+            }
+
+            Should-Invoke -CommandName 'New-PSDrive' -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Root -eq '\\fixture.invalid\approved' -and $Credential.UserName -eq 'FixtureUser'
+            }
+            Should-Invoke -CommandName 'Remove-PSDrive' -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should avoid connecting to the share in a preview with Force' {
+            InModuleScope -ScriptBlock {
+                $mockCredential = [System.Management.Automation.PSCredential]::new(
+                    'FixtureUser', [System.Security.SecureString]::new()
+                )
+                $mockPath = '\\fixture.invalid\approved\package.exe'
+
+                Set-StrictMode -Version 1.0
+                Use-SqlServerUpdateFilePath -Path $mockPath -SourceCredential $mockCredential -Force -WhatIf -Operation {
+                    throw 'Unexpected operation.'
+                } | Should-BeNull
+            }
+
+            Should-NotInvoke -CommandName 'New-PSDrive'
+        }
+    }
 }

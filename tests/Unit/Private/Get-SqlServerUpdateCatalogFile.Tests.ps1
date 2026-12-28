@@ -79,4 +79,22 @@ downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.
             }
         }
     }
+
+    Context 'When the catalog has no matching releases' {
+        BeforeAll {
+            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB9999999' } -MockWith {
+                [PSCustomObject] @{
+                    Content = '<p>There are no results for this search.</p>'
+                }
+            }
+        }
+
+        It 'Should report that the package is unavailable' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Get-SqlServerUpdateCatalogFile -KB 'KB9999999' } |
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSSUCF0001,Get-SqlServerUpdateCatalogFile'
+            }
+        }
+    }
 }
