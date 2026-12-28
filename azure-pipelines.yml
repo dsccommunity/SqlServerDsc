@@ -1471,215 +1471,194 @@ stages:
       SKIP_ANALYSIS_MULTI_INSTANCE: 'true'
       SKIP_ANALYSIS_TABULAR_INSTANCE: 'true'
     jobs:
-      - job: Select_SQLPS_Tests
-        displayName: 'Select SQLPS test suites'
-        pool:
-          vmImage: 'ubuntu-latest'
-        variables:
-          runResources: $[ stageDependencies.Quality_Test_and_Unit_Test.Determine_DSC_Resource_Test_Requirements.outputs['determineDscResourceTests.ShouldRunDscResourceIntegrationTests'] ]
-        steps:
-          - checkout: none
-          - pwsh: |
-              $versions = @(
-                  @{ Year = 2019; Windows = 2022; Folder = '150' }
-                  @{ Year = 2022; Windows = 2022; Folder = '160' }
-                  @{ Year = 2025; Windows = 2025; Folder = '170' }
+      - ${{ each suite in split('Commands,Resources', ',') }}:
+        - job: Test_Integration_${{ suite }}
+          displayName: '${{ suite }}'
+          variables:
+            TEST_SUITE: ${{ suite }}
+          # Only the resource suite depends on the quality stage's resource test decision.
+          ${{ if eq(suite, 'Resources') }}:
+            condition: |
+              and(
+                succeeded(),
+                eq(stageDependencies.Quality_Test_and_Unit_Test.Determine_DSC_Resource_Test_Requirements.outputs['determineDscResourceTests.ShouldRunDscResourceIntegrationTests'], 'true')
               )
-              $suites = @('Commands')
+          strategy:
+            matrix:
+              SQL2019_WIN2022:
+                JOB_VMIMAGE: 'windows-2022'
+                TEST_CONFIGURATION: 'Integration_SQL2019'
+                SQL_FOLDER: '150'
+              SQL2022_WIN2022:
+                JOB_VMIMAGE: 'windows-2022'
+                TEST_CONFIGURATION: 'Integration_SQL2022'
+                SQL_FOLDER: '160'
+              SQL2025_WIN2025:
+                JOB_VMIMAGE: 'windows-2025'
+                TEST_CONFIGURATION: 'Integration_SQL2025'
+                SQL_FOLDER: '170'
+          pool:
+            vmImage: $(JOB_VMIMAGE)
+          timeoutInMinutes: 120
+          steps:
+            - task: DownloadPipelineArtifact@2
+              displayName: 'Download Build Artifact'
+              inputs:
+                buildType: 'current'
+                artifactName: $(buildArtifactName)
+                targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
+            - task: PowerShell@2
+              name: configureWinRM
+              displayName: 'Configure WinRM'
+              inputs:
+                targetType: 'inline'
+                script: 'winrm quickconfig -quiet'
+                pwsh: false
+            - powershell: |
+                # Match the paths that Get-SqlDscPreferredModule -Refresh searches.
+                $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+                $userPath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'User')
+                $paths = "$env:PSModulePath;$userPath;$machinePath" -split ';' | Where-Object { $_ }
+                $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
+                Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
+                Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS', 'dbatools')
+                Remove-Module -Name CommonTestHelper
 
-              # The variables block in the Select_SQLPS_Tests job sets runResources from
-              # the quality stage's ShouldRunDscResourceIntegrationTests output.
-              # Azure Pipelines exposes this job variable as $env:RUNRESOURCES.
-              if ($env:RUNRESOURCES -eq 'true')
-              {
-                  $suites += 'Resources'
-              }
+                if ($env:SMODefaultModuleName -or $env:SMODefaultModuleVersion)
+                {
+                    throw 'The SQLPS jobs require automatic module selection.'
+                }
 
-              $matrix = @{}
-              foreach ($version in $versions)
-              {
-                  foreach ($suite in $suites)
-                  {
-                      $name = '{0}_SQL{1}_WIN{2}' -f $suite, $version.Year, $version.Windows
-                      $matrix[$name] = @{
-                          JOB_VMIMAGE        = 'windows-{0}' -f $version.Windows
-                          TEST_CONFIGURATION = 'Integration_SQL{0}' -f $version.Year
-                          TEST_SUITE          = $suite
-                          SQL_FOLDER          = $version.Folder
-                      }
-                  }
-              }
+                if (Get-Module -Name SqlServer, SQLPS, dbatools -ListAvailable -Refresh)
+                {
+                    throw 'An SMO provider is still available before SQL Server Setup.'
+                }
+              displayName: 'Remove preinstalled SQL modules'
+            - powershell: |
+                if ($env:TEST_SUITE -eq 'Commands')
+                {
+                    $setup = @(
+                        # Group 0
+                        'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
+                        # Group 1
+                        'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
+                    )
+                }
+                else
+                {
+                    $setup = 'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
+                }
 
-              $jobs = ConvertTo-Json -InputObject $matrix -Compress
-              Write-Information -MessageData "##vso[task.setvariable variable=jobs;isOutput=true]$jobs" -InformationAction Continue
-            name: selectTests
-            displayName: 'Build SQLPS test matrix'
-      - job: Test_Integration
-        dependsOn: Select_SQLPS_Tests
-        strategy:
-          matrix: $[ dependencies.Select_SQLPS_Tests.outputs['selectTests.jobs'] ]
-        pool:
-          vmImage: $(JOB_VMIMAGE)
-        timeoutInMinutes: 120
-        steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Build Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: $(buildArtifactName)
-              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
-          - task: PowerShell@2
-            name: configureWinRM
-            displayName: 'Configure WinRM'
-            inputs:
-              targetType: 'inline'
-              script: 'winrm quickconfig -quiet'
-              pwsh: false
-          - powershell: |
-              # Match the paths that Get-SqlDscPreferredModule -Refresh searches.
-              $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-              $userPath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'User')
-              $paths = "$env:PSModulePath;$userPath;$machinePath" -split ';' | Where-Object { $_ }
-              $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
-              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-              Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS', 'dbatools')
-              Remove-Module -Name CommonTestHelper
+                ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $setup
+                # Commands reuse the mounted drive. The firewall resource also needs the ISO file.
+                foreach ($variableName in @('IsoDriveLetter', 'IsoDrivePath', 'IsoImagePath'))
+                {
+                    $value = [System.Environment]::GetEnvironmentVariable($variableName)
+                    if ($value)
+                    {
+                        Write-Information -MessageData "##vso[task.setvariable variable=$variableName]$value" -InformationAction Continue
+                    }
+                }
+              env:
+                SQLPS_SETUP: 'true'
+              displayName: 'Install Database Engine without an SMO module'
+            - task: PublishTestResults@2
+              displayName: 'Publish Test Results'
+              condition: succeededOrFailed()
+              inputs:
+                testResultsFormat: 'NUnit'
+                testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
+                testRunTitle: 'SQLPS setup ($(TEST_SUITE) / $(TEST_CONFIGURATION))'
+            - powershell: |
+                if (Test-Path -Path '$(buildFolderName)/$(testResultFolderName)')
+                {
+                    Rename-Item -Path '$(buildFolderName)/$(testResultFolderName)' -NewName 'setupResults'
+                }
+              condition: succeededOrFailed()
+              displayName: 'Keep setup test results separate'
+            - powershell: |
+                $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+                $env:PSModulePath = (("$env:PSModulePath;$machinePath" -split ';') | Select-Object -Unique) -join ';'
+                ./build.ps1 -Tasks noop
+                Import-Module -Name SqlServerDsc -ErrorAction Stop
+                $preferred = Get-SqlDscPreferredModule -Refresh -ErrorAction Stop
+                $preferred | Format-List -Property Name, Version, Path
+                if ($preferred.Name -ne 'SQLPS' -or $preferred.Path -notlike "*\Microsoft SQL Server\$env:SQL_FOLDER\Tools\PowerShell\Modules\SQLPS\*")
+                {
+                    throw 'The preferred module does not match the SQL Server installation.'
+                }
 
-              if ($env:SMODefaultModuleName -or $env:SMODefaultModuleVersion)
-              {
-                  throw 'The SQLPS jobs require automatic module selection.'
-              }
+                Import-SqlDscPreferredModule -ErrorAction Stop
+                $loaded = Get-Module -Name SQLPS
+                $loaded | Format-List -Property Name, Version, Path
+                if ($loaded.ModuleBase -notcontains $preferred.ModuleBase -or (Get-Module -Name SqlServer, dbatools))
+                {
+                    throw 'The loaded provider does not match the SQLPS installation.'
+                }
 
-              if (Get-Module -Name SqlServer, SQLPS, dbatools -ListAvailable -Refresh)
-              {
-                  throw 'An SMO provider is still available before SQL Server Setup.'
-              }
-            displayName: 'Remove preinstalled SQL modules'
-          - powershell: |
-              if ($env:TEST_SUITE -eq 'Commands')
-              {
-                  $setup = @(
-                      # Group 0
-                      'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                      # Group 1
-                      'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
-                  )
-              }
-              else
-              {
-                  $setup = 'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-              }
+                $major = [int] $env:SQL_FOLDER / 10
+                $smo = [Microsoft.SqlServer.Management.Smo.Server].Assembly
+                $smo | Format-List -Property FullName, Location
+                if ($smo.GetName().Version.Major -ne $major)
+                {
+                    throw 'The loaded SMO assembly does not match the SQL Server installation.'
+                }
 
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $setup
-              # Commands reuse the mounted drive. The firewall resource also needs the ISO file.
-              foreach ($variableName in @('IsoDriveLetter', 'IsoDrivePath', 'IsoImagePath'))
-              {
-                  $value = [System.Environment]::GetEnvironmentVariable($variableName)
-                  if ($value)
-                  {
-                      Write-Information -MessageData "##vso[task.setvariable variable=$variableName]$value" -InformationAction Continue
-                  }
-              }
-            env:
-              SQLPS_SETUP: 'true'
-            displayName: 'Install Database Engine without an SMO module'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'SQLPS setup ($(TEST_SUITE) / $(TEST_CONFIGURATION))'
-          - powershell: |
-              if (Test-Path -Path '$(buildFolderName)/$(testResultFolderName)')
-              {
-                  Rename-Item -Path '$(buildFolderName)/$(testResultFolderName)' -NewName 'setupResults'
-              }
-            condition: succeededOrFailed()
-            displayName: 'Keep setup test results separate'
-          - powershell: |
-              $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-              $env:PSModulePath = (("$env:PSModulePath;$machinePath" -split ';') | Select-Object -Unique) -join ';'
-              ./build.ps1 -Tasks noop
-              Import-Module -Name SqlServerDsc -ErrorAction Stop
-              $preferred = Get-SqlDscPreferredModule -Refresh -ErrorAction Stop
-              $preferred | Format-List -Property Name, Version, Path
-              if ($preferred.Name -ne 'SQLPS' -or $preferred.Path -notlike "*\Microsoft SQL Server\$env:SQL_FOLDER\Tools\PowerShell\Modules\SQLPS\*")
-              {
-                  throw 'The preferred module does not match the SQL Server installation.'
-              }
+                # Only the tested SQLPS 16 and 17 combinations can skip the incompatible replication cases.
+                if ($env:TEST_SUITE -eq 'Resources' -and $major -in @(16, 17))
+                {
+                    $identity = "Microsoft.SqlServer.Rmo, Version=$major.0.0.0, Culture=neutral, PublicKeyToken=89845dcd8080cc91"
+                    $replication = [System.Reflection.Assembly]::ReflectionOnlyLoad($identity)
+                    $required = $replication.GetReferencedAssemblies() |
+                        Where-Object -Property Name -EQ 'Microsoft.SqlServer.ConnectionInfo'
+                    $loadedConnection = [Microsoft.SqlServer.Management.Common.ServerConnection].Assembly
+                    $loadedConnection | Format-List -Property FullName, Location
+                    if ($required -and $required.FullName -ne $loadedConnection.FullName)
+                    {
+                        Write-Warning -Message "Skipping SqlReplication distributor and publisher tests. RMO requires $($required.FullName). SQLPS loaded $($loadedConnection.FullName)."
+                        Write-Information -MessageData '##vso[task.setvariable variable=SQLPS_RMO_MISMATCH]true' -InformationAction Continue
+                    }
+                }
+              displayName: 'Verify SQLPS selection and report SMO assemblies'
+            - powershell: |
+                # LCM adds the build folders to the machine path after the agent's Pester 5.
+                # The build only prepends missing folders, so put the project dependencies first.
+                $outputFolder = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '$(buildFolderName)'
+                $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+                $paths = @(
+                    Join-Path -Path $outputFolder -ChildPath 'builtModule'
+                    Join-Path -Path $outputFolder -ChildPath 'RequiredModules'
+                    $env:PSModulePath -split ';'
+                    $machinePath -split ';'
+                )
+                $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
+                Import-Module -Name Pester -MinimumVersion '6.2.0' -ErrorAction Stop
+                Get-Module -Name Pester | Format-List -Property Version, Path
 
-              Import-SqlDscPreferredModule -ErrorAction Stop
-              $loaded = Get-Module -Name SQLPS
-              $loaded | Format-List -Property Name, Version, Path
-              if ($loaded.ModuleBase -notcontains $preferred.ModuleBase -or (Get-Module -Name SqlServer, dbatools))
-              {
-                  throw 'The loaded provider does not match the SQLPS installation.'
-              }
+                # Setup ran in the first process. Reporting Services uses separate jobs.
+                if ($env:TEST_SUITE -eq 'Commands')
+                {
+                    $tests = $env:DATABASEENGINECOMMANDTESTS -split '\r?\n' -match '\.ps1$' -notmatch '/(Prerequisites|Install-SqlDscServer)\.Integration\.Tests\.ps1$'
+                }
+                else
+                {
+                    $tests = $env:DATABASEENGINERESOURCETESTS -split '\r?\n' -match '\.ps1$' -notmatch '/DSC_(SqlSetup|SqlRSSetup|SqlRS_Default)\.Integration\.Tests\.ps1$'
+                }
 
-              $major = [int] $env:SQL_FOLDER / 10
-              $smo = [Microsoft.SqlServer.Management.Smo.Server].Assembly
-              $smo | Format-List -Property FullName, Location
-              if ($smo.GetName().Version.Major -ne $major)
-              {
-                  throw 'The loaded SMO assembly does not match the SQL Server installation.'
-              }
+                if (-not $tests)
+                {
+                    throw 'No SQLPS test files were selected.'
+                }
 
-              # Only the tested SQLPS 16 and 17 combinations can skip the incompatible replication cases.
-              if ($env:TEST_SUITE -eq 'Resources' -and $major -in @(16, 17))
-              {
-                  $identity = "Microsoft.SqlServer.Rmo, Version=$major.0.0.0, Culture=neutral, PublicKeyToken=89845dcd8080cc91"
-                  $replication = [System.Reflection.Assembly]::ReflectionOnlyLoad($identity)
-                  $required = $replication.GetReferencedAssemblies() |
-                      Where-Object -Property Name -EQ 'Microsoft.SqlServer.ConnectionInfo'
-                  $loadedConnection = [Microsoft.SqlServer.Management.Common.ServerConnection].Assembly
-                  $loadedConnection | Format-List -Property FullName, Location
-                  if ($required -and $required.FullName -ne $loadedConnection.FullName)
-                  {
-                      Write-Warning -Message "Skipping SqlReplication distributor and publisher tests. RMO requires $($required.FullName). SQLPS loaded $($loadedConnection.FullName)."
-                      Write-Information -MessageData '##vso[task.setvariable variable=SQLPS_RMO_MISMATCH]true' -InformationAction Continue
-                  }
-              }
-            displayName: 'Verify SQLPS selection and report SMO assemblies'
-          - powershell: |
-              # LCM adds the build folders to the machine path after the agent's Pester 5.
-              # The build only prepends missing folders, so put the project dependencies first.
-              $outputFolder = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath '$(buildFolderName)'
-              $machinePath = [System.Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-              $paths = @(
-                  Join-Path -Path $outputFolder -ChildPath 'builtModule'
-                  Join-Path -Path $outputFolder -ChildPath 'RequiredModules'
-                  $env:PSModulePath -split ';'
-                  $machinePath -split ';'
-              )
-              $env:PSModulePath = ($paths | Select-Object -Unique) -join ';'
-              Import-Module -Name Pester -MinimumVersion '6.2.0' -ErrorAction Stop
-              Get-Module -Name Pester | Format-List -Property Version, Path
-
-              # Setup ran in the first process. Reporting Services uses separate jobs.
-              if ($env:TEST_SUITE -eq 'Commands')
-              {
-                  $tests = $env:DATABASEENGINECOMMANDTESTS -split '\r?\n' -match '\.ps1$' -notmatch '/(Prerequisites|Install-SqlDscServer)\.Integration\.Tests\.ps1$'
-              }
-              else
-              {
-                  $tests = $env:DATABASEENGINERESOURCETESTS -split '\r?\n' -match '\.ps1$' -notmatch '/DSC_(SqlSetup|SqlRSSetup|SqlRS_Default)\.Integration\.Tests\.ps1$'
-              }
-
-              if (-not $tests)
-              {
-                  throw 'No SQLPS test files were selected.'
-              }
-
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
-            displayName: 'Run SQLPS integration tests for $(TEST_SUITE)'
-          - task: PublishTestResults@2
-            displayName: 'Publish Test Results'
-            condition: succeededOrFailed()
-            inputs:
-              testResultsFormat: 'NUnit'
-              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
-              testRunTitle: 'SQLPS ($(TEST_SUITE) / $(TEST_CONFIGURATION))'
+                ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
+              displayName: 'Run SQLPS integration tests for $(TEST_SUITE)'
+            - task: PublishTestResults@2
+              displayName: 'Publish Test Results'
+              condition: succeededOrFailed()
+              inputs:
+                testResultsFormat: 'NUnit'
+                testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
+                testRunTitle: 'SQLPS ($(TEST_SUITE) / $(TEST_CONFIGURATION))'
 
   - stage: Deploy
     dependsOn:
