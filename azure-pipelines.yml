@@ -1472,7 +1472,7 @@ stages:
       SKIP_ANALYSIS_TABULAR_INSTANCE: 'true'
     jobs:
       - job: Select_SQLPS_Tests
-        displayName: 'Select supported SQL Server versions'
+        displayName: 'Select SQLPS test suites'
         pool:
           vmImage: 'ubuntu-latest'
         variables:
@@ -1480,28 +1480,22 @@ stages:
         steps:
           - checkout: none
           - pwsh: |
-              # First UTC instant after extended support at https://learn.microsoft.com/lifecycle/products/sql-server-<year>.
               $versions = @(
-                  @{ Year = 2019; Windows = 2022; Folder = '150'; EndUtc = '2030-01-09T07:00:00Z' }
-                  @{ Year = 2022; Windows = 2022; Folder = '160'; EndUtc = '2033-01-12T07:00:00Z' }
-                  @{ Year = 2025; Windows = 2025; Folder = '170'; EndUtc = '2036-01-07T07:00:00Z' }
+                  @{ Year = 2019; Windows = 2022; Folder = '150' }
+                  @{ Year = 2022; Windows = 2022; Folder = '160' }
+                  @{ Year = 2025; Windows = 2025; Folder = '170' }
               )
+              $suites = @('Commands')
+              if ($env:RUNRESOURCES -eq 'true')
+              {
+                  $suites += 'Resources'
+              }
+
               $matrix = @{}
-              $now = [System.DateTimeOffset]::UtcNow
               foreach ($version in $versions)
               {
-                  if ($now -ge [System.DateTimeOffset] $version.EndUtc)
+                  foreach ($suite in $suites)
                   {
-                      continue
-                  }
-
-                  foreach ($suite in @('Commands', 'Resources'))
-                  {
-                      if ($suite -eq 'Resources' -and $env:RUNRESOURCES -ne 'true')
-                      {
-                          continue
-                      }
-
                       $name = '{0}_SQL{1}_WIN{2}' -f $suite, $version.Year, $version.Windows
                       $matrix[$name] = @{
                           JOB_VMIMAGE        = 'windows-{0}' -f $version.Windows
@@ -1518,7 +1512,6 @@ stages:
             displayName: 'Build SQLPS test matrix'
       - job: Test_Integration
         dependsOn: Select_SQLPS_Tests
-        condition: and(succeeded(), ne(dependencies.Select_SQLPS_Tests.outputs['selectTests.jobs'], '{}'))
         strategy:
           matrix: $[ dependencies.Select_SQLPS_Tests.outputs['selectTests.jobs'] ]
         pool:
