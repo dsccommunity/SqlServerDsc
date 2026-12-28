@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     with `Find-SqlDscServerUpdatePackage`.
   - Download and verify an update by KB number or URL with
     `Save-SqlDscServerUpdatePackage`.
+    If a KB matches several files, use **Url** to select one, even if the
+    download paths differ only by case.
   - Inspect a package with `Get-SqlDscServerUpdatePackage` to see its
     build and KB number without running it.
   - Use `Test-SqlDscServerUpdatePackage` to verify the Microsoft signature

@@ -49,7 +49,7 @@ function Get-SqlServerUpdateCatalogFile
     )
 
     $catalog = 'https://www.catalog.update.microsoft.com'
-    $files = @{}
+    $files = [System.Collections.Generic.Dictionary[System.String, System.Object]]::new([System.StringComparer]::Ordinal)
     try
     {
         $searchPage = Invoke-SqlServerUpdateWebRequest -Uri "$catalog/Search.aspx?q=$KB" -ErrorAction 'Stop'
