@@ -1398,6 +1398,64 @@ stages:
               testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
               testRunTitle: 'Integration DSCv3 SQL Server ($(TEST_CONFIGURATION) / $(JOB_VMIMAGE))'
 
+  - stage: Integration_Test_SqlServerServicing
+    displayName: 'Integration Test - SQL Server servicing'
+    dependsOn: Build
+    jobs:
+      - job: Test_Servicing
+        displayName: 'SQL Server 2022 servicing'
+        strategy:
+          matrix:
+            Commands_CU:
+              SERVICING_SUITE: 'CommandsCu'
+              SERVICING_PWSH: 'false'
+            Commands_GDR:
+              SERVICING_SUITE: 'CommandsGdr'
+              SERVICING_PWSH: 'false'
+            LCM_GDR:
+              SERVICING_SUITE: 'LcmGdr'
+              SERVICING_PWSH: 'false'
+            DSCv3_GDR:
+              SERVICING_SUITE: 'DscV3Gdr'
+              SERVICING_PWSH: 'true'
+        pool:
+          vmImage: 'windows-2022'
+        timeoutInMinutes: 120
+        steps:
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Download Build Artifact'
+            inputs:
+              buildType: 'current'
+              artifactName: $(buildArtifactName)
+              targetPath: '$(Build.SourcesDirectory)/$(buildFolderName)'
+          - powershell: winrm quickconfig -quiet
+            displayName: 'Configure WinRM'
+            condition: and(succeeded(), eq(variables['SERVICING_SUITE'], 'LcmGdr'))
+          - pwsh: |
+              Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
+              Install-DscExe -IncludePrerelease -Force -Verbose
+            displayName: 'Install DSCv3'
+            condition: and(succeeded(), eq(variables['SERVICING_SUITE'], 'DscV3Gdr'))
+          - task: PowerShell@2
+            displayName: 'Run isolated servicing tests'
+            inputs:
+              targetType: 'inline'
+              pwsh: $(SERVICING_PWSH)
+              script: |
+                if ('$(SERVICING_SUITE)' -eq 'DscV3Gdr')
+                {
+                    $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
+                }
+
+                ./tests/Integration/Commands/Scripts/Invoke-CISqlServerServicing.ps1 -Suite $(SERVICING_SUITE)
+          - task: PublishTestResults@2
+            displayName: 'Publish Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'NUnit'
+              testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
+              testRunTitle: 'SQL Server Servicing ($(SERVICING_SUITE))'
+
   - stage: Integration_Test_Resources_ReportingServices_dbatools
     displayName: 'Integration Test Resources - Reporting Services (dbatools)'
     dependsOn: Integration_Test_Resources_SqlServer
@@ -1673,6 +1731,7 @@ stages:
     - Integration_Test_Resources_ReportingServices
     - Integration_Test_Resources_PowerBIReportServer
     - Integration_Test_Resources_ReportingServices_dbatools
+    - Integration_Test_SqlServerServicing
     condition: |
       and(
         succeeded(),

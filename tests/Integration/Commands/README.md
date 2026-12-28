@@ -343,6 +343,48 @@ Restore-SqlDscRSEncryptionKey | 8 | 8 (Backup-SqlDscRSEncryptionKey, Set-SqlDscR
 Post.ServiceAccountChange.Secure.RS | 8 | 8 (Restore-SqlDscRSEncryptionKey), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Validates sites accessible after service account change
 <!-- markdownlint-enable MD013 -->
 
+### Integration_Test_SqlServerServicing
+
+The servicing stage runs four jobs on separate Windows 2022 agents. Each
+job installs the `DSCSQLTEST` instance from the [SQL Server 2022 Developer ISO].
+Setup uses `UpdateEnabled = $false`. Each job verifies the running RTM
+build `16.0.1000.6` before it runs a patch. The agent account and Local
+System can connect with Windows authentication.
+
+| Suite | Coverage and expected builds after RTM |
+| --- | --- |
+| `CommandsCu` | All nine commands. CU1 (KB5022375, `16.0.4003.1`), then CU14 (KB5038325, `16.0.4135.4`), then CU14 + GDR (KB5042578, `16.0.4140.3`). |
+| `CommandsGdr` | Build discovery and policy enforcement. GDR (KB5042211, `16.0.1125.1`). |
+| `LcmGdr` | Package file and instance resources through the LCM. GDR (KB5042211, `16.0.1125.1`). |
+| `DscV3Gdr` | Package file and instance resources through DSC v3. GDR (KB5042211, `16.0.1125.1`). |
+
+`Scripts/Invoke-CISqlServerServicing.ps1` has the ordered file list for each
+suite. Use **ListTests** to print this list without running tests. Each file
+runs with the Pester tag `Integration_SQL2022` and publishes its own NUnit
+results. The stage requires a passing test in every selected file.
+
+`Scripts/Save-CISqlServerUpdatePackage.ps1` uses the public save and
+validation commands to obtain an exact KB from Microsoft. It verifies
+the expected build and the Microsoft signature. The fixture cache
+(`SQLSERVICING_FIXTURE_PATH`) is separate from the approval directory
+(`SQLSERVICING_APPROVED_PATH`). Add a file to the approval directory only
+when the scenario approves that build. The instance resource tests use
+**SuppressReboot**. The suite stops if a patch reports a reboot or the
+agent already needs one. A blocked suite reports which tests still need
+verification.
+
+Before SQL Server Setup, the job checks the *DscResource.Common* release
+bundled with the built module. The check uses temporary user registry
+fixtures to exercise the Component-Based Servicing and Windows Update
+cases from [DscResource.Common #192]. The hosted agents have no
+Configuration Manager client. Live verification of that client belongs
+to *DscResource.Common*.
+
+Run the integration tests only in Windows CI.
+
+[SQL Server 2022 Developer ISO]: https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso
+[DscResource.Common #192]: https://github.com/dsccommunity/DscResource.Common/issues/192
+
 ## Integration Tests
 
 ### `Prerequisites`´
