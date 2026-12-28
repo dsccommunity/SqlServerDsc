@@ -1,0 +1,9 @@
+ConvertFrom-StringData @'
+    InvalidDestination = Specify the full path of one executable in DestinationPath. (SSUPF0001)
+    InvalidSource = For Present, specify either KB or an HTTPS URL with the original SQL Server KB file name. (SSUPF0002)
+    ReadFailed = Cannot inspect the package file at '{0}'. Check permissions for the folder and file. (SSUPF0003)
+    ChangeFailed = Cannot update the package file at '{0}'. (SSUPF0004)
+    SpecifyPath = Specify Path to export SQL Server packages from a directory. (SSUPF0005)
+    InvalidFilter = Use only a nonblank Path and optional SourceCredential to export package files. (SSUPF0006)
+    ExportFailed = Cannot export SQL Server update packages from '{0}'. (SSUPF0007)
+'@
