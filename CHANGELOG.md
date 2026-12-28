@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     If Windows needs a reboot, the installer warns and skips the update.
     After it starts Setup, the installer waits for Setup to exit and
     reports the reboot requirement even if cleanup fails.
+    Unit tests check the servicing HTTP client's timeout, user agent and
+    error handling if _Windows PowerShell_ cannot load `System.Net.Http`.
 - _SqlServerDsc_
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install

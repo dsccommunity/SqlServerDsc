@@ -21,6 +21,7 @@
 #>
 function New-SqlServerUpdateHttpClient
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'This function only configures an in-memory HTTP client. The caller sends requests and controls file writes.')]
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '', Justification = 'The type name is declared as a string because Windows PowerShell may need to load System.Net.Http before it can resolve the type.')]
     [CmdletBinding()]
     [OutputType('System.Net.Http.HttpClient')]
