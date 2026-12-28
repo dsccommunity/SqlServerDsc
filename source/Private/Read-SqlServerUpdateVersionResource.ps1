@@ -35,6 +35,8 @@ function Read-SqlServerUpdateVersionResource
     $stream = $null
     $reader = $null
     $operationError = $null
+    $maximumResourceBytes = 4194304
+    $decodedBytes = 0
     $versionResources = [System.Collections.Generic.List[System.String]]::new()
     try
     {
@@ -93,7 +95,7 @@ function Read-SqlServerUpdateVersionResource
         $resourceAddress = $reader.ReadUInt32()
         $resourceSize = $reader.ReadUInt32()
 
-        if ($resourceAddress -eq 0 -or $resourceSize -lt 16 -or $resourceSize -gt 4194304)
+        if ($resourceAddress -eq 0 -or $resourceSize -lt 16 -or $resourceSize -gt $maximumResourceBytes)
         {
             return
         }
@@ -161,8 +163,10 @@ function Read-SqlServerUpdateVersionResource
         }
 
         # RT_VERSION (16) contains name directories, then language entries.
+        $visitedDirectories = [System.Collections.Generic.HashSet[System.UInt32]]::new()
+        $null = $visitedDirectories.Add(0)
         $resourceType = @(& $readDirectory 0 | Where-Object -FilterScript { $_.Id -eq 16 -and $_.IsDirectory })
-        if ($resourceType.Count -ne 1)
+        if ($resourceType.Count -ne 1 -or -not $visitedDirectories.Add($resourceType[0].Offset))
         {
             return
         }
@@ -172,6 +176,11 @@ function Read-SqlServerUpdateVersionResource
             if (-not $nameEntry.IsDirectory)
             {
                 continue
+            }
+
+            if (-not $visitedDirectories.Add($nameEntry.Offset))
+            {
+                return
             }
 
             foreach ($languageEntry in & $readDirectory $nameEntry.Offset)
@@ -187,6 +196,14 @@ function Read-SqlServerUpdateVersionResource
 
                 if ($dataOffset -ge 0 -and $dataLength -ge 6 -and $dataOffset + $dataLength -le $resourceBytes.Length)
                 {
+                    # Overlapping data ranges can decode the same bytes more than once.
+                    # Round up for the replacement character from an odd byte count.
+                    $decodedBytes += $dataLength + ($dataLength % 2)
+                    if ($decodedBytes -gt $maximumResourceBytes)
+                    {
+                        return
+                    }
+
                     $versionResources.Add([System.Text.Encoding]::Unicode.GetString($resourceBytes, $dataOffset, $dataLength))
                 }
             }

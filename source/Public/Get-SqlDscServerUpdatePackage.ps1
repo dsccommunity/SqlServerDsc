@@ -6,16 +6,18 @@
         Reads the embedded package metadata and servicing branch information.
         An optional Microsoft builds workbook can supply a missing update type
         for the exact build and KB. This command does not check the signature
-        or run the executable.
+        or run the executable. If a file is invalid or unreadable, the command
+        reports the error and checks the next file. Use **ErrorAction** Stop
+        to stop at the first error.
 
     .PARAMETER FilePath
         Specifies the local or network path of one update executable.
 
     .PARAMETER BuildReferencePath
-        Specifies a local copy of the Microsoft builds workbook.
+        Specifies a local or shared Microsoft builds workbook.
 
     .PARAMETER SourceCredential
-        Specifies the account that can access the network share.
+        Specifies the account that can read the package and workbook on network shares.
 
     .EXAMPLE
         Get-SqlDscServerUpdatePackage -FilePath 'C:\Updates\SQLServer2022-KB5022375-x64.exe'
@@ -74,7 +76,15 @@ function Get-SqlDscServerUpdatePackage
 
             if ($null -ne $package -and $BuildReferencePath -and $package.UpdateType -eq 'Unknown')
             {
-                $reference = @(Find-SqlDscServerUpdatePackage -BuildReferencePath $BuildReferencePath -KB $package.KB -Version $package.Version -ErrorAction 'Stop')
+                $referenceParameters = @{
+                    BuildReferencePath = $BuildReferencePath
+                    SourceCredential   = $SourceCredential
+                    KB                 = $package.KB
+                    Version            = $package.Version
+                    ErrorAction        = 'Stop'
+                }
+
+                $reference = @(Find-SqlDscServerUpdatePackage @referenceParameters)
                 if ($reference.Count -eq 1)
                 {
                     $package.UpdateType = $reference[0].UpdateType
@@ -85,7 +95,8 @@ function Get-SqlDscServerUpdatePackage
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         if ($null -eq $package)
@@ -93,7 +104,8 @@ function Get-SqlDscServerUpdatePackage
             $message = $script:localizedData.Get_SqlDscServerUpdatePackage_InvalidPackage -f $FilePath
             $exception = New-Exception -Message $message
             $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSDSSUP0001' -ErrorCategory 'InvalidData' -TargetObject $FilePath
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
+            $PSCmdlet.WriteError($errorRecord)
+            return
         }
 
         return $package

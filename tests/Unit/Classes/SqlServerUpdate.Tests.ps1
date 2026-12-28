@@ -69,6 +69,13 @@ Describe 'SqlServerUpdate\Get()' -Tag 'Get' {
                 $mockState.Status | Should-Be 'Running'
                 $mockState.Reasons | Should-BeCollection -Count 0
             }
+
+            Should-Invoke -CommandName Get-SqlDscDatabaseEngineBuild -Exactly -Times 1 -Scope It -ParameterFilter {
+                $InstanceName -eq 'SQL'
+            }
+            Should-NotInvoke -CommandName Get-SqlDscDatabaseEngineBuild -ParameterFilter {
+                $InstanceName -ne 'SQL'
+            }
         }
     }
 
@@ -281,6 +288,13 @@ Describe 'SqlServerUpdate\Test()' -Tag 'Test' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Test() | Should-BeTrue
+            }
+
+            Should-Invoke -CommandName Get-SqlDscDatabaseEngineBuild -Exactly -Times 1 -Scope It -ParameterFilter {
+                $InstanceName -eq 'SQL'
+            }
+            Should-NotInvoke -CommandName Get-SqlDscDatabaseEngineBuild -ParameterFilter {
+                $InstanceName -ne 'SQL'
             }
         }
     }

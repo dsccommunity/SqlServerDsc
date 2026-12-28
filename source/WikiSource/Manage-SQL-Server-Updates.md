@@ -194,6 +194,11 @@ to move an RTM or GDR instance to the CU branch, use **AllowCumulativeUpdate**.
 
 ## Check the result and handle a reboot
 
+The installer waits for Setup to exit without a time limit. If an external
+tool interrupts the installer, confirm that Setup has stopped before you
+retry or remove staged files. A cleanup warning identifies the temporary
+directory. Follow the reboot instructions even if cleanup failed.
+
 Read **PreviousVersion**, **TargetVersion**, **InstalledVersion**, **Status**,
 **ExitCode**, **RebootRequired** and **LogPath** when available. If Windows
 already needs a reboot, the commands warn and return `SkippedPendingReboot`.

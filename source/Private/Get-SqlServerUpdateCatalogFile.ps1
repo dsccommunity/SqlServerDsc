@@ -92,13 +92,16 @@ function Get-SqlServerUpdateCatalogFile
     }
     catch
     {
-        if ($Optional -and $_.FullyQualifiedErrorId -like 'ISSUWR0001,*')
+        if (-not ($Optional -and $_.FullyQualifiedErrorId -like 'ISSUWR0001,*'))
         {
-            # Offline signature checks do not require a catalog response.
-            return
+            $PSCmdlet.ThrowTerminatingError($_)
         }
 
-        $PSCmdlet.ThrowTerminatingError($_)
+        if ($files.Count -lt 2)
+        {
+            # An incomplete lookup cannot supply a checksum.
+            return
+        }
     }
 
     if ($Optional -and $files.Count -eq 0)

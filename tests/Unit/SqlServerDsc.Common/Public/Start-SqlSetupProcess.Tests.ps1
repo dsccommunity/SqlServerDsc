@@ -21,14 +21,18 @@ Describe 'SqlServerDsc.Common\Start-SqlSetupProcess' -Tag 'StartSqlSetupProcess'
         }
     }
     Context 'When checking command metadata' {
-        It 'Should have exactly one parameter set' {
-            (Get-Command -Name 'Start-SqlSetupProcess').ParameterSets.Count | Should-Be 1
+        It 'Should support a timeout or a wait through completion' {
+            $mockSets = (Get-Command -Name 'Start-SqlSetupProcess').ParameterSets
+
+            Should-BeCollection -Actual $mockSets.Name -Expected @('Timeout', 'WaitForExit') -IgnoreOrder
+            ($mockSets | Where-Object -Property Name -EQ 'WaitForExit').ToString() |
+                Should-Be '[-FilePath] <string> [[-ArgumentList] <string>] -WaitForExit [<CommonParameters>]'
         }
 
         It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
             @{
                 MockCommandName        = 'Start-SqlSetupProcess'
-                MockParameterSetName   = '__AllParameterSets'
+                MockParameterSetName   = 'Timeout'
                 MockExpectedParameters = '[-FilePath] <string> [[-ArgumentList] <string>] [-Timeout] <uint> [<CommonParameters>]'
             }
         ) {
@@ -46,7 +50,7 @@ Describe 'SqlServerDsc.Common\Start-SqlSetupProcess' -Tag 'StartSqlSetupProcess'
         It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
             @{
                 MockCommandName        = 'Start-SqlSetupProcess'
-                MockParameterSetName   = '__AllParameterSets'
+                MockParameterSetName   = 'Timeout'
                 MockExpectedParameters = '[-FilePath] <string> [[-ArgumentList] <string>] [-Timeout] <uint32> [<CommonParameters>]'
             }
         ) {
@@ -63,6 +67,16 @@ Describe 'SqlServerDsc.Common\Start-SqlSetupProcess' -Tag 'StartSqlSetupProcess'
     }
 
     Context 'When starting a process successfully' {
+        It 'Should wait for the process to finish and return its actual exit code without a timeout' {
+            $mockParameters = @{
+                FilePath     = $mockPowerShellExecutable
+                ArgumentList = '-NonInteractive -NoProfile -Command "Start-Sleep -Milliseconds 250; exit 17"'
+                WaitForExit  = $true
+            }
+
+            Start-SqlSetupProcess @mockParameters | Should-Be 17
+        }
+
         It 'Should return exit code 0' {
             $startSqlSetupProcessParameters = @{
                 FilePath     = $mockPowerShellExecutable

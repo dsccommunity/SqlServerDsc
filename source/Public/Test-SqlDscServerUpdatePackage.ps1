@@ -15,7 +15,7 @@
         embedded servicing branch is missing.
 
     .PARAMETER SourceCredential
-        Specifies the account that can access the network share.
+        Specifies the account that can read the package and workbook on network shares.
 
     .PARAMETER KB
         Specifies the expected KB number. The KB prefix is optional.
@@ -141,6 +141,7 @@ function Test-SqlDscServerUpdatePackage
                 if ($requirements.BuildReferencePath)
                 {
                     $getParameters['BuildReferencePath'] = $requirements.BuildReferencePath
+                    $getParameters['SourceCredential'] = $SourceCredential
                 }
 
                 try

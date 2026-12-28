@@ -28,6 +28,7 @@ ConvertFrom-StringData @'
     Install_SqlDscServerUpdatePackage_ShouldProcessConfirmation = Update SQL Server instance '{0}' to build '{1}'?
     Install_SqlDscServerUpdatePackage_ShouldProcessCaption = Install a SQL Server update
     Install_SqlDscServerUpdatePackage_StageAlreadyRemoved = The temporary directory '{0}' is already absent.
+    Install_SqlDscServerUpdatePackage_StagingLeft = Could not clean up the staging directory '{0}'. Check the directory and remove any remaining files. {1} (ISDSUP0014)
     Use_SqlServerUpdateFilePath_InvalidProvider = The path '{0}' must use the FileSystem provider. (USSUFP0001)
     Use_SqlServerUpdateFilePath_ConnectDescription = Connect to the network share '{0}' with the supplied credentials.
     Use_SqlServerUpdateFilePath_ConnectConfirmation = Connect to the network share '{0}'?

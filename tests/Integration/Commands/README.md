@@ -351,12 +351,14 @@ Setup uses `UpdateEnabled = $false`. Each job verifies the running RTM
 build `16.0.1000.6` before it runs a patch. The agent account and Local
 System can connect with Windows authentication.
 
-| Suite | Coverage and expected builds after RTM |
-| --- | --- |
-| `CommandsCu` | All nine commands. CU1 (KB5022375, `16.0.4003.1`), then CU14 (KB5038325, `16.0.4135.4`), then CU14 + GDR (KB5042578, `16.0.4140.3`). |
-| `CommandsGdr` | Build discovery and policy enforcement. GDR (KB5042211, `16.0.1125.1`). |
-| `LcmGdr` | Package file and instance resources through the LCM. GDR (KB5042211, `16.0.1125.1`). |
-| `DscV3Gdr` | Package file and instance resources through DSC v3. GDR (KB5042211, `16.0.1125.1`). |
+<!-- markdownlint-disable MD013 -->
+Suite | Coverage and expected builds after RTM
+--- | ---
+`CommandsCu` | All nine commands. CU1 (KB5022375, `16.0.4003.1`), then CU14 (KB5038325, `16.0.4135.4`), then CU14 + GDR (KB5042578, `16.0.4140.3`).
+`CommandsGdr` | Build discovery and policy enforcement. GDR (KB5042211, `16.0.1125.1`).
+`LcmGdr` | Package file and instance resources through the LCM. GDR (KB5042211, `16.0.1125.1`).
+`DscV3Gdr` | Package file and instance resources through DSC v3. GDR (KB5042211, `16.0.1125.1`).
+<!-- markdownlint-enable MD013 -->
 
 `Scripts/Invoke-CISqlServerServicing.ps1` has the ordered file list for each
 suite. Use **ListTests** to print this list without running tests. Each file

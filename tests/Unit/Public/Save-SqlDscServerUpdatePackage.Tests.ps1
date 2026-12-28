@@ -42,7 +42,7 @@ Describe 'Save-SqlDscServerUpdatePackage' {
             $mockUnexpectedPath = Join-Path -Path $TestDrive -ChildPath 'unexpected.exe'
             & $mockHelperPath -Path $mockUnexpectedPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
-            Mock -CommandName Invoke-WebRequest -MockWith {
+            Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
                 if ($OutFile)
                 {
                     Copy-Item -LiteralPath $mockUnexpectedPath -Destination $OutFile
@@ -99,7 +99,7 @@ Describe 'Save-SqlDscServerUpdatePackage' {
                 })
             $mockSha256 = [System.Convert]::ToBase64String($mockHashBytes)
 
-            Mock -CommandName Invoke-WebRequest -MockWith {
+            Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
                 if ($OutFile)
                 {
                     Copy-Item -LiteralPath $mockPackagePath -Destination $OutFile

@@ -114,6 +114,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
     It 'Should reject a blank instance filter' {
         $filterJson = @{ InstanceName = ' ' } | ConvertTo-Json -Compress
+        $previousNativeExitCode = $global:LASTEXITCODE
         $previousNativePreference = $PSNativeCommandUseErrorActionPreference
         $PSNativeCommandUseErrorActionPreference = $false
 
@@ -126,6 +127,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         finally
         {
             $PSNativeCommandUseErrorActionPreference = $previousNativePreference
+            # Keep the expected failure from becoming the CI task's exit code.
+            $global:LASTEXITCODE = $previousNativeExitCode
         }
     }
 }

@@ -145,7 +145,87 @@ Describe 'Install-SqlDscServerUpdatePackage' {
             $script:mockStagedPath | Should-NotBe $mockPackagePath
             Test-Path -LiteralPath $script:mockStagedPath | Should-BeFalse
             Test-Path -LiteralPath $mockPackagePath | Should-BeTrue
-            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It -ParameterFilter {
+                $WaitForExit -and -not $Timeout
+            }
+        }
+
+        It 'Should pass the source credential to the staged workbook checks' {
+            $mockCredential = [System.Management.Automation.PSCredential]::new('Reader', [System.Security.SecureString]::new())
+            $mockParameters = @{
+                InstanceName          = 'Sales'
+                FilePath              = $mockPackagePath
+                SourceCredential      = $mockCredential
+                BuildReferencePath    = '\\server\updates\builds.xlsx'
+                AllowCumulativeUpdate = $true
+                AcceptLicensingTerms  = $true
+                Force                 = $true
+            }
+
+            $null = Install-SqlDscServerUpdatePackage @mockParameters
+
+            Should-Invoke -CommandName Get-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It -ParameterFilter {
+                $FilePath -eq $script:mockStagedPath -and $SourceCredential -eq $mockCredential -and
+                    $BuildReferencePath -eq $mockParameters.BuildReferencePath
+            }
+            Should-Invoke -CommandName Test-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It -ParameterFilter {
+                $FilePath -eq $script:mockStagedPath -and $SourceCredential -eq $mockCredential -and
+                    $BuildReferencePath -eq $mockParameters.BuildReferencePath
+            }
+        }
+
+        Context 'When cleanup fails after Setup exits' {
+            BeforeAll {
+                Mock -CommandName Set-DscMachineRebootRequired
+                Mock -CommandName Remove-Item -ParameterFilter {
+                    $LiteralPath -eq [System.IO.Path]::GetDirectoryName($script:mockStagedPath)
+                } -MockWith {
+                    # Delete the fixture before simulating a cleanup failure.
+                    [System.IO.Directory]::Delete($LiteralPath, $true)
+                    throw 'Cleanup failed'
+                }
+            }
+
+            It 'Should preserve the restart request and identify the staging directory' {
+                $script:mockInstallerExitCode = 3010
+                $mockResult = Install-SqlDscServerUpdatePackage -FilePath $mockPackagePath -InstanceName 'Sales' -AllowCumulativeUpdate -AcceptLicensingTerms -Force -ErrorAction 'Stop' -WarningVariable mockWarnings
+
+                $mockResult.ExitCode | Should-Be 3010
+                $mockResult.Status | Should-Be 'RebootRequired'
+                $mockResult.RebootRequired | Should-BeTrue
+                $mockDirectory = [System.IO.Path]::GetDirectoryName($script:mockStagedPath)
+                ($mockWarnings -join ' ') | Should-MatchString ([System.Text.RegularExpressions.Regex]::Escape($mockDirectory))
+                ($mockWarnings -join ' ') | Should-MatchString 'Cleanup failed'
+            }
+
+            It 'Should pass the completed Setup reboot request through the patch policy to DSC' {
+                $script:mockInstallerExitCode = 3010
+                InModuleScope -Parameters @{ MockFilePath = $mockPackagePath } -ScriptBlock {
+                    $mockResource = [SqlServerUpdate] @{
+                        InstanceName         = 'Sales'
+                        Path                 = [System.IO.Path]::GetDirectoryName($MockFilePath)
+                        Package              = [System.IO.Path]::GetFileName($MockFilePath)
+                        ServicingPolicy      = 'CumulativeUpdate'
+                        AcceptLicensingTerms = $true
+                    }
+
+                    Set-StrictMode -Version 1.0
+                    $mockResource.Set()
+                }
+
+                Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Times 1 -Scope It
+            }
+
+            It 'Should retain the Setup error and include the cleanup failure' {
+                $script:mockInstallerExitCode = 1603
+                $mockError = {
+                    Install-SqlDscServerUpdatePackage -FilePath $mockPackagePath -InstanceName 'Sales' -AllowCumulativeUpdate -AcceptLicensingTerms -Force
+                } | Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'ISDSUP0008,Install-SqlDscServerUpdatePackage'
+
+                $mockError.ErrorDetails.Message | Should-MatchString '1603'
+                $mockError.ErrorDetails.Message | Should-MatchString 'Cleanup failed'
+            }
         }
 
         It 'Should report restart outcome <MockStatus> from exit code <MockExitCode>' -ForEach @(

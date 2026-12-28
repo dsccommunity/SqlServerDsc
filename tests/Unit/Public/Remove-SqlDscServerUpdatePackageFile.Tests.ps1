@@ -52,16 +52,23 @@ Describe 'Remove-SqlDscServerUpdatePackageFile' {
         }
     }
 
-    Context 'When signature verification succeeds' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
+    Context 'When signature verification succeeds' {
         BeforeAll {
-            Mock -CommandName Get-AuthenticodeSignature -MockWith {
-                [PSCustomObject] @{
-                    Status = 'Valid'
-                    SignerCertificate = [PSCustomObject] @{
-                        Subject = 'CN=Microsoft Corporation'
-                        Issuer = 'CN=Microsoft Code Signing PCA 2011'
+            if ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
+            {
+                Mock -CommandName Get-AuthenticodeSignature -MockWith {
+                    [PSCustomObject] @{
+                        Status = 'Valid'
+                        SignerCertificate = [PSCustomObject] @{
+                            Subject = 'CN=Microsoft Corporation'
+                            Issuer = 'CN=Microsoft Code Signing PCA 2011'
+                        }
                     }
                 }
+            }
+            else
+            {
+                Mock -CommandName Test-SqlServerUpdatePublisher -MockWith { return $true }
             }
         }
 
@@ -79,11 +86,15 @@ Describe 'Remove-SqlDscServerUpdatePackageFile' {
             $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
             & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            $mockSiblingPath = Join-Path -Path $TestDrive -ChildPath 'sibling.exe'
+            $mockSiblingContents = 'Keep this file.'
+            Set-Content -LiteralPath $mockSiblingPath -Value $mockSiblingContents -NoNewline
 
             Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop'
 
             Test-Path -LiteralPath $mockFilePath | Should-BeFalse
             Test-Path -LiteralPath $TestDrive -PathType 'Container' | Should-BeTrue
+            Get-Content -LiteralPath $mockSiblingPath -Raw | Should-Be $mockSiblingContents
         }
     }
 }

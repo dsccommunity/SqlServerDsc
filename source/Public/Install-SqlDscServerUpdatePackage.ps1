@@ -6,6 +6,9 @@
         Stages and verifies a Microsoft update executable before using
         SQL Server Setup to patch a running standalone instance. An
         existing Windows reboot requirement prevents installation.
+        The command waits for Setup to finish before it releases the staged
+        package. If cleanup fails, a warning identifies the temporary directory
+        and the command still returns the completed Setup result.
 
     .PARAMETER FilePath
         Specifies the path to one SQL Server update executable.
@@ -17,8 +20,8 @@
         Accepts the license terms and notices for the SQL Server update.
 
     .PARAMETER SourceCredential
-        Specifies credentials for a network share. Setup runs as the
-        current user.
+        Specifies the account that can read the package and workbook on network shares.
+        Setup runs as the current user.
 
     .PARAMETER AllowCumulativeUpdate
         Permits a move from RTM or GDR servicing to CU servicing when the
@@ -127,6 +130,11 @@ function Install-SqlDscServerUpdatePackage
         $packageParameters.BuildReferencePath = $BuildReferencePath
     }
 
+    if ($SourceCredential)
+    {
+        $packageParameters.SourceCredential = $SourceCredential
+    }
+
     try
     {
         $engine = Get-SqlDscDatabaseEngineBuild -InstanceName $InstanceName -ErrorAction 'Stop'
@@ -151,13 +159,7 @@ function Install-SqlDscServerUpdatePackage
 
     try
     {
-        $sourceParameters = @{} + $packageParameters
-        if ($SourceCredential)
-        {
-            $sourceParameters.SourceCredential = $SourceCredential
-        }
-
-        $package = Get-SqlDscServerUpdatePackage @sourceParameters -FilePath $FilePath -ErrorAction 'Stop'
+        $package = Get-SqlDscServerUpdatePackage @packageParameters -FilePath $FilePath -ErrorAction 'Stop'
         $applicable = $package -and (Test-SqlServerUpdateApplicability -EngineBuild $engine -Package $package -AllowCumulativeUpdate:$AllowCumulativeUpdate -ErrorAction 'Stop')
     }
     catch
@@ -295,7 +297,8 @@ function Install-SqlDscServerUpdatePackage
                 TargetObject  = $InstanceName
             }
 
-            $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+            $operationError = New-ErrorRecord @errorParameters
+            return
         }
 
         $pendingRestart = Test-PendingRestart -ErrorAction 'Stop'
@@ -324,14 +327,15 @@ function Install-SqlDscServerUpdatePackage
                     TargetObject  = $FilePath
                 }
 
-                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+                $operationError = New-ErrorRecord @errorParameters
+                return
             }
 
             $startTime = [System.DateTime]::UtcNow
             $setupParameters = @{
                 FilePath     = $stagedPath
                 ArgumentList = '/Quiet /IAcceptSQLServerLicenseTerms /Action=Patch /InstanceName="{0}" /UpdateEnabled=False' -f $InstanceName
-                Timeout      = 7200
+                WaitForExit  = $true
             }
             $result.ExitCode = Start-SqlSetupProcess @setupParameters -ErrorAction 'Stop'
             $result.InstalledVersion = $null
@@ -399,8 +403,8 @@ function Install-SqlDscServerUpdatePackage
                             New-Exception -Message $message
                         }
 
-                        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'ISDSUP0009' -ErrorCategory 'InvalidResult' -TargetObject $InstanceName
-                        $PSCmdlet.ThrowTerminatingError($errorRecord)
+                        $operationError = New-ErrorRecord -Exception $exception -ErrorId 'ISDSUP0009' -ErrorCategory 'InvalidResult' -TargetObject $InstanceName
+                        break
                     }
 
                     $result.Status = 'Installed'
@@ -429,8 +433,7 @@ function Install-SqlDscServerUpdatePackage
                 {
                     $message = $script:localizedData.Install_SqlDscServerUpdatePackage_Failed -f $InstanceName, $result.ExitCode, $diagnosticPath
                     $exception = New-Exception -Message $message
-                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'ISDSUP0008' -ErrorCategory 'InvalidResult' -TargetObject $InstanceName
-                    $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    $operationError = New-ErrorRecord -Exception $exception -ErrorId 'ISDSUP0008' -ErrorCategory 'InvalidResult' -TargetObject $InstanceName
                 }
             }
         }
@@ -458,9 +461,9 @@ function Install-SqlDscServerUpdatePackage
         {
             try
             {
-                [System.IO.Directory]::Delete($stageDirectory, $true)
+                Remove-Item -LiteralPath $stageDirectory -Recurse -Force -Confirm:$false -ErrorAction 'Stop'
             }
-            catch [System.IO.DirectoryNotFoundException]
+            catch [System.Management.Automation.ItemNotFoundException]
             {
                 # The staging directory was not created.
                 Write-Debug -Message ($script:localizedData.Install_SqlDscServerUpdatePackage_StageAlreadyRemoved -f $stageDirectory)
@@ -475,7 +478,8 @@ function Install-SqlDscServerUpdatePackage
         {
             if ($null -eq $operationError)
             {
-                $operationError = $cleanupError
+                # DSC still needs the completed Setup result to request a reboot.
+                Write-Warning -Message ($script:localizedData.Install_SqlDscServerUpdatePackage_StagingLeft -f $stageDirectory, $cleanupError)
                 continue
             }
 
@@ -488,11 +492,12 @@ function Install-SqlDscServerUpdatePackage
             $operationError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
             $operationError.ErrorDetails.RecommendedAction = $recommendedAction
         }
-    }
 
-    if ($null -ne $operationError)
-    {
-        $PSCmdlet.ThrowTerminatingError($operationError)
+        # Report failures here so early validation returns include cleanup errors.
+        if ($null -ne $operationError)
+        {
+            $PSCmdlet.ThrowTerminatingError($operationError)
+        }
     }
 
     return $result

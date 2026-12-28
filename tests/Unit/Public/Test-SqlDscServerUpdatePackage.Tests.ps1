@@ -36,6 +36,34 @@ Describe 'Test-SqlDscServerUpdatePackage' {
         }
     }
 
+    Context 'When package validation uses a credential-dependent workbook' {
+        BeforeAll {
+            $mockPackagePath = Join-Path -Path $TestDrive -ChildPath 'update.exe'
+            $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
+            $mockCredential = [PSCredential]::new('WorkbookReader', [System.Security.SecureString]::new())
+            Mock -CommandName Get-SqlDscServerUpdatePackage -MockWith {
+                [PSCustomObject] @{
+                    KB = 'KB5010002'
+                }
+            }
+            Mock -CommandName Test-SqlServerUpdatePublisher -MockWith { return $true }
+        }
+
+        It 'Should pass the workbook path and credential to package inspection' {
+            $mockParameters = @{
+                FilePath           = $mockPackagePath
+                BuildReferencePath = $mockWorkbookPath
+                SourceCredential   = $mockCredential
+            }
+
+            Test-SqlDscServerUpdatePackage @mockParameters | Should-BeTrue
+            Should-Invoke -CommandName Get-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It -ParameterFilter {
+                $FilePath -eq $mockPackagePath -and $BuildReferencePath -eq $mockWorkbookPath -and
+                    [object]::ReferenceEquals($SourceCredential, $mockCredential)
+            }
+        }
+    }
+
     Context 'When the file is a supported SQL Server update' {
         BeforeAll {
             $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
@@ -113,7 +141,7 @@ Describe 'Test-SqlDscServerUpdatePackage' {
 
                 Context 'When Microsoft publishes a checksum for a different file' {
                     BeforeAll {
-                        Mock -CommandName Invoke-WebRequest -MockWith {
+                        Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
                             if ($Uri.AbsolutePath -eq '/Search.aspx')
                             {
                                 return [PSCustomObject] @{

@@ -3,11 +3,11 @@ param ()
 
 Describe 'Get-SqlServerUpdateCatalogFile' {
     BeforeAll {
-        Mock -CommandName 'Invoke-WebRequest' -MockWith {
+        Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -MockWith {
             throw 'Unexpected request in the catalog fixture.'
         }
 
-        Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB5022375' } -MockWith {
+        Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB5022375' } -MockWith {
             [PSCustomObject] @{
                 Content = '<a id="49bbd07f-ede9-4bf1-8add-5e542938813a_link">SQL Server update</a>'
             }
@@ -16,7 +16,7 @@ Describe 'Get-SqlServerUpdateCatalogFile' {
 
     Context 'When the catalog has one matching x64 executable' {
         BeforeAll {
-            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+            Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
                 [PSCustomObject] @{
                     Content = @'
 downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5022375-x64.exe';
@@ -41,7 +41,7 @@ downloadInformation[0].files[2].url = 'https://not.a.download.windowsupdate.com.
 
     Context 'When Microsoft does not supply a checksum' {
         BeforeAll {
-            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+            Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
                 [PSCustomObject] @{
                     Content = "downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5022375-x64.exe';"
                 }
@@ -68,7 +68,7 @@ downloadInformation[0].files[2].url = 'https://not.a.download.windowsupdate.com.
             }
         }
         BeforeAll {
-            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+            Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
                 [PSCustomObject] @{
                     Content = @'
 downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/first/SQLServer2022-KB5022375-x64.exe';
@@ -85,6 +85,44 @@ downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.
                     Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSSUCF0001,Get-SqlServerUpdateCatalogFile'
             }
         }
+
+        Context 'When a later catalog request fails' {
+            BeforeAll {
+                Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB5022375' } -MockWith {
+                    [PSCustomObject] @{
+                        Content = @'
+<a id="49bbd07f-ede9-4bf1-8add-5e542938813a_link">SQL Server update</a>
+<a id="06d45f75-bbb1-44db-bcd4-440e3a9d372b_link">SQL Server update</a>
+'@
+                    }
+                }
+
+                Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter {
+                    $Uri.AbsolutePath -eq '/DownloadDialog.aspx' -and $Body.updateIDs -match '06d45f75-bbb1-44db-bcd4-440e3a9d372b'
+                } -MockWith {
+                    $mockError = [System.Management.Automation.ErrorRecord]::new(
+                        [System.Exception]::new('Catalog unavailable.'),
+                        'ISSUWR0001,Invoke-SqlServerUpdateWebRequest',
+                        [System.Management.Automation.ErrorCategory]::ConnectionError,
+                        $Uri.Host
+                    )
+
+                    throw $mockError
+                }
+            }
+
+            It 'Should still report the known ambiguity' {
+                InModuleScope -ScriptBlock {
+                    Set-StrictMode -Version 1.0
+                    $null = { Get-SqlServerUpdateCatalogFile -KB 'KB5022375' -Optional } |
+                        Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSSUCF0001,Get-SqlServerUpdateCatalogFile'
+                }
+
+                Should-Invoke -CommandName 'Invoke-SqlServerUpdateWebRequest' -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Uri.AbsolutePath -eq '/DownloadDialog.aspx' -and $Body.updateIDs -match '06d45f75-bbb1-44db-bcd4-440e3a9d372b'
+                }
+            }
+        }
     }
 
     Context 'When the catalog has no matching releases' {
@@ -95,7 +133,7 @@ downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.
             }
         }
         BeforeAll {
-            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB9999999' } -MockWith {
+            Mock -CommandName 'Invoke-SqlServerUpdateWebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB9999999' } -MockWith {
                 [PSCustomObject] @{
                     Content = '<p>There are no results for this search.</p>'
                 }

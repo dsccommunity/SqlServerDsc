@@ -61,7 +61,7 @@ Describe 'Find-SqlDscServerUpdatePackage' {
 
         Context 'When Microsoft provides the same reference online' {
             BeforeAll {
-                Mock -CommandName Invoke-WebRequest -MockWith {
+                Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
                     [PSCustomObject] @{
                         RawContentStream = [System.IO.MemoryStream]::new(
                             [System.IO.File]::ReadAllBytes($mockWorkbookPath)
@@ -81,7 +81,7 @@ Describe 'Find-SqlDscServerUpdatePackage' {
                 $mockPackages = @(Find-SqlDscServerUpdatePackage -Online:$false)
 
                 $mockPackages.Count | Should-Be 0
-                Should-NotInvoke -CommandName Invoke-WebRequest
+                Should-NotInvoke -CommandName Invoke-SqlServerUpdateWebRequest
             }
         }
     }
@@ -98,6 +98,36 @@ Describe 'Find-SqlDscServerUpdatePackage' {
 
             $mockPackages.Count | Should-Be 1
             $mockPackages[0].FilePath | Should-Be $mockPackagePath
+        }
+    }
+
+    Context 'When directory discovery uses a credential-dependent workbook' {
+        BeforeAll {
+            $mockPackagePath = Join-Path -Path $TestDrive -ChildPath 'update.exe'
+            $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
+            $mockCredential = [PSCredential]::new('WorkbookReader', [System.Security.SecureString]::new())
+            Set-Content -LiteralPath $mockPackagePath -Value 'test'
+            Mock -CommandName Get-SqlDscServerUpdatePackage -MockWith {
+                [PSCustomObject] @{
+                    KB = 'KB5010002'
+                }
+            }
+        }
+
+        It 'Should pass the workbook path and credential to package inspection' {
+            $mockParameters = @{
+                Path               = $TestDrive
+                BuildReferencePath = $mockWorkbookPath
+                SourceCredential   = $mockCredential
+            }
+
+            $mockResult = Find-SqlDscServerUpdatePackage @mockParameters
+
+            $mockResult.KB | Should-Be 'KB5010002'
+            Should-Invoke -CommandName Get-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It -ParameterFilter {
+                $FilePath -eq $mockPackagePath -and $BuildReferencePath -eq $mockWorkbookPath -and
+                    [object]::ReferenceEquals($SourceCredential, $mockCredential)
+            }
         }
     }
 

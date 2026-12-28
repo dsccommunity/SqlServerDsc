@@ -11,7 +11,7 @@
         Specifies a directory that contains executable update packages.
 
     .PARAMETER BuildReferencePath
-        Specifies a local copy of the Microsoft builds workbook. With Path,
+        Specifies a local or shared Microsoft builds workbook. With Path,
         the reference can supply a missing package servicing branch.
 
     .PARAMETER Online
@@ -28,7 +28,7 @@
         Filters for Gdr, CumulativeUpdate or CumulativeUpdateGdr.
 
     .PARAMETER SourceCredential
-        Specifies the account that can access the network share.
+        Specifies the account that can read the packages and workbook on network shares.
 
     .EXAMPLE
         Find-SqlDscServerUpdatePackage -Path 'C:\Updates' -Version '16.0' -UpdateType 'Gdr'
@@ -211,6 +211,7 @@ function Find-SqlDscServerUpdatePackage
                         if ($BuildReferencePath)
                         {
                             $getParameters['BuildReferencePath'] = $BuildReferencePath
+                            $getParameters['SourceCredential'] = $SourceCredential
                         }
 
                         try
