@@ -106,7 +106,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
-    It covers when to provide separate `Enable-*` and `Disable-*` commands,
+    It explains how to name resources after the state they manage and
+    public commands after their actions and results. It shows when to use
+    different nouns for one resource and requires agents to verify verbs
+    with `Get-Verb`. It covers when to provide separate `Enable-*` and
+    `Disable-*` commands,
     how to preserve functionality during migration, how to deprecate a
     resource and how to document features that use several resources.
     The export guidance explains which settings to include and how to

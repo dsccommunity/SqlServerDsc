@@ -24,6 +24,11 @@ Check comparable resources, the module's dependencies and the product API.
 Resolve questions from these sources first. Ask the user when a remaining
 choice changes the public interface or behavior.
 
+Name each resource after the object, setting or relationship whose
+desired state it manages. When several resources manage different
+aspects of the same object, include the specific aspect in each name.
+Choose a name that applies to all supported states.
+
 Compare proposed names with exported resource names, including each MOF
 `FriendlyName`. Ignore case. Replacing a MOF resource under the same name
 can break existing configurations. Explain the impact and migration steps.
@@ -53,15 +58,23 @@ Approval to change a name does not cover a loss of functionality.
 
 ## Implement the public commands first
 
-Design the commands for users of the product API. Check the operations
-and parameter combinations that the product supports. Find existing public
-commands for each operation, including commands shared with other resources.
-Reuse them, extend them compatibly or add the missing commands.
+For each operation, describe what the user wants to do and the result
+they expect. Check which parameter combinations the product supports.
+Find existing public commands by behavior, including commands that other
+resources use. Reuse them, extend them compatibly or add missing commands.
 
-- Provide at least one `Get-*`, `Test-*` and `Set-*` command for the feature.
-  Give each test a useful condition, such as existence or validity.
-  Use `Set-*` to update an existing object. Add `New-*`, `Remove-*`, `Add-*`
-  and other operations as needed. Several commands can use the same verb.
+Choose each command name independently of the DSC resource name. Choose
+a verb that describes the action the user requests. Use `Get-Verb` to
+verify that the verb is approved. Choose a singular noun that identifies
+the result for `Get-*`, the condition for `Test-*` or the target of a change.
+Check that a user can infer the action and result from the name without
+knowing which resource calls the command.
+
+- Provide `Get-*` and `Test-*` commands for the feature. Choose the verb for
+  each change, such as `Set-*` to change properties of an existing object
+  or `Install-*` to install a component. Commands for the same resource can
+  use different nouns. For example, use `ComponentVersion` to get the
+  installed version and `Component` to install the component.
 - Check the steps in creation, updates and recovery. Expose operations
   that users can perform independently as public commands. For example,
   consider `Enable-*` and `Disable-*` when users can change the enabled
