@@ -1487,8 +1487,9 @@ stages:
               )
               $suites = @('Commands')
 
-              # The runResources job variable maps the ShouldRunDscResourceIntegrationTests output
-              # from the quality stage. Azure Pipelines exposes it as $env:RUNRESOURCES.
+              # The variables block in the Select_SQLPS_Tests job sets runResources from
+              # the quality stage's ShouldRunDscResourceIntegrationTests output.
+              # Azure Pipelines exposes this job variable as $env:RUNRESOURCES.
               if ($env:RUNRESOURCES -eq 'true')
               {
                   $suites += 'Resources'
