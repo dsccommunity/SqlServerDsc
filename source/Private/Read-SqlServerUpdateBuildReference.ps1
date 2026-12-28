@@ -14,6 +14,14 @@
 
     .EXAMPLE
         Read-SqlServerUpdateBuildReference -Stream $fileStream -Source 'Workbook'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        Returns one package description per supported release.
 #>
 function Read-SqlServerUpdateBuildReference
 {
@@ -32,6 +40,7 @@ function Read-SqlServerUpdateBuildReference
     )
 
     $archive = $null
+    $operationError = $null
     $releases = [System.Collections.Generic.List[System.Object]]::new()
 
     try
@@ -58,26 +67,61 @@ function Read-SqlServerUpdateBuildReference
             $settings = [System.Xml.XmlReaderSettings]::new()
             $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
             $settings.MaxCharactersInDocument = 4194304
-            $entryStream = $entry.Open()
+            $entryStream = $null
+            $xmlReader = $null
+            $partError = $null
             try
             {
+                $entryStream = $entry.Open()
                 $xmlReader = [System.Xml.XmlReader]::Create($entryStream, $settings)
-                try
-                {
-                    $document = [System.Xml.XmlDocument]::new()
-                    $document.XmlResolver = $null
-                    $document.Load($xmlReader)
-                    return $document
-                }
-                finally
-                {
-                    $xmlReader.Dispose()
-                }
+                $document = [System.Xml.XmlDocument]::new()
+                $document.XmlResolver = $null
+                $document.Load($xmlReader)
+            }
+            catch
+            {
+                $partError = $_
             }
             finally
             {
-                $entryStream.Dispose()
+                foreach ($readResource in @($xmlReader, $entryStream))
+                {
+                    if ($null -eq $readResource)
+                    {
+                        continue
+                    }
+
+                    try
+                    {
+                        $readResource.Dispose()
+                    }
+                    catch
+                    {
+                        if ($null -eq $partError)
+                        {
+                            $partError = $_
+                        }
+                        else
+                        {
+                            $message = $script:localizedData.Read_SqlServerUpdateBuildReference_CleanupFailed -f $partError, $_
+                            $recommendedAction = if ($null -ne $partError.ErrorDetails)
+                            {
+                                $partError.ErrorDetails.RecommendedAction
+                            }
+
+                            $partError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+                            $partError.ErrorDetails.RecommendedAction = $recommendedAction
+                        }
+                    }
+                }
             }
+
+            if ($null -ne $partError)
+            {
+                $PSCmdlet.ThrowTerminatingError($partError)
+            }
+
+            return $document
         }
 
         $workbook = & $readPart 'xl/workbook.xml'
@@ -289,19 +333,48 @@ function Read-SqlServerUpdateBuildReference
     catch [System.IO.InvalidDataException], [System.Xml.XmlException]
     {
         $exception = New-Exception -Message $script:localizedData.Read_SqlServerUpdateBuildReference_InvalidWorkbook -ErrorRecord $_
-        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSSUBR0001' -ErrorCategory 'InvalidData' -TargetObject $Source
-        $PSCmdlet.ThrowTerminatingError($errorRecord)
+        $operationError = New-ErrorRecord -Exception $exception -ErrorId 'RSSUBR0001' -ErrorCategory 'InvalidData' -TargetObject $Source
+        if ($null -ne $_.ErrorDetails)
+        {
+            $operationError.ErrorDetails = $_.ErrorDetails
+        }
     }
     catch
     {
-        $PSCmdlet.ThrowTerminatingError($_)
+        $operationError = $_
     }
     finally
     {
         if ($null -ne $archive)
         {
-            $archive.Dispose()
+            try
+            {
+                $archive.Dispose()
+            }
+            catch
+            {
+                if ($null -eq $operationError)
+                {
+                    $operationError = $_
+                }
+                else
+                {
+                    $message = $script:localizedData.Read_SqlServerUpdateBuildReference_CleanupFailed -f $operationError, $_
+                    $recommendedAction = if ($null -ne $operationError.ErrorDetails)
+                    {
+                        $operationError.ErrorDetails.RecommendedAction
+                    }
+
+                    $operationError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+                    $operationError.ErrorDetails.RecommendedAction = $recommendedAction
+                }
+            }
         }
+    }
+
+    if ($null -ne $operationError)
+    {
+        $PSCmdlet.ThrowTerminatingError($operationError)
     }
 
     $releases | ForEach-Object -Process { $_ }

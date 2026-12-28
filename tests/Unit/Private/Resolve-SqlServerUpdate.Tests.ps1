@@ -2,12 +2,12 @@
 param ()
 
 Describe 'Resolve-SqlServerUpdate' {
-    Context 'When a baseline cannot be assessed' {
-        It 'Should reject an unsupported <MockCondition> target' -ForEach @(
-            @{ MockCondition = 'clustered'; MockVersion = '16.0.1000.6'; MockClustered = $true; MockBranch = 'Rtm' }
-            @{ MockCondition = 'unclassified'; MockVersion = '16.0.1000.6'; MockClustered = $false; MockBranch = 'Unknown' }
-            @{ MockCondition = 'pre-2017'; MockVersion = '13.0.1601.5'; MockClustered = $false; MockBranch = 'Rtm' }
-        ) {
+    Context 'When the target is <MockCondition>' -ForEach @(
+        @{ MockCondition = 'clustered'; MockVersion = '16.0.1000.6'; MockClustered = $true; MockBranch = 'Rtm' }
+        @{ MockCondition = 'unclassified'; MockVersion = '16.0.1000.6'; MockClustered = $false; MockBranch = 'Unknown' }
+        @{ MockCondition = 'pre-2017'; MockVersion = '13.0.1601.5'; MockClustered = $false; MockBranch = 'Rtm' }
+    ) {
+        BeforeAll {
             Mock -CommandName Get-SqlDscDatabaseEngineBuild -MockWith {
                 [PSCustomObject] @{
                     Version         = [System.Version] $MockVersion
@@ -16,7 +16,9 @@ Describe 'Resolve-SqlServerUpdate' {
                     IsClustered     = $MockClustered
                 }
             }
+        }
 
+        It 'Should reject the unsupported target' {
             InModuleScope -ScriptBlock {
                 $mockPolicy = @{
                     InstanceName   = 'Sales'

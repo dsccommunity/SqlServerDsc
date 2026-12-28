@@ -61,6 +61,21 @@ Describe 'Get-SqlDscDatabaseEngineBuild' {
     }
 
     Context 'When the running build is available through SMO' {
+        It 'Should detect a CU security release even if SMO omits the CU level' {
+            $mockConnection = [Microsoft.SqlServer.Management.Common.ServerConnection]::new('SQLHOST\SALES')
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new($mockConnection)
+            $mockServer.VersionString = '16.0.4140.3'
+            $mockServer.ProductLevel = 'RTM'
+            $mockServer.ConnectionContext.MockExecuteScalarResults["SELECT SERVERPROPERTY('ProductUpdateLevel')"] = 'CU14'
+            $mockServer.ConnectionContext.MockExecuteScalarResults["SELECT SERVERPROPERTY('ProductBuildType')"] = 'GDR'
+
+            $mockResult = $mockServer | Get-SqlDscDatabaseEngineBuild -ErrorAction 'Stop'
+
+            $mockResult.ServicingBranch | Should-Be 'CumulativeUpdate'
+            $mockResult.ProductUpdateLevel | Should-Be 'CU14'
+            $mockResult.FieldSources.ProductUpdateLevel | Should-Be 'ServerProperty'
+        }
+
         It 'Should preserve the CU branch and the observed GDR build type' {
             $mockConnection = [Microsoft.SqlServer.Management.Common.ServerConnection]::new('SQLHOST\SALES')
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new($mockConnection)

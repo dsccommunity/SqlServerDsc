@@ -167,11 +167,28 @@ function Get-SqlDscDatabaseEngineBuild
                 }
 
                 $result.ProductLevel = $connection.ProductLevel
-                $result.ProductUpdateLevel = $connection.ProductUpdateLevel
                 $result.IsClustered = $connection.IsClustered
-                foreach ($smoProperty in @('Status', 'ServerName', 'InstanceName', 'Version', 'ProductLevel', 'ProductUpdateLevel', 'IsClustered'))
+                foreach ($smoProperty in @('Status', 'ServerName', 'InstanceName', 'Version', 'ProductLevel', 'IsClustered'))
                 {
                     $result.FieldSources[$smoProperty] = 'Smo'
+                }
+
+                # Some SMO versions omit ProductUpdateLevel. A CU security
+                # release can report GDR in ProductBuildType on either branch.
+                if ($connection.PSObject.Properties['ProductUpdateLevel'] -and $connection.ProductUpdateLevel)
+                {
+                    $result.ProductUpdateLevel = $connection.ProductUpdateLevel
+                    $result.FieldSources.ProductUpdateLevel = 'Smo'
+                }
+                else
+                {
+                    $levelQuery = "SELECT SERVERPROPERTY('ProductUpdateLevel')"
+                    $updateLevel = Invoke-SqlDscScalarQuery -ServerObject $connection -Query $levelQuery -ErrorAction 'Stop'
+                    if ($updateLevel -is [System.String] -and $updateLevel)
+                    {
+                        $result.ProductUpdateLevel = $updateLevel
+                        $result.FieldSources.ProductUpdateLevel = 'ServerProperty'
+                    }
                 }
 
                 $buildType = Invoke-SqlDscScalarQuery -ServerObject $connection -Query "SELECT SERVERPROPERTY('ProductBuildType')" -ErrorAction 'Stop'

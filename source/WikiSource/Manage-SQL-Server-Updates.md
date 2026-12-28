@@ -101,7 +101,9 @@ create, rename and delete files and create temporary directories in the
 approved folder. Grant access at both the share and file system where
 applicable. To download by KB, allow access to Microsoft's builds workbook,
 Update Catalog and download locations. Use an official Microsoft package
-URL when you supply **Url**.
+URL when you supply **Url**. Keep the original executable name, including
+the KB number, in the URL or **DestinationPath**. This lets the file resource
+check the selected release offline, even if a mirror renames the download.
 
 The execution identity accesses a share by default. Supply
 **SourceCredential** for a separate account. Give that account only the

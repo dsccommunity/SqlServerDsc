@@ -11,6 +11,21 @@ BeforeAll {
 }
 
 Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
+    Context 'When the current state cannot be read' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { throw 'Read failed' }
+        }
+
+        It 'Should propagate the failed read' {
+            $mockFile = Join-Path -Path $TestDrive -ChildPath 'Unreadable.exe'
+            Set-Content -LiteralPath $mockFile -Value 'test'
+            InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockFile }
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Get() } | Should-Throw -AllowNonTerminatingError
+            }
+        }
+    }
     It 'Should report a missing file independently of Set' {
         $mockPath = Join-Path -Path $TestDrive -ChildPath 'Missing.exe'
         InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
@@ -24,12 +39,55 @@ Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlServerUpdatePackageFile\Test()' -Tag 'Test' {
+    Context 'When the current state cannot be read' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { throw 'Read failed' }
+        }
+
+        It 'Should propagate the failed read' {
+            $mockFile = Join-Path -Path $TestDrive -ChildPath 'Unreadable.exe'
+            Set-Content -LiteralPath $mockFile -Value 'test'
+            InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockFile }
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Test() } | Should-Throw -AllowNonTerminatingError
+            }
+        }
+    }
+    It 'Should accept a mirror URL with the original package name at the destination' {
+        $mockFile = Join-Path -Path $TestDrive -ChildPath 'SQLServer2022-KB5042211-x64.exe'
+        Set-Content -LiteralPath $mockFile -Value 'test'
+        InModuleScope -Parameters @{ mockFile = $mockFile } -ScriptBlock {
+            $mockPackage = [SqlServerUpdatePackageFile] @{
+                DestinationPath = $mockFile
+                Url             = 'https://example.org/release.exe'
+            }
+
+            Set-StrictMode -Version 1.0
+            $mockPackage.Test() | Should-BeTrue
+        }
+    }
+
+    It 'Should reject a drive-relative file path' {
+        InModuleScope -ScriptBlock {
+            $mockPackage = [SqlServerUpdatePackageFile] @{
+                DestinationPath = 'C:update.exe'
+                KB              = 'KB5042211'
+            }
+
+            Set-StrictMode -Version 1.0
+            $null = { $mockPackage.Test() } | Should-Throw -AllowNonTerminatingError
+        }
+    }
     BeforeAll {
         $mockPath = Join-Path -Path $TestDrive -ChildPath 'Existing.exe'
         Set-Content -LiteralPath $mockPath -Value 'test'
-        InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
         Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { return $true }
         Mock -CommandName Get-SqlDscServerUpdatePackage -MockWith { [PSCustomObject] @{ KB = 'KB5042211' } }
+    }
+
+    BeforeEach {
+        InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
     }
 
     It 'Should accept only the selected update' {

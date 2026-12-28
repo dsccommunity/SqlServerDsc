@@ -124,12 +124,12 @@ function Update-SqlDscServerPatchLevel
             $ConfirmPreference = 'None'
         }
 
-        $rebootInitiated = $false
+        $stopForReboot = $false
     }
 
     process
     {
-        if ($rebootInitiated)
+        if ($stopForReboot)
         {
             return
         }
@@ -223,7 +223,7 @@ function Update-SqlDscServerPatchLevel
                 $PSCmdlet.ThrowTerminatingError($_)
             }
 
-            $rebootInitiated = $result.Status -eq 'RebootInitiated'
+            $stopForReboot = $result.RebootRequired -or $result.ExitCode -in @(1641, 3010)
             return $result
         }
     }

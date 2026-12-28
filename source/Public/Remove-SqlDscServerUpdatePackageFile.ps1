@@ -56,7 +56,17 @@ function Remove-SqlDscServerUpdatePackageFile
             $ConfirmPreference = 'None'
         }
 
-        $removeCmdlet = $PSCmdlet
+        $description = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteDescription -f $FilePath
+        $confirmation = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteConfirmation -f $FilePath
+        $caption = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteCaption
+
+        if (-not $PSCmdlet.ShouldProcess($description, $confirmation, $caption))
+        {
+            return
+        }
+
+        # Inspect the actual file after confirmation so that a replacement
+        # during the interactive prompt cannot bypass verification.
         try
         {
             Use-SqlServerUpdateFilePath -Path $FilePath -SourceCredential $SourceCredential -WhatIf:$false -Confirm:$false -Operation {
@@ -76,10 +86,6 @@ function Remove-SqlDscServerUpdatePackageFile
                     return
                 }
 
-                $description = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteDescription -f $nativePath
-                $confirmation = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteConfirmation -f $nativePath
-                $caption = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_DeleteCaption
-
                 $package = $null
                 if ($file -is [System.IO.FileInfo])
                 {
@@ -94,10 +100,7 @@ function Remove-SqlDscServerUpdatePackageFile
                     $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ($removeCmdlet.ShouldProcess($description, $confirmation, $caption))
-                {
-                    Remove-Item -LiteralPath $nativePath -ErrorAction 'Stop'
-                }
+                Remove-Item -LiteralPath $nativePath -ErrorAction 'Stop'
             } -ErrorAction 'Stop'
         }
         catch

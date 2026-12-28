@@ -20,6 +20,19 @@ BeforeAll {
 }
 
 Describe 'SqlServerUpdate\Get()' -Tag 'Get' {
+    Context 'When the current state cannot be read' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscDatabaseEngineBuild -MockWith { throw 'Read failed' }
+        }
+
+        It 'Should propagate the failed read' {
+            InModuleScope -ScriptBlock $mockInitialize
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Get() } | Should-Throw -AllowNonTerminatingError
+            }
+        }
+    }
     It 'Should return the observed build and policy compliance' {
         InModuleScope -ScriptBlock $mockInitialize
         InModuleScope -ScriptBlock {
@@ -35,6 +48,19 @@ Describe 'SqlServerUpdate\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlServerUpdate\Test()' -Tag 'Test' {
+    Context 'When the current state cannot be read' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscDatabaseEngineBuild -MockWith { throw 'Read failed' }
+        }
+
+        It 'Should propagate the failed read' {
+            InModuleScope -ScriptBlock $mockInitialize
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Test() } | Should-Throw -AllowNonTerminatingError
+            }
+        }
+    }
     Context 'When the prerequisite is <MockStatus>' -ForEach @(
         @{ MockStatus = 'Absent' }
         @{ MockStatus = 'Stopped' }
@@ -68,6 +94,26 @@ Describe 'SqlServerUpdate\Test()' -Tag 'Test' {
 }
 
 Describe 'SqlServerUpdate\Set()' -Tag 'Set' {
+    Context 'When Setup completes and a new reboot requirement appears' {
+        BeforeAll {
+            Mock -CommandName Update-SqlDscServerPatchLevel -MockWith {
+                [PSCustomObject] @{
+                    Status         = 'Installed'
+                    RebootRequired = $true
+                    ExitCode       = 0
+                }
+            }
+        }
+
+        It 'Should ask the LCM for a reboot after a successful update' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Set()
+            }
+
+            Should-Invoke -CommandName Set-DscMachineRebootRequired -Exactly -Times 1 -Scope It
+        }
+    }
     BeforeAll {
         Mock -CommandName Set-DscMachineRebootRequired
         Mock -CommandName Test-SqlDscServerUpdate -MockWith { return $false }

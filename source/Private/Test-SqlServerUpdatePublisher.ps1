@@ -17,6 +17,14 @@
 
     .EXAMPLE
         Test-SqlServerUpdatePublisher -FilePath 'C:\Updates\Update.exe' -KB 'KB5022375'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Boolean`
+
+        Returns true if the signature and any supplied Microsoft checksum are valid.
 #>
 function Test-SqlServerUpdatePublisher
 {

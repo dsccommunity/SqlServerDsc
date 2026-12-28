@@ -20,6 +20,14 @@
 
     .EXAMPLE
         Invoke-SqlServerUpdateWebRequest -Uri 'https://aka.ms/sqlserverbuilds'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `Microsoft.PowerShell.Commands.WebResponseObject`
+
+        Returns the response unless the caller specifies an output file.
 #>
 function Invoke-SqlServerUpdateWebRequest
 {

@@ -11,6 +11,14 @@
 
     .EXAMPLE
         Get-SqlServerUpdateFileIdentity -FilePath 'C:\Updates\Update.exe'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        Returns the package identity if the file is a SQL Server update.
 #>
 function Get-SqlServerUpdateFileIdentity
 {

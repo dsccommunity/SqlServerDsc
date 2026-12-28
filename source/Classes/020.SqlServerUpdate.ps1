@@ -231,10 +231,25 @@ class SqlServerUpdate : SqlResourceBase
         return $parameters
     }
 
+    hidden [System.Boolean] IsLocalTarget()
+    {
+        $localName = $null
+        try
+        {
+            $localName = Get-ComputerName -ErrorAction 'Stop'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message ($this.localizedData.ReadFailed -f $this.InstanceName) -ErrorRecord $_
+        }
+
+        return $this.ServerName -eq $localName
+    }
+
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
     {
         $state = @{}
-        if ($this.ServerName -ne (Get-ComputerName -ErrorAction 'Stop') -or $this.Credential -or $this.Protocol -or $this.Port)
+        if (-not $this.IsLocalTarget() -or $this.Credential -or $this.Protocol -or $this.Port)
         {
             New-ArgumentException -ArgumentName 'ServerName' -Message $this.localizedData.LocalOnly
         }
@@ -295,9 +310,16 @@ class SqlServerUpdate : SqlResourceBase
             New-InvalidOperationException -Message ($this.localizedData.PendingRestart -f $this.InstanceName)
         }
 
-        if ($result.ExitCode -eq 3010 -and -not $this.SuppressReboot)
+        if ($result.RebootRequired -and $result.Status -in @('Installed', 'RebootRequired') -and -not $this.SuppressReboot)
         {
-            Set-DscMachineRebootRequired -ErrorAction 'Stop'
+            try
+            {
+                Set-DscMachineRebootRequired -ErrorAction 'Stop'
+            }
+            catch
+            {
+                New-InvalidOperationException -Message ($this.localizedData.RebootFailed -f $this.InstanceName) -ErrorRecord $_
+            }
         }
     }
 
@@ -313,7 +335,7 @@ class SqlServerUpdate : SqlResourceBase
 
     hidden [SqlResourceBase[]] GetExportTargets()
     {
-        if ($this.ServerName -ne (Get-ComputerName -ErrorAction 'Stop'))
+        if (-not $this.IsLocalTarget())
         {
             New-ArgumentException -ArgumentName 'ServerName' -Message $this.localizedData.LocalOnly
         }
@@ -341,7 +363,16 @@ class SqlServerUpdate : SqlResourceBase
 
     hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
     {
-        $build = Get-SqlDscDatabaseEngineBuild -ServerObject $server -ErrorAction 'Stop'
+        $build = $null
+        try
+        {
+            $build = Get-SqlDscDatabaseEngineBuild -ServerObject $server -ErrorAction 'Stop'
+        }
+        catch
+        {
+            New-InvalidOperationException -Message $this.localizedData.Unsupported
+        }
+
         if ($build.Status -ne 'Running' -or $false -ne $build.IsClustered -or
             $build.ServicingBranch -notin @('Rtm', 'Gdr', 'CumulativeUpdate') -or -not $build.Version)
         {

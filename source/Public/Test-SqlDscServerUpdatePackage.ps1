@@ -169,15 +169,10 @@ function Test-SqlDscServerUpdatePackage
                 $expectedChecksum = $null
                 if ($requirements.Online)
                 {
-                    try
+                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Optional -ErrorAction 'Stop'
+                    if ($catalogFile)
                     {
-                        $download = Get-SqlServerUpdateCatalogFile -KB $package.KB -ErrorAction 'Stop'
-                        $expectedChecksum = $download.Sha256
-                    }
-                    catch
-                    {
-                        # An unavailable catalog cannot supply the optional checksum.
-                        $expectedChecksum = $null
+                        $expectedChecksum = $catalogFile.Sha256
                     }
                 }
 

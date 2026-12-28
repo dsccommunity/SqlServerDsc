@@ -9,8 +9,20 @@
     .PARAMETER Url
         Specifies the URL of an update executable.
 
+    .PARAMETER DestinationPath
+        Use the original release name at the destination for a mirror URL
+        that omits the KB number.
+
     .EXAMPLE
         Get-SqlServerUpdateKbFromUrl -Url 'https://downloads.example.com/SQLServer2022-KB5022375-x64.exe'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.String`
+
+        Returns the KB number if the file name identifies a release.
 #>
 function Get-SqlServerUpdateKbFromUrl
 {
@@ -20,13 +32,30 @@ function Get-SqlServerUpdateKbFromUrl
     (
         [Parameter(Mandatory = $true)]
         [System.Uri]
-        $Url
+        $Url,
+
+        [Parameter()]
+        [System.String]
+        $DestinationPath
     )
 
-    if ($Url.IsAbsoluteUri -and $Url.Scheme -eq 'https' -and -not $Url.UserInfo -and -not $Url.Fragment -and
-        [System.Uri]::UnescapeDataString($Url.Segments[-1]) -match
-        '^SQLServer20\d{2}[-_]KB(?<KB>\d{6,8})[-_]x64(?:_[a-f0-9]{40})?\.exe$')
+    if (-not $Url.IsAbsoluteUri -or $Url.Scheme -ne 'https' -or $Url.UserInfo -or $Url.Fragment)
     {
-        return 'KB' + $Matches.KB
+        return
+    }
+
+    $pattern = '^SQLServer20\d{2}[-_]KB(?<KB>\d{6,8})[-_]x64(?:_[a-f0-9]{40})?\.exe$'
+    try
+    {
+        $filename = [System.Uri]::UnescapeDataString($Url.Segments[-1])
+        if ($filename -match $pattern -or
+            ($DestinationPath -and [System.IO.Path]::GetFileName($DestinationPath) -match $pattern))
+        {
+            return 'KB' + $Matches.KB
+        }
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
     }
 }

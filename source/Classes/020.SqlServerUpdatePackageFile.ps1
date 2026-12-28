@@ -49,8 +49,8 @@
         either **KB** or **Url**.
 
     .PARAMETER Url
-        Specify an HTTPS URL that ends with the original SQL Server file name including the
-        KB number. For `Present`, specify either **Url** or **KB**.
+        Specify an HTTPS URL. Keep the original SQL Server file name with its
+        KB number in the URL or in **DestinationPath**. For `Present`, specify either **Url** or **KB**.
 
     .PARAMETER SourceCredential
         Supply a credential to access the network share. Omit it to use the execution
@@ -108,6 +108,8 @@ class SqlServerUpdatePackageFile : ResourceBase
     [SqlReason[]]
     $Reasons
 
+    hidden [System.String] $requestedKb
+
     SqlServerUpdatePackageFile () : base ($PSScriptRoot)
     {
         $this.ExcludeDscProperties += @('DestinationPath', 'KB', 'Url', 'SourceCredential', 'Path')
@@ -138,15 +140,43 @@ class SqlServerUpdatePackageFile : ResourceBase
 
     hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
     {
-        if ($this.Path -or -not [System.IO.Path]::IsPathRooted($this.DestinationPath) -or
+        # Windows PowerShell lacks Path.IsPathFullyQualified. Reject a
+        # drive-relative path even though IsPathRooted accepts it.
+        $absolute = $this.DestinationPath -match '^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])'
+        if ([System.IO.Path]::DirectorySeparatorChar -eq '/')
+        {
+            $absolute = $this.DestinationPath -match '^/'
+        }
+
+        if ($this.Path -or -not $absolute -or
             [System.IO.Path]::GetExtension($this.DestinationPath) -ne '.exe')
         {
             New-ArgumentException -ArgumentName 'DestinationPath' -Message $this.localizedData.InvalidDestination
         }
 
-        if ($this.Ensure -eq [Ensure]::Present -and $this.KB -and $this.Url)
+        $this.requestedKb = $null
+        if ($this.Ensure -eq [Ensure]::Present)
         {
-            New-ArgumentException -ArgumentName 'KB' -Message $this.localizedData.InvalidSource
+            if ($this.Url)
+            {
+                try
+                {
+                    $this.requestedKb = Get-SqlServerUpdateKbFromUrl -Url $this.Url -DestinationPath $this.DestinationPath -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
+                }
+
+                if ($this.KB -or -not $this.requestedKb)
+                {
+                    New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
+                }
+            }
+            elseif ($this.KB)
+            {
+                $this.requestedKb = 'KB' + ($this.KB -replace '^KB', '')
+            }
         }
     }
 
@@ -198,17 +228,7 @@ class SqlServerUpdatePackageFile : ResourceBase
                 {
                     $metadata = Get-SqlDscServerUpdatePackage @inspect
                     $state.KB = $metadata.KB
-                    $expected = $null
-                    if ($this.KB)
-                    {
-                        $expected = 'KB' + ($this.KB -replace '^KB', '')
-                    }
-                    elseif ($this.Url)
-                    {
-                        $expected = Get-SqlServerUpdateKbFromUrl -Url $this.Url -ErrorAction 'Stop'
-                    }
-
-                    $state.Valid = $expected -eq $metadata.KB
+                    $state.Valid = $this.requestedKb -eq $metadata.KB
                 }
             }
         }
@@ -234,7 +254,7 @@ class SqlServerUpdatePackageFile : ResourceBase
             {
                 $parameters.KB = $this.KB
             }
-            elseif ($this.Url -and (Get-SqlServerUpdateKbFromUrl -Url $this.Url -ErrorAction 'Stop'))
+            elseif ($this.Url)
             {
                 $parameters.Url = $this.Url
             }

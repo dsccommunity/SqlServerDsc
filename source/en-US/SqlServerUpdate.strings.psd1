@@ -6,4 +6,5 @@ ConvertFrom-StringData @'
     ChangeFailed = Could not update instance '{0}'. (SSU0005)
     PendingRestart = Windows already requires a reboot. Restart Windows and retry the update on '{0}'. (SSU0006)
     Unsupported = Cannot export a supported servicing policy for this instance. (SSU0007)
+    RebootFailed = Cannot request a Windows reboot after servicing '{0}'. (SSU0008)
 '@

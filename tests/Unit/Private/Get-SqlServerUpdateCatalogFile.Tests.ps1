@@ -60,6 +60,13 @@ downloadInformation[0].files[2].url = 'https://not.a.download.windowsupdate.com.
     }
 
     Context 'When multiple different executables match the KB' {
+        It 'Should reject ambiguity even for an optional checksum' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Get-SqlServerUpdateCatalogFile -KB 'KB5022375' -Optional } |
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSSUCF0001,Get-SqlServerUpdateCatalogFile'
+            }
+        }
         BeforeAll {
             Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
                 [PSCustomObject] @{
@@ -81,6 +88,12 @@ downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.
     }
 
     Context 'When the catalog has no matching releases' {
+        It 'Should leave an optional checksum unavailable' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                Get-SqlServerUpdateCatalogFile -KB 'KB9999999' -Optional | Should-BeNull
+            }
+        }
         BeforeAll {
             Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB9999999' } -MockWith {
                 [PSCustomObject] @{

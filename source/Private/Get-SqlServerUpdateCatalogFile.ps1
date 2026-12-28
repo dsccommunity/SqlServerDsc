@@ -10,8 +10,20 @@
     .PARAMETER KB
         Specifies the exact KB identifier.
 
+    .PARAMETER Optional
+        Permit a missing catalog entry or unavailable connection for checksum
+        lookup. Ambiguous results are still errors.
+
     .EXAMPLE
         Get-SqlServerUpdateCatalogFile -KB 'KB5022375'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        Returns the exact release URL and the Microsoft checksum if available.
 #>
 function Get-SqlServerUpdateCatalogFile
 {
@@ -22,7 +34,11 @@ function Get-SqlServerUpdateCatalogFile
         [Parameter(Mandatory = $true)]
         [ValidatePattern('^KB\d{6,8}$')]
         [System.String]
-        $KB
+        $KB,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $Optional
     )
 
     $catalog = 'https://www.catalog.update.microsoft.com'
@@ -76,7 +92,18 @@ function Get-SqlServerUpdateCatalogFile
     }
     catch
     {
+        if ($Optional -and $_.FullyQualifiedErrorId -like 'ISSUWR0001,*')
+        {
+            # Offline signature checks do not require a catalog response.
+            return
+        }
+
         $PSCmdlet.ThrowTerminatingError($_)
+    }
+
+    if ($Optional -and $files.Count -eq 0)
+    {
+        return
     }
 
     if ($files.Count -ne 1)

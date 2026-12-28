@@ -164,6 +164,16 @@ function Resolve-SqlServerUpdate
             }
         }
     }
+    catch [System.Management.Automation.ItemNotFoundException]
+    {
+        if ($pin -and [System.IO.Path]::GetFileName($_.TargetObject) -eq $pin)
+        {
+            $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_MissingPackage -f $filePath
+            return $plan
+        }
+
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
     catch
     {
         $PSCmdlet.ThrowTerminatingError($_)

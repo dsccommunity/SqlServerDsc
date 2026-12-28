@@ -442,9 +442,17 @@ function Install-SqlDscServerUpdatePackage
     }
     finally
     {
+        $cleanupErrors = @()
         if ($stagedFile)
         {
-            $stagedFile.Dispose()
+            try
+            {
+                $stagedFile.Dispose()
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
         }
 
         if ($stageDirectory)
@@ -460,22 +468,26 @@ function Install-SqlDscServerUpdatePackage
             }
             catch
             {
-                if ($null -eq $operationError)
-                {
-                    $operationError = $_
-                }
-                else
-                {
-                    $message = $script:localizedData.Install_SqlDscServerUpdatePackage_StageCleanupFailed -f $operationError.Exception.Message, $_.Exception.Message
-                    $recommendedAction = if ($operationError.ErrorDetails)
-                    {
-                        $operationError.ErrorDetails.RecommendedAction
-                    }
-
-                    $operationError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
-                    $operationError.ErrorDetails.RecommendedAction = $recommendedAction
-                }
+                $cleanupErrors += $_
             }
+        }
+
+        foreach ($cleanupError in $cleanupErrors)
+        {
+            if ($null -eq $operationError)
+            {
+                $operationError = $cleanupError
+                continue
+            }
+
+            $message = $script:localizedData.Install_SqlDscServerUpdatePackage_StageCleanupFailed -f $operationError, $cleanupError
+            $recommendedAction = if ($operationError.ErrorDetails)
+            {
+                $operationError.ErrorDetails.RecommendedAction
+            }
+
+            $operationError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+            $operationError.ErrorDetails.RecommendedAction = $recommendedAction
         }
     }
 

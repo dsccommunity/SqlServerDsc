@@ -7,6 +7,9 @@
 #>
 
 ConvertFrom-StringData @'
+    Read_SqlServerUpdateBuildReference_CleanupFailed = The read failed. {0} Releasing the read resource also failed. {1} (RSSUBR0002)
+    Save_SqlDscServerUpdatePackage_StagingLeft = The package was saved. Remove the temporary directory '{0}'. {1} (SSDSSUP0005)
+    Resolve_SqlServerUpdate_MissingPackage = The selected package '{0}' is missing. Supply it before you apply the update. (RSSU0007)
     Get_SqlDscDatabaseEngineBuild_DisconnectFailed = Could not read the Database Engine build. {0} Could not close the SQL Server connection. {1} (GSDDEB0001)
     Install_SqlDscServerUpdatePackage_LicenseRequired = Specify AcceptLicensingTerms before installing SQL Server updates. (ISDSUP0001)
     Install_SqlDscServerUpdatePackage_InstanceUnavailable = Cannot update SQL Server instance '{0}'. Its state is '{1}'. Install the instance and make sure its service is running. (ISDSUP0002)

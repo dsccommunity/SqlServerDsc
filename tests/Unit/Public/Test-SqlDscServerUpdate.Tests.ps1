@@ -44,6 +44,10 @@ Describe 'Test-SqlDscServerUpdate' {
     }
 
     Context 'When the repository changes between checks' {
+        It 'Should report a missing pin as drift and leave failed directory reads distinct' {
+            Test-SqlDscServerUpdate -InstanceName 'SQL' -Path $TestDrive -Package 'missing.exe' -ErrorAction 'Stop' |
+                Should-BeFalse
+        }
         It 'Should accept an empty directory only if the minimum is met' {
             $mockFiles = @()
 

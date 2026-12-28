@@ -134,13 +134,16 @@ Describe 'Update-SqlDscServerPatchLevel' {
             }
         }
 
-        Context 'When Setup initiates a reboot' {
+        Context 'When Setup reports <MockStatus>' -ForEach @(
+            @{ MockStatus = 'RebootInitiated'; MockCode = 1641 }
+            @{ MockStatus = 'RebootRequired'; MockCode = 3010 }
+        ) {
             BeforeAll {
                 Mock -CommandName Install-SqlDscServerUpdatePackage -MockWith {
                     [PSCustomObject] @{
-                        Status         = 'RebootInitiated'
+                        Status         = $MockStatus
                         RebootRequired = $true
-                        ExitCode       = 1641
+                        ExitCode       = $MockCode
                     }
                 }
             }
@@ -148,7 +151,7 @@ Describe 'Update-SqlDscServerPatchLevel' {
             It 'Should leave later instances alone' {
                 $mockResult = 'SQL', 'SECOND' | Update-SqlDscServerPatchLevel -Path $TestDrive -AcceptLicensingTerms -Force
 
-                $mockResult.ExitCode | Should-Be 1641
+                $mockResult.ExitCode | Should-Be $MockCode
                 Should-Invoke -CommandName Install-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It
             }
         }

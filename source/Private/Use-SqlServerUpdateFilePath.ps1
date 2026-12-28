@@ -15,8 +15,19 @@
     .PARAMETER Operation
         Specifies the script block that receives the resolved native path.
 
+    .PARAMETER Force
+        Suppress the share connection prompt unless the caller requests confirmation.
+
     .EXAMPLE
         Use-SqlServerUpdateFilePath -Path '\\FileServer\SQL\Update.exe' -Operation { param ($path) Get-Item -LiteralPath $path }
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.Object`
+
+        Returns the output of the supplied file operation.
 #>
 function Use-SqlServerUpdateFilePath
 {
@@ -43,6 +54,7 @@ function Use-SqlServerUpdateFilePath
 
     $providerInfo = $null
     $driveInfo = $null
+    $driveParameters = $null
     $driveCreated = $false
     $operationError = $null
 
@@ -56,42 +68,51 @@ function Use-SqlServerUpdateFilePath
         $nativePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
             $Path, [ref] $providerInfo, [ref] $driveInfo
         )
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
 
-        if ($providerInfo.Name -ne 'FileSystem')
+    if ($providerInfo.Name -ne 'FileSystem')
+    {
+        $exception = New-Exception -Message ($script:localizedData.Use_SqlServerUpdateFilePath_InvalidProvider -f $Path)
+        $operationError = New-ErrorRecord -Exception $exception -ErrorId 'USSUFP0001' -ErrorCategory 'InvalidArgument' -TargetObject $Path
+        $PSCmdlet.ThrowTerminatingError($operationError)
+    }
+
+    if ($SourceCredential -and $nativePath -match '^(\\\\[^\\]+\\[^\\]+)(?:\\|$)')
+    {
+        $shareRoot = $Matches[1]
+        $description = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectDescription -f $shareRoot
+        $confirmation = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectConfirmation -f $shareRoot
+        $caption = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectCaption
+
+        if (-not $PSCmdlet.ShouldProcess($description, $confirmation, $caption))
         {
-            $exception = New-Exception -Message ($script:localizedData.Use_SqlServerUpdateFilePath_InvalidProvider -f $Path)
-            $operationError = New-ErrorRecord -Exception $exception -ErrorId 'USSUFP0001' -ErrorCategory 'InvalidArgument' -TargetObject $Path
+            return
         }
-        elseif ($SourceCredential -and $nativePath -match '^(\\\\[^\\]+\\[^\\]+)(?:\\|$)')
+
+        $driveName = [System.Guid]::NewGuid().ToString('N')
+
+        $driveParameters = @{
+            Name = $driveName
+            PSProvider = 'FileSystem'
+            Root = $shareRoot
+            Credential = $SourceCredential
+            ErrorAction = 'Stop'
+        }
+    }
+
+    try
+    {
+        if ($driveParameters)
         {
-            $shareRoot = $Matches[1]
-            $description = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectDescription -f $shareRoot
-            $confirmation = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectConfirmation -f $shareRoot
-            $caption = $script:localizedData.Use_SqlServerUpdateFilePath_ConnectCaption
-
-            if (-not $PSCmdlet.ShouldProcess($description, $confirmation, $caption))
-            {
-                return
-            }
-
-            $driveName = [System.Guid]::NewGuid().ToString('N')
-
-            $driveParameters = @{
-                Name = $driveName
-                PSProvider = 'FileSystem'
-                Root = $shareRoot
-                Credential = $SourceCredential
-                ErrorAction = 'Stop'
-            }
-
             $null = New-PSDrive @driveParameters
             $driveCreated = $true
         }
 
-        if ($null -eq $operationError)
-        {
-            & $Operation $nativePath
-        }
+        $operationResult = & $Operation $nativePath
     }
     catch
     {
@@ -129,4 +150,6 @@ function Use-SqlServerUpdateFilePath
     {
         $PSCmdlet.ThrowTerminatingError($operationError)
     }
+
+    return $operationResult
 }

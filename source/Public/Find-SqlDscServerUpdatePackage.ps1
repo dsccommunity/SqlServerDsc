@@ -99,6 +99,64 @@ function Find-SqlDscServerUpdatePackage
         $KB = 'KB' + ($KB -replace '^KB', '')
     }
 
+    $readWorkbook = {
+        param
+        (
+            [Parameter()]
+            [System.IO.Stream]
+            $InputStream,
+
+            [Parameter()]
+            [System.String]
+            $Origin
+        )
+
+        $readError = $null
+        try
+        {
+            $releases = Read-SqlServerUpdateBuildReference -Stream $InputStream -Source $Origin -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $readError = $_
+        }
+        finally
+        {
+            if ($null -ne $InputStream)
+            {
+                try
+                {
+                    $InputStream.Dispose()
+                }
+                catch
+                {
+                    if ($null -eq $readError)
+                    {
+                        $readError = $_
+                    }
+                    else
+                    {
+                        $message = $script:localizedData.Read_SqlServerUpdateBuildReference_CleanupFailed -f $readError, $_
+                        $recommendedAction = if ($null -ne $readError.ErrorDetails)
+                        {
+                            $readError.ErrorDetails.RecommendedAction
+                        }
+
+                        $readError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+                        $readError.ErrorDetails.RecommendedAction = $recommendedAction
+                    }
+                }
+            }
+        }
+
+        if ($null -ne $readError)
+        {
+            $PSCmdlet.ThrowTerminatingError($readError)
+        }
+
+        return $releases
+    }
+
     try
     {
         $packages = switch ($PSCmdlet.ParameterSetName)
@@ -112,15 +170,7 @@ function Find-SqlDscServerUpdatePackage
 
                 Write-Verbose -Message ($script:localizedData.Find_SqlDscServerUpdatePackage_ReadingWorkbook -f 'https://aka.ms/sqlserverbuilds')
                 $response = Invoke-SqlServerUpdateWebRequest -Uri 'https://aka.ms/sqlserverbuilds' -ErrorAction 'Stop'
-                $responseStream = $response.RawContentStream
-                try
-                {
-                    Read-SqlServerUpdateBuildReference -Stream $responseStream -Source 'Online' -ErrorAction 'Stop'
-                }
-                finally
-                {
-                    $responseStream.Dispose()
-                }
+                & $readWorkbook -InputStream $response.RawContentStream -Origin 'Online'
             }
 
             'Workbook'
@@ -135,14 +185,7 @@ function Find-SqlDscServerUpdatePackage
                     )
 
                     $stream = [System.IO.File]::OpenRead($nativePath)
-                    try
-                    {
-                        Read-SqlServerUpdateBuildReference -Stream $stream -Source 'Workbook' -ErrorAction 'Stop'
-                    }
-                    finally
-                    {
-                        $stream.Dispose()
-                    }
+                    & $readWorkbook -InputStream $stream -Origin 'Workbook'
                 } -ErrorAction 'Stop'
             }
 

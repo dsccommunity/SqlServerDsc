@@ -12,6 +12,14 @@
 
     .EXAMPLE
         Read-SqlServerUpdateVersionResource -FilePath 'C:\Updates\Update.exe'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        `System.String`
+
+        Returns the embedded version strings without running the executable.
 #>
 function Read-SqlServerUpdateVersionResource
 {
@@ -26,10 +34,12 @@ function Read-SqlServerUpdateVersionResource
 
     $stream = $null
     $reader = $null
+    $operationError = $null
+    $versionResources = [System.Collections.Generic.List[System.String]]::new()
     try
     {
         $stream = [System.IO.File]::Open($FilePath, 'Open', 'Read', 'Read')
-        $reader = [System.IO.BinaryReader]::new($stream)
+        $reader = [System.IO.BinaryReader]::new($stream, [System.Text.Encoding]::UTF8, $true)
 
         if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D)
         {
@@ -177,24 +187,54 @@ function Read-SqlServerUpdateVersionResource
 
                 if ($dataOffset -ge 0 -and $dataLength -ge 6 -and $dataOffset + $dataLength -le $resourceBytes.Length)
                 {
-                    [System.Text.Encoding]::Unicode.GetString($resourceBytes, $dataOffset, $dataLength)
+                    $versionResources.Add([System.Text.Encoding]::Unicode.GetString($resourceBytes, $dataOffset, $dataLength))
                 }
             }
         }
     }
     catch
     {
-        $PSCmdlet.ThrowTerminatingError($_)
+        $operationError = $_
     }
     finally
     {
-        if ($null -ne $reader)
+        foreach ($readResource in @($reader, $stream))
         {
-            $reader.Dispose()
+            if ($null -eq $readResource)
+            {
+                continue
+            }
+
+            try
+            {
+                $readResource.Dispose()
+            }
+            catch
+            {
+                if ($null -eq $operationError)
+                {
+                    $operationError = $_
+                }
+                else
+                {
+                    $message = $script:localizedData.Read_SqlServerUpdateBuildReference_CleanupFailed -f $operationError, $_
+                    $recommendedAction = if ($null -ne $operationError.ErrorDetails)
+                    {
+                        $operationError.ErrorDetails.RecommendedAction
+                    }
+
+                    $operationError.ErrorDetails = [System.Management.Automation.ErrorDetails]::new($message)
+                    $operationError.ErrorDetails.RecommendedAction = $recommendedAction
+                }
+            }
         }
-        elseif ($null -ne $stream)
+        # Report cleanup failure even if parsing returned early for an
+        # executable without supported version resources.
+        if ($null -ne $operationError)
         {
-            $stream.Dispose()
+            $PSCmdlet.ThrowTerminatingError($operationError)
         }
     }
+
+    $versionResources | ForEach-Object -Process { $_ }
 }

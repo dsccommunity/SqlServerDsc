@@ -89,7 +89,14 @@ function Save-SqlDscServerUpdatePackage
     }
     else
     {
-        Get-SqlServerUpdateKbFromUrl -Url $Url
+        try
+        {
+            Get-SqlServerUpdateKbFromUrl -Url $Url -DestinationPath $DestinationPath -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
     }
     $source = if ($null -ne $Url)
     {
@@ -163,15 +170,10 @@ function Save-SqlDscServerUpdatePackage
 
                 if (-not $KB)
                 {
-                    try
+                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Optional -ErrorAction 'Stop'
+                    if ($catalogFile)
                     {
-                        # An explicit URL can be used without access to the catalog.
-                        $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -ErrorAction 'Stop'
                         $expectedChecksum = $catalogFile.Sha256
-                    }
-                    catch
-                    {
-                        $expectedChecksum = $null
                     }
                 }
 
@@ -186,6 +188,8 @@ function Save-SqlDscServerUpdatePackage
                 }
                 else
                 {
+                    $savedFile = [System.IO.FileInfo]::new($nativePath)
+
                     # Stage beside the destination so both paths are on one
                     # volume and the verified file can replace it atomically.
                     if (Test-Path -LiteralPath $nativePath -PathType 'Leaf' -ErrorAction 'Stop')
@@ -196,8 +200,6 @@ function Save-SqlDscServerUpdatePackage
                     {
                         [System.IO.File]::Move($stagedFile, $nativePath)
                     }
-
-                    $savedFile = Get-Item -LiteralPath $nativePath -ErrorAction 'Stop'
                 }
             }
             catch
@@ -216,7 +218,9 @@ function Save-SqlDscServerUpdatePackage
                     {
                         if ($null -eq $operationError)
                         {
-                            $operationError = $_
+                            # Atomic publication succeeded. Report the leftover
+                            # directory independently of the verified file.
+                            Write-Warning -Message ($script:localizedData.Save_SqlDscServerUpdatePackage_StagingLeft -f $stagingDirectory, $_)
                         }
                         else
                         {
