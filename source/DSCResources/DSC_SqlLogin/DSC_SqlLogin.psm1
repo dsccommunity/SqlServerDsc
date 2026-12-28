@@ -111,6 +111,9 @@ function Get-TargetResource
     .PARAMETER PasswordValidationMethod
         Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
 
+    .PARAMETER SuppressPasswordResetWarning
+        Silence only the Login warning for unknown CONNECT SQL access. This does not change Set.
+
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins. Does not update pre-existing SQL Logins.
 
@@ -180,6 +183,10 @@ function Set-TargetResource
 
         [Parameter()]
         [System.Boolean]
+        $SuppressPasswordResetWarning = $false,
+
+        [Parameter()]
+        [System.Boolean]
         $LoginMustChangePassword,
 
         [Parameter()]
@@ -245,9 +252,9 @@ function Set-TargetResource
                     # Update SQL login data if either `PasswordPolicyEnforced or `PasswordExpirationEnabled` is specified and not in desired state.
                     # Avoids executing `Update-SQLServerLogin` twice if both are not in desired state.
                     # Validate before changing any property of the existing login.
-                    $changePassword = $false
+                    $changePassword = [System.Boolean] $LoginCredential
 
-                    if ($LoginCredential)
+                    if ($compareOnServer)
                     {
                         # Reset an expired or must-change password before disabling an enabled login.
                         $validationParameters = @{
@@ -487,6 +494,9 @@ function Set-TargetResource
     .PARAMETER PasswordValidationMethod
         Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
 
+    .PARAMETER SuppressPasswordResetWarning
+        Silence only the Login warning for unknown CONNECT SQL access. This does not change Set.
+
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins.
 
@@ -556,6 +566,10 @@ function Test-TargetResource
         [ValidateSet('Login', 'PasswordHash')]
         [System.String]
         $PasswordValidationMethod = 'Login',
+
+        [Parameter()]
+        [System.Boolean]
+        $SuppressPasswordResetWarning = $false,
 
         [Parameter()]
         [System.Boolean]
@@ -706,6 +720,7 @@ function Test-TargetResource
                     Credential   = $LoginCredential
                     Method       = $PasswordValidationMethod
                     Disabled     = $Disabled
+                    SuppressPasswordResetWarning = $SuppressPasswordResetWarning
                 }
 
                 try
@@ -842,6 +857,8 @@ FROM sys.sql_logins WHERE name = @login;
         Login or PasswordHash.
     .PARAMETER Disabled
         Desired disabled state.
+    .PARAMETER SuppressPasswordResetWarning
+        Silence the warning if the administrative account cannot confirm CONNECT SQL access.
     .PARAMETER ServerObject
         Administrative SMO connection from Set.
     .EXAMPLE
@@ -879,6 +896,10 @@ function Test-SqlLoginCredential
         [Parameter()]
         [System.Boolean]
         $Disabled,
+
+        [Parameter()]
+        [System.Boolean]
+        $SuppressPasswordResetWarning = $false,
 
         [Parameter()]
         [System.Object]
@@ -1010,16 +1031,6 @@ function Test-SqlLoginCredential
                     New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                 }
 
-                <#
-                    A correct password also fails with 18456 if CONNECT SQL is
-                    denied or revoked. A disabled login is different. SQL Server
-                    returns 18470 for the correct password.
-                #>
-                if (-not $login.IsDisabled -and ($login.DenyWindowsLogin -or -not $login.HasAccess))
-                {
-                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
-                }
-
                 if ($login.DefaultDatabase)
                 {
                     $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
@@ -1027,6 +1038,58 @@ function Test-SqlLoginCredential
                     if ($defaultDatabase -and $defaultDatabase.Status -ne 'Normal')
                     {
                         New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                    }
+                }
+
+                # Disabled logins return 18470 for a correct password, even with a deny.
+                if (-not $login.IsDisabled)
+                {
+                    # HasAccess does not account for inherited grants or denies.
+                    $loginLiteral = $login.Name.Replace("'", "''")
+                    $permissionQuery = @"
+DECLARE @access int = -1, @impersonating bit = 0;
+BEGIN TRY
+    EXECUTE AS LOGIN = N'$loginLiteral';
+    SET @impersonating = 1;
+    SET @access = HAS_PERMS_BY_NAME(NULL, NULL, 'CONNECT SQL');
+    REVERT;
+END TRY
+BEGIN CATCH
+    IF @impersonating = 1 REVERT;
+    SET @access = -1;
+END CATCH;
+SELECT @access;
+"@
+                    $access = $null
+
+                    try
+                    {
+                        $access = $ServerObject.ConnectionContext.ExecuteScalar($permissionQuery)
+
+                        if ($access -notin @(0, 1) -and $login.DenyWindowsLogin)
+                        {
+                            $roles = @($login.ListMembers())
+
+                            if ($roles -notcontains 'sysadmin')
+                            {
+                                $access = 0
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        # Login does not require permission to impersonate the target.
+                        $access = $null
+                    }
+
+                    if ($access -eq 0)
+                    {
+                        New-InvalidOperationException -Message $script:localizedData.ConnectSql_Denied
+                    }
+
+                    if ($access -ne 1 -and -not $SuppressPasswordResetWarning)
+                    {
+                        Write-Warning -Message $script:localizedData.ConnectSql_Unknown
                     }
                 }
 

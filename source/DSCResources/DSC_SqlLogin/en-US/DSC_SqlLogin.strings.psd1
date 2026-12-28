@@ -27,6 +27,8 @@ ConvertFrom-StringData @'
     PasswordValidButLoginDisabled = The password for the login '{0}' is valid, but the login is disabled.
     PasswordValidationFailed = The password was not correct, password validation failed for the login '{0}'.
     PasswordHash_Unavailable = Cannot compare the password. Check connection encryption and access to the login password metadata and LOGINPROPERTY.
+    ConnectSql_Denied = Cannot validate the password because the login lacks CONNECT SQL. Restore access or use PasswordHash.
+    ConnectSql_Unknown = Cannot confirm CONNECT SQL access. Set may reset a correct password. Use PasswordHash for reliable password comparison.
     PasswordValidationError = Password validation failed with an error.
     AlterLoginFailed = Altering the login '{0}' failed.
     CreateLoginFailedOnPassword = Creation of the login '{0}' failed due to a problem with the password.

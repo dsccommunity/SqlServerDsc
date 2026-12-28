@@ -28,36 +28,35 @@ for a SQL Server instance.
 
 ## Check the password of an existing SQL login
 
-Set **LoginCredential** to supply the desired password. **Test** checks
-the password if the other properties match. **Set** checks the password
-before it changes the login. If the password matches and does not require
-a reset, a change to a policy flag does not reset the password.
+Supply **LoginCredential** for a SQL login. **Test** checks the password
+only if the other properties match.
 
 ### Use the default database
 
-**PasswordValidationMethod** defaults to `Login`. The resource connects
-as the login. If SQL Server reports database error 4060, 4064 or 976,
-the resource tries `master` once. Error 18456 can occur with these errors.
-If the response also contains other errors, the resource stops.
-The login needs access to `master`. If the retry fails with error 18456,
-the resource stops.
+**PasswordValidationMethod** defaults to `Login`. **Test** connects as the
+login to its default database. Failed attempts can count toward lockout.
+For errors 976, 4060 or 4064, alone or with 18456, **Test** tries
+`master` once. Give the login access to `master` for this check. If the
+retry fails for an unknown reason, **Test** stops.
 
-An initial error 18456 alone can have several causes. The resource checks
-the authentication mode, login status and available default database
-status. It stops for a locked login, an enabled login with denied or
-revoked `CONNECT SQL` permission, Windows-only mode or a known abnormal
-database state. If no cause is apparent, the resource treats 18456 as a
-password mismatch for compatibility. This can cause an unnecessary reset.
-Failed connections can count toward lockout. Use `PasswordHash` if you
-need to avoid these attempts.
+For error 18456, **Test** checks the authentication mode, login status
+and default database. For an enabled login, it checks effective
+`CONNECT SQL` access if the configuration account can impersonate the
+login. This check includes server roles. Without impersonation, a direct
+deny can still confirm missing access for a login outside `sysadmin`.
+You do not need to grant impersonation. If **Test** confirms missing
+access, it stops even if the password is wrong. Restore access or use
+`PasswordHash`.
 
-If `CONNECT SQL` is denied or revoked for an enabled login, SQL Server
-returns 18456 for both a correct and a wrong password. `Login` cannot tell
-them apart, so a wrong password stays unchanged. Use `PasswordHash` to
-check and correct it.
+If **Test** cannot determine access and finds no other cause, it returns
+`false` and warns that **Set** can reset a correct password. To silence
+only this warning, set **SuppressPasswordResetWarning** to `true`. With
+`Login`, **Set** always sets the supplied password on an existing SQL
+login, even for a policy change. **Set** does not sign in as that login.
 
-For a disabled login, SQL Server returns error 18470 if the password is
-correct. The resource treats 18456 as a mismatch and resets the password.
+Use `PasswordHash` for reliable comparison. With this method, **Set**
+checks the password before it changes the login. It preserves a matching
+password unless it has expired or must change.
 
 ### Compare on the server
 
@@ -89,8 +88,8 @@ The methods differ for a login that is already disabled.
 - With `PasswordHash`, the resource reads the expiration and change flags.
   It stops if **Disabled** is `true`. Otherwise, it resets the password.
 
-If the password matches and neither flag is set, both methods leave the
-password of a disabled login unchanged.
+If neither flag is set, `PasswordHash` preserves a matching password
+for a disabled login. With `Login`, **Set** still sets the supplied password.
 
 ## Recover from a partial update
 

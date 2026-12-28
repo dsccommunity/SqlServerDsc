@@ -185,11 +185,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - _SqlLogin_
-  - **Test** and **Set** now check the password before a reset. Changes to
-    other properties preserve a matching password. The default login check
-    checks all SQL errors before it treats 18456 as a mismatch. It tries
-    `master` only for specific database errors. An indeterminate fallback
-    stops the change.
+  - With `Login`, **Test** retries specific database failures on `master`.
+    It stops for confirmed missing `CONNECT SQL` access and warns if it
+    cannot confirm access after error 18456. Set **SuppressPasswordResetWarning**
+    to `true` to silence this warning. **Set** keeps its reset behavior.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - The _Database Mail_ LCM integration tests now compare the result of
   `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_

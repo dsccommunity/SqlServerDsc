@@ -11,6 +11,7 @@ class DSC_SqlLogin : OMI_BaseResource
     [Write, EmbeddedInstance("MSFT_Credential"), Description("Specifies the password as a `[PSCredential]` object. Only applies to _SQL Logins_.")] String LoginCredential;
     [Write, Description("Use Login (default) to connect as the SQL login. Use PasswordHash to compare the password on the server with the configuration account."),
         ValueMap{"Login", "PasswordHash"}, Values{"Login", "PasswordHash"}] String PasswordValidationMethod;
+    [Write, Description("Set this property to true to silence the warning if Login cannot confirm CONNECT SQL access. The default is false. Set still resets the password each time it updates an existing SQL login with LoginCredential.")] Boolean SuppressPasswordResetWarning;
     [Write, Description("Specifies if the login is required to have its password change on the next login. Only applies to _SQL Logins_. This cannot be updated on a pre-existing _SQL Login_ and any attempt to do this will throw an exception.")] Boolean LoginMustChangePassword;
     [Write, Description("Specifies if the login password is required to expire in accordance to the operating system security policy. Only applies to _SQL Logins_.")] Boolean LoginPasswordExpirationEnabled;
     [Write, Description("Specifies if the login password is required to conform to the password policy specified in the system security policy. Only applies to _SQL Logins_.")] Boolean LoginPasswordPolicyEnforced;
