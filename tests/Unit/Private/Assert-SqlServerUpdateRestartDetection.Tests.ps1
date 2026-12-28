@@ -2,9 +2,10 @@
 param ()
 
 Describe 'Assert-SqlServerUpdateRestartDetection' {
-    Context 'When the loaded restart command comes from <MockRelease>' -ForEach @(
+    Context 'When the loaded restart command comes from <MockRelease> <MockPrerelease>' -ForEach @(
+        @{ MockRelease = '0.24.6'; MockPrerelease = 'preview0001'; MockBlocked = $true }
         @{ MockRelease = '0.24.6'; MockPrerelease = ''; MockBlocked = $true }
-        @{ MockRelease = '1.0.0'; MockPrerelease = 'preview'; MockBlocked = $true }
+        @{ MockRelease = '0.24.7'; MockPrerelease = 'preview0001'; MockBlocked = $false }
         @{ MockRelease = '1.0.0'; MockPrerelease = ''; MockBlocked = $false }
     ) {
         BeforeAll {
@@ -21,7 +22,7 @@ Describe 'Assert-SqlServerUpdateRestartDetection' {
             }
         }
 
-        It 'Should block affected and prerelease versions before Setup' {
+        It 'Should block only affected versions before Setup' {
             InModuleScope -Parameters @{ mockBlocked = $MockBlocked } -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 if ($mockBlocked)

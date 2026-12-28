@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Nine PowerShell commands inspect builds, find and verify Microsoft
     releases, manage package files and test or apply a patch policy
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618)).
-    Installation requires a release of _DscResource.Common_ with the fix
-    for [issue #192](https://github.com/dsccommunity/DscResource.Common/issues/192).
+    The build uses the latest _DscResource.Common_ version, including
+    previews. Installation requires the restart detection fix for
+    [issue #192](https://github.com/dsccommunity/DscResource.Common/issues/192).
 - _SqlServerDsc_
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
