@@ -84,8 +84,10 @@ module with Windows PowerShell 5.1. For _SqlReplication_ on SQL Server
 2022 and 2025, use _SqlServer_ because of the
 [replication dependency conflict](https://github.com/dsccommunity/SqlServerDsc/blob/main/source/DSCResources/DSC_SqlReplication/README.md#known-issues).
 
-If the *SqlServer* module is present it will be used instead of *SQLPS*
-automatically.
+By default, _SqlServerDsc_ prefers _SqlServer_ over _SQLPS_ when both
+modules are installed. If `SMODefaultModuleName` is set to `SQLPS`,
+remove the variable or set it to `SqlServer` in the environment that
+the Local Configuration Manager (LCM) uses on the target node.
 
 To use the [*dbatools*](https://www.powershellgallery.com/packages/dbatools)
 module as a replacement for *SQLPS* the environment variable `SMODefaultModuleName`
