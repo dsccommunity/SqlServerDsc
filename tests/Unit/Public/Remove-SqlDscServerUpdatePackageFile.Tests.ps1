@@ -1,0 +1,89 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
+param ()
+
+Describe 'Remove-SqlDscServerUpdatePackageFile' {
+
+    It 'Should have one parameter set' {
+        (Get-Command -Name 'Remove-SqlDscServerUpdatePackageFile').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the documented parameters in <MockParameterSetName>' -ForEach @(
+        @{
+            MockParameterSetName = '__AllParameterSets'
+            MockExpectedParameters = '[-FilePath] <string> [[-SourceCredential] <pscredential>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name 'Remove-SqlDscServerUpdatePackageFile').ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockParameterSet.ToString() | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept a file path by value through the pipeline' {
+        $mockPipelineParameters = @(
+            (Get-Command -Name 'Remove-SqlDscServerUpdatePackageFile').ParameterSets[0].Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected @('FilePath')
+    }
+
+    Context 'When the file is a different executable' {
+        It 'Should preserve the file' {
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'NotAnUpdate.exe'
+            Set-Content -LiteralPath $mockFilePath -Value 'not an update'
+
+            $null = { Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'RSDSSUPF0001,Remove-SqlDscServerUpdatePackageFile'
+            Get-Content -LiteralPath $mockFilePath | Should-Be 'not an update'
+        }
+    }
+
+    Context 'When the specified update is missing' {
+        It 'Should leave other files unchanged' {
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'missing.exe'
+            $mockOtherPath = Join-Path -Path $TestDrive -ChildPath 'other.exe'
+            Set-Content -LiteralPath $mockOtherPath -Value 'keep this file'
+
+            Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop'
+
+            Get-Content -LiteralPath $mockOtherPath | Should-Be 'keep this file'
+        }
+    }
+
+    Context 'When signature verification succeeds' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
+        BeforeAll {
+            Mock -CommandName Get-AuthenticodeSignature -MockWith {
+                [PSCustomObject] @{
+                    Status = 'Valid'
+                    SignerCertificate = [PSCustomObject] @{
+                        Subject = 'CN=Microsoft Corporation'
+                        Issuer = 'CN=Microsoft Code Signing PCA 2011'
+                    }
+                }
+            }
+        }
+
+        It 'Should preserve the selected package during a preview' {
+            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
+            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+
+            Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -WhatIf -ErrorAction 'Stop'
+
+            Test-Path -LiteralPath $mockFilePath | Should-BeTrue
+        }
+
+        It 'Should remove the selected package and leave the directory available' {
+            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
+            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+
+            Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop'
+
+            Test-Path -LiteralPath $mockFilePath | Should-BeFalse
+            Test-Path -LiteralPath $TestDrive -PathType 'Container' | Should-BeTrue
+        }
+    }
+}

@@ -1,0 +1,144 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
+param ()
+
+Describe 'Test-SqlDscServerUpdatePackage' {
+
+    It 'Should have one parameter set' {
+        (Get-Command -Name 'Test-SqlDscServerUpdatePackage').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the documented parameters in <MockParameterSetName>' -ForEach @(
+        @{
+            MockParameterSetName = '__AllParameterSets'
+            MockExpectedParameters = '[-FilePath] <string> [[-BuildReferencePath] <string>] [[-SourceCredential] <pscredential>] [[-KB] <string>] [[-Url] <uri>] [[-Version] <version>] [[-UpdateType] <string>] [-Online] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name 'Test-SqlDscServerUpdatePackage').ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockParameterSet.ToString() | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept a file path by value through the pipeline' {
+        $mockPipelineParameters = @(
+            (Get-Command -Name 'Test-SqlDscServerUpdatePackage').ParameterSets[0].Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected @('FilePath')
+    }
+
+    Context 'When a file is missing' {
+        It 'Should return false' {
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'Missing.exe'
+            Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -ErrorAction 'Stop' | Should-BeFalse
+        }
+    }
+
+    Context 'When the file is a supported SQL Server update' {
+        BeforeAll {
+            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
+            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+        }
+
+        It 'Should return false for a different build without requiring signature validation' {
+            Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -Version '16.0.4135.5' -ErrorAction 'Stop' |
+                Should-BeFalse
+        }
+
+        It 'Should return false for a different KB' {
+            Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -KB '5022375' -ErrorAction 'Stop' |
+                Should-BeFalse
+        }
+
+        It 'Should return false for a URL that identifies a different release' {
+            $mockUrl = 'https://downloads.example.com/SQLServer2022-KB5022375-x64.exe'
+            Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -Url $mockUrl -ErrorAction 'Stop' |
+                Should-BeFalse
+        }
+
+        It 'Should reject an unidentified URL' {
+            $mockUrl = 'https://downloads.example.com/package.exe?secret=hidden'
+            $null = { Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -Url $mockUrl -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'TSDSSUP0001,Test-SqlDscServerUpdatePackage'
+        }
+
+        Context 'When Windows Authenticode validation is available' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
+            It 'Should reject an unsigned file' {
+                Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -ErrorAction 'Stop' | Should-BeFalse
+            }
+
+            Context 'When the signature is valid but a program has a non-Microsoft signer' {
+                BeforeAll {
+                    Mock -CommandName Get-AuthenticodeSignature -MockWith {
+                        [PSCustomObject] @{
+                            Status = 'Valid'
+                            SignerCertificate = [PSCustomObject] @{
+                                Subject = 'CN=Example Corporation'
+                                Issuer = 'CN=Example Code Signing CA 2'
+                            }
+                        }
+                    }
+                }
+
+                It 'Should reject the publisher' {
+                    Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -ErrorAction 'Stop' | Should-BeFalse
+                }
+            }
+
+            Context 'When the Microsoft signature is valid' {
+                BeforeAll {
+                    Mock -CommandName Get-AuthenticodeSignature -MockWith {
+                        [PSCustomObject] @{
+                            Status = 'Valid'
+                            SignerCertificate = [PSCustomObject] @{
+                                Subject = 'CN=Microsoft Corporation'
+                                Issuer = 'CN=Microsoft Code Signing PCA 2011'
+                            }
+                        }
+                    }
+                }
+
+                It 'Should validate the package offline and report the unavailable checksum' {
+                    $mockResult = @(
+                        Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -KB '5038325' -ErrorAction 'Stop' 3>&1
+                    )
+
+                    $mockResult.Count | Should-Be 2
+                    Should-HaveType -Actual $mockResult[0] -Expected ([System.Management.Automation.WarningRecord])
+                    $mockResult[1] | Should-BeTrue
+                }
+
+                Context 'When Microsoft publishes a checksum for a different file' {
+                    BeforeAll {
+                        Mock -CommandName Invoke-WebRequest -MockWith {
+                            if ($Uri.AbsolutePath -eq '/Search.aspx')
+                            {
+                                return [PSCustomObject] @{
+                                    Content = "<a id='11111111-2222-3333-4444-555555555555_link'>SQL Server update</a>"
+                                }
+                            }
+
+                            return [PSCustomObject] @{
+                                Content = @'
+downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/sqlserver2022-kb5038325-x64.exe';
+downloadInformation[0].files[0].sha256 = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+'@
+                            }
+                        }
+                    }
+
+                    It 'Should report a checksum mismatch and return false' {
+                        $mockResult = @(Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -Online 3>&1)
+
+                        $mockResult.Count | Should-Be 2
+                        Should-HaveType -Actual $mockResult[0] -Expected ([System.Management.Automation.WarningRecord])
+                        $mockResult[1] | Should-BeFalse
+                    }
+                }
+            }
+        }
+    }
+}

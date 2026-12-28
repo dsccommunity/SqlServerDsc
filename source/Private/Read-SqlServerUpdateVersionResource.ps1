@@ -1,0 +1,200 @@
+<#
+    .SYNOPSIS
+        Reads the version resources of a Windows executable.
+
+    .DESCRIPTION
+        Reads only the PE headers and version resources, including the SQL
+        Server package's language-neutral and English resources. The command
+        does not load or run the executable.
+
+    .PARAMETER FilePath
+        Specifies the native path to the executable.
+
+    .EXAMPLE
+        Read-SqlServerUpdateVersionResource -FilePath 'C:\Updates\Update.exe'
+#>
+function Read-SqlServerUpdateVersionResource
+{
+    [CmdletBinding()]
+    [OutputType([System.String])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $FilePath
+    )
+
+    $stream = $null
+    $reader = $null
+    try
+    {
+        $stream = [System.IO.File]::Open($FilePath, 'Open', 'Read', 'Read')
+        $reader = [System.IO.BinaryReader]::new($stream)
+
+        if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D)
+        {
+            return
+        }
+
+        $stream.Position = 0x3C
+        $headerOffset = $reader.ReadUInt32()
+
+        if ($headerOffset -gt $stream.Length - 24)
+        {
+            return
+        }
+
+        $stream.Position = $headerOffset
+        if ($reader.ReadUInt32() -ne 0x4550)
+        {
+            return
+        }
+
+        $stream.Position = $headerOffset + 6
+        $sectionCount = $reader.ReadUInt16()
+        $stream.Position = $headerOffset + 20
+        $optionalSize = $reader.ReadUInt16()
+        $sectionTable = $headerOffset + 24 + $optionalSize
+        if ($optionalSize -lt 120 -or $sectionCount -gt 96 -or $sectionTable + 40 * $sectionCount -gt $stream.Length)
+        {
+            return
+        }
+
+        $stream.Position = $headerOffset + 24
+        $directoryOffset = switch ($reader.ReadUInt16())
+        {
+            0x10B
+            {
+                96
+            }
+            0x20B
+            {
+                112
+            }
+        }
+
+        if ($null -eq $directoryOffset -or $optionalSize -lt $directoryOffset + 24)
+        {
+            return
+        }
+
+        # Resource data directory is entry 2 of the optional header.
+        $stream.Position = $headerOffset + 24 + $directoryOffset + 16
+        $resourceAddress = $reader.ReadUInt32()
+        $resourceSize = $reader.ReadUInt32()
+
+        if ($resourceAddress -eq 0 -or $resourceSize -lt 16 -or $resourceSize -gt 4194304)
+        {
+            return
+        }
+
+        $resourceBytes = $null
+        for ($sectionIndex = 0; $sectionIndex -lt $sectionCount; $sectionIndex++)
+        {
+            $stream.Position = $sectionTable + 40 * $sectionIndex + 12
+            $sectionAddress = $reader.ReadUInt32()
+            $sectionSize = $reader.ReadUInt32()
+            $sectionOffset = $reader.ReadUInt32()
+            $relativeAddress = [System.Int64] $resourceAddress - $sectionAddress
+            if ($relativeAddress -ge 0 -and $relativeAddress + $resourceSize -le $sectionSize)
+            {
+                $fileOffset = $sectionOffset + $relativeAddress
+                if ($fileOffset + $resourceSize -gt $stream.Length)
+                {
+                    return
+                }
+
+                $stream.Position = $fileOffset
+                $resourceBytes = $reader.ReadBytes($resourceSize)
+                break
+            }
+        }
+
+        if ($null -eq $resourceBytes -or $resourceBytes.Length -ne $resourceSize)
+        {
+            return
+        }
+
+        # Each directory uses the same fixed header and eight-byte entries.
+        $readDirectory = {
+            param
+            (
+                [Parameter()]
+                [System.Int64]
+                $Offset
+            )
+
+            if ($Offset -lt 0 -or $Offset + 16 -gt $resourceBytes.Length)
+            {
+                return
+            }
+
+            $namedCount = [System.BitConverter]::ToUInt16($resourceBytes, $Offset + 12)
+            $idCount = [System.BitConverter]::ToUInt16($resourceBytes, $Offset + 14)
+            $firstEntry = $Offset + 16
+            $lastEntry = $firstEntry + 8 * ($namedCount + $idCount)
+
+            if ($lastEntry -gt $resourceBytes.Length)
+            {
+                return
+            }
+
+            for ($entryOffset = $firstEntry; $entryOffset -lt $lastEntry; $entryOffset += 8)
+            {
+                $entryAddress = [System.BitConverter]::ToUInt32($resourceBytes, $entryOffset + 4)
+                [PSCustomObject] @{
+                    Id = [System.BitConverter]::ToUInt32($resourceBytes, $entryOffset)
+                    IsDirectory = $entryAddress -gt 0x7FFFFFFF
+                    Offset = $entryAddress -band 0x7FFFFFFF
+                }
+            }
+        }
+
+        # RT_VERSION (16) contains name directories, then language entries.
+        $resourceType = @(& $readDirectory 0 | Where-Object -FilterScript { $_.Id -eq 16 -and $_.IsDirectory })
+        if ($resourceType.Count -ne 1)
+        {
+            return
+        }
+
+        foreach ($nameEntry in & $readDirectory $resourceType[0].Offset)
+        {
+            if (-not $nameEntry.IsDirectory)
+            {
+                continue
+            }
+
+            foreach ($languageEntry in & $readDirectory $nameEntry.Offset)
+            {
+                if ($languageEntry.IsDirectory -or ($languageEntry.Offset + 16) -gt $resourceBytes.Length)
+                {
+                    continue
+                }
+
+                $dataAddress = [System.BitConverter]::ToUInt32($resourceBytes, $languageEntry.Offset)
+                $dataLength = [System.BitConverter]::ToUInt32($resourceBytes, $languageEntry.Offset + 4)
+                $dataOffset = [System.Int64] $dataAddress - $resourceAddress
+
+                if ($dataOffset -ge 0 -and $dataLength -ge 6 -and $dataOffset + $dataLength -le $resourceBytes.Length)
+                {
+                    [System.Text.Encoding]::Unicode.GetString($resourceBytes, $dataOffset, $dataLength)
+                }
+            }
+        }
+    }
+    catch
+    {
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+    finally
+    {
+        if ($null -ne $reader)
+        {
+            $reader.Dispose()
+        }
+        elseif ($null -ne $stream)
+        {
+            $stream.Dispose()
+        }
+    }
+}

@@ -1,0 +1,82 @@
+[System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
+param ()
+
+Describe 'Get-SqlServerUpdateCatalogFile' {
+    BeforeAll {
+        Mock -CommandName 'Invoke-WebRequest' -MockWith {
+            throw 'Unexpected request in the catalog fixture.'
+        }
+
+        Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.PathAndQuery -eq '/Search.aspx?q=KB5022375' } -MockWith {
+            [PSCustomObject] @{
+                Content = '<a id="49bbd07f-ede9-4bf1-8add-5e542938813a_link">SQL Server update</a>'
+            }
+        }
+    }
+
+    Context 'When the catalog has one matching x64 executable' {
+        BeforeAll {
+            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+                [PSCustomObject] @{
+                    Content = @'
+downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5022375-x64.exe';
+downloadInformation[0].files[0].sha256 = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5038325-x64.exe';
+downloadInformation[0].files[2].url = 'https://not.a.download.windowsupdate.com.invalid/SQLServer2022-KB5022375-x64.exe';
+'@
+                }
+            }
+        }
+
+        It 'Should select the exact Microsoft package and return its checksum' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Get-SqlServerUpdateCatalogFile -KB 'KB5022375'
+
+                $mockResult.Url.AbsoluteUri | Should-Be 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5022375-x64.exe'
+                $mockResult.Sha256 | Should-Be '000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F'
+            }
+        }
+    }
+
+    Context 'When Microsoft does not supply a checksum' {
+        BeforeAll {
+            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+                [PSCustomObject] @{
+                    Content = "downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/SQLServer2022-KB5022375-x64.exe';"
+                }
+            }
+        }
+
+        It 'Should return the package without a checksum' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Get-SqlServerUpdateCatalogFile -KB 'KB5022375'
+
+                $mockResult.Url.Host | Should-Be 'catalog.s.download.windowsupdate.com'
+                $mockResult.Sha256 | Should-BeNull
+            }
+        }
+    }
+
+    Context 'When multiple different executables match the KB' {
+        BeforeAll {
+            Mock -CommandName 'Invoke-WebRequest' -ParameterFilter { $Uri.AbsolutePath -eq '/DownloadDialog.aspx' } -MockWith {
+                [PSCustomObject] @{
+                    Content = @'
+downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/first/SQLServer2022-KB5022375-x64.exe';
+downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.com/second/SQLServer2022-KB5022375-x64.exe';
+'@
+                }
+            }
+        }
+
+        It 'Should fail without selecting an arbitrary file' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Get-SqlServerUpdateCatalogFile -KB 'KB5022375' } |
+                    Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSSUCF0001,Get-SqlServerUpdateCatalogFile'
+            }
+        }
+    }
+}
