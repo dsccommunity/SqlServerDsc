@@ -144,16 +144,31 @@ Describe 'Import-SqlDscPreferredModule' -Tag @('Integration_SQL2017', 'Integrati
         }
     }
 
-    Context 'When handling module availability' {
+    Context 'When the requested module is unavailable' {
         BeforeEach {
             # Remove any SQL modules that might be loaded
             Get-Module -Name @('SqlServer', 'SQLPS') | Remove-Module -Force -ErrorAction 'SilentlyContinue'
         }
 
-        It 'Should handle the case when neither preferred module is available gracefully' {
-            # This test verifies error handling when no SQL modules are available
-            # We can't easily simulate this in CI where modules are installed, so we test with a non-existent module
-            $null = { Import-SqlDscPreferredModule -Name 'NonExistentSqlModule' -ErrorAction 'Stop' } | Should-Throw
+        It 'Should use SQLPS as the fallback' -Skip:($env:TEST_SMO_PROVIDER -ne 'SQLPS') {
+            Import-SqlDscPreferredModule -Name 'NonExistentSqlModule' -ErrorAction 'Stop'
+
+            Get-Module -Name 'SQLPS' | Should-BeTruthy
+        }
+
+        It 'Should report an error if no provider matches the required version' {
+            $originalVersion = $env:SMODefaultModuleVersion
+            try
+            {
+                # Exclude the SQLPS fallback as well as the requested module.
+                $env:SMODefaultModuleVersion = '999.999.999'
+                $null = { Import-SqlDscPreferredModule -Name 'NonExistentSqlModule' -ErrorAction 'Stop' } |
+                    Should-Throw -FullyQualifiedErrorId 'ISDPM0001,Import-SqlDscPreferredModule'
+            }
+            finally
+            {
+                $env:SMODefaultModuleVersion = $originalVersion
+            }
         }
     }
 }

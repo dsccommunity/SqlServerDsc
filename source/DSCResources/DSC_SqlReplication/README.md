@@ -39,4 +39,32 @@ instance and last observed Agent state.
 
 ## Known issues
 
+### SQLPS cannot configure replication on SQL Server 2022 and 2025
+
+On the tested installations of _SQL Server 2022_ and _SQL Server 2025_,
+the bundled _SQLPS_ module loads a different version of
+`Microsoft.SqlServer.ConnectionInfo` from the version that Replication
+Management Objects (RMO) requires. The Local Configuration Manager can
+fail to read, test or apply the replication configuration. The error
+identifies the assembly that it cannot load.
+
+| SQL Server | Version that SQLPS loads | Version that RMO requires |
+| --- | --- | --- |
+| 2022 | `16.0.0.0` | `16.200.0.0` |
+| 2025 | `17.0.0.0` | `17.100.0.0` |
+
+Install the _SqlServer_ PowerShell module on the target node and make
+sure the Local Configuration Manager uses it. The integration tests use
+_SqlServer_ `22.0.59` for _SQL Server 2022_ and `22.4.5.1` for
+_SQL Server 2025_. Loading the matching `ConnectionInfo` file from the
+SQL Server installation directory alone does not resolve all client
+dependencies.
+
+The _SQLPS_ integration jobs skip the distributor and publisher tests
+on these two versions if the assemblies do not match. The _SqlServer_
+jobs continue to test these configurations. See the
+[compatibility results][sqlps-results] for details.
+
+[sqlps-results]: https://github.com/dsccommunity/SqlServerDsc/issues/2610#issuecomment-8126307895
+
 All issues are not listed here, see [here for all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlReplication).

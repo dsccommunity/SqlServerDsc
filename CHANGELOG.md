@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- _SqlServerDsc_
+  - Add CI jobs to check Database Engine commands and DSC resources with
+    the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
+    ([issue #2610](https://github.com/dsccommunity/SqlServerDsc/issues/2610)).
+  - Document that _SqlServerDsc_ does not support the _SQLPS_ module
+    bundled with SQL Server 2017. Use _SqlServer_ or _dbatools_ instead.
+  - Document the _SqlReplication_ dependency conflict with _SQLPS_ on
+    SQL Server 2022 and 2025. Use the _SqlServer_ module on those nodes.
 - _Database Mail_
   - Use _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
     _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
