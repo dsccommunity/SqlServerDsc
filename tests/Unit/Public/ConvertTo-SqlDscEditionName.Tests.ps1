@@ -2,6 +2,53 @@
 param ()
 
 Describe 'ConvertTo-SqlDscEditionName' {
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'ConvertTo-SqlDscEditionName').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
+        @{
+            MockCommandName        = 'ConvertTo-SqlDscEditionName'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-Id] <uint> [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'ConvertTo-SqlDscEditionName'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-Id] <uint32> [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'ConvertTo-SqlDscEditionName').OutputType.Name)
+        $mockExpectedOutputTypes = @('System.Management.Automation.PSCustomObject')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+    }
+
     Context 'When converting a known EditionId' {
         BeforeAll {
             $testEditionId = 2176971986

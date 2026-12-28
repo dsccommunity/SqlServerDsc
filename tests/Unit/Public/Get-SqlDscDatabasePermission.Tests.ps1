@@ -2,6 +2,54 @@
 param ()
 
 Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Get-SqlDscDatabasePermission').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName        = 'Get-SqlDscDatabasePermission'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [-Name] <string> [-Refresh] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SqlDscDatabasePermission'
+            MockParameterSetName           = '__AllParameterSets'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscDatabasePermission').OutputType.Name)
+        $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]')
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+    }
+
     Context 'When Test-SqlDscIsDatabasePrincipal fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -14,19 +62,26 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -Name 'Sales' -DatabaseName 'Sales' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
-    Context 'When the database collection is unavailable' {
+    Context 'When the database collection read fails' {
         BeforeAll {
-            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServerObject.Databases = $null
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal
         }
 
-        It 'Should propagate the lookup failure even with ErrorAction Ignore' {
-            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'MissingDatabase' -Name 'KnownUser' -ErrorAction 'Ignore' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscDatabasePermission'
+        It 'Should propagate the lookup failure before checking the principal' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCollection = $mockServer.Databases
+            $mockServer.MockDatabasesException = [System.InvalidOperationException]::new('Database collection read failed')
+
+            $failure = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Inventory' -Name 'Sales' -ErrorAction 'Stop' } |
+                Should-Throw
+
+            $failure.Exception.GetBaseException() | Should-BeSame $mockServer.MockDatabasesException
+            $mockCollection.NamedLookupCalls | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
         }
     }
 

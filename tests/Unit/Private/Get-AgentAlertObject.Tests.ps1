@@ -2,6 +2,27 @@
 param ()
 
 Describe 'Get-AgentAlertObject' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-AgentAlertObject').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-AgentAlertObject').OutputType.Name)
+                $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Agent.Alert')
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When getting an alert object' {
         BeforeAll {
             InModuleScope -ScriptBlock {

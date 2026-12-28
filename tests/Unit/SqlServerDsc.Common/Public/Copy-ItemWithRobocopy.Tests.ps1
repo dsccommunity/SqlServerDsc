@@ -58,6 +58,30 @@ Describe 'SqlServerDsc.Common\Copy-ItemWithRobocopy' -Tag 'CopyItemWithRobocopy'
         }
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Copy-ItemWithRobocopy').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Copy-ItemWithRobocopy'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Path] <string> [-DestinationPath] <string> [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
     Context 'When Copy-ItemWithRobocopy is called it should return the correct arguments' {
         BeforeEach {
             Mock -CommandName Get-Command -MockWith $mockGetCommand

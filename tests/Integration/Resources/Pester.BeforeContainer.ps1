@@ -66,7 +66,9 @@ BeforeAll {
     $restoreResourceTest = {
         if ($null -ne $script:testEnvironment)
         {
-            Restore-TestEnvironment -TestEnvironment $script:testEnvironment
+            # SQL Server Setup adds the SQLPS directory to the machine module path.
+            $keepModulePath = $env:TEST_SMO_PROVIDER -eq 'SQLPS' -and $script:dscResourceFriendlyName -eq 'SqlSetup'
+            Restore-TestEnvironment -TestEnvironment $script:testEnvironment -KeepNewMachinePSModulePath:$keepModulePath
         }
     }
 }

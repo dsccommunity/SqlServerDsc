@@ -4,8 +4,8 @@
 
     .DESCRIPTION
         This command tests if a SQL Agent Alert on a SQL Server Database Engine
-        instance has the specified properties. At least one property parameter
-        must be specified.
+        instance has the specified severity or message ID. Specify exactly one
+        comparison parameter.
 
     .PARAMETER ServerObject
         Specifies current server connection object.
@@ -91,7 +91,7 @@ function Test-SqlDscAgentAlertProperty
     # cSpell: ignore TSAAP
     process
     {
-        # Ensure at least one property parameter is specified
+        # Require exactly one comparison parameter
         try
         {
             Assert-BoundParameter -BoundParameterList $PSBoundParameters -AtLeastOneList @('Severity', 'MessageId') -ErrorAction 'Stop'

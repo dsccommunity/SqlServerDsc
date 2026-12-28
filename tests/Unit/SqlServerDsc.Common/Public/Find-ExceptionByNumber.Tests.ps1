@@ -18,6 +18,30 @@ Describe 'SqlServerDsc.Common\Find-ExceptionByNumber' -Tag 'FindExceptionByNumbe
         $mockException | Add-Member -Name 'Number' -Value 1 -MemberType NoteProperty
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Find-ExceptionByNumber').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Find-ExceptionByNumber'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ExceptionToSearch] <Exception> [-ErrorNumber] <string> [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
     Context 'When searching Exception objects' {
         It 'Should return true for main exception' {
             Find-ExceptionByNumber -ExceptionToSearch $mockException -ErrorNumber 1 | Should-BeTrue

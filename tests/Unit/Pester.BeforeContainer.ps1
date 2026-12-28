@@ -21,7 +21,17 @@ BeforeDiscovery {
     # SMO types stay in the PowerShell session after the tests finish.
     if (-not ('Microsoft.SqlServer.Management.Smo.Server' -as [System.Type]))
     {
-        Add-Type -Path "$PSScriptRoot/Stubs/SMO.cs"
+        $typeParameters = @{
+            Path = "$PSScriptRoot/Stubs/SMO.cs"
+        }
+
+        if ($PSEdition -eq 'Desktop')
+        {
+            # The Windows PowerShell compiler needs these references for DataTable.
+            $typeParameters.ReferencedAssemblies = @('System.Data', 'System.Xml')
+        }
+
+        Add-Type @typeParameters
     }
 }
 

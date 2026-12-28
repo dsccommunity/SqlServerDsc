@@ -3,21 +3,52 @@ param ()
 
 Describe 'Get-SqlDscRSDatabaseInstallation' {
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSDatabaseInstallation').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSDatabaseInstallation'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSDatabaseInstallation').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscRSDatabaseInstallation'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSDatabaseInstallation').OutputType.Name)
+            $mockExpectedOutputTypes = @('System.Management.Automation.PSCustomObject')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -94,7 +125,8 @@ Describe 'Get-SqlDscRSDatabaseInstallation' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSDatabaseInstallation } | Should-Throw -FullyQualifiedErrorId 'GSRSDI0001,Get-SqlDscRSDatabaseInstallation'
+            $null = { $mockCimInstance | Get-SqlDscRSDatabaseInstallation } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSDI0001,Get-SqlDscRSDatabaseInstallation'
         }
     }
 

@@ -106,7 +106,8 @@ function Remove-SqlDscRole
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
 

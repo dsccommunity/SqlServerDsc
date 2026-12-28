@@ -300,7 +300,8 @@ function Set-SqlDscAudit
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
 
             # Pick the only object in the array.
@@ -315,7 +316,8 @@ function Set-SqlDscAudit
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
         }
 
@@ -340,7 +342,8 @@ function Set-SqlDscAudit
                         TargetObject  = $AuditObject.Name
                     }
 
-                    $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorParameters))
+                    $PSCmdlet.WriteError((New-ErrorRecord @errorParameters))
+                    return
                 }
 
                 Write-Debug -Message ($script:localizedData.Audit_RecreatingAuditForGuidChange -f $AuditObject.Name, $AuditObject.Parent.InstanceName, $AuditGuid)
@@ -358,17 +361,20 @@ function Set-SqlDscAudit
                     # Use -Confirm:$false and -PassThru since we're already in a confirmed context and need the object
                     $AuditObject = New-SqlDscAudit @newAuditParameters -Confirm:$false -PassThru -ErrorAction 'Stop'
 
-                    # Remove parameters that should not be passed to recursive call
-                    $null = $PSBoundParameters.Remove('AuditGuid')
-                    $null = $PSBoundParameters.Remove('AllowAuditGuidChange')
-                    $null = $PSBoundParameters.Remove('ServerObject')
-                    $null = $PSBoundParameters.Remove('Name')
-                    $null = $PSBoundParameters.Remove('Force')
-                    $null = $PSBoundParameters.Remove('Refresh')
-                    $null = $PSBoundParameters.Remove('PassThru')
+                    # Copy parameters before removing values that must not be forwarded.
+                    $updateParameters = @{} + $PSBoundParameters
+
+                    $null = $updateParameters.Remove('AuditGuid')
+                    $null = $updateParameters.Remove('AllowAuditGuidChange')
+                    $null = $updateParameters.Remove('AuditObject')
+                    $null = $updateParameters.Remove('ServerObject')
+                    $null = $updateParameters.Remove('Name')
+                    $null = $updateParameters.Remove('Force')
+                    $null = $updateParameters.Remove('Refresh')
+                    $null = $updateParameters.Remove('PassThru')
 
                     # Remove common parameters and get the resulting hashtable
-                    $remainingParameters = Remove-CommonParameter -Hashtable $PSBoundParameters -ErrorAction 'Stop'
+                    $remainingParameters = Remove-CommonParameter -Hashtable $updateParameters -ErrorAction 'Stop'
 
                     # If there are other property-changing parameters to apply, recursively call Set-SqlDscAudit
                     if ($remainingParameters.Count -gt 0)
@@ -382,102 +388,90 @@ function Set-SqlDscAudit
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
             else
             {
                 # No GUID change (or GUID is the same), proceed with normal property updates
 
-                # Apply other parameter changes
-                if ($PSBoundParameters.ContainsKey('Path'))
-                {
-                    $AuditObject.FilePath = $Path
-                }
-
-                if ($PSCmdlet.ParameterSetName -match 'WithSize')
-                {
-                    $queryMaximumFileSizeUnit = (
-                        @{
-                            Megabyte = 'MB'
-                            Gigabyte = 'GB'
-                            Terabyte = 'TB'
-                        }
-                    ).$MaximumFileSizeUnit
-
-                    $AuditObject.MaximumFileSize = $MaximumFileSize
-                    $AuditObject.MaximumFileSizeUnit = $queryMaximumFileSizeUnit
-                }
-
-                if ($PSCmdlet.ParameterSetName -match 'MaxFiles')
-                {
-                    if ($AuditObject.MaximumRolloverFiles)
-                    {
-                        # Switching to MaximumFiles instead of MaximumRolloverFiles.
-                        $AuditObject.MaximumRolloverFiles = 0
-
-                        # Must run method Alter() before setting MaximumFiles.
-                        try
-                        {
-                            $AuditObject.Alter()
-                        }
-                        catch
-                        {
-                            $PSCmdlet.ThrowTerminatingError($_)
-                        }
-                    }
-
-                    $AuditObject.MaximumFiles = $MaximumFiles
-
-                    if ($PSBoundParameters.ContainsKey('ReserveDiskSpace'))
-                    {
-                        $AuditObject.ReserveDiskSpace = $ReserveDiskSpace.IsPresent
-                    }
-                }
-
-                if ($PSCmdlet.ParameterSetName -match 'MaxRolloverFiles')
-                {
-                    if ($AuditObject.MaximumFiles)
-                    {
-                        # Switching to MaximumRolloverFiles instead of MaximumFiles.
-                        $AuditObject.MaximumFiles = 0
-
-                        # Must run method Alter() before setting MaximumRolloverFiles.
-                        try
-                        {
-                            $AuditObject.Alter()
-                        }
-                        catch
-                        {
-                            $PSCmdlet.ThrowTerminatingError($_)
-                        }
-                    }
-
-                    $AuditObject.MaximumRolloverFiles = $MaximumRolloverFiles
-                }
-
-                if ($PSBoundParameters.ContainsKey('OnFailure'))
-                {
-                    $AuditObject.OnFailure = $OnFailure
-                }
-
-                if ($PSBoundParameters.ContainsKey('QueueDelay'))
-                {
-                    $AuditObject.QueueDelay = $QueueDelay
-                }
-
-                if ($PSBoundParameters.ContainsKey('AuditFilter'))
-                {
-                    $AuditObject.Filter = $AuditFilter
-                }
-
                 try
                 {
+                    # Apply other parameter changes
+                    if ($PSBoundParameters.ContainsKey('Path'))
+                    {
+                        $AuditObject.FilePath = $Path
+                    }
+
+                    if ($PSCmdlet.ParameterSetName -match 'WithSize')
+                    {
+                        $queryMaximumFileSizeUnit = (
+                            @{
+                                Megabyte = 'MB'
+                                Gigabyte = 'GB'
+                                Terabyte = 'TB'
+                            }
+                        ).$MaximumFileSizeUnit
+
+                        $AuditObject.MaximumFileSize = $MaximumFileSize
+                        $AuditObject.MaximumFileSizeUnit = $queryMaximumFileSizeUnit
+                    }
+
+                    if ($PSCmdlet.ParameterSetName -match 'MaxFiles')
+                    {
+                        if ($AuditObject.MaximumRolloverFiles)
+                        {
+                            # Switching to MaximumFiles instead of MaximumRolloverFiles.
+                            $AuditObject.MaximumRolloverFiles = 0
+
+                            # Must run method Alter() before setting MaximumFiles.
+                            $AuditObject.Alter()
+                        }
+
+                        $AuditObject.MaximumFiles = $MaximumFiles
+
+                        if ($PSBoundParameters.ContainsKey('ReserveDiskSpace'))
+                        {
+                            $AuditObject.ReserveDiskSpace = $ReserveDiskSpace.IsPresent
+                        }
+                    }
+
+                    if ($PSCmdlet.ParameterSetName -match 'MaxRolloverFiles')
+                    {
+                        if ($AuditObject.MaximumFiles)
+                        {
+                            # Switching to MaximumRolloverFiles instead of MaximumFiles.
+                            $AuditObject.MaximumFiles = 0
+
+                            # Must run method Alter() before setting MaximumRolloverFiles.
+                            $AuditObject.Alter()
+                        }
+
+                        $AuditObject.MaximumRolloverFiles = $MaximumRolloverFiles
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('OnFailure'))
+                    {
+                        $AuditObject.OnFailure = $OnFailure
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('QueueDelay'))
+                    {
+                        $AuditObject.QueueDelay = $QueueDelay
+                    }
+
+                    if ($PSBoundParameters.ContainsKey('AuditFilter'))
+                    {
+                        $AuditObject.Filter = $AuditFilter
+                    }
+
                     $AuditObject.Alter()
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
 

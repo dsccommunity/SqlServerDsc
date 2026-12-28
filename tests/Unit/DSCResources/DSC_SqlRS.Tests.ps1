@@ -7,22 +7,6 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-BeforeDiscovery {
-    $incompleteInstallations = @(
-        @{
-            MockRegistryState = 'the instance is not registered'
-            MockSetup         = $null
-        }
-        @{
-            MockRegistryState = 'the instance is registered without CurrentVersion'
-            MockSetup         = [PSCustomObject] @{
-                InstanceName   = 'SSRS'
-                CurrentVersion = $null
-            }
-        }
-    )
-}
-
 BeforeAll {
     $dscResourceName = 'DSC_SqlRS'
     $moduleBase = (Get-Module -Name 'SqlServerDsc').ModuleBase
@@ -37,6 +21,109 @@ BeforeAll {
     $PSDefaultParameterValues['Mock:ModuleName'] = $dscResourceName
     $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $dscResourceName
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
+}
+
+Describe 'DSC_SqlRS command metadata' {
+    Context 'When checking Get-TargetResource metadata' -Tag 'Get' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-TargetResource'
+                MockParameterName  = 'Encrypt'
+                MockExpectedValues = @('Mandatory', 'Optional', 'Strict')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' -Tag 'Set' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Set-TargetResource'
+                MockParameterName  = 'Encrypt'
+                MockExpectedValues = @('Mandatory', 'Optional', 'Strict')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' -Tag 'Test' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Test-TargetResource'
+                MockParameterName  = 'Encrypt'
+                MockExpectedValues = @('Mandatory', 'Optional', 'Strict')
+            }
+        ) {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                    Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+                Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
 }
 
 Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
@@ -75,10 +162,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         $mockGetCimInstance_ConfigurationSetting_NamedInstance = {
             return @(
                 (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value $mockReportingServicesDatabaseName -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $mockDynamicIsInitialized -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
@@ -99,10 +183,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         }
 
         $mockGetCimInstance_ConfigurationSetting_DefaultInstance = {
-            return New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                'MSReportServer_ConfigurationSetting'
-                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-            ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
+            return [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value $mockReportingServicesDatabaseName -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockDefaultInstanceName -PassThru |
@@ -138,12 +219,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
                 return 'ReportServerWebApp'
             }
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return @{
-                    InstanceName   = $mockNamedInstanceName
-                    CurrentVersion = '13.0.0.0'
-                }
-            }
+            Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '13.0.0.0' }
 
             $mockDynamicReportServerApplicationName = $mockReportServerApplicationName
             $mockDynamicReportsApplicationName = $mockReportsApplicationName
@@ -172,8 +248,8 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
                 $resultGetTargetResource | Should-HaveType ([System.Collections.Hashtable])
             }
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                $RegistryOnly
+            Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                $InstanceName -eq 'INSTANCE' -and $AllowMissing
             }
         }
 
@@ -242,12 +318,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
                 return 'ReportServerWebApp'
             }
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return @{
-                    InstanceName   = $mockDefaultInstanceName
-                    CurrentVersion = '13.0.0.0'
-                }
-            }
+            Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '13.0.0.0' }
 
             InModuleScope -ScriptBlock {
                 $script:mockDefaultInstanceName = 'MSSQLSERVER'
@@ -336,7 +407,7 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
                 }
             }
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
                 throw 'Registry unavailable'
             }
 
@@ -353,11 +424,10 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
         }
     }
 
-    Context 'When <MockRegistryState>' -Tag 'RegistryOnly' -ForEach $incompleteInstallations {
+    Context 'When the instance or its version is missing' -Tag 'RegistryOnly' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { $mockSetup }
-            Mock -CommandName Get-SqlDscRSConfiguration
             Mock -CommandName Get-SqlDscRSVersion
+            Mock -CommandName Get-SqlDscRSConfiguration
         }
 
         It 'Should return the uninitialized state without querying CIM' {
@@ -371,14 +441,13 @@ Describe 'SqlRS\Get-TargetResource' -Tag 'Get' {
             }
 
             Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
-            Should-NotInvoke -CommandName Get-SqlDscRSVersion
         }
     }
 
     Context 'When the installed instance cannot supply its configuration' -Tag 'RegistryOnly' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return @{ CurrentVersion = '16.0.0.0' }
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] '16.0.0.0'
             }
 
             Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
@@ -466,10 +535,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         $mockGetCimInstance_ConfigurationSetting_NamedInstance = {
             return @(
                 (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseName' -Value 'ReportServer' -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'DatabaseLogonType' -Value 2 -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
@@ -492,10 +558,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         }
 
         $mockGetCimInstance_ConfigurationSetting_DefaultInstance = {
-            return New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                'MSReportServer_ConfigurationSetting'
-                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v13/Admin'
-            ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
+            return [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName" -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstallationID' -Value 'local-installation-id' -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockDefaultInstanceName -PassThru |
@@ -571,13 +634,33 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
         }
     }
 
+    Context 'When the instance is still missing at setup' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion
+            Mock -CommandName Get-SqlDscRSConfiguration
+        }
+
+        It 'Should stop before querying the report server' {
+            InModuleScope -ScriptBlock {
+                $mockMessage = $script:localizedData.ReportingServicesNotFound -f 'SSRS'
+
+                Set-StrictMode -Version 1.0
+                $null = { Set-TargetResource -InstanceName 'SSRS' -DatabaseServerName 'SERVER' -DatabaseInstanceName 'MSSQLSERVER' } |
+                    Should-Throw -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
+            Should-NotInvoke -CommandName Set-SqlDscRSDatabaseConnection
+        }
+    }
+
     Context 'When the registry cannot supply the version for setup' -Tag 'RegistryOnly' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
                 return [PSCustomObject] @{ InstanceName = 'SSRS' }
             }
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
                 throw 'Registry unavailable'
             }
         }
@@ -604,13 +687,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                 Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith {
                     return 'ReportServerWebApp'
-                }
-
-                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                    return @{
-                        InstanceName   = $mockNamedInstanceName
-                        CurrentVersion = "$TestCaseVersion.0.0.0"
-                    }
                 }
 
                 Mock -CommandName Get-SqlDscRSVersion -MockWith {
@@ -642,8 +718,16 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $null = Set-TargetResource @mockDefaultParameters
                 }
 
-                Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $RegistryOnly
+                Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCE' -and -not $AllowMissing
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSWebPortalApplicationName -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $Version.Major -eq $TestCaseVersion
+                }
+
+                Should-Invoke -CommandName Get-SqlDscRSConfiguration -Exactly -Times 2 -Scope It -ParameterFilter {
+                    $Version -eq $TestCaseVersion
                 }
 
                 Should-Invoke -CommandName Enable-SqlDscRsSecureConnection -Exactly -Scope It -Times 1
@@ -1251,10 +1335,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     $mockGetCimInstance_ConfigurationSetting_ServiceNameNull = {
                         return @(
                             (
-                                New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                                    'MSReportServer_ConfigurationSetting'
-                                    'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v14/Admin'
-                                ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                                [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $false -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
                                     Add-Member -MemberType NoteProperty -Name 'VirtualDirectoryReportServer' -Value '' -PassThru |
@@ -1271,13 +1352,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                     Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith {
                         return 'ReportServerWebApp'
-                    }
-
-                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                        return @{
-                            InstanceName   = $mockNamedInstanceName
-                            CurrentVersion = '14.0.0.0'
-                        }
                     }
 
                     Mock -CommandName Get-SqlDscRSVersion -MockWith {
@@ -1306,22 +1380,12 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 It 'Should throw the correct error message when ServiceName is empty' {
                     Mock -CommandName Get-SqlDscRSConfiguration -MockWith {
                         return (
-                            New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                                'MSReportServer_ConfigurationSetting'
-                                'root/Microsoft/SQLServer/ReportServer/RS_SQL2016/v14/Admin'
-                            ) | Add-Member -MemberType NoteProperty -Name 'ServiceName' -Value '' -PassThru -Force
+                            [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'ServiceName' -Value '' -PassThru -Force
                         )
                     }
 
                     Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith {
                         return 'ReportServerWebApp'
-                    }
-
-                    Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                        return @{
-                            InstanceName   = $mockNamedInstanceName
-                            CurrentVersion = '14.0.0.0'
-                        }
                     }
 
                     Mock -CommandName Get-SqlDscRSVersion -MockWith {
@@ -1353,13 +1417,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
                 Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith {
                     return 'ReportServerWebApp'
-                }
-
-                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                    return @{
-                        InstanceName   = $mockNamedInstanceName
-                        CurrentVersion = "$TestCaseVersion.0.0.0"
-                    }
                 }
 
                 Mock -CommandName Get-SqlDscRSVersion -MockWith {
@@ -1642,13 +1699,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     return 'ReportServerWebApp'
                 }
 
-                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                    return @{
-                        InstanceName   = $mockNamedInstanceName
-                        CurrentVersion = "$TestCaseVersion.0.0.0"
-                    }
-                }
-
                 Mock -CommandName Get-SqlDscRSVersion -MockWith {
                     return [System.Version] "$TestCaseVersion.0.0.0"
                 }
@@ -1771,13 +1821,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                     return 'ReportManager'
                 }
 
-                Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                    return @{
-                        InstanceName   = $mockDefaultInstanceName
-                        CurrentVersion = "$TestCaseVersion.0.0.0"
-                    }
-                }
-
                 Mock -CommandName Get-SqlDscRSVersion -MockWith {
                     return [System.Version] "$TestCaseVersion.0.0.0"
                 }
@@ -1842,10 +1885,7 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
                 }
 
                 return (
-                    New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList @(
-                        'MSReportServer_ConfigurationSetting'
-                        'root/Microsoft/SQLServer/ReportServer/RS_SQL2019/v15/Admin'
-                    ) | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
+                    [PSCustomObject] @{} | Add-Member -MemberType NoteProperty -Name 'DatabaseServerName' -Value "$mockReportingServicesDatabaseServerName\$mockReportingServicesDatabaseNamedInstanceName" -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'IsInitialized' -Value $script:mockDynamicIsInitialized -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'InstanceName' -Value $mockNamedInstanceName -PassThru |
                         Add-Member -MemberType NoteProperty -Name 'VirtualDirectoryReportServer' -Value $mockVirtualDirectoryReportServerName -PassThru |
@@ -1858,13 +1898,6 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 
             Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith {
                 return 'ReportServerWebApp'
-            }
-
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return @{
-                    InstanceName   = $mockNamedInstanceName
-                    CurrentVersion = '15.0.0.0'
-                }
             }
 
             Mock -CommandName Get-SqlDscRSVersion -MockWith {
@@ -1929,21 +1962,15 @@ Describe 'SqlRS\Set-TargetResource' -Tag 'Set' {
 Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
     BeforeAll {
         Mock -CommandName Import-SqlDscPreferredModule
-        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-            return @{
-                InstanceName   = 'INSTANCE'
-                CurrentVersion = '15.0.0.0'
-            }
-        }
         Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
         Mock -CommandName Invoke-SqlDscQuery -MockWith {
             @{ Tables = @(@{ Rows = @(@{ DatabaseExists = 1; CanViewAnyDatabase = 1; IsReportServerDatabase = 1 }) }) }
         }
     }
 
-    Context 'When <MockRegistryState>' -Tag 'RegistryOnly' -ForEach $incompleteInstallations {
+    Context 'When the instance or its version is missing' -Tag 'RegistryOnly' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith { $mockSetup }
+            Mock -CommandName Get-SqlDscRSVersion
             Mock -CommandName Get-SqlDscRSConfiguration
         }
 
@@ -1955,7 +1982,6 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
             }
 
             Should-NotInvoke -CommandName Get-SqlDscRSConfiguration
-            Should-NotInvoke -CommandName Get-SqlDscRSVersion
             Should-NotInvoke -CommandName Invoke-SqlDscQuery
         }
 
@@ -1987,7 +2013,7 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                 }
             }
 
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
                 throw 'Registry unavailable'
             }
         }
@@ -2032,8 +2058,8 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
                     $resultTestTargetResource | Should-BeFalse
                 }
 
-                Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 1 -Scope It -ParameterFilter {
-                    $RegistryOnly
+                Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $InstanceName -eq 'INSTANCE' -and $AllowMissing
                 }
             }
         }
@@ -2560,12 +2586,6 @@ Describe 'SqlRS\Test-TargetResource' -Tag 'Test' {
 Describe 'SqlRS catalog convergence' {
     BeforeAll {
         Mock -CommandName Get-SqlDscRSConfiguration -MockWith { $script:statefulRsConfiguration }
-        Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-            return @{
-                InstanceName   = 'SSRS'
-                CurrentVersion = '15.0.0.0'
-            }
-        }
         Mock -CommandName Get-SqlDscRSVersion -MockWith { [System.Version] '15.0.0.0' }
         Mock -CommandName Get-SqlDscRSWebPortalApplicationName -MockWith { 'ReportServerWebApp' }
         Mock -CommandName Get-SqlDscRSUrlReservation -MockWith {
@@ -2591,8 +2611,7 @@ Describe 'SqlRS catalog convergence' {
     }
 
     BeforeEach {
-        $script:statefulRsConfiguration = New-Object -TypeName Microsoft.Management.Infrastructure.CimInstance -ArgumentList 'MSReportServer_ConfigurationSetting', 'root/Microsoft/SQLServer/ReportServer/RS_SSRS/v15/Admin'
-        $properties = @{
+        $script:statefulRsConfiguration = [PSCustomObject] @{
             InstanceName = 'SSRS'
             DatabaseServerName = 'SERVER'
             DatabaseName = 'OldCatalog'
@@ -2603,10 +2622,6 @@ Describe 'SqlRS catalog convergence' {
             SecureConnectionLevel = 0
             VirtualDirectoryReportServer = 'ReportServer'
             VirtualDirectoryReportManager = 'Reports'
-        }
-        foreach ($key in $properties.Keys)
-        {
-            $script:statefulRsConfiguration | Add-Member -MemberType NoteProperty -Name $key -Value $properties[$key]
         }
     }
 

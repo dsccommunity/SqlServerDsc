@@ -96,7 +96,8 @@ function New-SqlDscRole
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                return
             }
         }
 

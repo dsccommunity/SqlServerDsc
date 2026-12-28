@@ -2,29 +2,208 @@
 param ()
 
 Describe 'Install-SqlDscReportingService' -Tag 'Public' {
-    It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+    BeforeDiscovery {
+        $prerequisiteCases = @(
+            @{
+                Scenario       = 'Edition and ProductKey are both specified'
+                Options        = @{
+                    Edition    = 'Developer'
+                    ProductKey = 'dummy'
+                }
+                ErrorId        = 'Parameters'
+                MessagePattern = '*(DRC0010)*'
+                ExceptionType  = [System.ArgumentException]
+                MockElevation  = $false
+            }
+            @{
+                Scenario       = 'EditionUpgrade is specified without Edition or ProductKey'
+                Options        = @{ EditionUpgrade = $true }
+                ErrorId        = 'ARCP0002'
+                MessagePattern = '*(DRC0051)*'
+                ExceptionType  = [System.Exception]
+                MockElevation  = $false
+            }
+            @{
+                Scenario       = 'the elevation check fails'
+                Options        = @{}
+                ErrorId        = 'UserNotElevated'
+                MessagePattern = 'Elevation required'
+                ExceptionType  = [System.Exception]
+                MockElevation  = $true
+            }
+        )
+    }
+
+    It 'Should have exactly one parameter set' {
+        (Get-Command -Name 'Install-SqlDscReportingService').ParameterSets.Count | Should-Be 1
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on PowerShell' -Skip:($PSEdition -ne 'Core') -ForEach @(
         @{
+            MockCommandName        = 'Install-SqlDscReportingService'
             MockParameterSetName   = '__AllParameterSets'
             MockExpectedParameters = '[-MediaPath] <string> [[-ProductKey] <string>] [[-Edition] <string>] [[-LogPath] <string>] [[-InstallFolder] <string>] [[-Timeout] <uint>] -AcceptLicensingTerms [-EditionUpgrade] [-SuppressRestart] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Install-SqlDscReportingService').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $mockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name       = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name       = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have the correct parameters in parameter set <MockParameterSetName> on Windows PowerShell' -Skip:($PSEdition -ne 'Desktop') -ForEach @(
+        @{
+            MockCommandName        = 'Install-SqlDscReportingService'
+            MockParameterSetName   = '__AllParameterSets'
+            MockExpectedParameters = '[-MediaPath] <string> [[-ProductKey] <string>] [[-Edition] <string>] [[-LogPath] <string>] [[-InstallFolder] <string>] [[-Timeout] <uint32>] -AcceptLicensingTerms [-EditionUpgrade] [-SuppressRestart] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+            Select-Object -Property @(
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+            )
+
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should have ConfirmImpact set to High' {
+        $mockCmdletBinding = (Get-Command -Name 'Install-SqlDscReportingService').ScriptBlock.Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+        $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+    }
+
+    It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+        @{
+            MockCommandName    = 'Install-SqlDscReportingService'
+            MockParameterName  = 'Edition'
+            MockExpectedValues = @('Developer', 'Evaluation', 'ExpressAdvanced')
+        }
+    ) {
+        $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+            Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+        Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types' {
+        $mockOutputTypes = @((Get-Command -Name 'Install-SqlDscReportingService').OutputType.Name)
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Int32') -IgnoreOrder
+    }
+
+    Context 'When validating or running setup' {
+        BeforeAll {
+            $mediaPath = Join-Path -Path $TestDrive -ChildPath 'ReportingServices.exe'
+            $null = New-Item -Path $mediaPath -ItemType File
+
+            $setupParameters = @{
+                AcceptLicensingTerms = $true
+                MediaPath           = $mediaPath
+                Force               = $true
+                PassThru            = $true
+            }
+
+            Mock -CommandName Assert-ElevatedUser
+            Mock -CommandName Format-Path -MockWith { return $Path }
+            Mock -CommandName Start-SqlSetupProcess -MockWith { return 0 }
+        }
+
+        Context 'When <Scenario>' -ForEach $prerequisiteCases {
+            BeforeAll {
+                if ($MockElevation)
+                {
+                    Mock -CommandName Assert-ElevatedUser -MockWith {
+                        $errorRecord = [System.Management.Automation.ErrorRecord]::new(
+                            [System.Exception]::new('Elevation required'),
+                            'UserNotElevated',
+                            [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                            'Command parameters'
+                        )
+
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    }
+                }
+            }
+
+            It 'Should report the error without an exit code' {
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+                $mockError = {
+                    Install-SqlDscReportingService @setupParameters @Options -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.Exception | Should-HaveType $ExceptionType
+                $mockError.Exception.Message | Should-BeLikeString $MessagePattern
+                ($mockError.FullyQualifiedErrorId -split ',', 2)[0] | Should-Be $ErrorId
+                Should-NotInvoke -CommandName Format-Path
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
+            }
+        }
+
+        Context 'When setup fails to launch' {
+            BeforeAll {
+                Mock -CommandName Start-SqlSetupProcess -MockWith {
+                    $cause = [System.ComponentModel.Win32Exception]::new(2)
+                    throw [System.InvalidOperationException]::new('Setup failed to start', $cause)
+                }
+            }
+
+            It 'Should report the launch failure and its cause without an exit code' {
+                $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+                $mockError = {
+                    Install-SqlDscReportingService @setupParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.Exception.Message | Should-Be 'Setup failed to start'
+                $mockError.Exception.InnerException.NativeErrorCode | Should-Be 2
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When setup succeeds' {
+            It 'Should launch setup once and return exit code 0' {
+                $records = @(Install-SqlDscReportingService @setupParameters)
+
+                $records.Count | Should-Be 1
+                $records[0] | Should-Be 0
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+        }
+
+        Context 'When setup succeeds and requires a reboot' {
+            BeforeAll {
+                Mock -CommandName Start-SqlSetupProcess -MockWith { return 3010 }
+            }
+
+            It 'Should launch setup once, warn about the reboot, and return exit code 3010' {
+                $expectedWarning = InModuleScope -ScriptBlock {
+                    '{0} {1}' -f ($script:localizedData.SetupAction_SetupExitMessage -f 3010),
+                    $script:localizedData.SetupAction_SetupSuccessfulRebootRequired
+                }
+
+                $records = @(Install-SqlDscReportingService @setupParameters 3>&1)
+
+                $records.Count | Should-Be 2
+                $records[0] | Should-HaveType ([System.Management.Automation.WarningRecord])
+                $records[0].Message | Should-Be $expectedWarning
+                $records[1] | Should-Be 3010
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            }
+        }
     }
 
     Context 'When installing SQL Server Reporting Services' {
@@ -41,19 +220,6 @@ Describe 'Install-SqlDscReportingService' -Tag 'Public' {
                     AcceptLicensingTerms = $true
                     MediaPath           = '\ReportingServices.exe'
                     ErrorAction         = 'Stop'
-                }
-            }
-
-            Context 'When setup cannot start' {
-                BeforeAll {
-                    Mock -CommandName Invoke-ReportServerSetupAction -MockWith {
-                        throw 'Setup failed to start'
-                    } -RemoveParameterValidation @('MediaPath', 'InstallFolder')
-                }
-
-                It 'Should propagate the launch failure' {
-                    $null = { Install-SqlDscReportingService -Force @mockDefaultParameters } |
-                        Should-Throw -ExceptionMessage 'Setup failed to start'
                 }
             }
 

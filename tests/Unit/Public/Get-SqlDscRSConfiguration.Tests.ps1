@@ -2,60 +2,115 @@
 param ()
 
 Describe 'Get-SqlDscRSConfiguration' {
-    Context 'When Get-SqlDscRSSetupConfiguration fails' {
-        BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                throw 'Lookup failed'
+    BeforeAll {
+        Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+            return @{
+                InstanceName = $InstanceName
+                InstanceId   = 'MSRS13.SSRS'
             }
         }
 
-        It 'Should propagate the failure' {
+        Mock -CommandName Get-RegistryPropertyValue -MockWith {
+            throw [System.UnauthorizedAccessException]::new('Unexpected registry read')
+        }
+
+        $mockVersionPath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSRS13.SSRS\MSSQLServer\CurrentVersion'
+
+        Mock -CommandName Get-RegistryPropertyValue -MockWith {
+            return '15.0.1103.41'
+        } -ParameterFilter {
+            $Path -eq $mockVersionPath -and $Name -eq 'CurrentVersion' -and $AllowMissing
+        }
+    }
+
+    Context 'When the CurrentVersion registry read fails' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                throw [System.UnauthorizedAccessException]::new('Access denied')
+            } -ParameterFilter {
+                $Name -eq 'CurrentVersion'
+            }
+
+            Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should preserve the read failure and skip Get-CimInstance' {
             $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Access denied'
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-CimInstance
+        }
+
+        It 'Should pass the original exception with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscRSConfiguration -InstanceName 'SSRS' -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            $mockError.Exception.Message | Should-Be 'Access denied'
+            $mockOutput.Count | Should-Be 0
+
+            Should-Invoke -CommandName Get-SqlDscInstalledInstance -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-RegistryPropertyValue -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'CurrentVersion'
+            }
+            Should-NotInvoke -CommandName Get-CimInstance
         }
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSConfiguration').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters       = '[-InstanceName] <string> [[-Version] <int>] [[-RetryCount] <int>] [[-RetryDelaySeconds] <int>] [-SkipRetry] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSConfiguration'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-InstanceName] <string> [[-Version] <int>] [[-RetryCount] <int>] [[-RetryDelaySeconds] <int>] [-SkipRetry] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSConfiguration').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have RetryCount as a non-mandatory Int32 parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['RetryCount']
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Get-SqlDscRSConfiguration'
+                MockParameterName = 'RetryCount'
+                MockMinimum       = 1
+                MockMaximum       = 2147483646
+            }
+            @{
+                MockCommandName   = 'Get-SqlDscRSConfiguration'
+                MockParameterName = 'RetryDelaySeconds'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
 
-            $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should-BeFalse
-
-            $defaultValue = $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.PSDefaultValueAttribute] }).Value
-
-            # Check via reflection since default values are set in the param block
-            $functionInfo = Get-Command -Name 'Get-SqlDscRSConfiguration'
-            $functionInfo.Parameters['RetryCount'].ParameterType | Should-Be ([System.Int32])
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
         }
 
-        It 'Should have RetryDelaySeconds as a non-mandatory Int32 parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['RetryDelaySeconds']
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSConfiguration').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimInstance')
 
-            $parameterInfo.Attributes.Where({ $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory | Should-BeFalse
-            $parameterInfo.ParameterType | Should-Be ([System.Int32])
-        }
-
-        It 'Should have SkipRetry as a switch parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRSConfiguration').Parameters['SkipRetry']
-
-            $parameterInfo.SwitchParameter | Should-BeTrue
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -92,6 +147,10 @@ Describe 'Get-SqlDscRSConfiguration' {
 
     Context 'When getting configuration with explicit version' {
         BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] '15.0.1103.41'
+            }
+
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName                 = 'SSRS'
                 DatabaseServerName           = 'localhost'
@@ -116,28 +175,23 @@ Describe 'Get-SqlDscRSConfiguration' {
             } -Times 1
         }
 
-        It 'Should not call Get-SqlDscRSSetupConfiguration' {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration
-
+        It 'Should skip registry reads' {
             $null = Get-SqlDscRSConfiguration -InstanceName 'SSRS' -Version 15
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -Times 0
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
         }
     }
 
     Context 'When getting configuration with auto-detected version' {
         BeforeAll {
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] '15.0.1103.41'
+            }
+
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName          = 'SSRS'
                 DatabaseServerName    = 'localhost'
                 SecureConnectionLevel = 1
-            }
-
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = '15.0.1103.41'
-                }
             }
 
             Mock -CommandName Get-CimInstance -MockWith {
@@ -151,9 +205,9 @@ Describe 'Get-SqlDscRSConfiguration' {
             $result | Should-BeTruthy
             $result.InstanceName | Should-Be 'SSRS'
 
-            Should-Invoke -CommandName Get-SqlDscRSSetupConfiguration -Exactly -ParameterFilter {
+            Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -ParameterFilter {
                 $InstanceName -eq 'SSRS'
-            } -Times 1
+            } -Times 1 -Scope It
 
             Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 $ClassName -eq 'MSReportServer_ConfigurationSetting' -and
@@ -164,18 +218,10 @@ Describe 'Get-SqlDscRSConfiguration' {
 
     Context 'When the registry has the version but the edition provider is unavailable' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
-                return @{
-                    InstanceName = 'SSRS'
-                    InstanceId   = 'SSRS'
-                }
-            }
-
             Mock -CommandName Get-RegistryPropertyValue -MockWith {
-                if ($Name -eq 'CurrentVersion')
-                {
-                    return '16.0.1.0'
-                }
+                return '16.0.1.0'
+            } -ParameterFilter {
+                $Name -eq 'CurrentVersion'
             }
 
             Mock -CommandName Get-CimInstance -MockWith {
@@ -210,47 +256,57 @@ Describe 'Get-SqlDscRSConfiguration' {
 
     Context 'When instance is not found' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-SqlDscInstalledInstance
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'NonExistent' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0001,Get-SqlDscRSConfiguration'
         }
     }
 
     Context 'When version cannot be determined' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = $null
-                }
+            Mock -CommandName Get-RegistryPropertyValue -ParameterFilter {
+                $Name -eq 'CurrentVersion'
             }
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+        }
+    }
+
+    Context 'When the registry returns an invalid CurrentVersion' {
+        BeforeAll {
+            Mock -CommandName Get-RegistryPropertyValue -MockWith {
+                return 'unknown'
+            } -ParameterFilter {
+                $Name -eq 'CurrentVersion'
+            }
+
+            Mock -CommandName Get-CimInstance
+        }
+
+        It 'Should stop before querying the report server provider' {
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' -SkipRetry } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0002,Get-SqlDscRSConfiguration'
+
+            Should-NotInvoke -CommandName Get-CimInstance
         }
     }
 
     Context 'When Get-CimInstance fails' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = '15.0.1103.41'
-                }
-            }
-
             Mock -CommandName Get-CimInstance -MockWith {
                 throw 'CIM error'
             }
         }
 
         It 'Should throw a terminating error' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0003,Get-SqlDscRSConfiguration'
         }
     }
 
@@ -258,13 +314,6 @@ Describe 'Get-SqlDscRSConfiguration' {
         BeforeAll {
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName = 'OtherInstance'
-            }
-
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = '15.0.1103.41'
-                }
             }
 
             Mock -CommandName Get-CimInstance -MockWith {
@@ -275,7 +324,8 @@ Describe 'Get-SqlDscRSConfiguration' {
         }
 
         It 'Should throw a terminating error after retrying' {
-            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } | Should-Throw -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
+            $null = { Get-SqlDscRSConfiguration -InstanceName 'SSRS' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSCD0004,Get-SqlDscRSConfiguration'
 
             # Should retry once (default RetryCount = 1) plus initial attempt = 2 calls
             Should-Invoke -CommandName Get-CimInstance -Exactly -Times 2
@@ -296,13 +346,6 @@ Describe 'Get-SqlDscRSConfiguration' {
     Context 'When configuration CIM instance is found on retry' {
         BeforeAll {
             $script:getCimInstanceCallCount = 0
-
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = '15.0.1103.41'
-                }
-            }
 
             Mock -CommandName Get-CimInstance -MockWith {
                 $script:getCimInstanceCallCount++
@@ -347,13 +390,6 @@ Describe 'Get-SqlDscRSConfiguration' {
         BeforeAll {
             $mockCimInstance = [PSCustomObject] @{
                 InstanceName = 'OtherInstance'
-            }
-
-            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
-                    InstanceName   = 'SSRS'
-                    CurrentVersion = '15.0.1103.41'
-                }
             }
 
             Mock -CommandName Get-CimInstance -MockWith {

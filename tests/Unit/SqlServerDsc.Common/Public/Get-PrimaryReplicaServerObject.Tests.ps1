@@ -45,6 +45,30 @@ Describe 'SqlServerDsc.Common\Get-PrimaryReplicaServerObject' -Tag 'GetPrimaryRe
         Mock -CommandName Connect-SQL -MockWith $mockConnectSql
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-PrimaryReplicaServerObject').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Get-PrimaryReplicaServerObject'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [-AvailabilityGroup] <AvailabilityGroup> [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
     Context 'When the supplied server object is the primary replica' {
         It 'Should return the same server object that was supplied' {
             $result = Get-PrimaryReplicaServerObject -ServerObject $mockServerObject -AvailabilityGroup $mockAvailabilityGroup

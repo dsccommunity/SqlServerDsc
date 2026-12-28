@@ -10,50 +10,125 @@
 param ()
 
 Describe 'Enable-SqlDscDatabaseSnapshotIsolation' -Tag 'Public' {
+    Context 'When the database refresh fails after a successful write' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Inventory')
+            $mockFailedDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Archive')
+            $mockDatabases = @($mockFirstDatabase, $mockFailedDatabase, $mockNextDatabase)
+
+            foreach ($mockDatabase in $mockDatabases)
+            {
+                Add-Member -InputObject $mockDatabase -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockDatabase -MemberType ScriptMethod -Name SetSnapshotIsolation -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockFailedDatabase -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+        }
+
+        It 'Should return only the first and third databases after the second refresh fails' {
+            $mockResult = @($mockDatabases | Enable-SqlDscDatabaseSnapshotIsolation -Force -PassThru -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 1
+        }
+
+        It 'Should skip the third write after the second refresh fails with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockDatabases | Enable-SqlDscDatabaseSnapshotIsolation -Force -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstDatabase.MockWrites | Should-Be 1
+            $mockFailedDatabase.MockWrites | Should-Be 1
+            $mockNextDatabase.MockWrites | Should-Be 0
+        }
+    }
+
     Context 'When the command has proper parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObjectSet'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Enable-SqlDscDatabaseSnapshotIsolation'
+                MockParameterSetName   = 'ServerObjectSet'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'DatabaseObjectSet'
-                ExpectedParameters = '-DatabaseObject <Database> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Enable-SqlDscDatabaseSnapshotIsolation'
+                MockParameterSetName   = 'DatabaseObjectSet'
+                MockExpectedParameters = '-DatabaseObject <Database> [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
-
-    Context 'When verifying parameter properties' {
-        BeforeAll {
-            $command = Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation'
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = $command.Parameters['ServerObject']
-
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should use ServerObjectSet as the default parameter set' {
+            (Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation').DefaultParameterSet | Should-Be 'ServerObjectSet'
         }
 
-        It 'Should have Name as a mandatory parameter' {
-            $parameterInfo = $command.Parameters['Name']
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Enable-SqlDscDatabaseSnapshotIsolation'
+                MockParameterSetName           = 'ServerObjectSet'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Enable-SqlDscDatabaseSnapshotIsolation'
+                MockParameterSetName           = 'DatabaseObjectSet'
+                MockExpectedPipelineParameters = @('DatabaseObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter' {
-            $parameterInfo = $command.Parameters['DatabaseObject']
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Enable-SqlDscDatabaseSnapshotIsolation').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 

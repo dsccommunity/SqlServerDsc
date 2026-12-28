@@ -37,6 +37,72 @@ Describe 'SqlResourceBase' {
     }
 }
 
+Describe 'SqlResourceBase\AssertExportFilter()' -Tag 'AssertExportFilter' {
+    Context 'When a filter contains a blank name' {
+        It 'Should reject blank <MockName> instead of exporting all matches' -ForEach @(
+            @{
+                MockName  = 'ServerName'
+                MockValue = ' '
+            }
+            @{
+                MockName  = 'InstanceName'
+                MockValue = ''
+            }
+            @{
+                MockName  = 'ProfileName'
+                MockValue = ' '
+            }
+            @{
+                MockName  = 'AccountName'
+                MockValue = ''
+            }
+        ) {
+            InModuleScope -Parameters @{
+                MockName  = $MockName
+                MockValue = $MockValue
+            } -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfileAccount]::new()
+                $mockFilter.$MockName = $MockValue
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_BlankExportFilter -f $MockName
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockFilter.AssertExportFilter() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
+    Context 'When a filter sets a property that cannot select an object' {
+        It 'Should reject the unsupported filter <MockName>' -ForEach @(
+            @{
+                MockName  = 'EnableSsl'
+                MockValue = $false
+            }
+            @{
+                MockName  = 'Ensure'
+                MockValue = 'Absent'
+            }
+            @{
+                MockName  = 'Description'
+                MockValue = ''
+            }
+        ) {
+            InModuleScope -Parameters @{
+                MockName  = $MockName
+                MockValue = $MockValue
+            } -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount]::new()
+                $mockFilter.$MockName = $MockValue
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f $MockName, 'SqlDatabaseMailAccount'
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockFilter.AssertExportFilter() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+}
+
 Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
     Context 'When the connection fails' {
         BeforeAll {
@@ -54,6 +120,46 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
                     Should-Throw -ExceptionMessage '*Connection failed*'
 
                 $mockResource.SqlServerObject | Should-BeFalsy
+            }
+        }
+    }
+
+    Context 'When the connection reports an error after returning a server object' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $ErrorActionPreference = $PesterBoundParameters.ErrorAction
+                $mockErrorParameters = @{
+                    Exception         = [System.InvalidOperationException]::new('Connection failed')
+                    Message           = 'The connection timed out.'
+                    RecommendedAction = 'Check the SQL Server port.'
+                    ErrorId           = 'CS0002'
+                    Category          = 'InvalidOperation'
+                }
+
+                Write-Error @mockErrorParameters
+            }
+        }
+
+        It 'Should report the resource and preserve the connection error without caching the server' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlDatabase] @{
+                    Name         = 'Sales'
+                    ServerName   = 'sql-host'
+                    InstanceName = 'NamedInstance'
+                }
+                $mockExpectedMessage = $mockResource.localizedData.SqlResourceBase_ConnectionFailed -f @(
+                    'SqlDatabase', 'sql-host', 'NamedInstance', 'The connection timed out.'
+                )
+
+                Set-StrictMode -Version 1.0
+                $mockFailure = { $mockResource.GetServerObject() } | Should-Throw -AllowNonTerminatingError
+
+                ($mockFailure.FullyQualifiedErrorId -split ',')[0] | Should-Be 'CS0002'
+                $mockFailure.ErrorDetails.Message | Should-Be $mockExpectedMessage
+                $mockFailure.ErrorDetails.RecommendedAction | Should-Be 'Check the SQL Server port.'
+                $mockFailure.Exception.Message | Should-BeLikeString '*Connection failed*'
+                $mockResource.SqlServerObject | Should-BeNull
             }
         }
     }
@@ -165,7 +271,7 @@ Describe 'SqlResourceBase\GetServerObject()' -Tag 'GetServerObject' {
             $result = $mockSqlResourceBaseInstance.GetServerObject()
             $result | Should-HaveType 'Microsoft.SqlServer.Management.Smo.Server'
 
-            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Scope It -Times 0
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine -Scope It
         }
     }
 }

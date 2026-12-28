@@ -2,6 +2,26 @@
 param ()
 
 Describe 'Get-StartupLogRegistry' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-StartupLogRegistry').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-StartupLogRegistry').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('StartupLogRegistry') -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When the remote service uses separate credentials' {
         It 'Should skip registry access under the process identity' {
             InModuleScope -ScriptBlock {

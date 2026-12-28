@@ -3,21 +3,58 @@ param ()
 
 Describe 'Set-SqlDscRSSmtpConfiguration' {
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Set-SqlDscRSSmtpConfiguration').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [-SmtpServer] <string> [-SenderEmailAddress] <string> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscRSSmtpConfiguration'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [-SmtpServer] <string> [-SenderEmailAddress] <string> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscRSSmtpConfiguration').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscRSSmtpConfiguration'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscRSSmtpConfiguration').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscRSSmtpConfiguration').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
         }
     }
 
@@ -31,24 +68,8 @@ Describe 'Set-SqlDscRSSmtpConfiguration' {
                 $configurationParameter = $commandMetadata.Parameters['Configuration']
             }
 
-            It 'Should have Mandatory set to True' {
-                $configurationParameter.Attributes.Mandatory | Should-ContainCollection $true
-            }
-
-            It 'Should have ValueFromPipeline set to True' {
-                $configurationParameter.Attributes.ValueFromPipeline | Should-ContainCollection $true
-            }
-
-            It 'Should have the expected parameter type' {
-                $configurationParameter.ParameterType.Name | Should-Be 'Object'
-            }
-
             It 'Should have Position set to 0' {
                 $configurationParameter.Attributes.Position | Should-ContainCollection 0
-            }
-
-            It 'Should be a member of __AllParameterSets parameter set' {
-                $configurationParameter.ParameterSets.Keys | Should-ContainCollection '__AllParameterSets'
             }
         }
 
@@ -57,24 +78,8 @@ Describe 'Set-SqlDscRSSmtpConfiguration' {
                 $smtpServerParameter = $commandMetadata.Parameters['SmtpServer']
             }
 
-            It 'Should have Mandatory set to True' {
-                $smtpServerParameter.Attributes.Mandatory | Should-ContainCollection $true
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $smtpServerParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $smtpServerParameter.ParameterType.Name | Should-Be 'String'
-            }
-
             It 'Should have Position set to 1' {
                 $smtpServerParameter.Attributes.Position | Should-ContainCollection 1
-            }
-
-            It 'Should be a member of __AllParameterSets parameter set' {
-                $smtpServerParameter.ParameterSets.Keys | Should-ContainCollection '__AllParameterSets'
             }
         }
 
@@ -83,96 +88,8 @@ Describe 'Set-SqlDscRSSmtpConfiguration' {
                 $senderEmailAddressParameter = $commandMetadata.Parameters['SenderEmailAddress']
             }
 
-            It 'Should have Mandatory set to True' {
-                $senderEmailAddressParameter.Attributes.Mandatory | Should-ContainCollection $true
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $senderEmailAddressParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $senderEmailAddressParameter.ParameterType.Name | Should-Be 'String'
-            }
-
             It 'Should have Position set to 2' {
                 $senderEmailAddressParameter.Attributes.Position | Should-ContainCollection 2
-            }
-
-            It 'Should be a member of __AllParameterSets parameter set' {
-                $senderEmailAddressParameter.ParameterSets.Keys | Should-ContainCollection '__AllParameterSets'
-            }
-        }
-
-        Context 'When validating the PassThru parameter' {
-            BeforeAll {
-                $passThruParameter = $commandMetadata.Parameters['PassThru']
-            }
-
-            It 'Should have Mandatory set to False' {
-                $passThruParameter.Attributes.Mandatory | Should-ContainCollection $false
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $passThruParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $passThruParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-
-            It 'Should be a member of __AllParameterSets parameter set' {
-                $passThruParameter.ParameterSets.Keys | Should-ContainCollection '__AllParameterSets'
-            }
-        }
-
-        Context 'When validating the Force parameter' {
-            BeforeAll {
-                $forceParameter = $commandMetadata.Parameters['Force']
-            }
-
-            It 'Should have Mandatory set to False' {
-                $forceParameter.Attributes.Mandatory | Should-ContainCollection $false
-            }
-
-            It 'Should have ValueFromPipeline set to False' {
-                $forceParameter.Attributes.ValueFromPipeline | Should-ContainCollection $false
-            }
-
-            It 'Should have the expected parameter type' {
-                $forceParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-
-            It 'Should be a member of __AllParameterSets parameter set' {
-                $forceParameter.ParameterSets.Keys | Should-ContainCollection '__AllParameterSets'
-            }
-        }
-
-        Context 'When validating the WhatIf parameter' {
-            BeforeAll {
-                $whatIfParameter = $commandMetadata.Parameters['WhatIf']
-            }
-
-            It 'Should have Mandatory set to False' {
-                @($false, $null) | Should-ContainCollection ($whatIfParameter.Attributes.Mandatory)
-            }
-
-            It 'Should have the expected parameter type' {
-                $whatIfParameter.ParameterType.Name | Should-Be 'SwitchParameter'
-            }
-        }
-
-        Context 'When validating the Confirm parameter' {
-            BeforeAll {
-                $confirmParameter = $commandMetadata.Parameters['Confirm']
-            }
-
-            It 'Should have Mandatory set to False' {
-                @($false, $null) | Should-ContainCollection ($confirmParameter.Attributes.Mandatory)
-            }
-
-            It 'Should have the expected parameter type' {
-                $confirmParameter.ParameterType.Name | Should-Be 'SwitchParameter'
             }
         }
     }
@@ -249,7 +166,8 @@ Describe 'Set-SqlDscRSSmtpConfiguration' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSSmtpConfiguration -SmtpServer 'smtp.example.com' -SenderEmailAddress 'reports@example.com' -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSC0001,Set-SqlDscRSSmtpConfiguration'
+            $null = { $mockCimInstance | Set-SqlDscRSSmtpConfiguration -SmtpServer 'smtp.example.com' -SenderEmailAddress 'reports@example.com' -Confirm:$false } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSRSSC0001,Set-SqlDscRSSmtpConfiguration'
         }
     }
 

@@ -2,11 +2,21 @@
 param ()
 
 Describe 'Restore-SqlDscRSEncryptionKey' {
-    Context 'When the key file on a network share cannot be resolved' {
+    Context 'When a network share requires credentials' {
         BeforeAll {
             $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
             $mockPassword = ConvertTo-SecureString -String 'TestKey' -AsPlainText -Force
-            $mockCredential = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+            $restoreParameters = @{
+                Path       = '\\server\keys\key.snk'
+                Password   = $mockPassword
+                Credential = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+                DriveName  = 'TestKeyShare'
+                Confirm    = $false
+                PassThru   = $true
+            }
+
+            $testKeyPath = Join-Path -Path $TestDrive -ChildPath 'ShareKey.snk'
+            [System.IO.File]::WriteAllBytes($testKeyPath, [System.Byte[]] @(1, 2, 3))
 
             Mock -CommandName Split-Path -ParameterFilter { $Parent } -MockWith {
                 return '\\server\keys'
@@ -19,64 +29,253 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             Mock -CommandName New-PSDrive
             Mock -CommandName Remove-PSDrive
             Mock -CommandName Resolve-Path -MockWith {
-                throw 'Missing key file'
+                return @{ ProviderPath = $testKeyPath }
             }
 
             Mock -CommandName Invoke-RsCimMethod
         }
 
-        It 'Should remove the temporary drive without restoring a key' {
-            $restoreParameters = @{
-                Configuration = $mockConfiguration
-                Path          = '\\server\keys\key.snk'
-                Password      = $mockPassword
-                Credential    = $mockCredential
-                DriveName     = 'TestKeyShare'
-                Confirm       = $false
+        It 'Should restore the key and remove the temporary drive' {
+            $result = Restore-SqlDscRSEncryptionKey @restoreParameters -Configuration $mockConfiguration
+
+            $result | Should-Be $mockConfiguration
+            Should-Invoke -CommandName New-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq $restoreParameters.DriveName -and $Root -eq '\\server\keys' -and
+                $Credential -eq $restoreParameters.Credential
             }
-
-            $null = { Restore-SqlDscRSEncryptionKey @restoreParameters } |
-                Should-Throw -FullyQualifiedErrorId 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
-
+            Should-Invoke -CommandName Resolve-Path -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq 'TestKeyShare:\key.snk'
+            }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $MethodName -eq 'RestoreEncryptionKey' -and $Arguments.Length -eq 3
+            }
             Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It -ParameterFilter {
-                $Name -eq 'TestKeyShare' -and $Force
+                $Name -eq $restoreParameters.DriveName -and $Force
+            }
+        }
+
+        BeforeDiscovery {
+            $shareFailures = @(
+                @{
+                    Stage                = 'path resolution'
+                    ResolutionFails      = $true
+                    ExpectedPrimaryError = 'Path resolution failed'
+                }
+                @{
+                    Stage                = 'file read'
+                    ReadFails            = $true
+                    ExpectedPrimaryError = '*MissingShareKey.snk*'
+                }
+                @{
+                    Stage                = 'drive removal'
+                    CleanupFails         = $true
+                    ExpectedPrimaryError = 'Drive removal failed'
+                }
+                @{
+                    Stage                = 'path resolution and drive removal'
+                    ResolutionFails      = $true
+                    CleanupFails         = $true
+                    ExpectedPrimaryError = 'Path resolution failed'
+                    ExpectedCleanupError = '*Drive removal failed*'
+                }
+                @{
+                    Stage                = 'drive acquisition'
+                    AcquisitionFails     = $true
+                    ExpectedPrimaryError = 'Drive already exists'
+                }
+            )
+        }
+
+        Context 'When the <Stage> fails' -ForEach $shareFailures {
+            BeforeAll {
+                if ($AcquisitionFails)
+                {
+                    Mock -CommandName New-PSDrive -MockWith {
+                        throw 'Drive already exists'
+                    }
+                }
+
+                if ($ResolutionFails)
+                {
+                    Mock -CommandName Resolve-Path -MockWith {
+                        throw 'Path resolution failed'
+                    }
+                }
+
+                if ($ReadFails)
+                {
+                    $missingKeyPath = Join-Path -Path $TestDrive -ChildPath 'MissingShareKey.snk'
+
+                    Mock -CommandName Resolve-Path -MockWith {
+                        return @{ ProviderPath = $missingKeyPath }
+                    }
+                }
+
+                if ($CleanupFails)
+                {
+                    Mock -CommandName Remove-PSDrive -MockWith {
+                        throw 'Drive removal failed'
+                    }
+                }
             }
 
-            Should-NotInvoke -CommandName Invoke-RsCimMethod
+            It 'Should end the pipeline for the shared path' {
+                $configurations = @(
+                    $mockConfiguration
+                    [PSCustomObject] @{ InstanceName = 'SecondInstance' }
+                )
+
+                $failure = { $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters } |
+                    Should-Throw -AllowNonTerminatingError
+
+                $failure.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $failure.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+                Should-Invoke -CommandName New-PSDrive -Exactly -Times 1 -Scope It
+
+                if ($ExpectedCleanupError)
+                {
+                    $failure.Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                }
+
+                Should-NotInvoke -CommandName Invoke-RsCimMethod
+                if ($AcquisitionFails)
+                {
+                    Should-NotInvoke -CommandName Resolve-Path
+                    Should-NotInvoke -CommandName Remove-PSDrive
+                }
+                else
+                {
+                    Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It
+                }
+            }
+
+            It 'Should report the failure without restoring the key' {
+                $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
+
+                $mockError = {
+                    Restore-SqlDscRSEncryptionKey @restoreParameters -Configuration $mockConfiguration -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockError.Exception.InnerException.Message | Should-BeLikeString $ExpectedPrimaryError
+
+                if ($ExpectedCleanupError)
+                {
+                    $mockError.Exception.Message | Should-BeLikeString $ExpectedCleanupError
+                }
+
+                Should-NotInvoke -CommandName Invoke-RsCimMethod
+                if ($AcquisitionFails)
+                {
+                    Should-NotInvoke -CommandName Resolve-Path
+                    Should-NotInvoke -CommandName Remove-PSDrive
+                }
+                else
+                {
+                    Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It
+                }
+            }
+        }
+
+        Context 'When the provider fails for one configuration' {
+            BeforeAll {
+                $configurations = @(
+                    $mockConfiguration
+                    [PSCustomObject] @{ InstanceName = 'SecondInstance' }
+                )
+
+                Mock -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance -eq $mockConfiguration } -MockWith {
+                    throw 'Provider failed'
+                }
+            }
+
+            It 'Should report the first failure and return only the second configuration' {
+                $mockResult = @($configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Continue' 2>&1)
+
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockResult[0].Exception.InnerException.Message | Should-Be 'Provider failed'
+                $mockResult[1] | Should-Be $configurations[1]
+
+                Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 2 -Scope It
+                Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 2 -Scope It
+            }
+
+            It 'Should stop before the second configuration with ErrorAction Stop' {
+                $mockOutput = [System.Collections.Generic.List[System.Object]]::new()
+
+                $mockError = {
+                    $configurations | Restore-SqlDscRSEncryptionKey @restoreParameters -ErrorAction 'Stop' |
+                        ForEach-Object -Process { $mockOutput.Add($_) }
+                } | Should-Throw
+
+                $mockOutput.Count | Should-Be 0
+                $mockError.FullyQualifiedErrorId | Should-Be 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+                $mockError.Exception.InnerException.Message | Should-Be 'Provider failed'
+
+                Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
+                Should-Invoke -CommandName Remove-PSDrive -Exactly -Times 1 -Scope It
+            }
         }
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByCredential'
-                ExpectedParameters = '-Configuration <Object> -Path <string> -Password <securestring> [-Credential <pscredential>] [-DriveName <string>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Restore-SqlDscRSEncryptionKey'
+                MockParameterSetName   = 'ByCredential'
+                MockExpectedParameters = '-Configuration <Object> -Path <string> -Password <securestring> [-Credential <pscredential>] [-DriveName <string>] [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Configuration as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').Parameters['Configuration']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Restore-SqlDscRSEncryptionKey'
+                MockParameterSetName           = 'ByCredential'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Path as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').Parameters['Path']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
 
-        It 'Should have Password as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscRSEncryptionKey').Parameters['Password']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Restore-SqlDscRSEncryptionKey').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.Management.Infrastructure.CimInstance')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -93,14 +292,27 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             [System.IO.File]::WriteAllBytes($script:testKeyFilePath, [byte[]] @(1, 2, 3, 4))
 
             Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName New-PSDrive
+            Mock -CommandName Remove-PSDrive
+            Mock -CommandName Resolve-Path
         }
 
-        It 'Should restore encryption key without errors' {
-            $null = $mockCimInstance | Restore-SqlDscRSEncryptionKey -Password $mockPassword -Path $script:testKeyFilePath -Confirm:$false
+        It 'Should restore a local key without creating a drive' {
+            $restoreParameters = @{
+                Password   = $mockPassword
+                Path       = $script:testKeyFilePath
+                Credential = [System.Management.Automation.PSCredential]::new('TestUser', $mockPassword)
+                Confirm    = $false
+            }
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+            $null = $mockCimInstance | Restore-SqlDscRSEncryptionKey @restoreParameters
+
+            Should-NotInvoke -CommandName New-PSDrive
+            Should-NotInvoke -CommandName Resolve-Path
+            Should-NotInvoke -CommandName Remove-PSDrive
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $MethodName -eq 'RestoreEncryptionKey'
-            } -Times 1
+            }
         }
 
         It 'Should not return anything by default' {
@@ -151,7 +363,7 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
         It 'Should restore encryption key without confirmation' {
             $null = $mockCimInstance | Restore-SqlDscRSEncryptionKey -Password $mockPassword -Path $script:testKeyFilePath -Force
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
 
@@ -172,8 +384,8 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Restore-SqlDscRSEncryptionKey -Password $mockPassword -Path $script:testKeyFilePath -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
+        It 'Should throw a terminating error with ErrorAction Stop' {
+            $null = { $mockCimInstance | Restore-SqlDscRSEncryptionKey -Password $mockPassword -Path $script:testKeyFilePath -Confirm:$false -ErrorAction 'Stop' } | Should-Throw -FullyQualifiedErrorId 'RSRSEK0001,Restore-SqlDscRSEncryptionKey'
         }
     }
 
@@ -195,7 +407,7 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
         It 'Should not call Invoke-RsCimMethod' {
             $null = $mockCimInstance | Restore-SqlDscRSEncryptionKey -Password $mockPassword -Path $script:testKeyFilePath -WhatIf
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 0
+            Should-NotInvoke -CommandName Invoke-RsCimMethod
         }
     }
 
@@ -217,7 +429,7 @@ Describe 'Restore-SqlDscRSEncryptionKey' {
         It 'Should restore encryption key' {
             $null = Restore-SqlDscRSEncryptionKey -Configuration $mockCimInstance -Password $mockPassword -Path $script:testKeyFilePath -Confirm:$false
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
         }
     }
 }

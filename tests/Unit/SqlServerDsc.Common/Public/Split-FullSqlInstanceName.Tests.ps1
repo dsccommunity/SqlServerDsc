@@ -10,6 +10,30 @@
 param ()
 
 Describe 'SqlServerDsc.Common\Split-FullSqlInstanceName' -Tag 'SplitFullSqlInstanceName' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Split-FullSqlInstanceName').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Split-FullSqlInstanceName'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-FullSqlInstanceName] <string> [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
     Context 'When the "FullSqlInstanceName" parameter is not supplied' {
         It 'Should throw when the "FullSqlInstanceName" parameter is $null' {
             $null = { Split-FullSqlInstanceName -FullSqlInstanceName $null } | Should-Throw

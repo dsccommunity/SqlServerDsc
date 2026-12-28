@@ -3,16 +3,58 @@ param ()
 
 Describe 'Remove-SqlDscRole' -Tag 'Public' {
     Context 'When the Roles collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+
+            $mockCachedObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockFirstObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockFirstServer, 'Sales')
+            $mockNextObject = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockNextServer, 'Sales')
+            $mockServer.Roles['Sales'] = $mockCachedObject
+            $mockFirstServer.Roles['Sales'] = $mockFirstObject
+            $mockNextServer.Roles['Sales'] = $mockNextObject
+
+            foreach ($mockObject in @($mockFirstObject, $mockCachedObject, $mockNextObject))
+            {
+                Add-Member -InputObject $mockObject -NotePropertyName MockWrites -NotePropertyValue 0
+                Add-Member -InputObject $mockObject -MemberType ScriptMethod -Name Drop -Force -Value {
+                    $this.MockWrites++
+                }
+            }
+
+            Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
+            }
+            Add-Member -InputObject $mockFirstServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            Add-Member -InputObject $mockNextServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Remove-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockError = {
+                $mockServers | Remove-SqlDscRole -Name 'Sales' -Refresh -Force -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockFirstObject.MockWrites | Should-Be 1
+            $mockCachedObject.MockWrites | Should-Be 0
+            $mockNextObject.MockWrites | Should-Be 0
         }
     }
 
@@ -169,54 +211,63 @@ Describe 'Remove-SqlDscRole' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Remove-SqlDscRole').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscRole'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'RoleObject'
-                ExpectedParameters = '-RoleObject <ServerRole> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Remove-SqlDscRole'
+                MockParameterSetName   = 'RoleObject'
+                MockExpectedParameters = '-RoleObject <ServerRole> [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Remove-SqlDscRole').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['ServerObject']
-            $serverObjectParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $serverObjectParameterSet.IsMandatory | Should-BeTrue
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Remove-SqlDscRole'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Remove-SqlDscRole'
+                MockParameterSetName           = 'RoleObject'
+                MockExpectedPipelineParameters = @('RoleObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Name']
-            $nameParameterSet = $parameterInfo.ParameterSets['ServerObject']
-            $nameParameterSet.IsMandatory | Should-BeTrue
-        }
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Remove-SqlDscRole').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
 
-        It 'Should have RoleObject as a mandatory parameter in RoleObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['RoleObject']
-            $roleObjectParameterSet = $parameterInfo.ParameterSets['RoleObject']
-            $roleObjectParameterSet.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have Force as a non-mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Force']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
-
-        It 'Should have Refresh as a non-mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Remove-SqlDscRole').Parameters['Refresh']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
     }
 }

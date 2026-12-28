@@ -148,7 +148,9 @@ function Set-SqlDscRSSslCertificateBinding
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
         }
 
@@ -165,7 +167,9 @@ function Set-SqlDscRSSslCertificateBinding
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
 
             # Filter bindings for the specified application
@@ -193,7 +197,9 @@ function Set-SqlDscRSSslCertificateBinding
                     }
                     catch
                     {
-                        $PSCmdlet.ThrowTerminatingError($_)
+                        $PSCmdlet.WriteError($_)
+
+                        return
                     }
                 }
             }
@@ -215,7 +221,9 @@ function Set-SqlDscRSSslCertificateBinding
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+
+                    return
                 }
             }
             else

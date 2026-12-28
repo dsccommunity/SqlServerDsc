@@ -23,6 +23,58 @@ BeforeAll {
     $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
 }
 
+Describe 'DSC_SqlConfiguration command metadata' {
+    Context 'When checking Get-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Test-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Test-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Test-TargetResource').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
+            }
+        }
+    }
+
+    Context 'When checking Set-TargetResource metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Set-TargetResource').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+}
+
 Describe 'SqlConfiguration\Get-TargetResource' {
     BeforeAll {
         Mock -CommandName Connect-SQL -MockWith {
@@ -83,7 +135,7 @@ Describe 'SqlConfiguration\Get-TargetResource' {
                     RestartTimeout = 120
                 }
 
-                $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f $mockGetTargetResourceParameters.OptionName) + " (Parameter 'OptionName')"
+                $errorMessage = [System.ArgumentException]::new(($script:localizedData.ConfigurationOptionNotFound -f $mockGetTargetResourceParameters.OptionName), 'OptionName').Message
 
                 $null = { Get-TargetResource @mockGetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
             }
@@ -294,7 +346,7 @@ Describe 'SqlConfiguration\Set-TargetResource' {
                         RestartTimeout = 120
                     }
 
-                    $errorMessage = ($script:localizedData.ConfigurationOptionNotFound -f 'InvalidOptionName') + " (Parameter 'OptionName')"
+                    $errorMessage = [System.ArgumentException]::new(($script:localizedData.ConfigurationOptionNotFound -f 'InvalidOptionName'), 'OptionName').Message
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage $errorMessage
                 }

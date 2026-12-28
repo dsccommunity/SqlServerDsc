@@ -52,7 +52,9 @@
     .OUTPUTS
         `System.Boolean`
 
-        Returns $true if the permissions are in the desired state; otherwise $false.
+        Returns $true if the permissions are in the desired state.
+        Returns $false if the permissions differ, the principal is missing,
+        or the command cannot read or convert the permissions.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
@@ -78,8 +80,9 @@
     .NOTES
         The Login or ServerRole object must come from the same SQL Server instance
         where the permissions will be tested.
-        The command returns false if the principal is missing or permissions
-        cannot be verified. Use -ErrorAction Stop to catch lookup failures.
+        Permission read or conversion failures report an error and return $false
+        by default. Use -ErrorAction Stop to catch the error before the command
+        returns a result for the failed input.
 #>
 function Test-SqlDscServerPermission
 {

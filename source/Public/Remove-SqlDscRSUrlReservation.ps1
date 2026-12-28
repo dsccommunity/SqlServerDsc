@@ -134,7 +134,9 @@ function Remove-SqlDscRSUrlReservation
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
         }
 

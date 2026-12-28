@@ -14,33 +14,83 @@ Describe 'Get-SqlDscConfigurationOption' -Tag 'Public' {
         }
     }
 
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Get-SqlDscConfigurationOption').ParameterSets.Count | Should-Be 2
+    }
+
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
-            MockParameterSetName = 'Metadata'
+            MockCommandName        = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName   = 'Metadata'
             MockExpectedParameters = '-ServerObject <Server> [-Name <string>] [-Refresh] [<CommonParameters>]'
         }
         @{
-            MockParameterSetName = 'Raw'
+            MockCommandName        = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName   = 'Raw'
             MockExpectedParameters = '-ServerObject <Server> [-Name <string>] [-Raw] [-Refresh] [<CommonParameters>]'
         }
     ) {
-        $result = (Get-Command -Name 'Get-SqlDscConfigurationOption').ParameterSets |
-            Where-Object -FilterScript {
-                $_.Name -eq $MockParameterSetName
-            } |
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
             Select-Object -Property @(
-                @{
-                    Name = 'ParameterSetName'
-                    Expression = { $_.Name }
-                },
-                @{
-                    Name = 'ParameterListAsString'
-                    Expression = { $_.ToString() }
-                }
+                @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
             )
 
-        $result.ParameterSetName | Should-Be $MockParameterSetName
-        $result.ParameterListAsString | Should-Be $MockExpectedParameters
+        $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+        $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+    }
+
+    It 'Should use Metadata as the default parameter set' {
+        (Get-Command -Name 'Get-SqlDscConfigurationOption').DefaultParameterSet | Should-Be 'Metadata'
+    }
+
+    It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName                = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName           = 'Metadata'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName           = 'Raw'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+    ) {
+        $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+            Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+        $mockPipelineParameters = @(
+            $mockParameterSet.Parameters |
+                Where-Object -FilterScript { $_.ValueFromPipeline } |
+                Select-Object -ExpandProperty Name
+        )
+
+        Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+    }
+
+    It 'Should declare the expected output types for parameter set <MockParameterSetName>' -ForEach @(
+        @{
+            MockCommandName         = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName    = 'Metadata'
+            MockExpectedOutputTypes = @('System.Management.Automation.PSObject[]')
+        }
+        @{
+            MockCommandName         = 'Get-SqlDscConfigurationOption'
+            MockParameterSetName    = 'Raw'
+            MockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.ConfigProperty[]')
+        }
+    ) {
+        $mockOutputTypes = @(
+            (Get-Command -Name $MockCommandName).ScriptBlock.Attributes |
+                Where-Object -FilterScript {
+                    $_ -is [System.Management.Automation.OutputTypeAttribute] -and
+                    $_.ParameterSetName -contains $MockParameterSetName
+                } |
+                ForEach-Object -Process { $_.Type.Name }
+        )
+
+        Should-BeCollection -Actual $mockOutputTypes -Expected $MockExpectedOutputTypes -IgnoreOrder
     }
 
     Context 'When the specified configuration option does not exist' {

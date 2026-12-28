@@ -11,20 +11,124 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
-    Context 'When Get-SqlDscServerProtocol fails' {
+    Context 'When the TCP/IP protocol lookup fails' {
         BeforeAll {
-            Mock -CommandName Get-SqlDscServerProtocol -MockWith {
-                throw 'Lookup failed'
+            $mockErrorMessage = 'TCP/IP lookup failed.'
+            $mockErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new($mockErrorMessage),
+                'TcpIpLookupFailed',
+                [System.Management.Automation.ErrorCategory]::InvalidOperation,
+                'TcpIp'
+            )
+            $parameters = @{
+                ServerName = 'TestServer'
+                InstanceName = 'MSSQLSERVER'
+                IpAddressGroup = 'IPAll'
+            }
+
+            Mock -CommandName Get-SqlDscServerProtocol -MockWith { throw $mockErrorRecord }
+        }
+
+        It 'Should report only the TCP/IP lookup error' {
+            $failure = { Get-SqlDscServerProtocolTcpIp @parameters } | Should-Throw
+
+            $failure.FullyQualifiedErrorId | Should-Be 'TcpIpLookupFailed,Get-SqlDscServerProtocolTcpIp'
+            $failure.Exception.Message | Should-Be $mockErrorMessage
+            $failure.TargetObject | Should-Be 'TcpIp'
+            Should-Invoke -CommandName Get-SqlDscServerProtocol -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ProtocolName -eq 'TcpIp'
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should stop at the TCP/IP lookup error with ErrorAction Stop' {
+            $mockOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Get-SqlDscServerProtocolTcpIp @parameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockOutput.Count | Should-Be 0
+            $mockError.FullyQualifiedErrorId | Should-Be 'TcpIpLookupFailed,Get-SqlDscServerProtocolTcpIp'
+            $mockError.Exception.Message | Should-Be $mockErrorMessage
+            $mockError.TargetObject | Should-Be 'TcpIp'
+        }
+    }
+
+    Context 'When a TCP/IP collection is unavailable' {
+        BeforeEach {
+            $mockMissingProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockMissingProtocol.Name = 'Tcp'
+            $mockFailingProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockFailingProtocol.Name = 'Tcp'
+            $mockLookupException = [System.InvalidOperationException]::new('TCP/IP address collection lookup failed.')
+            $mockFailingAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockFailingAddresses.LookupException = $mockLookupException
+            $mockFailingProtocol.IPAddresses = $mockFailingAddresses
+
+            $mockEmptyProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockEmptyProtocol.Name = 'Tcp'
+            $mockEmptyAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockEmptyProtocol.IPAddresses = $mockEmptyAddresses
+
+            $mockAddress = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress]::CreateTypeInstance()
+            $mockAddress.Name = 'IPAll'
+            $mockHealthyProtocol = [Microsoft.SqlServer.Management.Smo.Wmi.ServerProtocol]::CreateTypeInstance()
+            $mockHealthyProtocol.Name = 'Tcp'
+            $mockHealthyAddresses = [Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddressCollection]::CreateTypeInstance()
+            $mockHealthyAddresses['IPAll'] = $mockAddress
+            $mockHealthyProtocol.IPAddresses = $mockHealthyAddresses
+            $expectedError = InModuleScope -ScriptBlock {
+                $script:localizedData.Get_SqlDscServerProtocolTcpIp_IpAddressesUnavailable
+            }
+        }
+
+        It 'Should report each address lookup failure once and return only the healthy protocol address' {
+            $mockProtocols = @($mockMissingProtocol, $mockFailingProtocol, $mockEmptyProtocol, $mockHealthyProtocol)
+            $mockResult = @($mockProtocols | Get-SqlDscServerProtocolTcpIp -IpAddressGroup 'IPAll' -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 4
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSDSPTI0001,Get-SqlDscServerProtocolTcpIp'
+            $mockResult[0].Exception.Message | Should-Be $expectedError
+            $mockResult[0].TargetObject | Should-Be $mockMissingProtocol
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.InnerException | Should-BeSame $mockLookupException
+            $mockResult[2] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[2].FullyQualifiedErrorId | Should-Be 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
+            $mockResult[2].CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            $mockResult[2].TargetObject | Should-Be 'IPAll'
+            $mockResult[3] | Should-Be $mockAddress
+            $mockFailingAddresses.LookupCount | Should-Be 1
+            $mockEmptyAddresses.LookupCount | Should-Be 1
+            $mockHealthyAddresses.LookupCount | Should-Be 1
+        }
+
+        It 'Should report the unavailable collection and return all addresses from the healthy protocol' {
+            $mockProtocols = @($mockMissingProtocol, $mockHealthyProtocol)
+            $mockResult = @($mockProtocols | Get-SqlDscServerProtocolTcpIp -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'GSDSPTI0001,Get-SqlDscServerProtocolTcpIp'
+            $mockResult[1] | Should-Be $mockAddress
+            $mockHealthyAddresses.LookupCount | Should-Be 0
+        }
+
+        It 'Should preserve the underlying address lookup error with ErrorAction Stop' {
+            $mockProtocols = @($mockFailingProtocol, $mockHealthyProtocol)
+
+            $mockError = {
+                $mockProtocols | Get-SqlDscServerProtocolTcpIp -IpAddressGroup 'IPAll' -ErrorAction 'Stop'
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockLookupException
+            $mockFailingAddresses.LookupCount | Should-Be 1
+            $mockHealthyAddresses.LookupCount | Should-Be 0
         }
     }
 
@@ -232,7 +336,8 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } | Should-Throw -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
+            $null = { $script:mockNamedPipesProtocol | Get-SqlDscServerProtocolTcpIp } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'InvalidServerProtocol,Get-SqlDscServerProtocolTcpIp'
         }
     }
 
@@ -261,7 +366,8 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
         }
 
         It 'Should throw terminating error with correct error record properties' {
-            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } | Should-Throw -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
+            $null = { Get-SqlDscServerProtocolTcpIp -InstanceName 'MSSQLSERVER' -IpAddressGroup 'IPAll' } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'IpAddressGroupNotFound,Get-SqlDscServerProtocolTcpIp'
         }
 
         It 'Should return null when no IP address groups exist and IpAddressGroup is not specified' {
@@ -272,52 +378,66 @@ Describe 'Get-SqlDscServerProtocolTcpIp' -Tag 'Public' {
     }
 
     Context 'When testing parameter sets' {
-        It 'Should have the correct parameters in parameter set ByServerName' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerName'
-                ExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-IpAddressGroup <string>] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName   = 'ByServerName'
+                MockExpectedParameters = '-InstanceName <string> [-ServerName <string>] [-IpAddressGroup <string>] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName   = 'ByServerProtocolObject'
+                MockExpectedParameters = '-ServerProtocolObject <ServerProtocol> [-IpAddressGroup <string>] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set ByServerProtocolObject' -ForEach @(
+        It 'Should use ByServerName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').DefaultParameterSet | Should-Be 'ByServerName'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ByServerProtocolObject'
-                ExpectedParameters = '-ServerProtocolObject <ServerProtocol> [-IpAddressGroup <string>] [<CommonParameters>]'
+                MockCommandName                = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName           = 'ByServerName'
+                MockExpectedPipelineParameters = @()
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerProtocolTcpIp'
+                MockParameterSetName           = 'ByServerProtocolObject'
+                MockExpectedPipelineParameters = @('ServerProtocolObject')
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have InstanceName as a mandatory parameter in ByServerName set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['InstanceName']
-            $parameterSetAttribute = $parameterInfo.Attributes | Where-Object -FilterScript { $_.ParameterSetName -eq 'ByServerName' }
-            $parameterSetAttribute.Mandatory | Should-BeTrue
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Wmi.ServerIPAddress')
 
-        It 'Should have IpAddressGroup as an optional parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['IpAddressGroup']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
-
-        It 'Should have ServerProtocolObject as a pipeline parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerProtocolTcpIp').Parameters['ServerProtocolObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-NotContainCollection $false
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

@@ -2,17 +2,78 @@
 param ()
 
 Describe 'Get-SqlDscRSSslCertificateBinding' {
-    Context 'When the operating system language lookup fails' {
+    Context 'When the operating system language lookup fails for the second configuration' {
         BeforeAll {
-            $mockConfiguration = [PSCustomObject] @{ InstanceName = 'SSRS' }
-            Mock -CommandName Get-OperatingSystem -MockWith {
-                throw 'Lookup failed'
+            $mockFailure = [System.UnauthorizedAccessException]::new('Cannot read Win32_OperatingSystem.')
+            $mockConfigurations = @(
+                [PSCustomObject] @{ InstanceName = 'FirstInstance' }
+                [PSCustomObject] @{ InstanceName = 'FailedInstance' }
+                [PSCustomObject] @{ InstanceName = 'NextInstance' }
+            )
+
+            Mock -CommandName Invoke-RsCimMethod -MockWith {
+                return @{
+                    Application     = @('ReportServerWebService')
+                    CertificateHash = @($CimInstance.InstanceName)
+                    IPAddress       = @('0.0.0.0')
+                    Port            = @(443)
+                }
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscRSSslCertificateBinding -Configuration $mockConfiguration } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        BeforeEach {
+            $mockLookupState = @{ Count = 0 }
+
+            Mock -CommandName Get-OperatingSystem -MockWith {
+                $mockLookupState.Count++
+
+                if ($mockLookupState.Count -eq 2)
+                {
+                    throw $mockFailure
+                }
+
+                return [PSCustomObject] @{ OSLanguage = 1053 }
+            }
+        }
+
+        It 'Should process only the first and third configurations with ErrorAction Continue' {
+            $mockResult = @($mockConfigurations | Get-SqlDscRSSslCertificateBinding -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0].CertificateHash | Should-Be 'FirstInstance'
+            $mockResult[0].Lcid | Should-Be 1053
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception | Should-BeSame $mockFailure
+            $mockResult[2].CertificateHash | Should-Be 'NextInstance'
+            $mockResult[2].Lcid | Should-Be 1053
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 3 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'NextInstance' -and $Arguments.Lcid -eq 1053
+            }
+        }
+
+        It 'Should stop before the third configuration with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockConfigurations | Get-SqlDscRSSslCertificateBinding -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+
+            $mockError.Exception | Should-BeSame $mockFailure
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].CertificateHash | Should-Be 'FirstInstance'
+            $mockResult[0].Lcid | Should-Be 1053
+            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 2 -Scope It
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'FirstInstance' -and $Arguments.Lcid -eq 1053
+            }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'FailedInstance' }
+            Should-NotInvoke -CommandName Invoke-RsCimMethod -ParameterFilter { $CimInstance.InstanceName -eq 'NextInstance' }
         }
     }
 
@@ -25,21 +86,52 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSSslCertificateBinding').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [[-Lcid] <int>] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSSslCertificateBinding'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [[-Lcid] <int>] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSSslCertificateBinding').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscRSSslCertificateBinding'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSSslCertificateBinding').OutputType.Name)
+            $mockExpectedOutputTypes = @('System.Management.Automation.PSCustomObject')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -114,7 +206,8 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
         }
 
         It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } | Should-Throw -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
+            $null = { $mockCimInstance | Get-SqlDscRSSslCertificateBinding } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSRSSCB0001,Get-SqlDscRSSslCertificateBinding'
         }
     }
 
@@ -166,11 +259,11 @@ Describe 'Get-SqlDscRSSslCertificateBinding' {
 
             $result.Lcid | Should-Be 1031
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -ParameterFilter {
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
                 $Arguments.Lcid -eq 1031
-            } -Times 1
+            }
 
-            Should-Invoke -CommandName Get-OperatingSystem -Exactly -Times 0
+            Should-NotInvoke -CommandName Get-OperatingSystem
         }
     }
 }

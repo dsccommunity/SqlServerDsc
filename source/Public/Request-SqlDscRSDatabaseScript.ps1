@@ -98,7 +98,9 @@ function Request-SqlDscRSDatabaseScript
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            $PSCmdlet.WriteError($_)
+
+            return
         }
 
         if (-not $service -or $service.Status -ne 'Running')
@@ -109,7 +111,9 @@ function Request-SqlDscRSDatabaseScript
 
             $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSRDBS0002' -ErrorCategory 'InvalidOperation' -TargetObject $Configuration
 
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
+            $PSCmdlet.WriteError($errorRecord)
+
+            return
         }
 
         if (-not $PSBoundParameters.ContainsKey('Lcid'))
@@ -120,7 +124,9 @@ function Request-SqlDscRSDatabaseScript
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
         }
 

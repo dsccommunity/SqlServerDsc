@@ -180,6 +180,15 @@ function Get-SqlDscRSExecutionLog
     $databaseServerName = $rsConfiguration.DatabaseServerName
     $databaseName = $rsConfiguration.DatabaseName
 
+    if ([System.String]::IsNullOrWhiteSpace($databaseServerName) -or [System.String]::IsNullOrWhiteSpace($databaseName))
+    {
+        $errorMessage = $script:localizedData.Get_SqlDscRSExecutionLog_DatabaseInfoMissing -f $InstanceName
+        $exception = New-Exception -Message $errorMessage
+        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSRSEL0002' -ErrorCategory 'InvalidData' -TargetObject $InstanceName
+
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
+    }
+
     Write-Verbose -Message ($script:localizedData.Get_SqlDscRSExecutionLog_DatabaseInfo -f $databaseName, $databaseServerName)
 
     # Parse the database server name to extract server and instance

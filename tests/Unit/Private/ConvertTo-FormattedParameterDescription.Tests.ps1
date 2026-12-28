@@ -2,6 +2,26 @@
 param ()
 
 Describe 'ConvertTo-FormattedParameterDescription' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'ConvertTo-FormattedParameterDescription').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'ConvertTo-FormattedParameterDescription').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When converting bound parameters to formatted description' {
         It 'Should format parameters correctly when multiple parameters are provided' {
             InModuleScope -ScriptBlock {

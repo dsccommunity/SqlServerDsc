@@ -2,19 +2,63 @@
 param ()
 
 Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
-    Context 'When finding the setup summary fails' {
+    BeforeDiscovery {
+        $searchFailures = @(
+            @{ Scenario = 'before any files are found'; SearchPath = 'C:\SQL' }
+            @{ Scenario = 'after an older file is found'; SearchPath = 'C:\SQLWithOlderLog' }
+        )
+    }
+
+    Context 'When setup summary discovery fails <Scenario>' -ForEach $searchFailures {
         BeforeAll {
             Mock -CommandName Test-Path -MockWith {
                 return $true
             }
             Mock -CommandName Get-ChildItem -MockWith {
-                throw 'Lookup failed'
+                if ($Path -eq 'C:\SQLWithOlderLog')
+                {
+                    [PSCustomObject] @{
+                        FullName      = 'C:\SQLWithOlderLog\150\Setup Bootstrap\Log\Summary.txt'
+                        LastWriteTime = [System.DateTime]::new(2020, 1, 1)
+                    }
+                }
+
+                $errorAction = 'Continue'
+
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $errorAction = $PesterBoundParameters.ErrorAction
+                }
+
+                $errorParameters = @{
+                    Exception    = [System.UnauthorizedAccessException]::new('Access denied during discovery')
+                    ErrorId      = 'SetupLogSearchDenied'
+                    Category     = 'PermissionDenied'
+                    TargetObject = $Path[0]
+                    ErrorAction  = $errorAction
+                }
+
+                Write-Error @errorParameters
             }
+            Mock -CommandName Get-Content
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the access error without reading a summary' {
+            $result = @(
+                $mockError = {
+                    Get-SqlDscSetupLog -Path $SearchPath -ErrorAction 'Stop'
+                } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+            )
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'SetupLogSearchDenied,Get-SqlDscSetupLog'
+            $mockError.Exception.Message | Should-Be 'Access denied during discovery'
+            $mockError.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $mockError.TargetObject | Should-Be $SearchPath
+            $result | Should-BeCollection -Count 0
+
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-Content
         }
     }
 
@@ -30,13 +74,42 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
                 }
             }
             Mock -CommandName Get-Content -MockWith {
-                throw 'Lookup failed'
+                'First line of the summary'
+                $errorAction = 'Continue'
+
+                if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                {
+                    $errorAction = $PesterBoundParameters.ErrorAction
+                }
+
+                $errorParameters = @{
+                    Exception    = [System.UnauthorizedAccessException]::new('Access denied while reading the summary')
+                    ErrorId      = 'SetupLogReadDenied'
+                    Category     = 'PermissionDenied'
+                    TargetObject = $Path[0]
+                    ErrorAction  = $errorAction
+                }
+
+                Write-Error @errorParameters
             }
         }
 
-        It 'Should propagate the failure' {
-            $null = { Get-SqlDscSetupLog -Path $TestDrive } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+        It 'Should report the access error without emitting any part of the summary' {
+            $result = @(
+                $mockError = {
+                    Get-SqlDscSetupLog -Path $TestDrive -ErrorAction 'Stop'
+                } | Should-Throw -ExceptionType ([System.UnauthorizedAccessException])
+            )
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'SetupLogReadDenied,Get-SqlDscSetupLog'
+            $mockError.Exception.Message | Should-Be 'Access denied while reading the summary'
+            $mockError.CategoryInfo.Category | Should-Be 'PermissionDenied'
+            $mockError.TargetObject | Should-Be 'C:\SQL\Setup Bootstrap\Log\Summary.txt'
+            $result | Should-BeCollection -Count 0
+
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-Content -Exactly -Times 1 -Scope It
         }
     }
 
@@ -145,25 +218,19 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
                 return $true
             }
 
-            Mock -CommandName Get-ChildItem -MockWith {
-                return $null
-            }
+            Mock -CommandName Get-ChildItem
+            Mock -CommandName Get-Content
         }
 
-        It 'Should return a message indicating no log file was found' {
-            $result = Get-SqlDscSetupLog
+        It 'Should emit zero items and no error after searching for the summary' {
+            $result = @(Get-SqlDscSetupLog -ErrorVariable commandErrors)
 
-            $result | Should-BeFalsy
-        }
+            $result | Should-BeCollection -Count 0
+            $commandErrors | Should-BeCollection -Count 0
 
-        It 'Should not call Get-Content' {
-            Mock -CommandName Get-Content -MockWith {
-                throw 'Get-Content should not be called'
-            }
-
-            $result = Get-SqlDscSetupLog
-
-            Should-Invoke -CommandName Get-Content -Exactly -Times 0
+            Should-Invoke -CommandName Test-Path -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Get-ChildItem -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Get-Content
         }
     }
 
@@ -262,27 +329,33 @@ Describe 'Get-SqlDscSetupLog' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set __AllParameterSets' {
-            $result = (Get-Command -Name 'Get-SqlDscSetupLog').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq '__AllParameterSets' } |
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscSetupLog').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Get-SqlDscSetupLog'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[[-Path] <String>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be '__AllParameterSets'
-            $result.ParameterListAsString | Should-Be '[[-Path] <String>] [<CommonParameters>]'
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Path as an optional parameter' {
-            $commandInfo = Get-Command -Name 'Get-SqlDscSetupLog'
-            $commandInfo.Parameters['Path'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscSetupLog').OutputType.Name)
 
-        It 'Should have the correct output type' {
-            $commandInfo = Get-Command -Name 'Get-SqlDscSetupLog'
-            $commandInfo.OutputType.Name | Should-ContainCollection 'System.String[]'
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String[]') -IgnoreOrder
         }
     }
 }

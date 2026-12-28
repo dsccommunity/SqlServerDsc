@@ -99,10 +99,7 @@ function Import-SqlDscPreferredModule
     {
         if ($Force.IsPresent -and -not $Confirm)
         {
-            Write-Verbose -Message $script:localizedData.PreferredModule_ForceRemoval
-
-            $removeModule = @($availableModule)
-            $moduleNames = @()
+            $moduleNames = @($availableModule.Name)
 
             if ($PSBoundParameters.ContainsKey('Name') -and $Name -ne $availableModule.Name)
             {
@@ -114,12 +111,13 @@ function Import-SqlDscPreferredModule
                 $moduleNames += 'SQLASCmdlets'
             }
 
-            if ($moduleNames)
-            {
-                $removeModule += @(Get-Module -Name $moduleNames -ErrorAction 'Stop')
-            }
+            $loadedModules = Get-Module -Name $moduleNames -ErrorAction 'Stop'
 
-            Remove-Module -ModuleInfo $removeModule -Force -ErrorAction 'Stop'
+            if ($loadedModules)
+            {
+                Remove-Module -ModuleInfo $loadedModules -Force -ErrorAction 'Stop'
+                Write-Verbose -Message $script:localizedData.PreferredModule_ForceRemoval
+            }
         }
         else
         {

@@ -180,7 +180,9 @@ function Set-SqlDscRSUrlReservation
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
 
             if ($PSCmdlet.ParameterSetName -eq 'Recreate')
@@ -222,7 +224,9 @@ function Set-SqlDscRSUrlReservation
                         }
                         catch
                         {
-                            $PSCmdlet.ThrowTerminatingError($_)
+                            $PSCmdlet.WriteError($_)
+
+                            return
                         }
                     }
                 }
@@ -275,7 +279,9 @@ function Set-SqlDscRSUrlReservation
                     }
                     catch
                     {
-                        $PSCmdlet.ThrowTerminatingError($_)
+                        $PSCmdlet.WriteError($_)
+
+                        return
                     }
                 }
 
@@ -290,7 +296,9 @@ function Set-SqlDscRSUrlReservation
                     }
                     catch
                     {
-                        $PSCmdlet.ThrowTerminatingError($_)
+                        $PSCmdlet.WriteError($_)
+
+                        return
                     }
                 }
             }

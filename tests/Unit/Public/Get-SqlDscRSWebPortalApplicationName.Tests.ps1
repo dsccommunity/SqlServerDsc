@@ -11,132 +11,123 @@ Describe 'Get-SqlDscRSWebPortalApplicationName' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscRSWebPortalApplicationName -SetupConfiguration @{ InstanceName = 'SSRS' } } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Get-SqlDscRSWebPortalApplicationName').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-SetupConfiguration] <Object> [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRSWebPortalApplicationName'
+                MockParameterSetName   = 'BySetupConfiguration'
+                MockExpectedParameters = '[-SetupConfiguration] <Object> [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Get-SqlDscRSWebPortalApplicationName'
+                MockParameterSetName   = 'ByVersion'
+                MockExpectedParameters = '-Version <version> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRSWebPortalApplicationName').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
-
-    Context 'When SQL Server version is 2016 (version 13) or later' {
-        BeforeAll {
-            Mock -CommandName Get-SqlDscRSVersion
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should return <ExpectedApplicationName> for SQL Server <VersionDescription> (version <Version>)' -ForEach @(
+        It 'Should use ByVersion as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscRSWebPortalApplicationName').DefaultParameterSet | Should-Be 'ByVersion'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                Version = '13.0.4001.0'
-                VersionDescription = '2016'
-                ExpectedApplicationName = 'ReportServerWebApp'
+                MockCommandName                = 'Get-SqlDscRSWebPortalApplicationName'
+                MockParameterSetName           = 'BySetupConfiguration'
+                MockExpectedPipelineParameters = @('SetupConfiguration')
             }
             @{
-                Version = '14.0.600.0'
-                VersionDescription = '2017'
-                ExpectedApplicationName = 'ReportServerWebApp'
-            }
-            @{
-                Version = '15.0.1100.0'
-                VersionDescription = '2019'
-                ExpectedApplicationName = 'ReportServerWebApp'
-            }
-            @{
-                Version = '16.0.1000.0'
-                VersionDescription = '2022'
-                ExpectedApplicationName = 'ReportServerWebApp'
+                MockCommandName                = 'Get-SqlDscRSWebPortalApplicationName'
+                MockParameterSetName           = 'ByVersion'
+                MockExpectedPipelineParameters = @('Version')
             }
         ) {
-            Mock -CommandName Get-SqlDscRSVersion -MockWith {
-                return [System.Version] $Version
-            }
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $mockSetupConfiguration = @{
-                InstanceName = 'SSRS'
-            }
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
 
-            $result = $mockSetupConfiguration | Get-SqlDscRSWebPortalApplicationName
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
 
-            $result | Should-Be $ExpectedApplicationName
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRSWebPortalApplicationName').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String') -IgnoreOrder
         }
     }
 
-    Context 'When SQL Server version is earlier than 2016 (version 12 and below)' {
+    Context 'When the version is supplied directly' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSVersion
         }
 
-        It 'Should return <ExpectedApplicationName> for SQL Server <VersionDescription> (version <Version>)' -ForEach @(
-            @{
-                Version = '12.0.4100.0'
-                VersionDescription = '2014'
-                ExpectedApplicationName = 'ReportManager'
-            }
-            @{
-                Version = '11.0.5000.0'
-                VersionDescription = '2012'
-                ExpectedApplicationName = 'ReportManager'
-            }
-        ) {
-            Mock -CommandName Get-SqlDscRSVersion -MockWith {
-                return [System.Version] $Version
-            }
+        It 'Should return ReportManager for version 12 without looking up the version' {
+            $mockResult = Get-SqlDscRSWebPortalApplicationName -Version ([System.Version] '12.0.4100.0')
 
-            $mockSetupConfiguration = @{
-                InstanceName = 'SSRS'
-            }
+            $mockResult | Should-Be 'ReportManager'
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
+        }
 
-            $result = $mockSetupConfiguration | Get-SqlDscRSWebPortalApplicationName
+        It 'Should return ReportServerWebApp for version 13 without looking up the version' {
+            $mockResult = [System.Version] '13.0.4001.0' | Get-SqlDscRSWebPortalApplicationName
 
-            $result | Should-Be $ExpectedApplicationName
+            $mockResult | Should-Be 'ReportServerWebApp'
+            Should-NotInvoke -CommandName Get-SqlDscRSVersion
         }
     }
 
-    Context 'When Get-SqlDscRSVersion returns null' {
+    Context 'When the setup object includes CurrentVersion' {
+        BeforeAll {
+            $mockSetupConfiguration = [PSCustomObject] @{ CurrentVersion = '15.0.1100.0' }
+
+            Mock -CommandName Get-SqlDscRSVersion -MockWith {
+                return [System.Version] $SetupConfiguration.CurrentVersion
+            }
+        }
+
+        It 'Should use the version from the setup object' {
+            $mockResult = $mockSetupConfiguration | Get-SqlDscRSWebPortalApplicationName
+
+            $mockResult | Should-Be 'ReportServerWebApp'
+            Should-Invoke -CommandName Get-SqlDscRSVersion -Exactly -Times 1 -Scope It -ParameterFilter {
+                $SetupConfiguration -eq $mockSetupConfiguration
+            }
+        }
+    }
+
+    Context 'When Get-SqlDscRSVersion returns no version' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSVersion
         }
 
-        It 'Should return null when Get-SqlDscRSVersion returns null' {
-            $mockSetupConfiguration = @{
-                InstanceName = 'SSRS'
-            }
+        It 'Should return no application name' {
+            $mockSetupConfiguration = [PSCustomObject] @{ CurrentVersion = $null }
 
-            $result = $mockSetupConfiguration | Get-SqlDscRSWebPortalApplicationName
+            $mockResult = Get-SqlDscRSWebPortalApplicationName -SetupConfiguration $mockSetupConfiguration
 
-            $result | Should-BeFalsy
-        }
-    }
-
-    Context 'When using parameter instead of pipeline input' {
-        BeforeAll {
-            Mock -CommandName Get-SqlDscRSVersion -MockWith {
-                return [System.Version] '15.0.1100.0'
-            }
-        }
-
-        It 'Should return the correct application name when SetupConfiguration is passed as parameter' {
-            $mockSetupConfiguration = @{
-                InstanceName = 'SSRS'
-            }
-
-            $result = Get-SqlDscRSWebPortalApplicationName -SetupConfiguration $mockSetupConfiguration
-
-            $result | Should-Be 'ReportServerWebApp'
+            $mockResult | Should-BeNull
         }
     }
 }

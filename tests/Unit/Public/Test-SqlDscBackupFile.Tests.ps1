@@ -2,191 +2,325 @@
 param ()
 
 Describe 'Test-SqlDscBackupFile' -Tag 'Public' {
-    Context 'When creating a backup device fails' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    BeforeAll {
+        $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+        $mockNextServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+        $mockServers = @($mockServerObject, $mockNextServerObject)
+        $mockBackupFile = 'C:\Backups\Sales.bak'
 
+        Mock -CommandName New-Object -MockWith {
+            return $script:mockRestoreObjects.Dequeue()
+        } -ParameterFilter {
+            $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+        }
+
+        Mock -CommandName New-Object -MockWith {
+            return [Microsoft.SqlServer.Management.Smo.BackupDeviceItem]::new($ArgumentList[0], $ArgumentList[1])
+        } -ParameterFilter {
+            $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
+        }
+    }
+
+    BeforeDiscovery {
+        $setupFailureCases = @(
+            @{
+                FailureStep = 'restore construction'
+                FailureMessage = 'Simulated restore construction failure.'
+                DeviceConstructionCount = 1
+                DeviceInsertionCount = 0
+            }
+            @{
+                FailureStep = 'device construction'
+                FailureMessage = 'Simulated device construction failure.'
+                DeviceConstructionCount = 2
+                DeviceInsertionCount = 0
+            }
+            @{
+                FailureStep = 'device addition'
+                FailureMessage = 'Simulated backup device insertion failure.'
+                DeviceConstructionCount = 2
+                DeviceInsertionCount = 1
+            }
+        )
+
+        $verificationResultCases = @(
+            @{
+                VerifyResult = $true
+                VerifyParameters = @{}
+                ExpectedFileNumber = 0
+                ExpectedLoadHistory = $false
+            }
+            @{
+                VerifyResult = $false
+                VerifyParameters = @{}
+                ExpectedFileNumber = 0
+                ExpectedLoadHistory = $false
+            }
+            @{
+                VerifyResult = $true
+                VerifyParameters = @{ FileNumber = 2 }
+                ExpectedFileNumber = 2
+                ExpectedLoadHistory = $false
+            }
+            @{
+                VerifyResult = $false
+                VerifyParameters = @{ FileNumber = 2 }
+                ExpectedFileNumber = 2
+                ExpectedLoadHistory = $false
+            }
+            @{
+                VerifyResult = $true
+                VerifyParameters = @{ LoadHistory = $true }
+                ExpectedFileNumber = 0
+                ExpectedLoadHistory = $true
+            }
+        )
+    }
+
+    Context 'When <FailureStep> fails for the first server' -ForEach $setupFailureCases {
+        BeforeAll {
             Mock -CommandName New-Object -MockWith {
-                return [Microsoft.SqlServer.Management.Smo.Restore]::new()
+                $restore = $script:mockRestoreObjects.Dequeue()
+
+                if ($FailureStep -eq 'restore construction' -and $script:mockRestoreObjects.Count -eq 1)
+                {
+                    throw [System.InvalidOperationException]::new($FailureMessage)
+                }
+
+                return $restore
             } -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
             }
 
             Mock -CommandName New-Object -MockWith {
-                throw 'Device creation failed'
+                if ($FailureStep -eq 'device construction' -and $script:mockRestoreObjects.Count -eq 1)
+                {
+                    throw [System.InvalidOperationException]::new($FailureMessage)
+                }
+
+                return [Microsoft.SqlServer.Management.Smo.BackupDeviceItem]::new($ArgumentList[0], $ArgumentList[1])
             } -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
             }
         }
 
-        It 'Should report the failure and return false' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServer -BackupFile 'Sales.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable mockErrors
+        BeforeEach {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestore.MockSqlVerifyResult = $true
+            $mockRestore.Devices.MockShouldThrowOnInsertItem = $FailureStep -eq 'device addition'
 
-            $result | Should-BeFalse
-            $mockErrors[-1].Exception.Message | Should-Be 'Device creation failed'
+            $mockNextRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockNextRestore.MockSqlVerifyResult = $true
+
+            $script:mockRestoreObjects = [System.Collections.Generic.Queue[Microsoft.SqlServer.Management.Smo.Restore]]::new()
+            $script:mockRestoreObjects.Enqueue($mockRestore)
+            $script:mockRestoreObjects.Enqueue($mockNextRestore)
         }
-    }
 
-    Context 'When verifying a valid backup file' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
+        It 'Should report the setup failure and verify only the next server' {
+            $mockResult = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
 
-            $script:mockRestoreObject = $null
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $FailureMessage
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
 
-            Mock -CommandName New-Object -MockWith {
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore')
-                {
-                    $script:mockRestoreObject = [Microsoft.SqlServer.Management.Smo.Restore]::new()
-                    $script:mockRestoreObject.MockSqlVerifyResult = $true
+            Should-Invoke -CommandName New-Object -Exactly -Times 2 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+            Should-Invoke -CommandName New-Object -Exactly -Times $DeviceConstructionCount -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
+            }
+            $mockRestore.Devices.MockInsertItemCalled | Should-Be $DeviceInsertionCount
+            $mockRestore.MockSqlVerifyCalled | Should-Be 0
+            $mockNextRestore.Devices.MockInsertItemCalled | Should-Be 1
+            $mockNextRestore.MockSqlVerifyCalled | Should-Be 1
+            $mockNextRestore.MockSqlVerifyServer | Should-Be $mockNextServerObject
+        }
 
-                    return $script:mockRestoreObject
-                }
+        It 'Should report the setup failure before verification' {
+            $mockResult = [System.Collections.Generic.List[System.Object]]::new()
 
-                # For BackupDeviceItem, use the real constructor
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem')
-                {
-                    return [Microsoft.SqlServer.Management.Smo.BackupDeviceItem]::new($ArgumentList[0], $ArgumentList[1])
+            $mockError = {
+                $mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.Exception.GetBaseException() | Should-HaveType ([System.InvalidOperationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be $FailureMessage
+            $mockResult.Count | Should-Be 0
+
+            Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+
+            if ($FailureStep -eq 'restore construction')
+            {
+                Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                    $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
                 }
             }
-        }
-
-        It 'Should return true for a valid backup file' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\ValidBackup.bak'
-
-            $result | Should-BeTrue
-        }
-
-        It 'Should return true when FileNumber is specified' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\ValidBackup.bak' -FileNumber 2
-
-            $result | Should-BeTrue
-        }
-    }
-
-    Context 'When verifying an invalid backup file' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-
-            $script:mockRestoreObject = $null
-
-            Mock -CommandName New-Object -MockWith {
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore')
-                {
-                    $script:mockRestoreObject = [Microsoft.SqlServer.Management.Smo.Restore]::new()
-                    $script:mockRestoreObject.MockSqlVerifyResult = $false
-
-                    return $script:mockRestoreObject
-                }
-
-                # For BackupDeviceItem, use the real constructor
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem')
-                {
-                    return [Microsoft.SqlServer.Management.Smo.BackupDeviceItem]::new($ArgumentList[0], $ArgumentList[1])
+            else
+            {
+                Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem'
                 }
             }
-        }
 
-        It 'Should return false for an invalid backup file' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\InvalidBackup.bak'
-
-            $result | Should-BeFalse
-        }
-
-        It 'Should return false when FileNumber is specified' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\InvalidBackup.bak' -FileNumber 2
-
-            $result | Should-BeFalse
+            $mockRestore.Devices.MockInsertItemCalled | Should-Be $DeviceInsertionCount
+            $mockRestore.MockSqlVerifyCalled | Should-Be 0
+            $mockNextRestore.Devices.MockInsertItemCalled | Should-Be 0
+            $mockNextRestore.MockSqlVerifyCalled | Should-Be 0
         }
     }
 
-    Context 'When SqlVerify throws an exception' {
+    Context 'When verification completes' {
+        It 'Should return <VerifyResult> and forward the verification options' -ForEach $verificationResultCases {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestore.MockSqlVerifyResult = $VerifyResult
+            $script:mockRestoreObjects = [System.Collections.Generic.Queue[Microsoft.SqlServer.Management.Smo.Restore]]::new()
+            $script:mockRestoreObjects.Enqueue($mockRestore)
+
+            $parameters = @{
+                ServerObject = $mockServerObject
+                BackupFile = $mockBackupFile
+                ErrorAction = 'Stop'
+            } + $VerifyParameters
+
+            $result = @(Test-SqlDscBackupFile @parameters)
+
+            $result.Count | Should-Be 1
+            $result[0] | Should-HaveType ([System.Boolean])
+            $result[0] | Should-Be $VerifyResult
+            $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
+            $mockRestore.MockSqlVerifyCalled | Should-Be 1
+            $mockRestore.MockSqlVerifyServer | Should-Be $mockServerObject
+            $mockRestore.MockSqlVerifyDevice.Name | Should-Be $mockBackupFile
+            $mockRestore.MockSqlVerifyDevice.DeviceType | Should-Be ([Microsoft.SqlServer.Management.Smo.DeviceType]::File)
+            $mockRestore.MockSqlVerifyFileNumber | Should-Be $ExpectedFileNumber
+            $mockRestore.MockSqlVerifyLoadHistory | Should-Be $ExpectedLoadHistory
+        }
+    }
+
+    Context 'When SqlVerify throws an exception for the first server' {
         BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-
-            $script:mockRestoreObject = $null
-
-            Mock -CommandName New-Object -MockWith {
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore')
-                {
-                    $script:mockRestoreObject = [Microsoft.SqlServer.Management.Smo.Restore]::new()
-                    $script:mockRestoreObject.MockShouldThrowOnSqlVerify = $true
-
-                    return $script:mockRestoreObject
-                }
-
-                # For BackupDeviceItem, use the real constructor
-                if ($TypeName -eq 'Microsoft.SqlServer.Management.Smo.BackupDeviceItem')
-                {
-                    return [Microsoft.SqlServer.Management.Smo.BackupDeviceItem]::new($ArgumentList[0], $ArgumentList[1])
-                }
-            }
+            $mockVerificationError = 'Simulated SqlVerify() failure for testing purposes.'
         }
 
-        It 'Should report the verification failure and return false' {
-            $result = Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'SilentlyContinue' -ErrorVariable verificationErrors
+        BeforeEach {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestore.MockShouldThrowOnSqlVerify = $true
 
-            $result | Should-BeFalse
-            $verificationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
-            $verificationErrors[-1].TargetObject | Should-Be 'C:\Backups\CorruptBackup.bak'
+            $mockNextRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockNextRestore.MockSqlVerifyResult = $true
+
+            $script:mockRestoreObjects = [System.Collections.Generic.Queue[Microsoft.SqlServer.Management.Smo.Restore]]::new()
+            $script:mockRestoreObjects.Enqueue($mockRestore)
+            $script:mockRestoreObjects.Enqueue($mockNextRestore)
         }
 
-        It 'Should throw the verification error with ErrorAction Stop' {
-            $null = { Test-SqlDscBackupFile -ServerObject $mockServerObject -BackupFile 'C:\Backups\CorruptBackup.bak' -ErrorAction 'Stop' } |
-                Should-Throw -FullyQualifiedErrorId 'TSBF0004,Test-SqlDscBackupFile'
+        It 'Should report the verification failure and verify the next server' {
+            $mockResult = @($mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $mockResult[0].TargetObject | Should-Be $mockBackupFile
+            $mockResult[0].Exception.GetBaseException().Message | Should-Be $mockVerificationError
+            $mockResult[1] | Should-BeFalse
+            $mockResult[2] | Should-BeTrue
+
+            $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
+            $mockRestore.MockSqlVerifyCalled | Should-Be 1
+            $mockRestore.MockSqlVerifyServer | Should-Be $mockServerObject
+            $mockNextRestore.Devices.MockInsertItemCalled | Should-Be 1
+            $mockNextRestore.MockSqlVerifyCalled | Should-Be 1
+            $mockNextRestore.MockSqlVerifyServer | Should-Be $mockNextServerObject
+        }
+
+        It 'Should report the verification failure' {
+            $mockResult = [System.Collections.Generic.List[System.Object]]::new()
+
+            $mockError = {
+                $mockServers | Test-SqlDscBackupFile -BackupFile $mockBackupFile -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'TSBF0004,Test-SqlDscBackupFile'
+            $mockError.TargetObject | Should-Be $mockBackupFile
+            $mockError.Exception.GetBaseException().Message | Should-Be $mockVerificationError
+            $mockResult.Count | Should-Be 0
+
+            $mockRestore.Devices.MockInsertItemCalled | Should-Be 1
+            $mockRestore.MockSqlVerifyCalled | Should-Be 1
+            $mockNextRestore.Devices.MockInsertItemCalled | Should-Be 0
+            $mockNextRestore.MockSqlVerifyCalled | Should-Be 0
         }
     }
 
-    Context 'When pipeline is used' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Test-SqlDscBackupFile').ParameterSets.Count | Should-Be 1
         }
 
-        It 'Should accept ServerObject from pipeline' {
-            $result = $mockServerObject | Test-SqlDscBackupFile -BackupFile 'C:\Backups\ValidBackup.bak'
-
-            $result | Should-BeFalse
-        }
-    }
-
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-ServerObject] <Server> [-BackupFile] <string> [[-FileNumber] <int>] [-LoadHistory] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscBackupFile'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [-BackupFile] <string> [[-FileNumber] <int>] [-LoadHistory] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Test-SqlDscBackupFile').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have mandatory ServerObject parameter' {
-            $result = (Get-Command -Name 'Test-SqlDscBackupFile').Parameters['ServerObject']
-            $result.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Test-SqlDscBackupFile'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have mandatory BackupFile parameter' {
-            $result = (Get-Command -Name 'Test-SqlDscBackupFile').Parameters['BackupFile']
-            $result.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Test-SqlDscBackupFile'
+                MockParameterName = 'FileNumber'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
         }
 
-        It 'Should have optional FileNumber parameter' {
-            $result = (Get-Command -Name 'Test-SqlDscBackupFile').Parameters['FileNumber']
-            $result.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscBackupFile').OutputType.Name)
 
-        It 'Should output Boolean type' {
-            $result = Get-Command -Name 'Test-SqlDscBackupFile'
-            $result.OutputType.Type | Should-ContainCollection ([System.Boolean])
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
         }
     }
 }

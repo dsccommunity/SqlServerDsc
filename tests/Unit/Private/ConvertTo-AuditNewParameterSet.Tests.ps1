@@ -2,6 +2,26 @@
 param ()
 
 Describe 'ConvertTo-AuditNewParameterSet' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'ConvertTo-AuditNewParameterSet').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'ConvertTo-AuditNewParameterSet').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Collections.Hashtable') -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When converting a File audit with basic properties' {
         BeforeAll {
             InModuleScope -ScriptBlock {

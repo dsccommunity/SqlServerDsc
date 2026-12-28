@@ -3,21 +3,58 @@ param ()
 
 Describe 'Set-SqlDscRSServiceAccount' {
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Set-SqlDscRSServiceAccount').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-Configuration] <Object> [-Credential] <pscredential> [-UseBuiltInAccount] [-RestartService] [-PassThru] [-Force] [-SuppressUrlReservationWarning] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Set-SqlDscRSServiceAccount'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Configuration] <Object> [-Credential] <pscredential> [-UseBuiltInAccount] [-RestartService] [-PassThru] [-Force] [-SuppressUrlReservationWarning] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Set-SqlDscRSServiceAccount').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Set-SqlDscRSServiceAccount'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Set-SqlDscRSServiceAccount').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Set-SqlDscRSServiceAccount').OutputType.Name)
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Object') -IgnoreOrder
         }
     }
 
@@ -87,13 +124,15 @@ Describe 'Set-SqlDscRSServiceAccount' {
             )
 
             Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Restart-SqlDscRSService
         }
 
         It 'Should return the configuration CIM instance' {
-            $result = $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -PassThru -Confirm:$false
+            $result = @($mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -PassThru -Force)
 
-            $result | Should-BeTruthy
-            $result.InstanceName | Should-Be 'SSRS'
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockCimInstance
+            Should-NotInvoke -CommandName Restart-SqlDscRSService
         }
     }
 
@@ -118,24 +157,128 @@ Describe 'Set-SqlDscRSServiceAccount' {
         }
     }
 
-    Context 'When CIM method fails' {
+    BeforeDiscovery {
+        $operationFailures = @(
+            @{
+                MockFailedOperation = 'identity change'
+                ExpectedCause       = 'The provider could not set the service identity.'
+                ExpectedRestart     = $false
+            }
+            @{
+                MockFailedOperation = 'non-terminating restart'
+                ExpectedCause       = 'The service did not restart.'
+                ExpectedRestart     = $true
+            }
+            @{
+                MockFailedOperation = 'terminating restart'
+                ExpectedCause       = 'The service could not start.'
+                ExpectedRestart     = $true
+            }
+        )
+    }
+
+    Context 'When the <MockFailedOperation> fails' -ForEach $operationFailures {
         BeforeAll {
-            $mockCimInstance = [PSCustomObject] @{
+            $mockFailedConfiguration = [PSCustomObject] @{
                 InstanceName = 'SSRS'
+                ServiceName  = 'SQLServerReportingServices'
+            }
+            $mockNextConfiguration = [PSCustomObject] @{
+                InstanceName = 'PBIRS'
+                ServiceName  = 'PowerBIReportServer'
+            }
+            $serviceAccountParameters = @{
+                Credential                    = [System.Management.Automation.PSCredential]::new(
+                    'DOMAIN\ServiceAccount',
+                    (ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force)
+                )
+                RestartService                = $true
+                PassThru                      = $true
+                Force                         = $true
+                SuppressUrlReservationWarning = $true
             }
 
-            $mockCredential = [System.Management.Automation.PSCredential]::new(
-                'DOMAIN\ServiceAccount',
-                (ConvertTo-SecureString -String 'P@ssw0rd' -AsPlainText -Force)
-            )
+            Mock -CommandName Invoke-RsCimMethod
+            Mock -CommandName Restart-SqlDscRSService
 
-            Mock -CommandName Invoke-RsCimMethod -MockWith {
-                throw 'Method SetWindowsServiceIdentity() failed with an error.'
+            if ($ExpectedRestart)
+            {
+                $expectedMessage = InModuleScope -ScriptBlock {
+                    $script:localizedData.Set_SqlDscRSServiceAccount_FailedToRestart
+                }
+
+                Mock -CommandName Restart-SqlDscRSService -ParameterFilter {
+                    $ServiceName -eq 'SQLServerReportingServices'
+                } -MockWith {
+                    if ($MockFailedOperation -eq 'non-terminating restart')
+                    {
+                        $mockErrorParameters = @{ Message = $ExpectedCause }
+
+                        if ($PesterBoundParameters.ContainsKey('ErrorAction'))
+                        {
+                            $mockErrorParameters.ErrorAction = $PesterBoundParameters.ErrorAction
+                        }
+
+                        Write-Error @mockErrorParameters
+                    }
+                    else
+                    {
+                        throw $ExpectedCause
+                    }
+                }
+            }
+            else
+            {
+                $expectedMessage = InModuleScope -ScriptBlock {
+                    $script:localizedData.Set_SqlDscRSServiceAccount_FailedToSet
+                }
+
+                Mock -CommandName Invoke-RsCimMethod -ParameterFilter {
+                    $CimInstance.InstanceName -eq 'SSRS'
+                } -MockWith {
+                    throw $ExpectedCause
+                }
+            }
+
+            $expectedMessage = $expectedMessage -f $mockFailedConfiguration.InstanceName
+        }
+
+        It 'Should report the failure without emitting configuration' {
+            $mockResult = @($mockFailedConfiguration | Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].FullyQualifiedErrorId | Should-Be 'SSRSSA0001,Set-SqlDscRSServiceAccount'
+            $mockResult[0].CategoryInfo.Category | Should-Be 'InvalidOperation'
+            $mockResult[0].TargetObject | Should-BeSame $mockFailedConfiguration
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[0].Exception.InnerException.Message | Should-Be $ExpectedCause
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
+
+            if ($ExpectedRestart)
+            {
+                Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName Restart-SqlDscRSService
             }
         }
 
-        It 'Should throw a terminating error' {
-            $null = { $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -Confirm:$false } | Should-Throw -FullyQualifiedErrorId 'SSRSSA0001,Set-SqlDscRSServiceAccount'
+        It 'Should return the next configuration after reporting the failure' {
+            $mockResult = @(@($mockFailedConfiguration, $mockNextConfiguration) |
+                    Set-SqlDscRSServiceAccount @serviceAccountParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be $expectedMessage
+            $mockResult[1] | Should-BeSame $mockNextConfiguration
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It -ParameterFilter {
+                $CimInstance.InstanceName -eq 'PBIRS'
+            }
+            Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ServiceName -eq 'PowerBIReportServer'
+            }
         }
     }
 
@@ -197,14 +340,19 @@ Describe 'Set-SqlDscRSServiceAccount' {
             Mock -CommandName Restart-SqlDscRSService
         }
 
-        It 'Should restart the service after setting the service account' {
-            $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -RestartService -Confirm:$false
+        It 'Should restart the service and return the configuration' {
+            $result = @(
+                $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -RestartService -PassThru -Force
+            )
 
-            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1
-            Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -ParameterFilter {
+            $result.Count | Should-Be 1
+            $result[0] | Should-BeSame $mockCimInstance
+
+            Should-Invoke -CommandName Invoke-RsCimMethod -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Restart-SqlDscRSService -Exactly -Times 1 -Scope It -ParameterFilter {
                 $ServiceName -eq 'SQLServerReportingServices' -and
                 $Force -eq $true
-            } -Times 1
+            }
         }
     }
 
@@ -224,10 +372,16 @@ Describe 'Set-SqlDscRSServiceAccount' {
             Mock -CommandName Write-Warning
         }
 
-        It 'Should write a warning about URL reservations' {
+        It 'Should warn about URL reservations without logging the service account credentials' {
             $mockCimInstance | Set-SqlDscRSServiceAccount -Credential $mockCredential -Confirm:$false
 
-            Should-Invoke -CommandName Write-Warning -Exactly -Times 1
+            $expectedWarning = InModuleScope -ScriptBlock {
+                $script:localizedData.Set_SqlDscRSServiceAccount_UrlReservationWarning
+            }
+
+            Should-Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Message -eq $expectedWarning
+            }
         }
     }
 

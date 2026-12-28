@@ -10,6 +10,16 @@ Describe 'Assert-SetupActionProperties' -Tag 'Private' {
         }
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Assert-SetupActionProperties').ParameterSets.Count | Should-Be 1
+            }
+        }
+    }
+
     Context 'When all properties are valid for setup action ''<MockSetupAction>''' -ForEach @(
         @{
             MockSetupAction = 'Install'

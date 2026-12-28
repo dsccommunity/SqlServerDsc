@@ -10,21 +10,62 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
 
         It 'Should propagate the lookup error' {
             $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
         }
     }
 
     Context 'When the Roles collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Roles | Add-Member -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockHealthyServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockCachedRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockServer, 'Sales')
+            $mockFirstRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockFirstServer, 'Sales')
+            $mockHealthyRole = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockHealthyServer, 'Sales')
+            $mockServer.Roles['Sales'] = $mockCachedRole
+            $mockFirstServer.Roles['Sales'] = $mockFirstRole
+            $mockHealthyServer.Roles['Sales'] = $mockHealthyRole
+
+            Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                throw [System.InvalidOperationException]::new('Refresh failed')
             }
+
+            Add-Member -InputObject $mockFirstServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            Add-Member -InputObject $mockHealthyServer.Roles -MemberType ScriptMethod -Name Refresh -Value {
+                return
+            }
+            $mockServers = @($mockFirstServer, $mockServer, $mockHealthyServer)
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -Refresh } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Get-SqlDscRole -Name 'Sales' -Refresh -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstRole
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockHealthyRole
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Get-SqlDscRole -Name 'Sales' -Refresh -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstRole
+        }
+
+        It 'Should return the cached role on an ordinary read' {
+            $result = Get-SqlDscRole -ServerObject $mockServer -Name 'Sales'
+
+            $result | Should-BeSame $mockCachedRole
         }
     }
 
@@ -117,37 +158,53 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set __AllParameterSets' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Get-SqlDscRole').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-ServerObject] <Server> [[-Name] <String>] [-Refresh] [<CommonParameters>]'
+                MockCommandName        = 'Get-SqlDscRole'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [[-Name] <String>] [-Refresh] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscRole').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRole').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscRole'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Name as a non-mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRole').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscRole').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.ServerRole[]')
 
-        It 'Should have Refresh as a non-mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscRole').Parameters['Refresh']
-            $parameterInfo.Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

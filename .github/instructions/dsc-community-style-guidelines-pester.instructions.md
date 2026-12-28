@@ -10,10 +10,24 @@ applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
 - Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
+- Use Pester's built-in features for discovery, setup, execution, assertions
+  and cleanup. Write custom logic only for behavior Pester does not provide.
 - Keep test cases inside `Describe` blocks.
 - Assertions only in `It` blocks
 - Never test verbose messages, debug messages or parameter binding behavior
 - Pass all mandatory parameters to avoid prompts
+
+## Test readability
+
+Write tests that a contributor can understand and use as examples. Keep
+the prerequisites, inputs, action, expected result and cleanup for each
+scenario in the test file. Repeat code across files and contexts when it
+helps the reader follow a scenario. This includes complete `It` blocks.
+
+When you write or review a test, check whether a reader can tell what the
+test creates, changes, verifies and removes from the file alone. Accept
+duplication that makes this clear. Keep scenario setup in the test file
+even when several files create the same objects.
 
 ## Shared setup
 
@@ -26,27 +40,15 @@ applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
   tests, it runs the file's `AfterAll` blocks first, then the shared
   `AfterAll` blocks from the file's folder back up to the project root.
 
-Keep setup and cleanup in the test file by default. A few repeated lines
-are fine. Share a step when it makes tests easier to follow or keeps
-repeated operations in the correct order.
-
-1. For the first test, start with local setup. Create a shared script only
-   for a known requirement of the suite or folder.
-1. When adding or changing tests, read the applicable setup scripts in
-   the order _Pester_ loads them. Reuse what they provide.
-1. Before moving existing code, compare all affected files. Keep data,
-   mocks, and variations specific to one file in that file. If sharing
-   requires a switch per file, extract only the common steps.
-
-Choose the scope of each shared step.
+Read the applicable setup scripts in the order _Pester_ loads them.
+Reserve `Pester.BeforeContainer.ps1` for test infrastructure such as
+module imports, stub types and _Pester_ defaults.
 
 - Use `Pester.BeforeContainer.ps1` at the test suite root for steps that
   every test file in the suite needs.
 - Use a folder's `Pester.BeforeContainer.ps1` only if **every test file in
   that folder and its subfolders** needs the step.
-- If only some files need the step, check narrower folders. If none
-  qualifies, keep the step local or extract complex repeated logic into
-  a helper that only those files call.
+- If only some files need the step, keep it in each of those files.
 
 Use the same top-level blocks in a test file and in shared setup.
 
@@ -58,9 +60,11 @@ Use the same top-level blocks in a test file and in shared setup.
 
 ## Requirements
 
-- Tested entity must be called from within the `It` blocks
+- Call the operation you want to verify in the `It` block.
 - Keep results and assertions in same `It` block
-- Avoid try-catch-finally for cleanup, use `AfterAll` or `AfterEach`
+- Group cleanup for the same scope in one `AfterAll` or `AfterEach` block.
+  If a step fails, attempt the remaining independent steps and report all
+  failures.
 - Avoid unnecessary remove/recreate cycles
 
 ### Output from `It` blocks
@@ -90,7 +94,9 @@ resources the test has already released.
   `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
-- Each scenario = separate `Context` block
+- Give each independent scenario its own `Context`. Set up its prerequisites
+  in `BeforeAll` or `BeforeEach` so it can run without an earlier `It` block.
+  Keep steps in order when the test covers a sequence of state changes.
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)
 - Setup/teardown in `BeforeAll`,`BeforeEach`/`AfterAll`,`AfterEach` close to usage
@@ -124,10 +130,15 @@ match the scenario.
   where `<n>` is the expected positive count.
 
 ## Data-Driven Tests (Test Cases)
-- Define `-ForEach` variables in separate `BeforeDiscovery` (close to usage)
-- `-ForEach` allowed on `Context` and `It` blocks
-- Never add `param()` inside Pester blocks when using `-ForEach`
-- Access test case properties directly: `$PropertyName`
+
+When only the inputs or expected results vary, use case data if it makes
+the differences easier to see. Use `It -ForEach` for one test or
+`Context -ForEach` for a sequence of tests. Give scenarios with different
+steps separate contexts.
+
+Define cases in a separate `BeforeDiscovery` block near the tests. Pester
+binds each case property directly as `$PropertyName` without a `param()`
+block. Use the scenario label only in test titles.
 
 ## Best Practices
 - Cover all scenarios and code paths

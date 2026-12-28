@@ -17,8 +17,8 @@
         The file path where the downloaded media file should be saved.
 
     .PARAMETER FileName
-        The file name of the downloaded media file. Defaults to media.iso if not
-        provided.
+        The file name of the downloaded media file. The default is media.iso.
+        For an executable URL with SkipExecution, the default is media.exe.
 
     .PARAMETER Language
         The language parameter specifies the language of the downloaded iso. This
@@ -33,9 +33,8 @@
         specified destination path.
 
     .PARAMETER SkipExecution
-        When specified, and the URL points to an executable (.exe), the function will
-        download the executable file without executing it. The file will be saved using
-        the provided FileName parameter.
+        Downloads the executable file without starting it when the URL ends
+        in .exe. The command sets the extension of FileName to .exe.
 
     .EXAMPLE
         Save-SqlDscSqlServerMediaFile -Url 'https://download.microsoft.com/download/c/c/9/cc9c6797-383c-4b24-8920-dc057c1de9d3/SQL2022-SSEI-Dev.exe' -DestinationPath 'C:\path\to\destination'
@@ -82,7 +81,7 @@ function Save-SqlDscSqlServerMediaFile
 
         [Parameter(Mandatory = $true)]
         [System.IO.FileInfo]
-        [ValidateScript({ Test-Path -Path $_ -PathType 'Container' -ErrorAction 'Stop' })]
+        [ValidateScript({ Test-Path -LiteralPath $_ -PathType 'Container' -ErrorAction 'Stop' })]
         $DestinationPath,
 
         [Parameter()]
@@ -113,10 +112,19 @@ function Save-SqlDscSqlServerMediaFile
         $ConfirmPreference = 'None'
     }
 
+    $isExecutable = $Url -match '\.exe$'
+    $extractMedia = $isExecutable -and -not $SkipExecution
+
     try
     {
         $destinationFilePath = Join-Path -Path $DestinationPath -ChildPath $FileName -ErrorAction 'Stop'
-        $destinationExists = Test-Path -Path $destinationFilePath -ErrorAction 'Stop'
+
+        if ($isExecutable -and $SkipExecution)
+        {
+            $destinationFilePath = [System.IO.Path]::ChangeExtension($destinationFilePath, 'exe')
+        }
+
+        $destinationExists = Test-Path -LiteralPath $destinationFilePath -ErrorAction 'Stop'
     }
     catch
     {
@@ -146,28 +154,12 @@ function Save-SqlDscSqlServerMediaFile
     {
         try
         {
-            Remove-Item -Path $destinationFilePath -Force -ErrorAction 'Stop'
+            Remove-Item -LiteralPath $destinationFilePath -Force -ErrorAction 'Stop'
         }
         catch
         {
             $PSCmdlet.ThrowTerminatingError($_)
         }
-    }
-
-    $isExecutable = $false
-
-    if ($Url -match '\.exe$')
-    {
-        $isExecutable = $true
-
-        # Change the file extension of the destination file path to .exe
-        $destinationExecutableFilePath = [System.IO.Path]::ChangeExtension($destinationFilePath, 'exe')
-
-        $downloadedFilePath = $destinationExecutableFilePath
-    }
-    else
-    {
-        $downloadedFilePath = $destinationFilePath
     }
 
     if ($Quiet.IsPresent)
@@ -175,134 +167,160 @@ function Save-SqlDscSqlServerMediaFile
         $ProgressPreference = 'SilentlyContinue'
     }
 
-    Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url)
-
-    $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
+    $stagingDirectory = $null
+    $operationError = $null
     try
     {
-        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-        $null = Invoke-WebRequest -Uri $Url -OutFile $downloadedFilePath -UseBasicParsing -ErrorAction 'Stop'
+        # Keep partial downloads and extracted files out of the destination file path.
+        $stagingName = [System.Guid]::NewGuid().ToString()
+        $stagingPath = Join-Path -Path $DestinationPath -ChildPath $stagingName -ErrorAction 'Stop'
+        $stagingDirectory = New-Item -Path $stagingPath -ItemType 'Directory' -ErrorAction 'Stop'
+        $downloadName = 'media.download'
+
+        if ($extractMedia)
+        {
+            $downloadName = 'media.exe'
+        }
+
+        $downloadPath = Join-Path -Path $stagingDirectory.FullName -ChildPath $downloadName -ErrorAction 'Stop'
+        Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url)
+
+        $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
+        try
+        {
+            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+            $null = Invoke-WebRequest -Uri $Url -OutFile $downloadPath -UseBasicParsing -ErrorAction 'Stop'
+        }
+        finally
+        {
+            [System.Net.ServicePointManager]::SecurityProtocol = $previousProtocol
+        }
+
+        $stagedMediaPath = $downloadPath
+
+        if ($extractMedia)
+        {
+            Write-Verbose -Message $script:localizedData.SqlServerMediaFile_Save_IsExecutable
+
+            $progressArgument = '/HideProgressBar'
+
+            if ($VerbosePreference -ne 'SilentlyContinue')
+            {
+                $progressArgument = '/Verbose'
+            }
+
+            $executableArguments = @(
+                '/Quiet'
+                $progressArgument
+                '/Action=Download'
+                "/Language=$Language"
+                '/MediaType=ISO'
+                ('/MediaPath="{0}"' -f $stagingDirectory.FullName)
+            )
+
+            $processParameters = @{
+                FilePath     = $downloadPath
+                ArgumentList = $executableArguments -join ' '
+                Wait         = $true
+                PassThru     = $true
+                ErrorAction  = 'Stop'
+            }
+
+            $downloadProcess = Start-Process @processParameters
+            $exitCode = $null
+
+            if ($null -ne $downloadProcess)
+            {
+                $exitCode = $downloadProcess.ExitCode
+            }
+
+            if ($null -eq $exitCode -or $exitCode -ne 0)
+            {
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_DownloaderExitFailed -f $exitCode
+                $exception = New-Exception -Message $message
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0003' -ErrorCategory 'InvalidResult' -TargetObject $downloadPath
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
+            }
+
+            $isoFiles = @(
+                Get-ChildItem -LiteralPath $stagingDirectory.FullName -File -Force -ErrorAction 'Stop' |
+                    Where-Object -Property Extension -EQ '.iso'
+            )
+
+            if ($isoFiles.Count -eq 0)
+            {
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload -f
+                    $stagingDirectory.FullName
+                $exception = [System.IO.FileNotFoundException]::new($message, "$($stagingDirectory.FullName)/*.iso")
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0004' -ErrorCategory 'ObjectNotFound' -TargetObject $DestinationPath
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
+            }
+
+            if ($isoFiles.Count -gt 1)
+            {
+                $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload
+                $exception = [Microsoft.PowerShell.Commands.WriteErrorException]::new($message)
+                $operationError = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0002' -ErrorCategory 'InvalidOperation' -TargetObject $DestinationPath
+            }
+            else
+            {
+                $isoFile = $isoFiles[0]
+                Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
+                $stagedMediaPath = $isoFile.FullName
+            }
+        }
+
+        if ($null -eq $operationError)
+        {
+            Move-Item -LiteralPath $stagedMediaPath -Destination $destinationFilePath -ErrorAction 'Stop'
+            $downloadedFile = Get-Item -LiteralPath $destinationFilePath -ErrorAction 'Stop'
+        }
     }
     catch
     {
-        $PSCmdlet.ThrowTerminatingError($_)
+        $operationError = $_
     }
     finally
     {
-        [System.Net.ServicePointManager]::SecurityProtocol = $previousProtocol
+        if ($null -ne $stagingDirectory)
+        {
+            try
+            {
+                Remove-Item -LiteralPath $stagingDirectory.FullName -Recurse -Force -ErrorAction 'Stop'
+            }
+            catch
+            {
+                if ($null -eq $operationError)
+                {
+                    $operationError = $_
+                }
+                else
+                {
+                    $message = $script:localizedData.Save_SqlDscSqlServerMediaFile_CleanupFailed -f
+                        $operationError, $stagingDirectory.FullName, $_
+                    $details = [System.Management.Automation.ErrorDetails]::new($message)
+
+                    if ($null -ne $operationError.ErrorDetails)
+                    {
+                        $details.RecommendedAction = $operationError.ErrorDetails.RecommendedAction
+                    }
+
+                    $operationError.ErrorDetails = $details
+                }
+            }
+        }
     }
 
-    if ($isExecutable -and -not $SkipExecution)
+    if ($null -ne $operationError)
     {
-        Write-Verbose -Message $script:localizedData.SqlServerMediaFile_Save_IsExecutable
-
-        $executableArguments = @(
-            '/Quiet'
-        )
-
-        if ($VerbosePreference -eq 'SilentlyContinue')
+        if ($operationError.FullyQualifiedErrorId -eq 'SSDSSM0002')
         {
-            $executableArguments += @(
-                '/HideProgressBar'
-            )
-        }
-        else
-        {
-            $executableArguments += @(
-                '/Verbose'
-            )
-        }
-
-        $executableArguments += @(
-            '/Action=Download',
-            "/Language=$Language",
-            '/MediaType=ISO',
-            "/MediaPath=$destinationPath"
-        )
-
-        $startProcessArgumentList = $executableArguments -join ' '
-
-        # Download ISO media using the downloaded executable.
-        try
-        {
-            $downloadProcess = Start-Process -FilePath $destinationExecutableFilePath -ArgumentList $startProcessArgumentList -Wait -PassThru -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.ThrowTerminatingError($_)
-        }
-
-        if ($null -eq $downloadProcess -or $downloadProcess.ExitCode -ne 0)
-        {
-            $message = $script:localizedData.SetupAction_SetupExitMessage -f $downloadProcess.ExitCode
-            $exception = New-Exception -Message $message
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0003' -ErrorCategory 'InvalidResult' -TargetObject $destinationExecutableFilePath
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
-        Write-Verbose -Message $script:localizedData.SqlServerMediaFile_Save_RemovingExecutable
-
-        # Remove the downloaded executable.
-        try
-        {
-            Remove-Item -Path $destinationExecutableFilePath -Force -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.ThrowTerminatingError($_)
-        }
-
-        # Get all the iso files in the destination path and if there are more than one throw an error.
-        try
-        {
-            $isoFile = Get-Item -Path "$DestinationPath/*.iso" -Force -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.ThrowTerminatingError($_)
-        }
-
-        if (-not $isoFile)
-        {
-            $exception = [System.IO.FileNotFoundException]::new($null, "$DestinationPath/*.iso")
-            $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'SSDSSM0004' -ErrorCategory 'ObjectNotFound' -TargetObject $DestinationPath
-            $PSCmdlet.ThrowTerminatingError($errorRecord)
-        }
-
-        if ($isoFile.Count -gt 1)
-        {
-            $writeErrorParameters = @{
-                Message      = $script:localizedData.SqlServerMediaFile_Save_MultipleFilesFoundAfterDownload
-                Category     = 'InvalidOperation'
-                ErrorId      = 'SSDSSM0002' # CSpell: disable-line
-                TargetObject = $DestinationPath
-            }
-
-            Write-Error @writeErrorParameters
+            Write-Error -ErrorRecord $operationError
             return
         }
 
-        Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_RenamingFile -f $isoFile.Name, $FileName)
-
-        # Rename the iso file in the destination path.
-        try
-        {
-            Rename-Item -LiteralPath $isoFile.FullName -NewName $FileName -Force -ErrorAction 'Stop'
-        }
-        catch
-        {
-            $PSCmdlet.ThrowTerminatingError($_)
-        }
-
-        $downloadedFilePath = $destinationFilePath
+        $PSCmdlet.ThrowTerminatingError($operationError)
     }
 
-    try
-    {
-        return (Get-Item -LiteralPath $downloadedFilePath -ErrorAction 'Stop')
-    }
-    catch
-    {
-        $PSCmdlet.ThrowTerminatingError($_)
-    }
+    return $downloadedFile
 }

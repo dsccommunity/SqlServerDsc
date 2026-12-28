@@ -12,7 +12,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Login' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -26,7 +26,7 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
 
         It 'Should propagate the failure' {
             $null = { Get-SqlDscServerPermission -ServerObject $mockServer -Name 'Sales' -PrincipalType 'Role' } |
-                Should-Throw -ExceptionMessage 'Lookup failed'
+                Should-Throw -AllowNonTerminatingError -ExceptionMessage 'Lookup failed'
         }
     }
 
@@ -525,85 +525,89 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
     }
 
     Context 'When validating parameters' {
+        It 'Should have exactly three parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerPermission').ParameterSets.Count | Should-Be 3
+        }
+
         It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                MockParameterSetName = 'ByName'
+                MockCommandName        = 'Get-SqlDscServerPermission'
+                MockParameterSetName   = 'ByName'
                 MockExpectedParameters = '-ServerObject <Server> -Name <string> [-PrincipalType <string[]>] [<CommonParameters>]'
             }
             @{
-                MockParameterSetName = 'Login'
+                MockCommandName        = 'Get-SqlDscServerPermission'
+                MockParameterSetName   = 'Login'
                 MockExpectedParameters = '-Login <Login> [<CommonParameters>]'
             }
             @{
-                MockParameterSetName = 'ServerRole'
+                MockCommandName        = 'Get-SqlDscServerPermission'
+                MockParameterSetName   = 'ServerRole'
                 MockExpectedParameters = '-ServerRole <ServerRole> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Get-SqlDscServerPermission').ParameterSets |
-                Where-Object -FilterScript {
-                    $_.Name -eq $mockParameterSetName
-                } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
-                    @{
-                        Name = 'ParameterSetName'
-                        Expression = { $_.Name }
-                    },
-                    @{
-                        Name = 'ParameterListAsString'
-                        Expression = { $_.ToString() }
-                    }
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $MockParameterSetName
-            $result.ParameterListAsString | Should-Be $MockExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have ServerObject as a mandatory parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+        It 'Should use ByName as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerPermission').DefaultParameterSet | Should-Be 'ByName'
         }
 
-        It 'Should accept ServerObject from pipeline in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscServerPermission'
+                MockParameterSetName           = 'ByName'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerPermission'
+                MockParameterSetName           = 'Login'
+                MockExpectedPipelineParameters = @('Login')
+            }
+            @{
+                MockCommandName                = 'Get-SqlDscServerPermission'
+                MockParameterSetName           = 'ServerRole'
+                MockExpectedPipelineParameters = @('ServerRole')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Name as a mandatory parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Get-SqlDscServerPermission'
+                MockParameterName  = 'PrincipalType'
+                MockExpectedValues = @('Login', 'Role')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have PrincipalType as an optional parameter in ByName parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['PrincipalType']
-            $parameterInfo.Attributes.Mandatory | Should-NotContainCollection $true
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Get-SqlDscServerPermission').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]')
 
-        It 'Should have PrincipalType with correct ValidateSet values' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['PrincipalType']
-            $validateSetAttribute = $parameterInfo.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] }
-            $validateSetAttribute.ValidValues | Should-ContainCollection 'Login'
-            $validateSetAttribute.ValidValues | Should-ContainCollection 'Role'
-            $validateSetAttribute.ValidValues | Should-BeCollection -Count 2
-        }
-
-        It 'Should have Login as a mandatory parameter in Login parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['Login']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
-
-        It 'Should accept Login from pipeline in Login parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['Login']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
-        }
-
-        It 'Should have ServerRole as a mandatory parameter in ServerRole parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['ServerRole']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
-
-        It 'Should accept ServerRole from pipeline in ServerRole parameter set' {
-            $parameterInfo = (Get-Command -Name 'Get-SqlDscServerPermission').Parameters['ServerRole']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

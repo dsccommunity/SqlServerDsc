@@ -118,7 +118,9 @@ Describe 'Get-SqlDscRSUrl' {
 
     Context 'When getting Report Server URLs for all instances' -Tag @('Integration_SQL2017_RS', 'Integration_SQL2019_RS') {
         It 'Should return URLs for all instances via pipeline' {
-            $result = Get-SqlDscRSSetupConfiguration | Get-SqlDscRSUrl -ErrorAction 'Stop'
+            $properties = @('InstanceName', 'InstanceId', 'CurrentVersion')
+            $result = Get-SqlDscRSSetupConfiguration -Property $properties -ErrorAction 'Stop' |
+                Get-SqlDscRSUrl -ErrorAction 'Stop'
 
             $result | Should-BeTruthy
         }

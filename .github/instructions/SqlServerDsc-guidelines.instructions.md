@@ -12,6 +12,12 @@ applyTo: "**"
 - Run QA tests: `Invoke-PesterJob -Path 'tests/QA' -SkipCodeCoverage`
 - Never run integration tests locally
 
+### SMO stubs
+
+Start a separate `pwsh` process for each run that uses the SMO stubs in
+`tests/Unit/Stubs/SMO.cs`, including retries. An existing process keeps
+the types it loaded before you changed the file.
+
 ## Naming
 - Public commands: `{Verb}-SqlDsc{Noun}` format
 - Private function: `{Verb}-{Noun}` format
@@ -26,18 +32,37 @@ Update `.build/README.md` only when you add, remove, or rename a script in
 `.build/` or change its documented behavior. Keep each section specific to
 one script in that directory.
 
-Follow the [resource documentation guidelines][resource-docs] when you write
-or review a DSC resource class's `.DESCRIPTION` or `.PARAMETER` sections,
-parameter descriptions in a `.schema.mof` file, or DSC resource examples.
-
 [ste]: https://www.asd-ste100.org/
-[resource-docs]: ./SqlServerDsc-resource-documentation.instructions.md
+
+### Validate command examples
+
+When you add or change a command example, follow the [SMO stub
+instructions](#smo-stubs). In the new process, load the stubs with
+`Add-Type` and run `Invoke-ScriptAnalyzer` on the command file with
+`-Settings ./.vscode/analyzersettings.psd1`.
+
+If `UseSyntacticallyCorrectExamples` reports a warning, check the example
+against the command's parameter sets. The rule can fail to resolve SMO
+types or identify parameters supplied through the pipeline.
+
+If the example is valid and the warning persists, use
+`SuppressMessageAttribute` to suppress the rule only on the affected
+command. Explain the specific limitation in the justification.
 
 ## Resources
-- Database Engine resources: inherit `SqlResourceBase`
-  - Add any DSC properties whose values cannot be enforced as desired state to `$this.ExcludeDscProperties`
-  - `SqlResourceBase` provides: `InstanceName`, `ServerName`, `Port`, `Protocol`, `Credential`, `Reasons`, `GetServerObject()`
-  - Constructor: `MyResourceName() : base () { }` (no $PSScriptRoot parameter)
+
+For _Database Engine_ resources, inherit from `SqlResourceBase` directly
+or through a suitable subclass. Its constructor calls `ResourceBase` with
+`$PSScriptRoot` and excludes the connection properties from comparison.
+Use `base ()` when the immediate parent is `SqlResourceBase`. Reuse the
+inherited connection properties, `Reasons` and `GetServerObject()`.
+
+For _Database Engine_ exports, let `SqlResourceBase.ExportInstances()`
+validate filters, discover instances and connect. In `ExportFromServer($server)`,
+apply the resource keys on `$this` and return a `[System.Collections.Hashtable[]]`
+with one set of safe DSC properties per match. The base class adds
+**ServerName** and **InstanceName** before it calls `NewExportInstance()`.
+Leave **Protocol**, **Port** and **Credential** empty.
 
 ## SQL Server Interaction
 
@@ -79,9 +104,8 @@ case-sensitive collation.
 
 ## Unit tests
 
-- Use the types in `tests/Unit/Stubs/SMO.cs` for SMO objects (Sql Server Management Objects).
-  Add missing types there. Never mock SMO types. Start a new PowerShell
-  session after you change `SMO.cs`.
+- Use the [SMO stubs](#smo-stubs) for SQL Server Management Objects.
+  Add missing types to `SMO.cs`. Never mock SMO types.
 - The shared setup loads SMO types during discovery. You can use them in
   the test file's `BeforeDiscovery`, 'BeforeAll' or 'AfterAll' blocks, and
   inside the test file's blocks.

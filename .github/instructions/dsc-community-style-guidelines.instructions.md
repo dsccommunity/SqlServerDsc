@@ -33,9 +33,10 @@ applyTo: "**"
 - Follow instructions over existing code patterns
 - Follow PowerShell style and test guideline instructions strictly
 - Always update CHANGELOG.md Unreleased section
-- Check DscResource.Common before creating private functions
-- Separate reusable logic into private functions
-- DSC resources should always be created as class-based resources
+- Prefer reusable public commands. Check _DscResource.Common_ before you
+  create a private function for internal logic that multiple callers need.
+- Create DSC resources as PowerShell classes. Before you create a resource
+  or convert a MOF-based resource, invoke the `create-dsc-resource` skill.
 - Add unit tests only for production code in `source/`. This includes public
   commands, private functions, classes, and DSC resources.
 - Use temporary inputs to verify code outside `source/`. This includes

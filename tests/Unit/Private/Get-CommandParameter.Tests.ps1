@@ -1,4 +1,24 @@
 Describe 'Get-CommandParameter' -Tag 'Private' {
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                (Get-Command -Name 'Get-CommandParameter').ParameterSets.Count | Should-Be 1
+            }
+        }
+
+        It 'Should declare the expected output types' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockOutputTypes = @((Get-Command -Name 'Get-CommandParameter').OutputType.Name)
+
+                Should-BeCollection -Actual $mockOutputTypes -Expected @('System.String[]') -IgnoreOrder
+            }
+        }
+    }
+
     Context 'When common parameters cannot be removed' {
         BeforeAll {
             Mock -CommandName Remove-CommonParameter -MockWith {
@@ -12,7 +32,7 @@ Describe 'Get-CommandParameter' -Tag 'Private' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Get-CommandParameter -Command $mockCommand } |
-                    Should-Throw -ExceptionMessage '*Lookup failed*'
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Lookup failed*'
             }
         }
     }

@@ -123,7 +123,13 @@ function Add-SqlDscTraceFlag
         }
         catch
         {
-            $PSCmdlet.ThrowTerminatingError($_)
+            if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+
+            $PSCmdlet.WriteError($_)
+            return
         }
 
         # Normalize current trace flags: sort uniquely.
@@ -183,7 +189,13 @@ function Add-SqlDscTraceFlag
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    if ($PSCmdlet.ParameterSetName -eq 'ByServerName')
+                    {
+                        $PSCmdlet.ThrowTerminatingError($_)
+                    }
+
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
             }
         }

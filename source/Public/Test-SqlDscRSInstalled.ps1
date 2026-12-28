@@ -6,7 +6,8 @@
     .DESCRIPTION
         Tests if a SQL Server Reporting Services or Power BI Report Server instance
         is installed on the local server. The command returns $true if the specified
-        instance exists and $false if it does not.
+        instance exists and $false if it does not. The check uses the registry.
+        If the check fails, the command writes an error and returns $false by default.
 
     .PARAMETER InstanceName
         Specifies the name of the SQL Server Reporting Services or Power BI Report Server
@@ -47,7 +48,7 @@ function Test-SqlDscRSInstalled
 
     try
     {
-        $reportingServices = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+        $reportingServices = Get-SqlDscInstalledInstance -InstanceName $InstanceName -ServiceType 'ReportingServices' -ErrorAction 'Stop'
     }
     catch
     {

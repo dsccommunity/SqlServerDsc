@@ -2,50 +2,275 @@
 param ()
 
 Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
-    Context 'When the database collection is unavailable' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Databases = $null
-        }
-
-        It 'Should stop before attempting a restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -BackupFile 'Sales.bak' -Force } |
-                Should-Throw -FullyQualifiedErrorId 'NullArray,Restore-SqlDscDatabase'
-        }
+    BeforeDiscovery {
+        $preflightFailures = @(
+            @{
+                Condition       = 'the database collection is unavailable'
+                ExpectedErrorId = 'NullArray'
+            }
+            @{
+                Condition       = 'the database already exists'
+                ExpectedErrorId = 'RSDD0001'
+            }
+        )
     }
 
-    Context 'When SqlRestore fails' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+    Context 'When <Condition>' -ForEach $preflightFailures {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            if ($ExpectedErrorId -eq 'NullArray')
+            {
+                $mockServer.Databases = $null
+            }
+            else
+            {
+                $mockServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales'))
+            }
+
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+            $mockRestoreParameters = @{
+                Name       = 'Sales'
+                BackupFile = 'Sales.bak'
+                Force      = $true
+                PassThru   = $true
+            }
+
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestoreServers = [System.Collections.Generic.List[object]]::new()
+            Add-Member -InputObject $mockRestore -MemberType ScriptMethod -Name SqlRestore -Force -Value {
+                param ($mockTargetServer)
+
+                $mockRestoreServers.Add($mockTargetServer)
+            }
+
             Mock -CommandName New-Object -MockWith {
                 & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
             }
+
             Mock -CommandName New-Object -MockWith {
-                $mockOperation = [Microsoft.SqlServer.Management.Smo.Restore]::new()
-                $mockOperation.MockShouldThrowOnSqlRestore = $true
-                return $mockOperation
+                $mockRestore
             } -ParameterFilter {
                 $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
             }
         }
 
-        It 'Should report the failed restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -BackupFile 'Sales.bak' -Name 'Sales' -Force } |
-                Should-Throw -FullyQualifiedErrorId 'RSDD0003,Restore-SqlDscDatabase'
-        }
-    }
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
 
-    Context 'When the Databases collection cannot refresh' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
-                throw 'Refresh failed'
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeNull
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
+            $mockResult[2] | Should-BeNull
+            $mockRestoreServers.Count | Should-Be 2
+            $mockRestoreServers[0] | Should-BeSame $mockFirstServer
+            $mockRestoreServers[1] | Should-BeSame $mockNextServer
+            $mockFirstServer.Databases.RefreshCalls | Should-Be 1
+            $mockNextServer.Databases.RefreshCalls | Should-Be 1
+            Should-Invoke -CommandName New-Object -Exactly -Times 2 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
             }
         }
 
-        It 'Should stop before using stale metadata' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServer -Name 'Sales' -Refresh -BackupFile 'Sales.bak' -Force } |
-                Should-Throw -ExceptionMessage '*Refresh failed*'
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeNull
+            $mockRestoreServers.Count | Should-Be 1
+            $mockRestoreServers[0] | Should-BeSame $mockFirstServer
+            $mockFirstServer.Databases.RefreshCalls | Should-Be 1
+            $mockNextServer.Databases.RefreshCalls | Should-Be 0
+            Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+    }
+
+    Context 'When SqlRestore fails' {
+        BeforeAll {
+            $mockRestoreParameters = @{
+                BackupFile      = 'Sales.bak'
+                Name            = 'Sales'
+                Force           = $true
+                PassThru        = $true
+                ReplaceDatabase = $true
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                $mockRestores.Dequeue()
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockFirstServer.Databases.Add($mockFirstDatabase)
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+            $mockNextServer.Databases.Add($mockNextDatabase)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestore.MockShouldThrowOnSqlRestore = $true
+            $mockNextRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestores = [System.Collections.Generic.Queue[object]]::new()
+            $mockFirstRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestores.Enqueue($mockFirstRestore)
+            $mockRestores.Enqueue($mockRestore)
+            $mockRestores.Enqueue($mockNextRestore)
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].FullyQualifiedErrorId | Should-Be 'RSDD0003,Restore-SqlDscDatabase'
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Simulated SqlRestore() failure for testing purposes.'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockFirstRestore.MockSqlRestoreCalled | Should-Be 1
+            $mockRestore.MockSqlRestoreCalled | Should-Be 1
+            $mockServer.Databases.RefreshCalls | Should-Be 0
+            $mockNextRestore.MockSqlRestoreCalled | Should-Be 1
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.InvalidOperationException])
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'RSDD0003,Restore-SqlDscDatabase'
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Simulated SqlRestore() failure for testing purposes.'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockFirstRestore.MockSqlRestoreCalled | Should-Be 1
+            $mockRestore.MockSqlRestoreCalled | Should-Be 1
+            $mockServer.Databases.RefreshCalls | Should-Be 0
+            $mockNextRestore.MockSqlRestoreCalled | Should-Be 0
+        }
+    }
+
+    BeforeDiscovery {
+        $refreshFailures = @(
+            @{
+                RefreshPhase      = 'before the restore'
+                RefreshBefore     = $true
+                ExpectedErrorId   = 'ScriptMethodRuntimeException'
+                FailedServerCalls = 0
+            }
+            @{
+                RefreshPhase      = 'after the restore'
+                RefreshBefore     = $false
+                ExpectedErrorId   = 'RSDD0003'
+                FailedServerCalls = 1
+            }
+        )
+    }
+
+    Context 'When the Databases collection cannot refresh <RefreshPhase>' -ForEach $refreshFailures {
+        BeforeEach {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockServer.Databases.Add([Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales'))
+            Add-Member -InputObject $mockServer.Databases -MemberType ScriptMethod -Name Refresh -Force -Value {
+                throw 'Refresh failed'
+            }
+
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+            $mockFirstDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockFirstServer, 'Sales')
+            $mockFirstServer.Databases.Add($mockFirstDatabase)
+            $mockNextDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockNextServer, 'Sales')
+            $mockNextServer.Databases.Add($mockNextDatabase)
+            $mockServers = @($mockFirstServer, $mockServer, $mockNextServer)
+
+            $mockRestoreParameters = @{
+                Name            = 'Sales'
+                BackupFile      = 'Sales.bak'
+                Refresh         = $RefreshBefore
+                Force           = $true
+                PassThru        = $true
+                ReplaceDatabase = $true
+            }
+
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestoreServers = [System.Collections.Generic.List[object]]::new()
+            Add-Member -InputObject $mockRestore -MemberType ScriptMethod -Name SqlRestore -Force -Value {
+                param ($mockTargetServer)
+
+                $mockRestoreServers.Add($mockTargetServer)
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                $mockRestore
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+
+        It 'Should process the first and third servers with ErrorAction Continue' {
+            $mockResult = @($mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult[2] | Should-BeSame $mockNextDatabase
+            $mockRestoreServers.Count | Should-Be ($FailedServerCalls + 2)
+            $mockRestoreServers[0] | Should-BeSame $mockFirstServer
+
+            if ($FailedServerCalls -eq 1)
+            {
+                $mockRestoreServers[1] | Should-BeSame $mockServer
+            }
+
+            $mockRestoreServers[-1] | Should-BeSame $mockNextServer
+        }
+
+        It 'Should stop before the third server with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                $mockServers | Restore-SqlDscDatabase @mockRestoreParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be "$ExpectedErrorId,Restore-SqlDscDatabase"
+            $mockError.Exception.GetBaseException().Message | Should-Be 'Refresh failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstDatabase
+            $mockRestoreServers.Count | Should-Be ($FailedServerCalls + 1)
+            $mockRestoreServers[0] | Should-BeSame $mockFirstServer
+
+            if ($FailedServerCalls -eq 1)
+            {
+                $mockRestoreServers[1] | Should-BeSame $mockServer
+            }
         }
     }
 
@@ -63,15 +288,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
                     # Mock implementation
                 } -PassThru -Force
             } -Force
-        }
-
-        It 'Should throw error when database already exists and RestoreType is Full' {
-            $expectedMessage = InModuleScope -ScriptBlock {
-                $script:localizedData.Restore_SqlDscDatabase_DatabaseExists -f 'TestDatabase'
-            }
-
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0001,Restore-SqlDscDatabase'
         }
 
         It 'Should not throw error when database already exists and RestoreType is Differential' {
@@ -93,75 +309,164 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'When using NoRecovery and Standby together' {
-        BeforeAll {
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
-        }
-
-        It 'Should throw error when NoRecovery and Standby are both specified' {
-            $expectedMessage = InModuleScope -ScriptBlock {
-                $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
+    BeforeDiscovery {
+        $invalidRestoreOptions = @(
+            @{
+                RestoreType  = 'Full'
+                Option       = 'ToPointInTime'
+                Value        = '2024-01-15T14:30:00'
+                RequiredName = $null
             }
-
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -NoRecovery -Standby 'C:\Standby\undo.ldf' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage) -FullyQualifiedErrorId 'RSDD0006,Restore-SqlDscDatabase'
-        }
+            @{
+                RestoreType  = 'Differential'
+                Option       = 'StopAtMarkName'
+                Value        = 'MyMark'
+                RequiredName = $null
+            }
+            @{
+                RestoreType  = 'Files'
+                Option       = 'StopBeforeMarkName'
+                Value        = 'MyMark'
+                RequiredName = $null
+            }
+            @{
+                RestoreType  = 'Full'
+                Option       = 'StopAtMarkAfterDate'
+                Value        = '2024-01-15T14:30:00'
+                RequiredName = $null
+            }
+            @{
+                RestoreType  = 'Differential'
+                Option       = 'StopBeforeMarkAfterDate'
+                Value        = '2024-01-15T14:30:00'
+                RequiredName = $null
+            }
+            @{
+                RestoreType  = 'Log'
+                Option       = 'StopAtMarkAfterDate'
+                Value        = '2024-01-15T14:30:00'
+                RequiredName = 'StopAtMarkName'
+            }
+            @{
+                RestoreType  = 'Log'
+                Option       = 'StopBeforeMarkAfterDate'
+                Value        = '2024-01-15T14:30:00'
+                RequiredName = 'StopBeforeMarkName'
+            }
+        )
     }
 
-    Context 'When using point-in-time or mark parameters with non-log restores' {
+    Context 'When <Option> is invalid for a <RestoreType> restore request' -ForEach $invalidRestoreOptions {
         BeforeAll {
+            $restoreParameters = @{
+                ServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                Name         = 'Sales'
+                BackupFile   = 'Sales.backup'
+                RestoreType  = $RestoreType
+                Force        = $true
+                PassThru     = $true
+            }
+            $restoreParameters[$Option] = $Value
+
             $commonMessages = InModuleScope -ScriptBlock {
                 & (Get-Command -Name Assert-BoundParameter).Module { $script:localizedData }
             }
 
-            $mockServerObject = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
-            $mockServerObject | Add-Member -MemberType 'NoteProperty' -Name 'InstanceName' -Value 'TestInstance' -Force
-            $mockServerObject | Add-Member -MemberType 'ScriptProperty' -Name 'Databases' -Value {
-                return @{} | Add-Member -MemberType 'ScriptMethod' -Name 'Refresh' -Value {
-                    # Mock implementation
-                } -PassThru -Force
-            } -Force
+            if ($RequiredName)
+            {
+                $expectedErrorId = 'ARCP0001'
+                $expectedMessage = $commonMessages.RequiredCommandParameter_SpecificParametersMustAllBeSetWhenParameterExist -f $RequiredName, $Option
+            }
+            else
+            {
+                $expectedErrorId = 'Parameters'
+                $expectedMessage = $commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f $Option
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
         }
 
-        It 'Should throw error when ToPointInTime is used with Full restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -ToPointInTime '2024-01-15T14:30:00' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f 'ToPointInTime')) -FullyQualifiedErrorId 'Parameters,Restore-SqlDscDatabase'
+        It 'Should report the argument error without returning a database with ErrorAction Stop' {
+            $mockRestoreOutput = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockRestoreOutput.Add($_) }
+            } | Should-Throw
+
+            $mockError.FullyQualifiedErrorId | Should-Be "$expectedErrorId,Restore-SqlDscDatabase"
+            $mockError.Exception.Message | Should-BeLikeString ('*{0}*' -f $expectedMessage)
+            $mockRestoreOutput.Count | Should-Be 0
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+        }
+    }
+
+    Context 'When Standby is specified' {
+        BeforeAll {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $restoreParameters = @{
+                ServerObject = $mockServer
+                Name         = 'Sales'
+                BackupFile   = 'Sales.bak'
+                Standby      = 'C:\Standby\undo.ldf'
+                Force        = $true
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                & (Get-Command -Name New-Object -CommandType Cmdlet) @PesterBoundParameters
+            }
+
+            Mock -CommandName New-Object -MockWith {
+                return $mockRestore
+            } -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
         }
 
-        It 'Should throw error when StopAtMarkName is used with Differential restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopAtMarkName 'MyMark' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f 'StopAtMarkName')) -FullyQualifiedErrorId 'Parameters,Restore-SqlDscDatabase'
+        It 'Should report the conflict as an argument error and skip restore' {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
+            $mockRestoreOutput = [System.Collections.Generic.List[object]]::new()
+            $expectedMessage = InModuleScope -ScriptBlock {
+                $script:localizedData.Restore_SqlDscDatabase_StandbyConflict
+            }
+
+            $mockError = {
+                Restore-SqlDscDatabase @restoreParameters -NoRecovery -Refresh -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockRestoreOutput.Add($_) }
+            } | Should-Throw -ExceptionType ([System.ArgumentException])
+
+            $mockError.FullyQualifiedErrorId | Should-Be 'RSDD0006,Restore-SqlDscDatabase'
+            $mockError.CategoryInfo.Category | Should-Be 'InvalidArgument'
+            $mockError.TargetObject | Should-BeString -CaseSensitive $restoreParameters.Standby
+            $mockError.Exception.ParamName | Should-Be 'Standby'
+            $mockError.Exception.Message | Should-BeLikeString "$expectedMessage*"
+            $mockRestoreOutput.Count | Should-Be 0
+
+            Should-NotInvoke -CommandName New-Object -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+            $mockServer.Databases.RefreshCalls | Should-Be 0
+            $mockRestore.MockSqlRestoreCalled | Should-Be 0
         }
 
-        It 'Should throw error when StopBeforeMarkName is used with Files restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Files' -StopBeforeMarkName 'MyMark' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f 'StopBeforeMarkName')) -FullyQualifiedErrorId 'Parameters,Restore-SqlDscDatabase'
-        }
+        It 'Should restore with Standby and leave the database unrecovered' {
+            $mockRestore = [Microsoft.SqlServer.Management.Smo.Restore]::new()
 
-        It 'Should throw error when StopAtMarkAfterDate is used with Full restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Full' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f 'StopAtMarkAfterDate')) -FullyQualifiedErrorId 'Parameters,Restore-SqlDscDatabase'
-        }
+            $restoreOutput = @(Restore-SqlDscDatabase @restoreParameters -ErrorAction 'Stop')
 
-        It 'Should throw error when StopBeforeMarkAfterDate is used with Differential restore' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.bak' -RestoreType 'Differential' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.Assert_BoundParameter_NotAllowedParameterWasSet -f 'StopBeforeMarkAfterDate')) -FullyQualifiedErrorId 'Parameters,Restore-SqlDscDatabase'
-        }
-
-        It 'Should throw error when StopAtMarkAfterDate is used without StopAtMarkName' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopAtMarkAfterDate '2024-01-15T14:30:00' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.RequiredCommandParameter_SpecificParametersMustAllBeSetWhenParameterExist -f 'StopAtMarkName', 'StopAtMarkAfterDate')) -FullyQualifiedErrorId 'ARCP0001,Restore-SqlDscDatabase'
-        }
-
-        It 'Should throw error when StopBeforeMarkAfterDate is used without StopBeforeMarkName' {
-            $null = { Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'TestDatabase' -BackupFile 'C:\Backups\Test.trn' -RestoreType 'Log' -StopBeforeMarkAfterDate '2024-01-15T14:30:00' -Force } |
-                Should-Throw -ExceptionMessage ('*{0}*' -f ($commonMessages.RequiredCommandParameter_SpecificParametersMustAllBeSetWhenParameterExist -f 'StopBeforeMarkName', 'StopBeforeMarkAfterDate')) -FullyQualifiedErrorId 'ARCP0001,Restore-SqlDscDatabase'
+            $restoreOutput.Count | Should-Be 0
+            Should-Invoke -CommandName New-Object -Exactly -Times 1 -Scope It -ParameterFilter {
+                $TypeName -eq 'Microsoft.SqlServer.Management.Smo.Restore'
+            }
+            $mockRestore.StandbyFile | Should-BeString -CaseSensitive $restoreParameters.Standby
+            $mockRestore.NoRecovery | Should-BeTrue
+            $mockRestore.MockSqlRestoreCalled | Should-Be 1
         }
     }
 
@@ -202,12 +507,6 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
 
         It 'Should perform restore with NoRecovery option' {
             $result = Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'NewDatabase' -BackupFile 'C:\Backups\TestDatabase.bak' -NoRecovery -Force
-
-            $result | Should-BeFalsy
-        }
-
-        It 'Should perform restore with Standby option' {
-            $result = Restore-SqlDscDatabase -ServerObject $mockServerObject -Name 'NewDatabase' -BackupFile 'C:\Backups\TestDatabase.bak' -Standby 'C:\Standby\undo.ldf' -Force
 
             $result | Should-BeFalsy
         }
@@ -345,86 +644,119 @@ Describe 'Restore-SqlDscDatabase' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have the correct parameters in parameter set ServerObject' -ForEach @(
+    Context 'When checking command metadata' {
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'ServerObject'
-                ExpectedParameters       = '-ServerObject <Server> -Name <string> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName        = 'Restore-SqlDscDatabase'
+                MockParameterSetName   = 'ServerObject'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Refresh] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+            @{
+                MockCommandName        = 'Restore-SqlDscDatabase'
+                MockParameterSetName   = 'DatabaseObject'
+                MockExpectedParameters = '-DatabaseObject <Database> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have the correct parameters in parameter set DatabaseObject' -ForEach @(
+        It 'Should use ServerObject as the default parameter set' {
+            (Get-Command -Name 'Restore-SqlDscDatabase').DefaultParameterSet | Should-Be 'ServerObject'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'DatabaseObject'
-                ExpectedParameters       = '-DatabaseObject <Database> -BackupFile <string> [-RestoreType <string>] [-NoRecovery] [-Standby <string>] [-ReplaceDatabase] [-RelocateFile <RelocateFile[]>] [-Checksum] [-RestrictedUser] [-KeepReplication] [-FileNumber <int>] [-ToPointInTime <datetime>] [-StopAtMarkName <string>] [-StopAtMarkAfterDate <datetime>] [-StopBeforeMarkName <string>] [-StopBeforeMarkAfterDate <datetime>] [-BlockSize <int>] [-BufferCount <int>] [-MaxTransferSize <int>] [-Force] [-PassThru] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockCommandName                = 'Restore-SqlDscDatabase'
+                MockParameterSetName           = 'ServerObject'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+            @{
+                MockCommandName                = 'Restore-SqlDscDatabase'
+                MockParameterSetName           = 'DatabaseObject'
+                MockExpectedPipelineParameters = @('DatabaseObject')
             }
         ) {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
-                Select-Object -Property @(
-                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
-                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
-                )
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have default parameter set as ServerObject' {
-            $result = Get-Command -Name 'Restore-SqlDscDatabase'
-            $result.DefaultParameterSet | Should-Be 'ServerObject'
+        It 'Should have ConfirmImpact set to High' {
+            $mockCmdletBinding = (Get-Command -Name 'Restore-SqlDscDatabase').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'High'
         }
 
-        It 'Should have RestoreType parameter with valid values' {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['RestoreType']
-            $result.Attributes.ValidValues | Should-ContainCollection 'Full'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Differential'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Log'
-            $result.Attributes.ValidValues | Should-ContainCollection 'Files'
-        }
-
-        It 'Should have BlockSize parameter with valid values' {
-            $result = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['BlockSize']
-            $result.Attributes.ValidValues | Should-ContainCollection 512
-            $result.Attributes.ValidValues | Should-ContainCollection 1024
-            $result.Attributes.ValidValues | Should-ContainCollection 65536
-        }
-
-        It 'Should have ServerObject as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['ServerObject']
-            $parameterSetInfo = $parameterInfo.ParameterSets['ServerObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have Name as a mandatory parameter in ServerObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['Name']
-            $parameterSetInfo = $parameterInfo.ParameterSets['ServerObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
-        }
-
-        It 'Should have BackupFile as a mandatory parameter in all parameter sets' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['BackupFile']
-
-            foreach ($parameterSet in $parameterInfo.ParameterSets.Keys)
-            {
-                $parameterInfo.ParameterSets[$parameterSet].IsMandatory | Should-BeTrue -Because "BackupFile should be mandatory in parameter set '$parameterSet'"
+        It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName    = 'Restore-SqlDscDatabase'
+                MockParameterName  = 'RestoreType'
+                MockExpectedValues = @('Full', 'Differential', 'Log', 'Files')
             }
+            @{
+                MockCommandName    = 'Restore-SqlDscDatabase'
+                MockParameterName  = 'BlockSize'
+                MockExpectedValues = @('512', '1024', '2048', '4096', '8192', '16384', '32768', '65536')
+            }
+        ) {
+            $mockValidateSet = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+
+            Should-BeCollection -Actual $mockValidateSet.ValidValues -Expected $MockExpectedValues -IgnoreOrder
         }
 
-        It 'Should have DatabaseObject as a mandatory parameter in DatabaseObject parameter set' {
-            $parameterInfo = (Get-Command -Name 'Restore-SqlDscDatabase').Parameters['DatabaseObject']
-            $parameterSetInfo = $parameterInfo.ParameterSets['DatabaseObject']
-            $parameterSetInfo.IsMandatory | Should-BeTrue
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'FileNumber'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'BufferCount'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+            @{
+                MockCommandName   = 'Restore-SqlDscDatabase'
+                MockParameterName = 'MaxTransferSize'
+                MockMinimum       = 1
+                MockMaximum       = 4194304
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Restore-SqlDscDatabase').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.Database')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

@@ -3,53 +3,51 @@ param ()
 
 Describe 'Test-SqlDscConfigurationOption' -Tag 'Public' {
     Context 'When command has correct parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Test-SqlDscConfigurationOption').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = '__AllParameterSets'
-                ExpectedParameters = '[-ServerObject] <Server> [-Name] <string> [-Value] <int> [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscConfigurationOption'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-ServerObject] <Server> [-Name] <string> [-Value] <int> [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Test-SqlDscConfigurationOption').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
-        }
-    }
 
-    Context 'When command has correct parameter properties' {
-        It 'Should have ServerObject as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscConfigurationOption').Parameters['ServerObject']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should have Name as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscConfigurationOption').Parameters['Name']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Test-SqlDscConfigurationOption'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
         }
 
-        It 'Should have Value as a mandatory parameter' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscConfigurationOption').Parameters['Value']
-            $parameterInfo.Attributes.Mandatory | Should-ContainCollection $true
-        }
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscConfigurationOption').OutputType.Name)
 
-        It 'Should have ServerObject accepting pipeline input' {
-            $parameterInfo = (Get-Command -Name 'Test-SqlDscConfigurationOption').Parameters['ServerObject']
-            $parameterInfo.Attributes.ValueFromPipeline | Should-ContainCollection $true
-        }
-
-        It 'Should not support ShouldProcess' {
-            $commandInfo = Get-Command -Name 'Test-SqlDscConfigurationOption'
-            $commandInfo.Parameters.ContainsKey('WhatIf') | Should-BeFalse
-            $commandInfo.Parameters.ContainsKey('Confirm') | Should-BeFalse
-        }
-
-        It 'Should return boolean output type' {
-            $commandInfo = Get-Command -Name 'Test-SqlDscConfigurationOption'
-            $commandInfo.OutputType[0].Type | Should-Be ([System.Boolean])
+            Should-BeCollection -Actual $mockOutputTypes -Expected @('System.Boolean') -IgnoreOrder
         }
     }
 

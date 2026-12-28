@@ -77,25 +77,145 @@ Describe 'Add-SqlDscFileGroup' -Tag 'Public' {
         }
     }
 
-    Context 'Parameter validation' {
-        It 'Should have Database as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['Database'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+    Context 'When a file group cannot be added' {
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockFirstGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'FirstGroup')
+            $mockSecondGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'SecondGroup')
+            $mockThirdGroup = [Microsoft.SqlServer.Management.Smo.FileGroup]::new($mockDatabase, 'ThirdGroup')
+
+            Add-Member -InputObject $mockDatabase.FileGroups -NotePropertyName AddCalls -NotePropertyValue 0
+            Add-Member -InputObject $mockDatabase.FileGroups -MemberType ScriptMethod -Name Add -Force -Value {
+                param ($fileGroup)
+
+                $this.AddCalls++
+
+                if ($this.AddCalls -eq 2)
+                {
+                    throw [System.InvalidOperationException]::new('File group addition failed')
+                }
+
+                $this.Insert($this.Count, $fileGroup)
+            }
         }
 
-        It 'Should have FileGroup as a mandatory parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should add and return only the first and third file groups from the pipeline with ErrorAction Continue' {
+            $mockResult = @(
+                @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup) |
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Continue' 2>&1
+            )
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult[2] | Should-BeSame $mockThirdGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 3
+            $mockDatabase.FileGroups.Count | Should-Be 2
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups[1] | Should-BeSame $mockThirdGroup
         }
 
-        It 'Should have PassThru as an optional parameter' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['PassThru'].Attributes.Mandatory | Should-All -FilterScript { $_ | Should-BeFalse }
+        It 'Should add and return only the first and third file groups from an array with ErrorAction Continue' {
+            $mockParameters = @{
+                Database  = $mockDatabase
+                FileGroup = @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup)
+                PassThru  = $true
+            }
+
+            $mockResult = @(Add-SqlDscFileGroup @mockParameters -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 3
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockResult[1] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[1].Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult[2] | Should-BeSame $mockThirdGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 3
+            $mockDatabase.FileGroups.Count | Should-Be 2
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups[1] | Should-BeSame $mockThirdGroup
         }
 
-        It 'Should have FileGroup parameter accept pipeline input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].Attributes.ValueFromPipeline | Should-All -FilterScript { $_ | Should-BeTrue }
+        It 'Should keep only the first file group and skip the third with ErrorAction Stop' {
+            $mockResult = [System.Collections.Generic.List[object]]::new()
+
+            $mockError = {
+                @($mockFirstGroup, $mockSecondGroup, $mockThirdGroup) |
+                    Add-SqlDscFileGroup -Database $mockDatabase -PassThru -ErrorAction 'Stop' |
+                    ForEach-Object -Process { $mockResult.Add($_) }
+            } | Should-Throw -ExceptionType ([System.Management.Automation.MethodInvocationException])
+
+            $mockError.Exception.GetBaseException().Message | Should-Be 'File group addition failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockFirstGroup
+            $mockDatabase.FileGroups.AddCalls | Should-Be 2
+            $mockDatabase.FileGroups.Count | Should-Be 1
+            $mockDatabase.FileGroups[0] | Should-BeSame $mockFirstGroup
         }
 
-        It 'Should have FileGroup parameter accept array input' {
-            (Get-Command -Name 'Add-SqlDscFileGroup').Parameters['FileGroup'].ParameterType.Name | Should-Be 'FileGroup[]'
+        It 'Should skip addition and PassThru output with WhatIf' {
+            $mockResult = @(Add-SqlDscFileGroup -Database $mockDatabase -FileGroup $mockFirstGroup -PassThru -WhatIf)
+
+            $mockResult.Count | Should-Be 0
+            $mockDatabase.FileGroups.AddCalls | Should-Be 0
+        }
+    }
+
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Add-SqlDscFileGroup').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Add-SqlDscFileGroup'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[-Database] <Database> [-FileGroup] <FileGroup[]> [-PassThru] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Add-SqlDscFileGroup'
+                MockParameterSetName           = '__AllParameterSets'
+                MockExpectedPipelineParameters = @('FileGroup')
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should have ConfirmImpact set to Medium' {
+            $mockCmdletBinding = (Get-Command -Name 'Add-SqlDscFileGroup').ScriptBlock.Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.CmdletBindingAttribute] }
+
+            $mockCmdletBinding.ConfirmImpact | Should-Be 'Medium'
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Add-SqlDscFileGroup').OutputType.Name)
+            $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.FileGroup[]')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 }

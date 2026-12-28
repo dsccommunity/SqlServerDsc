@@ -8,10 +8,10 @@
         XML document object. This allows programmatic access to configuration
         settings using standard XML navigation or XPath queries.
 
-        The configuration file path is automatically determined from the
-        instance's setup configuration in the registry when using the
-        `InstanceName` or `SetupConfiguration` parameter. Alternatively, a direct
-        file path can be specified using the `Path` parameter.
+        Use InstanceName to look up the file path in the registry. If you
+        already have the setup configuration, use SetupConfiguration to read
+        the file without another registry lookup. Use Path to specify the
+        file directly.
 
     .PARAMETER InstanceName
         Specifies the name of the Reporting Services instance. This is typically
@@ -20,10 +20,9 @@
         or a direct path.
 
     .PARAMETER SetupConfiguration
-        Specifies the configuration object from `Get-SqlDscRSSetupConfiguration`.
-        This can be piped from `Get-SqlDscRSSetupConfiguration`. The object must
-        have a `ConfigFilePath` property containing the path to the configuration
-        file. This parameter accepts pipeline input.
+        Supply a setup configuration from `Get-SqlDscRSSetupConfiguration`.
+        The command reads the file at ConfigFilePath and uses InstanceName
+        in diagnostic messages. This parameter accepts pipeline input.
 
     .PARAMETER Path
         Specifies the direct path to the RsReportServer.config file. Use this
@@ -43,10 +42,16 @@
         the Power BI Report Server instance.
 
     .EXAMPLE
-        Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' | Get-SqlDscRSConfigFile
+        $setup = Get-SqlDscRSSetupConfiguration -InstanceName 'SSRS' -Property 'InstanceName', 'ConfigFilePath'
+        Get-SqlDscRSConfigFile -SetupConfiguration $setup
 
-        Gets the setup configuration for SSRS and pipes it to Get-SqlDscRSConfigFile
-        to retrieve the configuration file as XML.
+        Read the SSRS configuration file as XML using the path in the setup object.
+
+    .EXAMPLE
+        Get-SqlDscRSSetupConfiguration -Property 'InstanceName', 'ConfigFilePath' |
+            Get-SqlDscRSConfigFile
+
+        Read the configuration file for each installed report server instance.
 
     .EXAMPLE
         Get-SqlDscRSConfigFile -Path 'C:\Backup\rsreportserver.config'
@@ -135,7 +140,7 @@ function Get-SqlDscRSConfigFile
 
                 try
                 {
-                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -ErrorAction 'Stop'
+                    $setupConfiguration = Get-SqlDscRSSetupConfiguration -InstanceName $InstanceName -Property 'ConfigFilePath' -ErrorAction 'Stop'
                 }
                 catch
                 {
@@ -153,7 +158,7 @@ function Get-SqlDscRSConfigFile
                     $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ([System.String]::IsNullOrEmpty($setupConfiguration.ConfigFilePath))
+                if ([System.String]::IsNullOrWhiteSpace($setupConfiguration.ConfigFilePath))
                 {
                     $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_ConfigFilePathNotFound -f $InstanceName
 
@@ -171,7 +176,7 @@ function Get-SqlDscRSConfigFile
             {
                 Write-Verbose -Message ($script:localizedData.Get_SqlDscRSConfigFile_GettingConfigFile -f $SetupConfiguration.InstanceName)
 
-                if ([System.String]::IsNullOrEmpty($SetupConfiguration.ConfigFilePath))
+                if ([System.String]::IsNullOrWhiteSpace($SetupConfiguration.ConfigFilePath))
                 {
                     $errorMessage = $script:localizedData.Get_SqlDscRSConfigFile_ConfigFilePathNotFound -f $SetupConfiguration.InstanceName
 

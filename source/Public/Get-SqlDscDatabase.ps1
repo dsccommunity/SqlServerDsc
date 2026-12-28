@@ -8,7 +8,9 @@
 
         If the named database is missing, the command reports a non-terminating
         error and returns no object. Use -ErrorAction SilentlyContinue when absence is
-        expected. A failed lookup still terminates the command.
+        expected. A failed lookup terminates a direct call without **Refresh**.
+        By default, with pipeline input or **Refresh**, the command reports the
+        failure and skips the affected server.
 
     .PARAMETER ServerObject
         Specifies current server connection object.
@@ -85,32 +87,39 @@ function Get-SqlDscDatabase
 
     process
     {
-        if ($Refresh.IsPresent)
+        $getByName = $PSBoundParameters.ContainsKey('Name')
+
+        try
         {
-            # Refresh the server object's databases collection
-            try
+            # Invoke the property getter as a method so PowerShell propagates read failures.
+            $databaseCollection = $ServerObject.PSObject.Properties['Databases'].get_Value()
+
+            if ($Refresh.IsPresent)
             {
-                $ServerObject.Databases.Refresh()
+                $databaseCollection.Refresh()
             }
-            catch
+
+            Write-Verbose -Message ($script:localizedData.Database_Get -f $ServerObject.InstanceName)
+
+            if ($getByName)
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                # Preserve indexer failures and use the SQL Server collation for the lookup.
+                $databaseObject = $databaseCollection.get_Item($Name)
             }
         }
-
-        Write-Verbose -Message ($script:localizedData.Database_Get -f $ServerObject.InstanceName)
-
-        if ($PSBoundParameters.ContainsKey('Name'))
+        catch
         {
-            try
-            {
-                $databaseObject = $ServerObject.Databases[$Name]
-            }
-            catch
+            if (-not ($MyInvocation.ExpectingInput -or $Refresh.IsPresent))
             {
                 $PSCmdlet.ThrowTerminatingError($_)
             }
 
+            $PSCmdlet.WriteError($_)
+            return
+        }
+
+        if ($getByName)
+        {
             if (-not $databaseObject)
             {
                 Write-Verbose -Message ($script:localizedData.Database_NotFound -f $Name)
@@ -134,42 +143,56 @@ function Get-SqlDscDatabase
         {
             Write-Verbose -Message ($script:localizedData.Database_GetAll)
 
-            $databaseObject = $ServerObject.Databases
+            $databaseObject = $databaseCollection
         }
 
-        if ($Refresh.IsPresent)
+        if (-not $Refresh.IsPresent)
+        {
+            return [Microsoft.SqlServer.Management.Smo.Database[]] $databaseObject
+        }
+
+        $refreshedDatabases = [System.Collections.Generic.List[Microsoft.SqlServer.Management.Smo.Database]]::new()
+
+        foreach ($database in $databaseObject)
         {
             try
             {
-                foreach ($database in $databaseObject)
+                $database.Refresh()
+                $isAccessible = $database.get_IsAccessible()
+
+                # Database.Refresh() leaves cached properties of child objects unchanged.
+                if ($isAccessible)
                 {
-                    $database.Refresh()
-
-                    # Database.Refresh() leaves cached properties of child objects unchanged.
-                    if ($database.IsAccessible)
-                    {
-                        $database.FileGroups.Refresh($true)
-
-                        # A catalog read failure must not block other database operations.
-                        try
-                        {
-                            $database.FullTextCatalogs.Refresh($true)
-                        }
-                        catch
-                        {
-                            Write-Warning -Message (
-                                $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
-                            )
-                        }
-                    }
+                    # Use the property getter explicitly so that its exception reaches catch.
+                    $fileGroups = $database.PSObject.Properties['FileGroups'].get_Value()
+                    $fileGroups.Refresh($true)
                 }
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+                continue
             }
+
+            # A catalog read failure must not block other database operations.
+            if ($isAccessible)
+            {
+                try
+                {
+                    $fullTextCatalogs = $database.PSObject.Properties['FullTextCatalogs'].get_Value()
+                    $fullTextCatalogs.Refresh($true)
+                }
+                catch
+                {
+                    Write-Warning -Message (
+                        $script:localizedData.Database_FullTextCatalogRefreshFailed -f $database.Name, $_.Exception.GetBaseException().Message
+                    )
+                }
+            }
+
+            $refreshedDatabases.Add($database)
         }
 
-        return [Microsoft.SqlServer.Management.Smo.Database[]] $databaseObject
+        return $refreshedDatabases.ToArray()
     }
 }

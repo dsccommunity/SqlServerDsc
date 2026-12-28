@@ -60,61 +60,82 @@ function Get-SqlDscInstalledInstance
         $PSCmdlet.ThrowTerminatingError($_)
     }
 
-    try
+    foreach ($currentServiceType in $installedServiceType)
     {
-        foreach ($currentServiceType in $installedServiceType)
+        $serviceTypeName = switch ($currentServiceType.PSChildName)
         {
-            $serviceTypeName = switch ($currentServiceType.PSChildName)
+            'OLAP'
             {
-                'OLAP'
-                {
-                    'AnalysisServices'
+                'AnalysisServices'
 
-                    break
-                }
-
-                'SQL'
-                {
-                    'DatabaseEngine'
-
-                    break
-                }
-
-               'RS'
-                {
-                    'ReportingServices'
-
-                    break
-                }
+                break
             }
 
-            if ($PSBoundParameters.ContainsKey('ServiceType') -and $serviceTypeName -notin $ServiceType)
+            'SQL'
+            {
+                'DatabaseEngine'
+
+                break
+            }
+
+            'RS'
+            {
+                'ReportingServices'
+
+                break
+            }
+        }
+
+        if ($PSBoundParameters.ContainsKey('ServiceType') -and $serviceTypeName -notin $ServiceType)
+        {
+            continue
+        }
+
+        try
+        {
+            $instanceNames = $currentServiceType.GetValueNames()
+        }
+        catch
+        {
+            $PSCmdlet.WriteError($_)
+            continue
+        }
+
+        foreach ($currentInstanceName in $instanceNames)
+        {
+            if ($PSBoundParameters.ContainsKey('InstanceName') -and $currentInstanceName -ne $InstanceName)
             {
                 continue
             }
 
-            $instanceNames = $currentServiceType.GetValueNames()
-
-            foreach ($currentInstanceName in $instanceNames)
+            try
             {
-                if ($PSBoundParameters.ContainsKey('InstanceName') -and $currentInstanceName -ne $InstanceName)
-                {
-                    continue
-                }
+                $instanceId = $currentServiceType.GetValue($currentInstanceName)
+            }
+            catch
+            {
+                $PSCmdlet.WriteError($_)
+                continue
+            }
 
-                $foundInstance = [PSCustomObject] @{
-                    ServiceType = $serviceTypeName
-                    InstanceName = $currentInstanceName
-                    InstanceId = $currentServiceType.GetValue($currentInstanceName)
-                }
+            if ([System.String]::IsNullOrWhiteSpace($currentInstanceName) -or
+                $instanceId -isnot [System.String] -or
+                [System.String]::IsNullOrWhiteSpace($instanceId))
+            {
+                $errorMessage = $script:localizedData.Get_SqlDscInstalledInstance_InvalidRegistration -f $currentInstanceName
+                $exception = New-Exception -Message $errorMessage
+                $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'GSDII0001' -ErrorCategory 'InvalidData' -TargetObject $currentInstanceName
 
-                $instances += $foundInstance
+                $PSCmdlet.WriteError($errorRecord)
+                continue
+            }
+
+            $instances += [PSCustomObject] @{
+                ServiceType  = $serviceTypeName
+                InstanceName = $currentInstanceName
+                InstanceId   = $instanceId
             }
         }
-    }
-    catch
-    {
-        $PSCmdlet.ThrowTerminatingError($_)
     }
 
     return $instances

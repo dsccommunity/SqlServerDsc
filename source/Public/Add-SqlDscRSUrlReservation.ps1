@@ -134,7 +134,9 @@ function Add-SqlDscRSUrlReservation
             }
             catch
             {
-                $PSCmdlet.ThrowTerminatingError($_)
+                $PSCmdlet.WriteError($_)
+
+                return
             }
         }
 

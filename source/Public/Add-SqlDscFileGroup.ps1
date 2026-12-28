@@ -90,7 +90,8 @@ function Add-SqlDscFileGroup
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    continue
                 }
 
                 if ($PassThru.IsPresent)

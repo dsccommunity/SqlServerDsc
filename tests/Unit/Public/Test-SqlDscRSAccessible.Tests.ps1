@@ -10,10 +10,12 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'Continue' 2>&1)
 
-            $result | Should-BeFalse
-            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -28,10 +30,12 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return false' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -ErrorAction 'Continue' 2>&1)
 
-            $result | Should-BeFalse
-            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult.Count | Should-Be 2
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult[1] | Should-BeFalse
         }
     }
 
@@ -43,10 +47,11 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'Continue' 2>&1)
 
-            $result | Should-BeNull
-            $siteErrors[-1].Exception.Message | Should-Be 'Request configuration failed'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Request configuration failed'
         }
     }
 
@@ -61,10 +66,11 @@ Describe 'Test-SqlDscRSAccessible' {
         }
 
         It 'Should report the failure and return no site records' {
-            $result = Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable siteErrors
+            $mockResult = @(Test-SqlDscRSAccessible -ReportServerUri 'http://localhost/ReportServer' -Detailed -ErrorAction 'Continue' 2>&1)
 
-            $result | Should-BeNull
-            $siteErrors[-1].Exception.Message | Should-Be 'Retry interrupted'
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+            $mockResult[0].Exception.Message | Should-Be 'Retry interrupted'
         }
     }
 
@@ -74,25 +80,81 @@ Describe 'Test-SqlDscRSAccessible' {
     }
 
     Context 'When validating parameter sets' {
-        It 'Should have the correct parameters in parameter set <ExpectedParameterSetName>' -ForEach @(
+        It 'Should have exactly two parameter sets' {
+            (Get-Command -Name 'Test-SqlDscRSAccessible').ParameterSets.Count | Should-Be 2
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
             @{
-                ExpectedParameterSetName = 'Configuration'
-                ExpectedParameters       = '-Configuration <Object> [-ServerName <string>] [-TimeoutSeconds <int>] [-RetryIntervalSeconds <int>] [-Detailed] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscRSAccessible'
+                MockParameterSetName   = 'Configuration'
+                MockExpectedParameters = '-Configuration <Object> [-ServerName <string>] [-TimeoutSeconds <int>] [-RetryIntervalSeconds <int>] [-Detailed] [<CommonParameters>]'
             }
             @{
-                ExpectedParameterSetName = 'Uri'
-                ExpectedParameters       = '[-ReportServerUri <string>] [-ReportsUri <string>] [-TimeoutSeconds <int>] [-RetryIntervalSeconds <int>] [-Detailed] [<CommonParameters>]'
+                MockCommandName        = 'Test-SqlDscRSAccessible'
+                MockParameterSetName   = 'Uri'
+                MockExpectedParameters = '[-ReportServerUri <string>] [-ReportsUri <string>] [-TimeoutSeconds <int>] [-RetryIntervalSeconds <int>] [-Detailed] [<CommonParameters>]'
             }
         ) {
-            $result = (Get-Command -Name 'Test-SqlDscRSAccessible').ParameterSets |
-                Where-Object -FilterScript { $_.Name -eq $ExpectedParameterSetName } |
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
                 Select-Object -Property @(
                     @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
                     @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
                 )
 
-            $result.ParameterSetName | Should-Be $ExpectedParameterSetName
-            $result.ParameterListAsString | Should-Be $ExpectedParameters
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+
+        It 'Should use Configuration as the default parameter set' {
+            (Get-Command -Name 'Test-SqlDscRSAccessible').DefaultParameterSet | Should-Be 'Configuration'
+        }
+
+        It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Test-SqlDscRSAccessible'
+                MockParameterSetName           = 'Configuration'
+                MockExpectedPipelineParameters = @('Configuration')
+            }
+            @{
+                MockCommandName                = 'Test-SqlDscRSAccessible'
+                MockParameterSetName           = 'Uri'
+                MockExpectedPipelineParameters = @()
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName }
+
+            $mockPipelineParameters = @(
+                $mockParameterSet.Parameters |
+                    Where-Object -FilterScript { $_.ValueFromPipeline } |
+                    Select-Object -ExpandProperty Name
+            )
+
+            Should-BeCollection -Actual $mockPipelineParameters -Expected $MockExpectedPipelineParameters -IgnoreOrder
+        }
+
+        It 'Should declare the range <MockMinimum> to <MockMaximum> for <MockParameterName>' -ForEach @(
+            @{
+                MockCommandName   = 'Test-SqlDscRSAccessible'
+                MockParameterName = 'RetryIntervalSeconds'
+                MockMinimum       = 1
+                MockMaximum       = 2147483647
+            }
+        ) {
+            $mockValidateRange = (Get-Command -Name $MockCommandName).Parameters[$MockParameterName].Attributes |
+                Where-Object -FilterScript { $_ -is [System.Management.Automation.ValidateRangeAttribute] }
+
+            $mockValidateRange.MinRange | Should-Be $MockMinimum
+            $mockValidateRange.MaxRange | Should-Be $MockMaximum
+        }
+
+        It 'Should declare the expected output types' {
+            $mockOutputTypes = @((Get-Command -Name 'Test-SqlDscRSAccessible').OutputType.Name)
+            $mockExpectedOutputTypes = @('System.Boolean', 'System.Management.Automation.PSCustomObject[]')
+
+            Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
         }
     }
 
@@ -254,10 +316,12 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the missing reservations and return false' {
-                $result = $mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -ErrorAction 'Continue' 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0001,Test-SqlDscRSAccessible'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSRSA0001,Test-SqlDscRSAccessible'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
 
@@ -277,18 +341,21 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should return false for an explicitly bound configuration and site' {
-                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -Site 'ReportServerWebService' -ErrorAction 'Continue' 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
 
             It 'Should omit Boolean output in detailed mode' {
-                $result = $mockCimInstance | Test-SqlDscRSAccessible -Detailed -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockCimInstance | Test-SqlDscRSAccessible -Detailed -ErrorAction 'Continue' 2>&1)
 
-                $result | Should-BeNull
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 1
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
         }
@@ -315,12 +382,13 @@ Describe 'Test-SqlDscRSAccessible' {
             It 'Should return false then true and only request the second site' {
                 $mockUnavailableInstance = [PSCustomObject] @{ InstanceName = 'Unavailable' }
 
-                $result = $mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @($mockUnavailableInstance, $mockCimInstance | Test-SqlDscRSAccessible -ServerName 'localhost' -ErrorAction 'Continue' 2>&1)
 
-                $result.Count | Should-Be 2
-                $result[0] | Should-BeFalse
-                $result[1] | Should-BeTrue
-                $reservationErrors[-1].Exception.Message | Should-Be 'Access denied'
+                $mockResult.Count | Should-Be 3
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].Exception.Message | Should-Be 'Access denied'
+                $mockResult[1] | Should-BeFalse
+                $mockResult[2] | Should-BeTrue
                 Should-Invoke -CommandName Invoke-WebRequest -Exactly -Times 1 -Scope It
             }
         }
@@ -338,10 +406,12 @@ Describe 'Test-SqlDscRSAccessible' {
             }
 
             It 'Should report the invalid site and return false' {
-                $result = Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' -ErrorAction 'SilentlyContinue' -ErrorVariable reservationErrors
+                $mockResult = @(Test-SqlDscRSAccessible -Configuration $mockCimInstance -ServerName 'localhost' -ErrorAction 'Continue' 2>&1)
 
-                $result | Should-BeFalse
-                $reservationErrors[-1].FullyQualifiedErrorId | Should-Be 'TSRSA0002,Test-SqlDscRSAccessible'
+                $mockResult.Count | Should-Be 2
+                $mockResult[0] | Should-HaveType ([System.Management.Automation.ErrorRecord])
+                $mockResult[0].FullyQualifiedErrorId | Should-Be 'TSRSA0002,Test-SqlDscRSAccessible'
+                $mockResult[1] | Should-BeFalse
                 Should-NotInvoke -CommandName Invoke-WebRequest
             }
         }
@@ -607,19 +677,6 @@ Describe 'Test-SqlDscRSAccessible' {
             Should-Invoke -CommandName Get-ComputerName -Exactly -Times 1
             Should-Invoke -CommandName Invoke-WebRequest -ParameterFilter {
                 $Uri -eq 'http://TESTSERVER/ReportServer'
-            }
-        }
-
-        It 'Should have ServerName parameter in Configuration parameter set' {
-            $command = Get-Command -Name 'Test-SqlDscRSAccessible'
-            $serverNameParam = $command.Parameters['ServerName']
-
-            $serverNameParam | Should-BeTruthy
-
-            $serverNameParam.Attributes | Where-Object -FilterScript {
-                $_ -is [System.Management.Automation.ParameterAttribute]
-            } | ForEach-Object -Process {
-                $_.ParameterSetName | Should-Be 'Configuration'
             }
         }
     }

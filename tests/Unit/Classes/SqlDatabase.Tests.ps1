@@ -239,7 +239,7 @@ Describe 'SqlDatabase\Get()' -Tag 'Get' {
         }
     }
 
-    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
         }
@@ -334,7 +334,7 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
 
@@ -369,11 +369,15 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
         }
     }
 
-    Context 'When the database collection is unavailable' -Tag 'Lifecycle' {
+    Context 'When Get-SqlDscDatabase throws a terminating error' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscDatabase -MockWith {
+                throw 'Database lookup failed'
+            }
+        }
+
         It 'Should stop Set before Modify' {
             InModuleScope -ScriptBlock {
-                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-                $mockServer.Databases = $null
                 $mockResource = [SqlDatabase] @{
                     Name          = 'TestDatabase'
                     InstanceName  = 'NamedInstance'
@@ -381,16 +385,16 @@ Describe 'SqlDatabase\Set()' -Tag 'Set' {
                     RecoveryModel = 'Simple'
                 }
 
-                $mockResource.SqlServerObject = $mockServer
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
                 $script:mockModifyCalls = 0
                 $mockResource | Add-Member -Force -MemberType ScriptMethod -Name Modify -Value {
                     $script:mockModifyCalls += 1
                 }
 
-                $expectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'TestDatabase', 'NamedInstance'
+                $mockExpectedMessage = $mockResource.localizedData.EvaluatingDatabaseState -f 'TestDatabase', 'NamedInstance'
 
                 Set-StrictMode -Version 1.0
-                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage ('*{0}*' -f $expectedMessage)
+                $null = { $mockResource.Set() } | Should-Throw -ExceptionMessage "*$mockExpectedMessage*Database lookup failed*"
 
                 $script:mockModifyCalls | Should-Be 0
             }
@@ -468,7 +472,7 @@ Describe 'SqlDatabase\Test()' -Tag 'Test' {
         }
     }
 
-    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -Tag 'Lifecycle' -ForEach $stateCases {
+    Context 'When the database is <CurrentState> and Ensure is <DesiredState> with <Scenario>' -ForEach $stateCases {
         BeforeAll {
             InModuleScope -Parameters $_ -ScriptBlock $initializeMockResource
         }

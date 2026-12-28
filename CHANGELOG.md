@@ -5,13 +5,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- The MOF-based _SqlDatabaseMail_ resource is deprecated and will be removed
+  in a future release. This release removes its documentation, examples,
+  unit tests and integration tests. See the _Configure Database Mail_ wiki
+  guide to migrate to the class-based resources.
+
 ### Added
 
 - _SqlLogin_
   - Select **PasswordValidationMethod** `PasswordHash` to check the password
     on the server over an encrypted connection. The default is `Login`.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- _SqlServerDsc_
+  - Add CI jobs to check Database Engine commands and DSC resources with
+    the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
+    ([issue #2610](https://github.com/dsccommunity/SqlServerDsc/issues/2610)).
+  - Document that _SqlServerDsc_ does not support the _SQLPS_ module
+    bundled with SQL Server 2017. Use _SqlServer_ or _dbatools_ instead.
+  - Document the _SqlReplication_ dependency conflict with _SQLPS_ on
+    SQL Server 2022 and 2025. Use the _SqlServer_ module on those nodes.
+- _Database Mail_
+  - Use _SqlDatabaseMailConfiguration_, _SqlDatabaseMailAccount_,
+    _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and _SqlAgentMail_
+    to manage settings separately in PowerShell DSC and DSC v3. Use
+    `dsc resource export` to read all local instances or select an instance
+    and filter by resource keys. Blank keys and unsupported filters stop
+    the export. Exports leave the SQL connection protocol,
+    port, credentials, sign-in names and passwords empty. The SMTP port
+    stays in the account settings. Existing _SqlDatabaseMail_ configurations
+    continue to use the MOF resource.
+    The _Configure Database Mail_ wiki guide explains the resource order,
+    which defaults change during migration and how to remove a configuration.
+  - Use the new `*-SqlDscMail*` and `*-SqlDscAgentMail` commands to configure
+    mail. Enable SMTP encryption and choose anonymous, Windows or Basic
+    authentication. Use `Set-SqlDscMailServer` to rotate a password. The
+    integration tests check authenticated delivery before and after a port
+    change on separate accounts with a local _Mailpit_ server.
+    `Get-SqlDscMailProfileAccount` can list all links or filter by profile,
+    account or both. Enable `Agent XPs` before you change the mail settings
+    for _SQL Server Agent_. Each DSC v3 Database Mail test suite starts
+    the default instance, checks both connections before export and stops
+    the default instance after the tests.
+    ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
+- _SqlAuditSpecification_
+  - Create, update or remove a server audit specification. Use **ActionGroups**
+    for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
+    to change selected groups.
+  - Manage specifications with the `*-SqlDscAuditSpecification` commands.
+    Use `Enable-SqlDscAuditSpecification` and `Disable-SqlDscAuditSpecification`
+    to change only the enabled state. If an update or removal fails or you
+    cancel it, the command tries to restore the previous settings and
+    reports recovery failures. The command help explains how overlapping
+    changes can affect event collection.
+    ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
+- _SqlDatabase_
+  - Set **Refresh** to `$true` to refresh cached database information before
+    checking the current state.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - **Check database names before you apply existing configurations.** If the
+    _SQL Server_ instance uses a case-sensitive collation, match the case of
+    **Name** to the existing database name. A case mismatch can cause the
+    resource to create a second database when **Ensure** is `Present`.
+- `Get-SqlDscRSVersion`
+  - Use **InstanceName** or **InstanceId** to read the report server version
+    from the registry. Use **AllowMissing** if the version is optional.
+  - Use **SetupConfiguration** to pass setup properties. This parameter
+    replaces **Configuration**.
+- `Get-SqlDscRSLogPath`
+  - Use **Configuration** for a report server CIM instance. Use
+    **SetupConfiguration** to reuse **ErrorDumpDirectory** from setup.
+- `Get-SqlDscRSWebPortalApplicationName`
+  - Pass a known **Version** directly or pipe the result of
+    `Get-SqlDscRSVersion` to this command.
 - `Get-SqlDscRSSetupConfiguration`
+  - Use **Property** to return one or more setup properties without reading
+    unrelated settings.
+    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
   - Use **RegistryOnly** to read the installation settings without querying
     the report server WMI provider. The command returns `$null` for
     `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
@@ -38,6 +109,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
+  - Added the `create-dsc-resource` skill for new resources and MOF conversions.
+    It covers when to provide separate `Enable-*` and `Disable-*` commands,
+    how to preserve functionality during migration, how to deprecate a
+    resource and how to document features that use several resources.
+    The export guidance explains which settings to include and how to
+    verify that connection details and credentials stay out of the result.
+    Updated the integration test requirements for _PowerShell DSC_ and
+    _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
+    when setup and cleanup repeat across files.
+  - Clarified how commands and functions handle **Force**, confirmation
+    prompts and verbose output, and how to preserve errors during recovery.
+    Added guidance on formatting comment-based help, verifying external
+    help with _PlatyPS_ and handling false positives from
+    `UseSyntacticallyCorrectExamples`.
   - Added guidance to preserve `$PSBoundParameters` when forwarding parameters
     to another command.
   - Added guidance for matching SQL object names at runtime when target
@@ -52,15 +137,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified how agents set up the build environment and when to use
     `-ResolveDependency` to install missing project dependencies.
   - Added guidance in `AGENTS.md` for _Codex_ to select the instructions in
-    `.github/instructions/` that match each file's path.
+    `.github/instructions/` that match each file's full repository-relative
+    path and to read them in small batches.
+    `Get-ApplicableInstruction.ps1` shows the glob patterns for each instruction
+    file or lists the files that match one or more repository paths.
     Added the `pester-unit-tests` skill to review, write, and update unit
     tests. Its static checker reports style issues without running the tests.
+    The skill specifies **-Actual** and **-Expected** for `Should-HaveType`
+    to preserve the type of collection inputs.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
     Technical English, including resource descriptions and parameter help
     for MOF-based and class-based resources. The guidance covers how to
-    document the minimum permissions for each operation.
+    document the minimum permissions for each operation. Separated the
+    shared DSC resource documentation guidelines from the _SqlServerDsc_
+    requirements so other projects can reuse them.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Added the optional parameter `DatabaseName` to `Connect-Sql` in the module
@@ -99,6 +191,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `master` only for specific database errors. An indeterminate fallback
     stops the change.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- The _Database Mail_ LCM integration tests now compare the result of
+  `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_
+  returns when the node is in the desired state.
+- The _SqlDatabaseMailAccount_ unit tests now verify that the resource rejects
+  invalid SMTP credential settings before it connects to _SQL Server_.
+- `Set-SqlDscRSServiceAccount`
+  - If the service fails to restart, the command reports that the account
+    changed and returns no configuration, even with **PassThru**.
+    Errors during the account change omit the supplied credentials.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Save-SqlDscSqlServerMediaFile`
+  - When you download an executable, the command saves the extracted ISO
+    only if the download succeeds and extraction produces exactly one ISO.
+    It removes temporary files even on failure.
+    With **SkipExecution**, executable downloads use `media.exe` by default.
+    If you specify **FileName**, the command sets the extension to `.exe`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
@@ -108,8 +217,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     this a non-breaking bug fix.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscServerPermission`
-  - Report unexpected permission lookup errors and return `$false` by
-    default. Use `-ErrorAction Stop` to catch the lookup error.
+  - If the command fails to read or convert permissions, it reports an error
+    and returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - `Test-SqlDscDatabaseProperty`
   - Report a terminating error if `Remove-CommonParameter` fails while
     preparing the list of database properties to compare.
@@ -199,6 +309,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SqlDatabaseRole_ for a user-defined database role, or _SqlRole_ for
     a user-defined server role.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlDatabasePermission_
+  - **Check database and principal names before you apply existing
+    configurations.** If the _SQL Server_ instance uses a case-sensitive
+    collation, match the case of **DatabaseName** to the database name.
+    If the database catalog uses a case-sensitive collation, match the case
+    of **Name** to the user or role name. A case mismatch can cause the
+    resource to report that the database or principal is missing.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - _SqlDatabasePermission_ does not support fixed database roles such as
     `db_datareader`. If **Name** specifies a fixed database role, `Get()`,
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
@@ -212,13 +330,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     matches the search.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
-  - Commands now stop dependent work when a prerequisite fails. A failed
-    lookup stops the affected DSC resource from changing an object whose
-    state is unknown. A confirmed missing object can still be created.
+  - If a required step fails, commands skip dependent steps and omit
+    incomplete or outdated results. By default, they continue with the next
+    independent pipeline item. For example, if a login is missing,
+    `Disable-SqlDscLogin` stops when called directly but skips that server
+    in a pipeline. Use `-ErrorAction Stop` to stop the pipeline.
+    Lookups for missing logins, audits, and Agent operators return no objects.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+  - DSC resources check the current state again before making changes.
+    They skip changes if they cannot read an object's state. They can still
+    create an object if they confirm it is missing.
+    If a SQL Server connection fails, the resource keeps any recommended
+    action from the original error.
     Expected missing audits, databases, and Agent operators no longer cause
     a preference error in _Windows PowerShell 5.1_.
-    _SqlPermission_ uses `SilentlyContinue` for missing logins and server
-    roles so it can check for a role if no login matches.
     _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
@@ -344,6 +469,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- _Database Mail_ resources now use _DscResource.Base_ to create each
+  exported instance and check its required properties and credential types.
 - SqlReplication
   - Updated unit test names and formatting. Tests now specify the script
     scope for shared test parameters. Each `Should-Invoke` assertion

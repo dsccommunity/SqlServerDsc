@@ -66,6 +66,30 @@ Describe 'SqlServerDsc.Common\Connect-SqlAnalysis' -Tag 'ConnectSqlAnalysis' {
             -ParameterFilter $mockNewObject_MicrosoftAnalysisServicesServer_ParameterFilter
     }
 
+    Context 'When checking command metadata' {
+        It 'Should have exactly one parameter set' {
+            (Get-Command -Name 'Connect-SqlAnalysis').ParameterSets.Count | Should-Be 1
+        }
+
+        It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Connect-SqlAnalysis'
+                MockParameterSetName   = '__AllParameterSets'
+                MockExpectedParameters = '[[-ServerName] <string>] [[-InstanceName] <string>] [[-SetupCredential] <pscredential>] [[-FeatureFlag] <string[]>] [<CommonParameters>]'
+            }
+        ) {
+            $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
+                Where-Object -FilterScript { $_.Name -eq $MockParameterSetName } |
+                Select-Object -Property @(
+                    @{ Name = 'ParameterSetName'; Expression = { $_.Name } },
+                    @{ Name = 'ParameterListAsString'; Expression = { $_.ToString() } }
+                )
+
+            $mockParameterSet.ParameterSetName | Should-Be $MockParameterSetName
+            $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
+        }
+    }
+
     Context 'When using feature flag ''AnalysisServicesConnection''' {
         BeforeAll {
             Mock -CommandName Import-SqlDscPreferredModule

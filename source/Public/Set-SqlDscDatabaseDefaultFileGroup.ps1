@@ -276,7 +276,8 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
 
                 Write-Debug -Message ($updated -f $databaseName, $fileGroupName)
@@ -290,7 +291,8 @@ function Set-SqlDscDatabaseDefaultFileGroup
                 }
                 catch
                 {
-                    $PSCmdlet.ThrowTerminatingError($_)
+                    $PSCmdlet.WriteError($_)
+                    return
                 }
 
                 $sqlDatabaseObject
