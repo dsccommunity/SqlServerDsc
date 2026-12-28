@@ -1486,6 +1486,9 @@ stages:
                   @{ Year = 2025; Windows = 2025; Folder = '170' }
               )
               $suites = @('Commands')
+
+              # The runResources job variable maps the ShouldRunDscResourceIntegrationTests output
+              # from the quality stage. Azure Pipelines exposes it as $env:RUNRESOURCES.
               if ($env:RUNRESOURCES -eq 'true')
               {
                   $suites += 'Resources'
