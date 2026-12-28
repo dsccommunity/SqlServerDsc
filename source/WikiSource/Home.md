@@ -48,8 +48,8 @@ Get-DscResource -Module SqlServerDsc
 - Familiarity with Powershell DSC Framework
 - Powershell 5.0 or higher
 - PowerShell module containing SMO assemblies (optional)
-  - For example the SqlServer PowerShell module or the dbatools PowerShell
-    module.
+  - For SQL Server 2017, use _SqlServer_ or _dbatools_ for operations
+    that require SMO.
 
 ### Familiarity with Powershell DSC Framework
 
@@ -73,8 +73,16 @@ These resource might not work on PowerShell 7.x because they depend on
 
 ### PowerShell module containing SMO assemblies (optional)
 
-There are two options, installing the [*SqlServer*](https://www.powershellgallery.com/packages/SqlServer)
-*PowerShell* module or the *dbatools PowerShell* module.
+_SqlServerDsc_ does not support the _SQLPS_ module bundled with SQL Server
+2017. Its SMO assemblies lack `CatalogCollationType`, so PowerShell cannot
+bind parameters for `New-SqlDscDatabase` even when you omit **CatalogCollation**.
+For SQL Server 2017, install [*SqlServer*](https://www.powershellgallery.com/packages/SqlServer)
+or configure *dbatools* as described below.
+
+For SQL Server 2019, 2022 and 2025, you can use the bundled _SQLPS_
+module with Windows PowerShell 5.1. For _SqlReplication_ on SQL Server
+2022 and 2025, use _SqlServer_ because of the
+[replication dependency conflict](https://github.com/dsccommunity/SqlServerDsc/blob/main/source/DSCResources/DSC_SqlReplication/README.md#known-issues).
 
 If the *SqlServer* module is present it will be used instead of *SQLPS*
 automatically.

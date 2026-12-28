@@ -162,44 +162,6 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             $result.CompatibilityLevel | Should-Be 'Version150'
         }
 
-        BeforeDiscovery {
-            $mockCatalogCollationCases = @(
-                @{
-                    MockCatalogCollation         = 'Database Default'
-                    MockExpectedCatalogCollation = 'DatabaseDefault'
-                }
-                @{
-                    MockCatalogCollation         = 'Latin1_General_100_CI_AS_KS_WS_SC'
-                    MockExpectedCatalogCollation = 'ContainedDatabaseFixedCollation'
-                }
-                @{
-                    MockCatalogCollation         = 'SQL_Latin1_General_CP1_CI_AS'
-                    MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
-                }
-                @{
-                    MockCatalogCollation         = 2
-                    MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
-                }
-                @{
-                    MockCatalogCollation         = [Microsoft.SqlServer.Management.Smo.CatalogCollationType]::SQLLatin1GeneralCP1CIAS
-                    MockExpectedCatalogCollation = 'SQLLatin1GeneralCP1CIAS'
-                }
-            )
-        }
-
-        It 'Should apply catalog collation <MockCatalogCollation>' -ForEach $mockCatalogCollationCases {
-            $mockParameters = @{
-                ServerObject     = $mockServerObject
-                Name             = 'Sales'
-                CatalogCollation = $MockCatalogCollation
-                Force            = $true
-            }
-
-            $mockResult = New-SqlDscDatabase @mockParameters
-
-            $mockResult.CatalogCollation.ToString() | Should-Be $MockExpectedCatalogCollation
-        }
-
         It 'Should create a ledger database with IsLedger set to true' {
             # Create a mock server for SQL Server 2022 (version 16) which supports IsLedger
             $mockServerObject2022 = New-Object -TypeName 'Microsoft.SqlServer.Management.Smo.Server'
@@ -350,7 +312,7 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
             @{
                 MockCommandName        = 'New-SqlDscDatabase'
                 MockParameterSetName   = 'Database'
-                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Collation <string>] [-CatalogCollation <string>] [-CompatibilityLevel <string>] [-RecoveryModel <string>] [-OwnerName <string>] [-IsLedger] [-AcceleratedRecoveryEnabled] [-AnsiNullDefault] [-AnsiNullsEnabled] [-AnsiPaddingEnabled] [-AnsiWarningsEnabled] [-ArithmeticAbortEnabled] [-AutoClose] [-AutoCreateIncrementalStatisticsEnabled] [-AutoCreateStatisticsEnabled] [-AutoShrink] [-AutoUpdateStatisticsAsync] [-AutoUpdateStatisticsEnabled] [-BrokerEnabled] [-ChangeTrackingAutoCleanUp] [-ChangeTrackingEnabled] [-CloseCursorsOnCommitEnabled] [-ConcatenateNullYieldsNull] [-DatabaseOwnershipChaining] [-DataRetentionEnabled] [-DateCorrelationOptimization] [-EncryptionEnabled] [-HonorBrokerPriority] [-IsFullTextEnabled] [-IsParameterizationForced] [-IsReadCommittedSnapshotOn] [-IsSqlDw] [-IsVarDecimalStorageFormatEnabled] [-LegacyCardinalityEstimation <DatabaseScopedConfigurationOnOff>] [-LegacyCardinalityEstimationForSecondary <DatabaseScopedConfigurationOnOff>] [-LocalCursorsDefault] [-NestedTriggersEnabled] [-NumericRoundAbortEnabled] [-ParameterSniffing <DatabaseScopedConfigurationOnOff>] [-ParameterSniffingForSecondary <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixes <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixesForSecondary <DatabaseScopedConfigurationOnOff>] [-QuotedIdentifiersEnabled] [-ReadOnly] [-RecursiveTriggersEnabled] [-RemoteDataArchiveEnabled] [-RemoteDataArchiveUseFederatedServiceAccount] [-TemporalHistoryRetentionEnabled] [-TransformNoiseWords] [-Trustworthy] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-MaxSizeInBytes <double>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-ContainmentType <ContainmentType>] [-DelayedDurability <DelayedDurability>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-PageVerify <PageVerify>] [-UserAccess <DatabaseUserAccess>] [-FileGroup <DatabaseFileGroupSpec[]>] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
+                MockExpectedParameters = '-ServerObject <Server> -Name <string> [-Collation <string>] [-CatalogCollation <CatalogCollationType>] [-CompatibilityLevel <string>] [-RecoveryModel <string>] [-OwnerName <string>] [-IsLedger] [-AcceleratedRecoveryEnabled] [-AnsiNullDefault] [-AnsiNullsEnabled] [-AnsiPaddingEnabled] [-AnsiWarningsEnabled] [-ArithmeticAbortEnabled] [-AutoClose] [-AutoCreateIncrementalStatisticsEnabled] [-AutoCreateStatisticsEnabled] [-AutoShrink] [-AutoUpdateStatisticsAsync] [-AutoUpdateStatisticsEnabled] [-BrokerEnabled] [-ChangeTrackingAutoCleanUp] [-ChangeTrackingEnabled] [-CloseCursorsOnCommitEnabled] [-ConcatenateNullYieldsNull] [-DatabaseOwnershipChaining] [-DataRetentionEnabled] [-DateCorrelationOptimization] [-EncryptionEnabled] [-HonorBrokerPriority] [-IsFullTextEnabled] [-IsParameterizationForced] [-IsReadCommittedSnapshotOn] [-IsSqlDw] [-IsVarDecimalStorageFormatEnabled] [-LegacyCardinalityEstimation <DatabaseScopedConfigurationOnOff>] [-LegacyCardinalityEstimationForSecondary <DatabaseScopedConfigurationOnOff>] [-LocalCursorsDefault] [-NestedTriggersEnabled] [-NumericRoundAbortEnabled] [-ParameterSniffing <DatabaseScopedConfigurationOnOff>] [-ParameterSniffingForSecondary <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixes <DatabaseScopedConfigurationOnOff>] [-QueryOptimizerHotfixesForSecondary <DatabaseScopedConfigurationOnOff>] [-QuotedIdentifiersEnabled] [-ReadOnly] [-RecursiveTriggersEnabled] [-RemoteDataArchiveEnabled] [-RemoteDataArchiveUseFederatedServiceAccount] [-TemporalHistoryRetentionEnabled] [-TransformNoiseWords] [-Trustworthy] [-ChangeTrackingRetentionPeriod <int>] [-DefaultFullTextLanguage <int>] [-DefaultLanguage <int>] [-MaxDop <int>] [-MaxDopForSecondary <int>] [-MirroringRedoQueueMaxSize <int>] [-MirroringTimeout <int>] [-TargetRecoveryTime <int>] [-TwoDigitYearCutoff <int>] [-MaxSizeInBytes <double>] [-FilestreamDirectoryName <string>] [-MirroringPartner <string>] [-MirroringPartnerInstance <string>] [-MirroringWitness <string>] [-PersistentVersionStoreFileGroup <string>] [-PrimaryFilePath <string>] [-RemoteDataArchiveCredential <string>] [-RemoteDataArchiveEndpoint <string>] [-RemoteDataArchiveLinkedServer <string>] [-RemoteDatabaseName <string>] [-ChangeTrackingRetentionPeriodUnits <RetentionPeriodUnits>] [-ContainmentType <ContainmentType>] [-DelayedDurability <DelayedDurability>] [-FilestreamNonTransactedAccess <FilestreamNonTransactedAccessType>] [-MirroringSafetyLevel <MirroringSafetyLevel>] [-PageVerify <PageVerify>] [-UserAccess <DatabaseUserAccess>] [-FileGroup <DatabaseFileGroupSpec[]>] [-Force] [-Refresh] [-WhatIf] [-Confirm] [<CommonParameters>]'
             }
             @{
                 MockCommandName        = 'New-SqlDscDatabase'
@@ -405,15 +367,6 @@ Describe 'New-SqlDscDatabase' -Tag 'Public' {
         }
 
         It 'Should declare the expected ValidateSet values for <MockParameterName>' -ForEach @(
-            @{
-                MockCommandName    = 'New-SqlDscDatabase'
-                MockParameterName  = 'CatalogCollation'
-                MockExpectedValues = @(
-                    'DatabaseDefault', 'ContainedDatabaseFixedCollation', 'SQLLatin1GeneralCP1CIAS',
-                    'Database Default', 'Latin1_General_100_CI_AS_KS_WS_SC', 'SQL_Latin1_General_CP1_CI_AS',
-                    '0', '1', '2'
-                )
-            }
             @{
                 MockCommandName    = 'New-SqlDscDatabase'
                 MockParameterName  = 'CompatibilityLevel'

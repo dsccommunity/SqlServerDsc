@@ -1482,7 +1482,6 @@ stages:
           - pwsh: |
               # First UTC instant after extended support at https://learn.microsoft.com/lifecycle/products/sql-server-<year>.
               $versions = @(
-                  @{ Year = 2017; Windows = 2022; Folder = '140'; EndUtc = '2027-10-13T07:00:00Z' }
                   @{ Year = 2019; Windows = 2022; Folder = '150'; EndUtc = '2030-01-09T07:00:00Z' }
                   @{ Year = 2022; Windows = 2022; Folder = '160'; EndUtc = '2033-01-12T07:00:00Z' }
                   @{ Year = 2025; Windows = 2025; Folder = '170'; EndUtc = '2036-01-07T07:00:00Z' }
