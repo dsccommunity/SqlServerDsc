@@ -57,6 +57,27 @@ namespace SqlServerDscTests
         $mockHandler = [SqlServerDscTests.UpdateHttpHandler]::new()
     }
 
+    Context 'When Windows PowerShell cannot load System.Net.Http' -Skip:($PSEdition -ne 'Desktop') {
+        BeforeAll {
+            Mock -CommandName Add-Type -ParameterFilter {
+                $AssemblyName -contains 'System.Net.Http'
+            } -MockWith {
+                throw [System.IO.FileNotFoundException]::new('System.Net.Http assembly unavailable')
+            }
+        }
+
+        It 'Should report a request failure before creating the HTTP client' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = {
+                    Invoke-SqlServerUpdateWebRequest -Uri 'https://download.microsoft.com/package.exe'
+                } | Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'ISSUWR0001,Invoke-SqlServerUpdateWebRequest'
+            }
+
+            Should-NotInvoke -CommandName 'New-SqlServerUpdateHttpClient'
+        }
+    }
+
     Context 'When requesting servicing data' {
         BeforeEach {
             $mockResponse = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::OK)

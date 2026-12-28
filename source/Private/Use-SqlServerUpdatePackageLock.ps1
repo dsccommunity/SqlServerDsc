@@ -61,8 +61,14 @@ function Use-SqlServerUpdatePackageLock
     $lockPath = "$FilePath.lock"
     try
     {
+        # On .NET Framework, 'Write' can also bind to the FileSystemRights overload.
         $packageLock = [System.IO.FileStream]::new(
-            $lockPath, 'CreateNew', 'Write', 'None', 4096, [System.IO.FileOptions]::DeleteOnClose
+            $lockPath,
+            [System.IO.FileMode]::CreateNew,
+            [System.IO.FileAccess]::Write,
+            [System.IO.FileShare]::None,
+            4096,
+            [System.IO.FileOptions]::DeleteOnClose
         )
     }
     catch

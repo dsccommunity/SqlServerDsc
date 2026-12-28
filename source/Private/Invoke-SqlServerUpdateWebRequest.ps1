@@ -85,6 +85,8 @@ function Invoke-SqlServerUpdateWebRequest
     {
         if ($PSVersionTable.PSEdition -eq 'Desktop')
         {
+            # PowerShell resolves the client's OutputType before the function body runs.
+            Add-Type -AssemblyName 'System.Net.Http' -ErrorAction 'Stop'
             [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
         }
 

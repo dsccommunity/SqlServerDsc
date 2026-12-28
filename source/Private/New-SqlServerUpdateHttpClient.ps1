@@ -4,7 +4,8 @@
 
     .DESCRIPTION
         Returns a client that decompresses responses and leaves redirect
-        checks to the caller. The caller must dispose the client.
+        checks to the caller. In Windows PowerShell, load System.Net.Http
+        before calling this function. The caller must dispose the client.
 
     .EXAMPLE
         New-SqlServerUpdateHttpClient
@@ -22,18 +23,12 @@
 function New-SqlServerUpdateHttpClient
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'This function only configures an in-memory HTTP client. The caller sends requests and controls file writes.')]
-    [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '', Justification = 'The type name is declared as a string because Windows PowerShell may need to load System.Net.Http before it can resolve the type.')]
     [CmdletBinding()]
-    [OutputType('System.Net.Http.HttpClient')]
+    [OutputType([System.Net.Http.HttpClient])]
     param ()
 
     try
     {
-        if ($PSVersionTable.PSEdition -eq 'Desktop')
-        {
-            Add-Type -AssemblyName 'System.Net.Http' -ErrorAction 'Stop'
-        }
-
         $handler = [System.Net.Http.HttpClientHandler]::new()
         $handler.AllowAutoRedirect = $false
         $handler.AutomaticDecompression = [System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate
