@@ -22,7 +22,8 @@
 
     .PARAMETER Url
         Specifies an HTTPS URL whose executable name identifies the expected
-        KB. The command does not download the file at that URL.
+        KB. With **Online**, the command uses only the Microsoft checksum
+        for this exact URL. It does not download the file at that URL.
 
     .PARAMETER Version
         Specifies the exact four-part build to match.
@@ -170,7 +171,7 @@ function Test-SqlDscServerUpdatePackage
                 $expectedChecksum = $null
                 if ($requirements.Online)
                 {
-                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Optional -ErrorAction 'Stop'
+                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Url $Url -Optional -ErrorAction 'Stop'
                     if ($catalogFile)
                     {
                         $expectedChecksum = $catalogFile.Sha256

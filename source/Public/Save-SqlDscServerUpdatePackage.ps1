@@ -5,7 +5,9 @@
     .DESCRIPTION
         Downloads a specific KB from the Microsoft Update Catalog or an HTTPS
         URL. It verifies the staged file before it publishes the package. The
-        command does not start the executable.
+        command locks the destination during publication. If another operation
+        holds the lock, try again after it finishes. The command does not
+        start the executable.
 
     .PARAMETER DestinationPath
         Specifies the full destination path of the executable. The parent
@@ -17,6 +19,9 @@
 
     .PARAMETER Url
         Specifies the HTTPS download URL of a signed SQL Server update.
+        The command uses only the Microsoft checksum for this exact URL.
+        If no checksum is available, the command warns and still requires
+        a valid Microsoft signature.
 
     .PARAMETER SourceCredential
         Specifies the account that can access the destination share.
@@ -170,7 +175,7 @@ function Save-SqlDscServerUpdatePackage
 
                 if (-not $KB)
                 {
-                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Optional -ErrorAction 'Stop'
+                    $catalogFile = Get-SqlServerUpdateCatalogFile -KB $package.KB -Url $downloadUrl -Optional -ErrorAction 'Stop'
                     if ($catalogFile)
                     {
                         $expectedChecksum = $catalogFile.Sha256
@@ -192,13 +197,15 @@ function Save-SqlDscServerUpdatePackage
 
                     # Stage beside the destination so both paths are on one
                     # volume and the verified file can replace it atomically.
-                    if (Test-Path -LiteralPath $nativePath -PathType 'Leaf' -ErrorAction 'Stop')
-                    {
-                        [System.IO.File]::Replace($stagedFile, $nativePath, [NullString]::Value)
-                    }
-                    else
-                    {
-                        [System.IO.File]::Move($stagedFile, $nativePath)
+                    Use-SqlServerUpdatePackageLock -FilePath $nativePath -Confirm:$false -ErrorAction 'Stop' -Operation {
+                        if (Test-Path -LiteralPath $nativePath -PathType 'Leaf' -ErrorAction 'Stop')
+                        {
+                            [System.IO.File]::Replace($stagedFile, $nativePath, [NullString]::Value)
+                        }
+                        else
+                        {
+                            [System.IO.File]::Move($stagedFile, $nativePath)
+                        }
                     }
                 }
             }

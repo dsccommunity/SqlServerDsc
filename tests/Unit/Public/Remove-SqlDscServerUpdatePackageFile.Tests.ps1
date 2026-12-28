@@ -37,6 +37,49 @@ Describe 'Remove-SqlDscServerUpdatePackageFile' {
             $null = { Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop' } |
                 Should-Throw -FullyQualifiedErrorId 'RSDSSUPF0001,Remove-SqlDscServerUpdatePackageFile'
             Get-Content -LiteralPath $mockFilePath | Should-Be 'not an update'
+            Test-Path -LiteralPath "$mockFilePath.lock" | Should-BeFalse
+        }
+    }
+
+    Context 'When another operation holds the package lock' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { return $true }
+        }
+
+        It 'Should skip verification and preserve the package and the lock' {
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'approved.exe'
+            Set-Content -LiteralPath $mockFilePath -Value 'approved package'
+            Set-Content -LiteralPath "$mockFilePath.lock" -Value 'existing lock'
+
+            $null = { Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'USSUPL0001,Remove-SqlDscServerUpdatePackageFile'
+
+            Should-NotInvoke -CommandName Test-SqlDscServerUpdatePackage
+            Get-Content -LiteralPath $mockFilePath | Should-Be 'approved package'
+            Get-Content -LiteralPath "$mockFilePath.lock" | Should-Be 'existing lock'
+        }
+    }
+
+    Context 'When withdrawing an approved package' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith {
+                return Test-Path -LiteralPath "$FilePath.lock"
+            }
+            Mock -CommandName Remove-Item -MockWith {
+                Test-Path -LiteralPath "$LiteralPath.lock" | Should-BeTrue
+            }
+        }
+
+        It 'Should hold the destination lock from verification through deletion' {
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'approved.exe'
+            Set-Content -LiteralPath $mockFilePath -Value 'approved package'
+
+            Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -ErrorAction 'Stop'
+
+            Should-Invoke -CommandName Remove-Item -Exactly -Times 1 -Scope It -ParameterFilter {
+                $LiteralPath -eq $mockFilePath
+            }
+            Test-Path -LiteralPath "$mockFilePath.lock" | Should-BeFalse
         }
     }
 

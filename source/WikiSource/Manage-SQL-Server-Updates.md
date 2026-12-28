@@ -103,6 +103,12 @@ URL when you supply **Url**. Keep the original executable name, including
 the KB number, in the URL or **DestinationPath**. This lets the file resource
 check the selected release offline, even if a mirror renames the download.
 
+The save and removal commands create a temporary lock file beside the
+package. For example, `CU1.exe` uses `CU1.exe.lock`. The account that removes
+packages must also be able to create and delete the lock file. If another
+operation holds the lock, wait for it to finish and try again. Other
+distribution tools must also respect this lock or run at a different time.
+
 The execution identity accesses a share by default. Supply
 **SourceCredential** for a separate account. Give that account only the
 share and file access it needs. It does not run Setup. For PowerShell DSC,
@@ -116,11 +122,12 @@ The package commands and resources use the Microsoft signature to verify
 updates. Setup runs from a verified local copy. Prepare certificate trust
 on offline nodes so that Windows can validate the signature.
 
-When Microsoft supplies a retrievable SHA-256 checksum, the package
-commands compare it during online verification. A mismatch prevents
-publication. A missing checksum generates a warning and signature
-verification is still required. Use `Test-SqlDscServerUpdatePackage`
-to verify an executable after inspection.
+If a KB has several catalog files, specify **Url** to select one.
+During online verification, the package commands use only the Microsoft
+SHA-256 checksum for that exact URL. A mismatch prevents publication.
+If the catalog has no checksum for the selected URL, for example a mirror,
+the commands warn and still require a valid Microsoft signature.
+Use `Test-SqlDscServerUpdatePackage` to verify an executable after inspection.
 
 ## Choose the servicing policy
 

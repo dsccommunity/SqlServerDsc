@@ -67,6 +67,92 @@ Describe 'Save-SqlDscServerUpdatePackage' {
         }
     }
 
+    Context 'When the caller selects one of two catalog URLs for the same KB' {
+        BeforeAll {
+            $mockUrl = 'https://catalog.s.download.windowsupdate.com/second/SQLServer2022-KB5022375-x64.exe'
+            $mockSelectedHash = '000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F'
+            $mockDestination = Join-Path -Path $TestDrive -ChildPath 'approved.exe'
+            Mock -CommandName Get-SqlDscServerUpdatePackage -MockWith {
+                [PSCustomObject] @{ KB = 'KB5022375' }
+            }
+            Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
+                if ($OutFile)
+                {
+                    Set-Content -LiteralPath $OutFile -Value 'selected package'
+                    return
+                }
+
+                if ($Uri.AbsolutePath -eq '/Search.aspx')
+                {
+                    return [PSCustomObject] @{
+                        Content = "<a id='11111111-2222-3333-4444-555555555555_link'>SQL Server update</a>"
+                    }
+                }
+
+                [PSCustomObject] @{
+                    Content = @'
+downloadInformation[0].files[0].url = 'https://catalog.s.download.windowsupdate.com/first/SQLServer2022-KB5022375-x64.exe';
+downloadInformation[0].files[0].sha256 = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+downloadInformation[0].files[1].url = 'https://catalog.s.download.windowsupdate.com/second/SQLServer2022-KB5022375-x64.exe';
+downloadInformation[0].files[1].sha256 = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+'@
+                }
+            }
+            Mock -CommandName Test-SqlServerUpdatePublisher -MockWith { return $mockVerified }
+        }
+
+        It 'Should publish the selected file after verification with its own checksum' {
+            $mockVerified = $true
+            $mockFile = Save-SqlDscServerUpdatePackage -Url $mockUrl -DestinationPath $mockDestination -Force -ErrorAction 'Stop'
+
+            Get-Content -LiteralPath $mockFile.FullName | Should-Be 'selected package'
+            Test-Path -LiteralPath "$mockDestination.lock" | Should-BeFalse
+            Should-Invoke -CommandName Invoke-SqlServerUpdateWebRequest -Exactly -Times 1 -Scope It -ParameterFilter {
+                $OutFile -and $Uri.AbsoluteUri -eq $mockUrl
+            }
+            Should-Invoke -CommandName Test-SqlServerUpdatePublisher -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Sha256 -eq $mockSelectedHash
+            }
+        }
+
+        It 'Should preserve the locked package and clean up staging' {
+            $mockVerified = $true
+            $mockDestination = Join-Path -Path $TestDrive -ChildPath 'locked.exe'
+            Set-Content -LiteralPath $mockDestination -Value 'previous package'
+            Set-Content -LiteralPath "$mockDestination.lock" -Value 'existing lock'
+
+            $null = { Save-SqlDscServerUpdatePackage -Url $mockUrl -DestinationPath $mockDestination -Force } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'USSUPL0001,Save-SqlDscServerUpdatePackage'
+
+            Get-Content -LiteralPath $mockDestination | Should-Be 'previous package'
+            Get-Content -LiteralPath "$mockDestination.lock" | Should-Be 'existing lock'
+            @(Get-ChildItem -LiteralPath $TestDrive -Directory -Force).Count | Should-Be 0
+        }
+
+        It 'Should preserve the existing file if the selected package fails verification' {
+            $mockVerified = $false
+            Set-Content -LiteralPath $mockDestination -Value 'previous package'
+
+            $null = { Save-SqlDscServerUpdatePackage -Url $mockUrl -DestinationPath $mockDestination -Force } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'SSDSSUP0003,Save-SqlDscServerUpdatePackage'
+
+            Get-Content -LiteralPath $mockDestination | Should-Be 'previous package'
+            Should-Invoke -CommandName Test-SqlServerUpdatePublisher -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Sha256 -eq $mockSelectedHash
+            }
+        }
+
+        It 'Should still require signature verification for a mirror without a matching catalog URL' {
+            $mockVerified = $true
+            $mockMirror = 'https://mirror.example.com/SQLServer2022-KB5022375-x64.exe'
+            $null = Save-SqlDscServerUpdatePackage -Url $mockMirror -DestinationPath $mockDestination -Force -ErrorAction 'Stop'
+
+            Should-Invoke -CommandName Test-SqlServerUpdatePublisher -Exactly -Times 1 -Scope It -ParameterFilter {
+                $KB -eq 'KB5022375' -and -not $Sha256
+            }
+        }
+    }
+
     Context 'When the URL uses embedded credentials' {
         It 'Should reject the URL without putting its credentials in the error' {
             $mockDestination = Join-Path -Path $TestDrive -ChildPath 'approved.exe'

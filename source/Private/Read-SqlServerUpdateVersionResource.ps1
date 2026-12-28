@@ -127,6 +127,12 @@ function Read-SqlServerUpdateVersionResource
             return
         }
 
+        # Share the entry budget across every directory in the resource section.
+        # Distinct directory offsets can cover some of the same entries.
+        $remainingEntries = [System.Management.Automation.PSReference]::new(
+            [System.Math]::Floor($resourceBytes.Length / 8)
+        )
+
         # Each directory uses the same fixed header and eight-byte entries.
         $readDirectory = {
             param
@@ -143,10 +149,17 @@ function Read-SqlServerUpdateVersionResource
 
             $namedCount = [System.BitConverter]::ToUInt16($resourceBytes, $Offset + 12)
             $idCount = [System.BitConverter]::ToUInt16($resourceBytes, $Offset + 14)
+            $entryCount = $namedCount + $idCount
             $firstEntry = $Offset + 16
-            $lastEntry = $firstEntry + 8 * ($namedCount + $idCount)
+            $lastEntry = $firstEntry + 8 * $entryCount
 
             if ($lastEntry -gt $resourceBytes.Length)
+            {
+                return
+            }
+
+            $remainingEntries.Value -= $entryCount
+            if ($remainingEntries.Value -lt 0)
             {
                 return
             }
@@ -206,6 +219,11 @@ function Read-SqlServerUpdateVersionResource
 
                     $versionResources.Add([System.Text.Encoding]::Unicode.GetString($resourceBytes, $dataOffset, $dataLength))
                 }
+            }
+
+            if ($remainingEntries.Value -lt 0)
+            {
+                return
             }
         }
     }

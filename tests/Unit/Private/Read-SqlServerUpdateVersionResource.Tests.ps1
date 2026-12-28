@@ -54,6 +54,44 @@ Describe 'Read-SqlServerUpdateVersionResource' {
         }
     }
 
+    Context 'When the resource directories exceed the total entry limit' {
+        It 'Should discard the version resource found before the limit was exceeded' {
+            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
+            $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'directory-entry-limit.exe'
+            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+
+            $mockSectionLength = 0x1000
+            $mockBytes = [System.Byte[]]::new(0x200 + $mockSectionLength)
+            [System.IO.File]::ReadAllBytes($mockFilePath).CopyTo($mockBytes, 0)
+            [System.BitConverter]::GetBytes([System.UInt32] $mockSectionLength).CopyTo($mockBytes, 0x10C)
+            [System.BitConverter]::GetBytes([System.UInt32] $mockSectionLength).CopyTo($mockBytes, 0x188)
+
+            # Move the name directory to offset 0x600. Keep the first language
+            # directory at offset 0x40 so it still yields one version resource.
+            [System.BitConverter]::GetBytes([System.UInt32] 0x80000600L).CopyTo($mockBytes, 0x214)
+            [System.BitConverter]::GetBytes([System.UInt16] 3).CopyTo($mockBytes, 0x80E)
+            [System.Array]::Copy($mockBytes, 0x230, $mockBytes, 0x810, 8)
+
+            # The next two language directories have distinct offsets. Each
+            # contains 256 unusable language entries. The combined count
+            # exceeds the section's 512-entry budget.
+            [System.BitConverter]::GetBytes([System.UInt32] 2).CopyTo($mockBytes, 0x818)
+            [System.BitConverter]::GetBytes([System.UInt32] 0x80000640L).CopyTo($mockBytes, 0x81C)
+            [System.BitConverter]::GetBytes([System.UInt32] 3).CopyTo($mockBytes, 0x820)
+            [System.BitConverter]::GetBytes([System.UInt32] 0x80000650L).CopyTo($mockBytes, 0x824)
+            [System.BitConverter]::GetBytes([System.UInt16] 256).CopyTo($mockBytes, 0x84E)
+            [System.BitConverter]::GetBytes([System.UInt16] 256).CopyTo($mockBytes, 0x85E)
+            [System.IO.File]::WriteAllBytes($mockFilePath, $mockBytes)
+
+            InModuleScope -Parameters @{ MockFilePath = $mockFilePath } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResources = @(Read-SqlServerUpdateVersionResource -FilePath $MockFilePath)
+
+                $mockResources.Count | Should-Be 0
+            }
+        }
+    }
+
     Context 'When two language entries need more than four MiB in total' {
         It 'Should reject the resource section without returning partial results' {
             $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'

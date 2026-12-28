@@ -34,6 +34,11 @@ ConvertFrom-StringData @'
     Use_SqlServerUpdateFilePath_ConnectConfirmation = Connect to the network share '{0}'?
     Use_SqlServerUpdateFilePath_ConnectCaption = Connect to network share
     Use_SqlServerUpdateFilePath_CleanupFailed = The file operation failed: {0}. Removing the temporary share connection also failed: {1}.
+    Use_SqlServerUpdatePackageLock_Description = Lock the package path '{0}' for one change.
+    Use_SqlServerUpdatePackageLock_Confirmation = Lock the package path '{0}'?
+    Use_SqlServerUpdatePackageLock_Caption = Lock SQL Server update package
+    Use_SqlServerUpdatePackageLock_CreateFailed = Could not create the lock file '{0}'. Check folder permissions and wait for other package operations to finish before you try again. {1} (USSUPL0001)
+    Use_SqlServerUpdatePackageLock_CleanupFailed = The package operation failed. {0} Could not release the package lock. {1} (USSUPL0002)
     Get_SqlDscServerUpdatePackage_InvalidPackage = The file '{0}' does not contain supported SQL Server update package metadata. (GSDSSUP0001)
     Read_SqlServerUpdateBuildReference_InvalidWorkbook = The build reference is not a supported Microsoft SQL Server builds workbook. (RSSUBR0001)
     Find_SqlDscServerUpdatePackage_ReadingWorkbook = Read the SQL Server builds workbook from '{0}'.

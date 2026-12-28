@@ -93,6 +93,24 @@ Describe 'Test-SqlDscServerUpdatePackage' {
                 Should-Throw -FullyQualifiedErrorId 'TSDSSUP0001,Test-SqlDscServerUpdatePackage'
         }
 
+        Context 'When checking the selected URL online' {
+            BeforeAll {
+                Mock -CommandName Get-SqlServerUpdateCatalogFile -MockWith {
+                    [PSCustomObject] @{ Sha256 = 'A' * 64 }
+                }
+                Mock -CommandName Test-SqlServerUpdatePublisher -MockWith { return $true }
+            }
+
+            It 'Should request the checksum for the exact URL and KB' {
+                $mockUrl = 'https://catalog.s.download.windowsupdate.com/second/SQLServer2022-KB5038325-x64.exe'
+                Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -Url $mockUrl -Online -ErrorAction 'Stop' | Should-BeTrue
+
+                Should-Invoke -CommandName Get-SqlServerUpdateCatalogFile -Exactly -Times 1 -Scope It -ParameterFilter {
+                    $KB -eq 'KB5038325' -and $Url.AbsoluteUri -eq $mockUrl -and $Optional
+                }
+            }
+        }
+
         Context 'When Windows Authenticode validation is available' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
             It 'Should reject an unsigned file' {
                 Test-SqlDscServerUpdatePackage -FilePath $mockFilePath -ErrorAction 'Stop' | Should-BeFalse

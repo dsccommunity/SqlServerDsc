@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Nine PowerShell commands inspect builds, find and verify Microsoft
     releases, manage package files and test or apply a patch policy
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618)).
+    Use **Url** to select one file and its checksum when a KB has several
+    catalog entries. Package inspection limits the total number of entries
+    it reads from executable resource directories. Publication and removal
+    use a common lock for each destination.
     If Windows needs a reboot, the installer warns and skips the update.
     After it starts Setup, the installer waits for Setup to exit and
     reports the reboot requirement even if cleanup fails.

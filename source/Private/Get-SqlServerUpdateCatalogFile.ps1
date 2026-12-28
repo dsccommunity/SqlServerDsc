@@ -10,9 +10,12 @@
     .PARAMETER KB
         Specifies the exact KB identifier.
 
+    .PARAMETER Url
+        Select only the catalog entry for this exact download URL.
+
     .PARAMETER Optional
         Permit a missing catalog entry or unavailable connection for checksum
-        lookup. Ambiguous results are still errors.
+        lookup. A KB-only lookup still requires an unambiguous result.
 
     .EXAMPLE
         Get-SqlServerUpdateCatalogFile -KB 'KB5022375'
@@ -35,6 +38,10 @@ function Get-SqlServerUpdateCatalogFile
         [ValidatePattern('^KB\d{6,8}$')]
         [System.String]
         $KB,
+
+        [Parameter()]
+        [System.Uri]
+        $Url,
 
         [Parameter()]
         [System.Management.Automation.SwitchParameter]
@@ -69,7 +76,8 @@ function Get-SqlServerUpdateCatalogFile
             foreach ($urlMatch in $urlMatches)
             {
                 $uri = [System.Uri] $urlMatch.Groups['Url'].Value
-                if ($uri.Host -notmatch '(^|\.)download\.windowsupdate\.com$' -or
+                if (($Url -and -not [System.String]::Equals($uri.AbsoluteUri, $Url.AbsoluteUri, [System.StringComparison]::Ordinal)) -or
+                    $uri.Host -notmatch '(^|\.)download\.windowsupdate\.com$' -or
                     (Get-SqlServerUpdateKbFromUrl -Url $uri) -ne $KB)
                 {
                     continue
@@ -86,6 +94,12 @@ function Get-SqlServerUpdateCatalogFile
                 $files[$uri.AbsoluteUri] = [PSCustomObject] @{
                     Url = $uri
                     Sha256 = $checksum
+                }
+
+                # Another catalog entry cannot change which URL the caller selected.
+                if ($Url -and $checksum)
+                {
+                    return $files[$uri.AbsoluteUri]
                 }
             }
         }

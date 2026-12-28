@@ -3,9 +3,11 @@
         Removes one verified SQL Server update package file.
 
     .DESCRIPTION
-        Verifies the package identity and signature, then removes the specified
-        file. A missing file requires no action. The command does not uninstall
-        the update or remove other files in the directory.
+        Locks the destination during verification and removal. If another
+        operation holds the lock, try again after it finishes. The command
+        verifies the package identity and signature before it removes the file.
+        A missing file requires no action. The command does not uninstall the
+        update or remove other files in the directory.
 
     .PARAMETER FilePath
         Specifies the local or network package path.
@@ -77,30 +79,34 @@ function Remove-SqlDscServerUpdatePackageFile
                     $nativePath
                 )
 
-                try
-                {
-                    $file = Get-Item -LiteralPath $nativePath -ErrorAction 'Stop'
-                }
-                catch [System.Management.Automation.ItemNotFoundException]
+                # A missing destination needs no lock, even if its folder is absent.
+                if (-not (Test-Path -LiteralPath $nativePath -ErrorAction 'Stop'))
                 {
                     return
                 }
 
-                $package = $null
-                if ($file -is [System.IO.FileInfo])
-                {
-                    $package = Test-SqlDscServerUpdatePackage -FilePath $nativePath -ErrorAction 'Stop'
-                }
+                Use-SqlServerUpdatePackageLock -FilePath $nativePath -Confirm:$false -ErrorAction 'Stop' -Operation {
+                    try
+                    {
+                        $file = Get-Item -LiteralPath $nativePath -ErrorAction 'Stop'
+                    }
+                    catch [System.Management.Automation.ItemNotFoundException]
+                    {
+                        # Another withdrawal completed before we acquired the lock.
+                        return
+                    }
 
-                if (-not $package)
-                {
-                    $message = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_InvalidPackage -f $nativePath
-                    $exception = New-Exception -Message $message
-                    $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSDSSUPF0001' -ErrorCategory 'InvalidData' -TargetObject $nativePath
-                    $PSCmdlet.ThrowTerminatingError($errorRecord)
-                }
+                    if ($file -isnot [System.IO.FileInfo] -or
+                        -not (Test-SqlDscServerUpdatePackage -FilePath $nativePath -ErrorAction 'Stop'))
+                    {
+                        $message = $script:localizedData.Remove_SqlDscServerUpdatePackageFile_InvalidPackage -f $nativePath
+                        $exception = New-Exception -Message $message
+                        $errorRecord = New-ErrorRecord -Exception $exception -ErrorId 'RSDSSUPF0001' -ErrorCategory 'InvalidData' -TargetObject $nativePath
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    }
 
-                Remove-Item -LiteralPath $nativePath -ErrorAction 'Stop'
+                    Remove-Item -LiteralPath $nativePath -ErrorAction 'Stop'
+                }
             } -ErrorAction 'Stop'
         }
         catch
