@@ -14,27 +14,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- _SQL Server servicing_
-  - Use _SqlServerUpdatePackageFile_ to maintain verified updates and
-    _SqlServerUpdate_ to apply approved builds to local standalone instances
-    of SQL Server 2017 and later on Windows. Use DSC v3 to export approved
-    files or installed build baselines
-    ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053)).
-    Both resources report differences in **Reasons**. Use
-    `Test-SqlDscServerUpdate -Detailed` to inspect the instance policy
-    from PowerShell.
-  - Nine PowerShell commands inspect builds, find and verify Microsoft
-    releases, manage package files and test or apply a patch policy
-    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618)).
-    Use **Url** to select one file and its checksum when a KB has several
-    catalog entries. Package inspection limits the total number of entries
-    it reads from executable resource directories. Publication and removal
-    use a common lock for each destination.
-    If Windows needs a reboot, the installer warns and skips the update.
-    After it starts Setup, the installer waits for Setup to exit and
-    reports the reboot requirement even if cleanup fails.
-    Unit tests check the servicing HTTP client's timeout, user agent and
-    error handling if _Windows PowerShell_ cannot load `System.Net.Http`.
+- DSC resources for automating _SQL Server_ updates
+  ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053))
+  - Make a verified update available to several servers. Use
+    _SqlServerUpdatePackageFile_ to keep the file on a network share.
+  - Keep a standalone instance of _SQL Server 2017_ or later on _Windows_
+    at an approved patch level. Point _SqlServerUpdate_ at a specific
+    package or a folder of approved updates.
+- PowerShell commands for managing _SQL Server_ updates
+  ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+  - Check the installed build and servicing branch with
+    `Get-SqlDscDatabaseEngineBuild` before you choose an update.
+  - Find updates in a local folder or search Microsoft's list of builds
+    with `Find-SqlDscServerUpdatePackage`.
+  - Download and verify an update by KB number or URL with
+    `Save-SqlDscServerUpdatePackage`.
+  - Inspect a package with `Get-SqlDscServerUpdatePackage` to see its
+    build and KB number without running it.
+  - Use `Test-SqlDscServerUpdatePackage` to verify the Microsoft signature
+    and confirm that the file matches the update you approved.
+  - Run `Test-SqlDscServerUpdate -Detailed` before a maintenance window
+    to see whether an instance needs an update and why.
+  - Install a specific package on a local instance with
+    `Install-SqlDscServerUpdatePackage`.
+  - Let `Update-SqlDscServerPatchLevel` select and install the latest
+    approved update that matches your servicing policy and version limits.
+  - Withdraw a package with `Remove-SqlDscServerUpdatePackageFile`.
+    Instances that already have the update keep it.
 - _SqlServerDsc_
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
@@ -511,6 +517,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Clarified how to write changelog entries for production changes and chores.
   - Clarified how to group unit tests by method for all PowerShell classes,
     including class-based DSC resources.
   - Setup, connection, and trace flag commands now preserve the caller's
