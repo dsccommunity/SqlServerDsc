@@ -61,6 +61,8 @@ ConvertFrom-StringData @'
     Resolve_SqlServerUpdate_AboveMaximum = The installed build {0} exceeds the maximum {1}. SQL Server will keep this build. (RSSU0005)
     Resolve_SqlServerUpdate_NoCandidate = No applicable package satisfies the policy. Installed build '{0}', required minimum '{1}', highest applicable build '{2}'. Check the approved source and limits. (RSSU0006)
     Resolve_SqlServerUpdate_None = unavailable
+    Resolve_SqlServerUpdate_NeedsCu = Build '{1}' is on the '{0}' branch. Supply an applicable cumulative update within the approved version limits to move to CU servicing. (RSSU0008)
+    Test_SqlDscServerUpdate_NewerBuild = The installed build is '{0}'. The approved package updates it to '{1}'. (TSDSU0001)
     Update_SqlDscServerPatchLevel_License = Specify AcceptLicensingTerms before installing an update. (USDSPL0001)
     Update_SqlDscServerPatchLevel_ShouldProcessDescription = Update instance '{0}' to build '{1}' with '{2}'.
     Update_SqlDscServerPatchLevel_ShouldProcessConfirmation = Install build '{1}' on instance '{0}'?

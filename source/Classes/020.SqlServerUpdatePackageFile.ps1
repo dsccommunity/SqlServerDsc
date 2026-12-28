@@ -59,11 +59,9 @@
     .PARAMETER Path
         Use this directory only as an export filter. Omit it during enforcement.
 
-    .PARAMETER Valid
-        Check whether the existing file passes verification and matches the selected update.
-
     .PARAMETER Reasons
-        Read the differences between the desired and current states.
+        Read why the existing file does not meet the desired state. The reasons
+        can include a missing file, a verification failure, or a different KB.
 
     .EXAMPLE
         SqlServerUpdatePackageFile SecurityUpdate
@@ -101,18 +99,12 @@ class SqlServerUpdatePackageFile : ResourceBase
     $Path
 
     [DscProperty(NotConfigurable)]
-    [Nullable[System.Boolean]]
-    $Valid
-
-    [DscProperty(NotConfigurable)]
     [SqlReason[]]
     $Reasons
 
-    hidden [System.String] $requestedKb
-
     SqlServerUpdatePackageFile () : base ($PSScriptRoot)
     {
-        $this.ExcludeDscProperties += @('DestinationPath', 'KB', 'Url', 'SourceCredential', 'Path')
+        $this.ExcludeDscProperties += @('DestinationPath', 'Url', 'SourceCredential', 'Path')
     }
 
     [SqlServerUpdatePackageFile] Get()
@@ -128,14 +120,6 @@ class SqlServerUpdatePackageFile : ResourceBase
     [void] Set()
     {
         ([ResourceBase] $this).Set()
-    }
-
-    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
-    {
-        if ($this.Ensure -eq [Ensure]::Present)
-        {
-            $properties.Valid = $true
-        }
     }
 
     hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
@@ -154,29 +138,37 @@ class SqlServerUpdatePackageFile : ResourceBase
             New-ArgumentException -ArgumentName 'DestinationPath' -Message $this.localizedData.InvalidDestination
         }
 
-        $this.requestedKb = $null
-        if ($this.Ensure -eq [Ensure]::Present)
+        if ($this.Ensure -eq [Ensure]::Absent)
         {
-            if ($this.Url)
-            {
-                try
-                {
-                    $this.requestedKb = Get-SqlServerUpdateKbFromUrl -Url $this.Url -DestinationPath $this.DestinationPath -ErrorAction 'Stop'
-                }
-                catch
-                {
-                    New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
-                }
+            $properties.Remove('KB')
+            return
+        }
 
-                if ($this.KB -or -not $this.requestedKb)
-                {
-                    New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
-                }
-            }
-            elseif ($this.KB)
+        # Compare the verified KB observed at the destination with the approved KB.
+        # Without a source, Get can still inspect the file, but Present cannot be enforced.
+        $properties.KB = [System.String]::Empty
+        if ($this.Url)
+        {
+            $requestedKb = $null
+            try
             {
-                $this.requestedKb = 'KB' + ($this.KB -replace '^KB', '')
+                $requestedKb = Get-SqlServerUpdateKbFromUrl -Url $this.Url -DestinationPath $this.DestinationPath -ErrorAction 'Stop'
             }
+            catch
+            {
+                New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
+            }
+
+            if ($this.KB -or -not $requestedKb)
+            {
+                New-ArgumentException -ArgumentName 'Url' -Message $this.localizedData.InvalidSource
+            }
+
+            $properties.KB = $requestedKb
+        }
+        elseif ($this.KB)
+        {
+            $properties.KB = 'KB' + ($this.KB -replace '^KB', '')
         }
     }
 
@@ -184,7 +176,6 @@ class SqlServerUpdatePackageFile : ResourceBase
     {
         $state = @{
             Ensure = [Ensure]::Absent
-            Valid  = $false
         }
 
         try
@@ -228,7 +219,25 @@ class SqlServerUpdatePackageFile : ResourceBase
                 {
                     $metadata = Get-SqlDscServerUpdatePackage @inspect
                     $state.KB = $metadata.KB
-                    $state.Valid = $this.requestedKb -eq $metadata.KB
+
+                    if ($this.Ensure -eq [Ensure]::Present -and -not ($this.KB -or $this.Url))
+                    {
+                        $state.Reasons = @(
+                            @{
+                                Code   = 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:SourceRequired'
+                                Phrase = $this.localizedData.InvalidSource
+                            }
+                        )
+                    }
+                }
+                elseif ($this.Ensure -eq [Ensure]::Present)
+                {
+                    $state.Reasons = @(
+                        @{
+                            Code   = 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:PackageVerificationFailed'
+                            Phrase = $this.localizedData.PackageVerificationFailed -f $this.DestinationPath
+                        }
+                    )
                 }
             }
         }

@@ -33,6 +33,12 @@
     .PARAMETER SourceCredential
         Supply a credential for the network share. Setup runs as the caller.
 
+    .PARAMETER Detailed
+        Return the observed **Build**, the **TargetVersion** of any pending
+        update, and the **ReasonCode** and **Reason** for the difference.
+        Only **Build** has a value when the policy is satisfied. A failed
+        read writes an error and returns no detailed result.
+
     .EXAMPLE
         Test-SqlDscServerUpdate -InstanceName 'MSSQLSERVER' -MinimumVersion '16.0.4135.4'
 
@@ -48,6 +54,11 @@
 
         Check one approved package.
 
+    .EXAMPLE
+        Test-SqlDscServerUpdate -InstanceName 'SQL' -Path 'C:\Approved' -Detailed
+
+        Explain why the instance needs an update without running Setup.
+
     .INPUTS
         `System.String`
 
@@ -57,11 +68,17 @@
         `System.Boolean`
 
         Returns true for each compliant instance.
+
+    .OUTPUTS
+        `System.Management.Automation.PSCustomObject`
+
+        With **Detailed**, returns the observed build and policy assessment.
 #>
 function Test-SqlDscServerUpdate
 {
     [CmdletBinding()]
     [OutputType([System.Boolean])]
+    [OutputType([System.Management.Automation.PSCustomObject])]
     param
     (
         [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
@@ -99,7 +116,11 @@ function Test-SqlDscServerUpdate
 
         [Parameter()]
         [System.Management.Automation.PSCredential]
-        $SourceCredential
+        $SourceCredential,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $Detailed
     )
 
     process
@@ -111,9 +132,32 @@ function Test-SqlDscServerUpdate
         catch
         {
             $PSCmdlet.WriteError($_)
-            return $false
+            if (-not $Detailed)
+            {
+                return $false
+            }
+
+            return
         }
 
-        return $plan.Compliant
+        if (-not $Detailed)
+        {
+            return $plan.Compliant
+        }
+
+        $targetVersion = $null
+        $reason = $plan.Reason
+        if ($plan.ReasonCode -eq 'InstalledVersion')
+        {
+            $targetVersion = $plan.Candidate.Version
+            $reason = $script:localizedData.Test_SqlDscServerUpdate_NewerBuild -f $plan.Build.Version, $targetVersion
+        }
+
+        return [PSCustomObject] @{
+            Build         = $plan.Build
+            TargetVersion = $targetVersion
+            ReasonCode    = $plan.ReasonCode
+            Reason        = $reason
+        }
     }
 }

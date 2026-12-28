@@ -20,7 +20,7 @@ Describe 'Test-SqlDscServerUpdate' {
 
         $mockSets.Count | Should-Be 1
         $mockSets[0].Name | Should-Be '__AllParameterSets'
-        $mockSets[0].ToString() | Should-Be '[-InstanceName] <string> [[-Path] <string>] [[-Package] <string>] [[-MinimumVersion] <version>] [[-MaximumVersion] <version>] [[-ServicingPolicy] <string>] [[-BuildReferencePath] <string>] [[-SourceCredential] <pscredential>] [<CommonParameters>]'
+        $mockSets[0].ToString() | Should-Be '[-InstanceName] <string> [[-Path] <string>] [[-Package] <string>] [[-MinimumVersion] <version>] [[-MaximumVersion] <version>] [[-ServicingPolicy] <string>] [[-BuildReferencePath] <string>] [[-SourceCredential] <pscredential>] [-Detailed] [<CommonParameters>]'
     }
 
     It 'Should accept instance names by value' {
@@ -40,7 +40,26 @@ Describe 'Test-SqlDscServerUpdate' {
     It 'Should declare the expected output type' {
         $mockTypes = @((Get-Command -Name 'Test-SqlDscServerUpdate').OutputType.Name)
 
-        Should-BeCollection -Actual $mockTypes -Expected @('System.Boolean')
+        Should-BeCollection -Actual $mockTypes -Expected @('System.Boolean', 'System.Management.Automation.PSCustomObject')
+    }
+
+    Context 'When requesting the details of a baseline check' {
+        It 'Should return the observed build without a reason for a satisfied minimum' {
+            $mockResult = Test-SqlDscServerUpdate -InstanceName 'SQL' -MinimumVersion '16.0.4003.1' -Detailed
+
+            $mockResult.Build.Version | Should-Be ([System.Version] '16.0.4135.4')
+            $mockResult.ReasonCode | Should-BeNull
+            $mockResult.Reason | Should-BeNull
+            Should-Invoke -CommandName Get-SqlDscDatabaseEngineBuild -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should explain the unmet minimum without offering a package' {
+            $mockResult = Test-SqlDscServerUpdate -InstanceName 'SQL' -MinimumVersion '16.0.4140.3' -Detailed
+
+            $mockResult.ReasonCode | Should-Be 'MinimumVersion'
+            $mockResult.Reason | Should-MatchString '16\.0\.4140\.3'
+            $mockResult.TargetVersion | Should-BeNull
+        }
     }
 
     Context 'When the repository changes between checks' {
@@ -65,6 +84,14 @@ Describe 'Test-SqlDscServerUpdate' {
                         IsClustered     = $false
                     }
                 }
+            }
+
+            It 'Should explain that a cumulative update is required to change branches' {
+                $mockFiles = @()
+                $mockResult = Test-SqlDscServerUpdate -InstanceName 'SQL' -Path $TestDrive -ServicingPolicy 'CumulativeUpdate' -Detailed
+
+                $mockResult.ReasonCode | Should-Be 'ServicingPolicy'
+                $mockResult.Reason | Should-MatchString 'cumulative update'
             }
 
             It 'Should require explicit consent to change branches' {
@@ -99,6 +126,16 @@ Describe 'Test-SqlDscServerUpdate' {
             }
         }
 
+        It 'Should identify the newer approved build' {
+            $mockFiles = @{ Version = '16.0.4140.3'; Type = 'CumulativeUpdateGdr'; Name = 'security.exe' }
+            $mockResult = Test-SqlDscServerUpdate -InstanceName 'SQL' -Path $TestDrive -Detailed
+
+            $mockResult.ReasonCode | Should-Be 'InstalledVersion'
+            $mockResult.TargetVersion | Should-Be ([System.Version] '16.0.4140.3')
+            $mockResult.Reason | Should-MatchString '16\.0\.4140\.3'
+            $mockResult.Reason | Should-MatchString '16\.0\.4135\.4'
+        }
+
         It 'Should ignore GDR and other major versions then detect a new CU security update' {
             $mockFiles = @(
                 @{ Version = '16.0.1125.1'; Type = 'Gdr'; Name = 'gdr.exe' }
@@ -124,6 +161,13 @@ Describe 'Test-SqlDscServerUpdate' {
             $mockResult.Count | Should-Be 2
             $mockResult[0].Exception.Message | Should-Be 'Access denied'
             $mockResult[1] | Should-BeFalse
+        }
+
+        It 'Should return only the error if a detailed assessment fails' {
+            $mockResult = @(Test-SqlDscServerUpdate -InstanceName 'SQL' -Path $TestDrive -Detailed -ErrorAction 'Continue' 2>&1)
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0].Exception.Message | Should-Be 'Access denied'
         }
     }
 

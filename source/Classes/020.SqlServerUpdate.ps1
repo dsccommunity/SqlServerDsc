@@ -113,11 +113,9 @@
     .PARAMETER Status
         Read the local engine status. Check the service if the status is `Stopped`.
 
-    .PARAMETER Compliant
-        Check whether the running instance meets the configured policy.
-
     .PARAMETER Reasons
-        Read the reasons for any difference from the desired state.
+        Read why the instance needs an update or what prevents it from meeting
+        the policy. An empty array indicates that the instance meets the policy.
 
     .EXAMPLE
         SqlServerUpdate Approved
@@ -179,10 +177,6 @@ class SqlServerUpdate : SqlResourceBase
     [System.String]
     $Status
 
-    [DscProperty(NotConfigurable)]
-    [Nullable[System.Boolean]]
-    $Compliant
-
     hidden [System.String] $observedStatus
 
     SqlServerUpdate () : base ()
@@ -207,9 +201,9 @@ class SqlServerUpdate : SqlResourceBase
 
     hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
     {
-        # Compare the policy outcome. A path or version limit is not an installed setting.
+        # A policy is satisfied when the assessment reports no differences.
         $properties.Clear()
-        $properties.Compliant = $true
+        $properties.Reasons = @()
     }
 
     hidden [System.Collections.Hashtable] PolicyParameters()
@@ -255,19 +249,38 @@ class SqlServerUpdate : SqlResourceBase
 
         try
         {
-            $build = Get-SqlDscDatabaseEngineBuild -InstanceName $properties.InstanceName -ErrorAction 'Stop'
+            if ($this.Path -or $this.MinimumVersion)
+            {
+                $parameters = $this.PolicyParameters()
+                $assessment = Test-SqlDscServerUpdate @parameters -Detailed
+                $build = $assessment.Build
+                $reasonCode = $assessment.ReasonCode
+                $phrase = $assessment.Reason
+            }
+            else
+            {
+                # Get can be called with just the instance key.
+                $build = Get-SqlDscDatabaseEngineBuild -InstanceName $properties.InstanceName -ErrorAction 'Stop'
+                $reasonCode = 'Path'
+                $phrase = $this.localizedData.MissingPolicy
+            }
+
             $this.observedStatus = $build.Status
             $state = @{
                 InstalledVersion = [System.String] $build.Version
                 ServicingBranch  = $build.ServicingBranch
                 Status           = $build.Status
-                Compliant        = $false
+                Reasons          = @()
             }
 
-            if ($build.Status -eq 'Running' -and ($this.Path -or $this.MinimumVersion))
+            if ($reasonCode)
             {
-                $parameters = $this.PolicyParameters()
-                $state.Compliant = Test-SqlDscServerUpdate @parameters
+                $state.Reasons = @(
+                    @{
+                        Code   = 'SqlServerUpdate:SqlServerUpdate:{0}' -f $reasonCode
+                        Phrase = $phrase
+                    }
+                )
             }
         }
         catch

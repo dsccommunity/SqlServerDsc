@@ -18,6 +18,11 @@ Describe 'Test-SqlDscServerUpdate' -Tag 'Integration_SQL2022' -Skip:($env:SQLSER
         Test-SqlDscServerUpdate @parameters -MinimumVersion '16.0.4003.1' | Should-BeFalse
         Test-SqlDscServerUpdate @parameters -Package $file.Name | Should-BeFalse
 
+        $assessment = Test-SqlDscServerUpdate @parameters -Detailed
+        $assessment.Build.Version | Should-Be ([System.Version] '16.0.4003.1')
+        $assessment.TargetVersion | Should-Be ([System.Version] '16.0.4135.4')
+        $assessment.ReasonCode | Should-Be 'InstalledVersion'
+
         $observed = Get-SqlDscDatabaseEngineBuild -InstanceName $parameters.InstanceName -ErrorAction 'Stop'
         $observed.Version | Should-Be ([System.Version] '16.0.4003.1')
     }

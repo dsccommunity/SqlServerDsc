@@ -152,6 +152,12 @@ If the instance needs an update and no package can meet the minimum, add
 an applicable package before enforcing. An inaccessible folder stops the
 check. An empty folder can be valid if the instance meets the policy.
 
+Inspect **Reasons** on either resource to see why it needs a change.
+For example, *SqlServerUpdate* reports the installed and approved builds
+when a newer package applies. *SqlServerUpdatePackageFile* explains
+whether the file is missing, failed verification or has a different KB.
+An empty array means the configured policy is satisfied.
+
 ## Inspect and patch from PowerShell
 
 <!-- markdownlint-disable MD013 -->
@@ -164,7 +170,7 @@ check. An empty folder can be valid if the instance meets the policy.
 | `Remove-SqlDscServerUpdatePackageFile` | Removes one verified update executable. |
 | `Get-SqlDscDatabaseEngineBuild` | Reports the installed build, update level, KB and servicing branch when available. |
 | `Install-SqlDscServerUpdatePackage` | Applies one executable to one local instance and returns the installation result. |
-| `Test-SqlDscServerUpdate` | Checks the instance against the selected update policy. Returns a Boolean value. |
+| `Test-SqlDscServerUpdate` | Returns a Boolean by default. Use **Detailed** for the observed build, target version and reason for a change. |
 | `Update-SqlDscServerPatchLevel` | Selects the highest applicable approved build, applies one package if required and returns the result. |
 <!-- markdownlint-enable MD013 -->
 
@@ -179,6 +185,7 @@ $policy = @{
     MinimumVersion  = '16.0.1125.1'
 }
 Test-SqlDscServerUpdate @policy
+Test-SqlDscServerUpdate @policy -Detailed
 ```
 
 Use **WhatIf** to preview a command that changes state. Require explicit

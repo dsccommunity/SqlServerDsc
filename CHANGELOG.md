@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     of SQL Server 2017 and later on Windows. Use DSC v3 to export approved
     files or installed build baselines
     ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053)).
+    Both resources report differences in **Reasons**. Use
+    `Test-SqlDscServerUpdate -Detailed` to inspect the instance policy
+    from PowerShell.
   - Nine PowerShell commands inspect builds, find and verify Microsoft
     releases, manage package files and test or apply a patch policy
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618)).

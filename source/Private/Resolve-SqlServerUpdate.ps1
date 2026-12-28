@@ -43,10 +43,11 @@ function Resolve-SqlServerUpdate
     }
 
     $plan = @{
-        Build     = $build
-        Compliant = $false
-        Candidate = $null
-        Reason    = $null
+        Build      = $build
+        Compliant  = $false
+        Candidate  = $null
+        ReasonCode = $null
+        Reason     = $null
     }
 
     $minimum = $Policy['MinimumVersion']
@@ -76,6 +77,7 @@ function Resolve-SqlServerUpdate
 
     if ($build.Status -in @('Absent', 'Stopped'))
     {
+        $plan.ReasonCode = 'Status'
         $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_NotRunning -f $Policy.InstanceName, $build.Status
         return $plan
     }
@@ -168,6 +170,7 @@ function Resolve-SqlServerUpdate
     {
         if ($pin -and [System.IO.Path]::GetFileName($_.TargetObject) -eq $pin)
         {
+            $plan.ReasonCode = 'Package'
             $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_MissingPackage -f $filePath
             return $plan
         }
@@ -205,6 +208,7 @@ function Resolve-SqlServerUpdate
 
     if ($plan.Candidate -and $plan.Candidate.Version -gt $build.Version)
     {
+        $plan.ReasonCode = 'InstalledVersion'
         return $plan
     }
 
@@ -216,7 +220,17 @@ function Resolve-SqlServerUpdate
             $highest = $script:localizedData.Resolve_SqlServerUpdate_None
         }
 
-        $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_NoCandidate -f $build.Version, $minimum, $highest
+        if ($onTargetBranch)
+        {
+            $plan.ReasonCode = 'MinimumVersion'
+            $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_NoCandidate -f $build.Version, $minimum, $highest
+        }
+        else
+        {
+            $plan.ReasonCode = 'ServicingPolicy'
+            $plan.Reason = $script:localizedData.Resolve_SqlServerUpdate_NeedsCu -f $build.ServicingBranch, $build.Version
+        }
+
         Write-Warning -Message $plan.Reason
     }
 

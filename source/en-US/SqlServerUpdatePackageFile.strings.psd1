@@ -6,4 +6,5 @@ ConvertFrom-StringData @'
     SpecifyPath = Specify Path to export SQL Server packages from a directory. (SSUPF0005)
     InvalidFilter = Use only a nonblank Path and optional SourceCredential to export package files. (SSUPF0006)
     ExportFailed = Cannot export SQL Server update packages from '{0}'. (SSUPF0007)
+    PackageVerificationFailed = The file at '{0}' did not pass SQL Server update package verification. (SSUPF0008)
 '@

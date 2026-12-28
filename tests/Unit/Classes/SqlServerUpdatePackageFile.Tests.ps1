@@ -33,7 +33,79 @@ Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
             Set-StrictMode -Version 1.0
             $mockState = $script:mockResource.Get()
 
+            $mockState.PSObject.Properties.Name | Should-NotContainCollection 'Valid'
             $mockState.Ensure | Should-Be 'Absent'
+            $mockState.Reasons.Code | Should-ContainCollection 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:Ensure'
+        }
+    }
+
+    Context 'When the file fails verification' {
+        BeforeAll {
+            $mockPath = Join-Path -Path $TestDrive -ChildPath 'Damaged.exe'
+            Set-Content -LiteralPath $mockPath -Value 'damaged'
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { return $false }
+        }
+
+        It 'Should report a verification failure for the present file' {
+            InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockState = $script:mockResource.Get()
+
+                $mockState.Ensure | Should-Be 'Present'
+                $mockState.Reasons | Should-BeCollection -Count 1
+                $mockState.Reasons[0].Code | Should-Be 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:PackageVerificationFailed'
+                $mockExpectedReason = $script:mockResource.localizedData.PackageVerificationFailed -f $script:mockResource.DestinationPath
+                $mockState.Reasons[0].Phrase | Should-Be $mockExpectedReason
+            }
+        }
+    }
+
+    Context 'When the destination contains a verified package' {
+        BeforeAll {
+            $mockPath = Join-Path -Path $TestDrive -ChildPath 'Verified.exe'
+            Set-Content -LiteralPath $mockPath -Value 'test'
+            Mock -CommandName Test-SqlDscServerUpdatePackage -MockWith { return $true }
+            Mock -CommandName Get-SqlDscServerUpdatePackage -MockWith { [PSCustomObject] @{ KB = 'KB5042211' } }
+        }
+
+        It 'Should report the file and its KB with only the destination path' {
+            InModuleScope -Parameters @{ mockPath = $mockPath } -ScriptBlock {
+                $mockResource = [SqlServerUpdatePackageFile] @{ DestinationPath = $mockPath }
+                Set-StrictMode -Version 1.0
+                $mockState = $mockResource.Get()
+
+                $mockState.Ensure | Should-Be 'Present'
+                $mockState.KB | Should-Be 'KB5042211'
+                $mockState.Reasons | Should-BeCollection -Count 1
+                $mockState.Reasons[0].Code | Should-Be 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:SourceRequired'
+            }
+        }
+
+        It 'Should report the KB difference for a package from another update' {
+            InModuleScope -Parameters @{ mockPath = $mockPath } -ScriptBlock {
+                $mockResource = [SqlServerUpdatePackageFile] @{
+                    DestinationPath = $mockPath
+                    KB              = 'KB5038325'
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockState = $mockResource.Get()
+
+                $mockState.KB | Should-Be 'KB5042211'
+                $mockState.Reasons | Should-BeCollection -Count 1
+                $mockState.Reasons[0].Code | Should-Be 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:KB'
+            }
+        }
+
+        It 'Should return empty reasons for the approved package' {
+            InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockState = $script:mockResource.Get()
+
+                $mockState.Reasons | Should-BeCollection -Count 0
+            }
         }
     }
 }
