@@ -1,6 +1,6 @@
 ---
-description: Guidelines for Pester tests, helpers, shared setup and cleanup.
-applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,**/TestHelpers/*.psm1"
+description: Guidelines for Pester tests and shared setup and cleanup.
+applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
 ---
 
 # Tests Guidelines
@@ -29,38 +29,6 @@ test creates, changes, verifies and removes from the file alone. Accept
 duplication that makes this clear. Keep scenario setup in the test file
 even when several files create the same objects.
 
-## Test helpers
-
-When creating or reviewing a test helper, first ask whether a user would
-want to perform the same task interactively in production. If so, check
-for an existing public command that performs the task. If none exists,
-create one. Call the public command from the tests.
-
-Reserve helpers for test-specific work, such as creating synthetic test
-data. Before creating a helper, search existing test files for similar code.
-Check whether those tests need the same operation as the test you are
-writing, even if they implement it differently.
-
-Prefix the noun of each file-local or shared test helper with `Mock`,
-as in `New-MockObjectData`. This prefix identifies a helper even
-when it does not call the _Pester_ `Mock` command. Reserve the `CI` noun
-prefix for commands that prepare agents, run suites or collect CI logs.
-
-If only one test file needs a helper, define it inside that file, even
-when several tests in the file use it.
-
-Before creating a shared test helper, identify at least two distinct test
-files that need the same operation now. The current file and one existing
-file can meet this requirement. Extract only the implementation details
-they share and call the helper from both files. Keep the scenario inputs,
-action, expected results and assertions visible in each test file.
-
-Test helpers run unattended in tests and CI. Omit `SupportsShouldProcess`,
-`ConfirmImpact`, `ShouldProcess()`, `ShouldContinue()` and any **Force**
-switch used only to bypass prompts. This applies to helpers defined in a
-test file or a shared module. Pass **Force** or `-Confirm:$false` to the
-commands they call when needed to prevent prompts.
-
 ## Shared setup
 
 - During the **Discovery phase**, _Pester_ loads the applicable
@@ -80,8 +48,7 @@ module imports, stub types and _Pester_ defaults.
   every test file in the suite needs.
 - Use a folder's `Pester.BeforeContainer.ps1` only if **every test file in
   that folder and its subfolders** needs the step.
-- If only some files need the step, call it in those files. Apply the
-  [test helper criteria](#test-helpers) before sharing its implementation.
+- If only some files need the step, keep it in each of those files.
 
 Use the same top-level blocks in a test file and in shared setup.
 
