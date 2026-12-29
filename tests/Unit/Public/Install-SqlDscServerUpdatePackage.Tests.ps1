@@ -130,6 +130,15 @@ Describe 'Install-SqlDscServerUpdatePackage' {
             Should-NotInvoke -CommandName Start-SqlSetupProcess
         }
 
+        It 'Should patch only the selected instance without passing UpdateEnabled to Setup' {
+            $null = Install-SqlDscServerUpdatePackage -FilePath $mockPackagePath -InstanceName 'Sales' -AllowCumulativeUpdate -AcceptLicensingTerms -Force -ErrorAction 'Stop'
+
+            $script:mockArgumentsUsed | Should-MatchString '/Quiet /IAcceptSQLServerLicenseTerms'
+            $script:mockArgumentsUsed | Should-MatchString '/Action=Patch /InstanceName="Sales"'
+            $script:mockArgumentsUsed | Should-NotMatchString '/AllInstances'
+            $script:mockArgumentsUsed | Should-NotMatchString '(?i)/UpdateEnabled\b'
+        }
+
         It 'Should patch one instance, verify the running build, and remove the staged copy' {
             $mockResult = Install-SqlDscServerUpdatePackage -FilePath $mockPackagePath -InstanceName 'Sales' -AllowCumulativeUpdate -AcceptLicensingTerms -Force -ErrorAction 'Stop'
 
@@ -140,8 +149,6 @@ Describe 'Install-SqlDscServerUpdatePackage' {
             $mockResult.InstalledVersion | Should-Be ([System.Version] '16.0.4003.1')
             $mockResult.ExitCode | Should-Be 0
             $mockResult.RebootRequired | Should-BeFalse
-            $script:mockArgumentsUsed | Should-MatchString '/Action=Patch /InstanceName="Sales"'
-            $script:mockArgumentsUsed | Should-NotMatchString '/AllInstances'
             $script:mockStagedPath | Should-NotBe $mockPackagePath
             Test-Path -LiteralPath $script:mockStagedPath | Should-BeFalse
             Test-Path -LiteralPath $mockPackagePath | Should-BeTrue

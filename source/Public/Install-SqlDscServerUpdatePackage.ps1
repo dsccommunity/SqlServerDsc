@@ -334,7 +334,7 @@ function Install-SqlDscServerUpdatePackage
             $startTime = [System.DateTime]::UtcNow
             $setupParameters = @{
                 FilePath     = $stagedPath
-                ArgumentList = '/Quiet /IAcceptSQLServerLicenseTerms /Action=Patch /InstanceName="{0}" /UpdateEnabled=False' -f $InstanceName
+                ArgumentList = '/Quiet /IAcceptSQLServerLicenseTerms /Action=Patch /InstanceName="{0}"' -f $InstanceName
                 WaitForExit  = $true
             }
             $result.ExitCode = Start-SqlSetupProcess @setupParameters -ErrorAction 'Stop'
