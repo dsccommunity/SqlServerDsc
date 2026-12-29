@@ -480,6 +480,15 @@ and the named instance `DSCSQLTEST` have the feature `REPLICATION` installed.
 
 The integration test will not leave anything on any instance.
 
+### SqlServerUpdatePackageFile and SqlServerUpdate
+
+The [servicing stage][servicing-stage] runs the LCM and DSC v3 suites on
+separate Windows agents. Each agent starts with SQL Server 2022 RTM and
+uses the disposable instance `DSCSQLTEST`. The package file tests run
+before the instance tests. Only the instance tests apply an update.
+
+[servicing-stage]: ../Commands/README.md#integration_test_sqlserverservicing
+
 ### SqlAuditSpecification
 
 The LCM tests run in group 3 after _SqlSetup_. The DSC v3 tests run in

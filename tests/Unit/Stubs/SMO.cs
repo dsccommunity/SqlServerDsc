@@ -530,6 +530,9 @@ namespace Microsoft.SqlServer.Management.Smo
         public string NetName;
         public Hashtable Roles = new Hashtable();
         public Hashtable Version = new Hashtable();
+        public string VersionString;
+        public string ProductLevel;
+        public string ProductUpdateLevel;
         public int VersionMajor;
 
         public Server(){}
@@ -3348,9 +3351,10 @@ namespace Microsoft.SqlServer.Management.Common
 
         // Method: ExecuteScalar
         // Used for testing scalar query execution in Invoke-SqlDscScalarQuery
+        public Hashtable MockExecuteScalarResults = new Hashtable();
         public object ExecuteScalar(string query)
         {
-            return null;
+            return this.MockExecuteScalarResults[query];
         }
     }
 }

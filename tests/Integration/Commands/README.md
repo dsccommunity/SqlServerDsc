@@ -343,6 +343,54 @@ Restore-SqlDscRSEncryptionKey | 8 | 8 (Backup-SqlDscRSEncryptionKey, Set-SqlDscR
 Post.ServiceAccountChange.Secure.RS | 8 | 8 (Restore-SqlDscRSEncryptionKey), 1 (Install-SqlDscPowerBIReportServer), 0 (Prerequisites) | PBIRS | Validates sites accessible after service account change
 <!-- markdownlint-enable MD013 -->
 
+### Integration_Test_SqlServerServicing
+
+The servicing stage runs four jobs on separate Windows 2022 agents. Each
+job installs the `DSCSQLTEST` instance from the [SQL Server 2022 Developer ISO].
+Setup uses `UpdateEnabled = $false`. Each job verifies the running RTM
+build `16.0.1000.6` before it runs a patch. The agent account and Local
+System can connect with Windows authentication.
+
+<!-- markdownlint-disable MD013 -->
+Suite | Coverage and expected builds after RTM
+--- | ---
+`CommandsCu` | All ten commands. CU1 (KB5022375, `16.0.4003.1`), then CU14 (KB5038325, `16.0.4135.4`), then CU14 + GDR (KB5042578, `16.0.4140.3`).
+`CommandsGdr` | Build discovery, exact build verification and policy enforcement. GDR (KB5042211, `16.0.1125.1`).
+`LcmGdr` | Package file and instance resources through the LCM. GDR (KB5042211, `16.0.1125.1`).
+`DscV3Gdr` | Package file and instance resources through DSC v3. GDR (KB5042211, `16.0.1125.1`).
+<!-- markdownlint-enable MD013 -->
+
+Use **ListTests** to see the run order for a suite from the repository root.
+
+```powershell
+Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
+Invoke-CISqlServerServicing -Suite CommandsCu -ListTests
+```
+
+Each file runs with the Pester tag `Integration_SQL2022` and publishes its
+own NUnit results. The stage requires a passing test in every selected file.
+
+If a suite fails after the RTM installation, check the build artifacts for
+`SqlSetupLogs_<suite>_<attempt>`. The job collects the `Summary.txt`,
+`Summary_*.txt` and `Detail.txt` files that SQL Server Setup wrote during
+the update tests. Start with the summary and open the detail log in the
+matching timestamp folder. If Setup wrote no logs, the job omits the artifact.
+
+The `Save-MockSqlServerUpdatePackage` function in
+`tests/TestHelpers/CommonTestHelper.psm1` uses the public save and validation
+commands to obtain an exact KB from Microsoft. It verifies
+the expected build and the Microsoft signature. The fixture cache
+(`SQLSERVICING_FIXTURE_PATH`) is separate from the approval directory
+(`SQLSERVICING_APPROVED_PATH`). Add a file to the approval directory only
+when the scenario approves that build. The instance resource tests use
+**SuppressReboot**. The suite stops if a patch reports a reboot or the
+agent already needs one. A blocked suite reports which tests still need
+verification.
+
+Run the integration tests only in Windows CI.
+
+[SQL Server 2022 Developer ISO]: https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso
+
 ## Integration Tests
 
 ### `Prerequisites`´

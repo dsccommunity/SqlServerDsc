@@ -32,7 +32,7 @@ applyTo: "**"
 ## Requirements
 - Follow instructions over existing code patterns
 - Follow PowerShell style and test guideline instructions strictly
-- Always update CHANGELOG.md Unreleased section
+- Update the Unreleased section of `CHANGELOG.md` in every pull request.
 - Prefer reusable public commands. Check _DscResource.Common_ before you
   create a private function for internal logic that multiple callers need.
 - Create DSC resources as PowerShell classes. Before you create a resource
