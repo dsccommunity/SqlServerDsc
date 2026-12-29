@@ -36,6 +36,20 @@
         `System.Int32`
 
         Returns the exit code of Setup.
+
+    .NOTES
+        With Timeout, the command waits only for the process it starts and
+        leaves that process running if the timeout expires.
+        On Windows, use WaitForExit to wait without a time limit for Setup
+        and all its child processes to finish before you remove temporary
+        files or retry the installation.
+
+        Behavior on Windows                     | -Timeout | -WaitForExit
+        --------------------------------------- | -------- | ------------
+        Waits for the Setup process             | Yes      | Yes
+        Waits for all child processes           | No       | Yes
+        Limits how long the command waits       | Yes      | No
+        Can return while Setup is still running | Yes      | No
 #>
 function Start-SqlSetupProcess
 {
