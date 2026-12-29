@@ -5,25 +5,25 @@ applyTo: "tests/[iI]ntegration/**/*.[iI]ntegration.[tT]ests.ps1,tests/[iI]ntegra
 
 # Integration Tests Guidelines
 
+When you write, update or review integration tests, call the skill tool
+for the test type.
+
+- For DSC v3 resources, call the skill tool with `dscv3-integration-tests`.
+- For commands and LCM resources, call the skill tool with `pester-integration-tests`.
+
 ## Requirements
 
 - Put command tests in
   `tests/Integration/Commands/{CommandName}.Integration.Tests.ps1`.
 - Every DSC resource requires an integration test that applies a DSC
-  configuration through the Local Configuration Manager (LCM). Place it in
+  configuration through the LCM. Place it in
   `tests/Integration/Resources/DSC_{ResourceFriendlyName}.Integration.Tests.ps1`.
 - For each new class-based resource, add a [DSC v3 integration test](#dsc-v3-resource-header)
   as well as the LCM test. For other resources, DSC v3 coverage is optional.
 - By default, group all scenarios in a DSC resource integration test file
   under one `Describe` block.
-- No mocking - real environment only
-- Cover all scenarios and code paths
 - Use `Get-ComputerName` for computer names in CI
-- Avoid matching exception messages with `-ExceptionMessage` in `Should-Throw`
-  assertions
 - Run integration tests only in CI.
-- Call commands with `-Force` parameter where applicable (avoids prompting).
-- Use `-ErrorAction 'Stop'` on commands so failures surface immediately
 
 ## LCM configurations
 
@@ -40,11 +40,14 @@ run the steps for each case. Compile the selected configuration with
 `& $ConfigurationName @configurationParameters` in the test. Keep scenario
 selection in the test data so each configuration can compile on its own.
 
-In _Windows PowerShell_ LCM tests, `Test-DscConfiguration` without
-**Detailed** returns a string. Use `Should-Be 'True'` when the node is in
-the desired state and `Should-Be 'False'` when it is not. Compare the string
-directly because casting either nonempty string to `[System.Boolean]`
-returns `$true`.
+In _Windows PowerShell_ LCM tests, match the assertion to the
+`Test-DscConfiguration` parameters.
+
+- With **ReferenceConfiguration**, check the Boolean `InDesiredState`
+  property with `Should-BeTrue` or `Should-BeFalse`.
+- Without **ReferenceConfiguration** or **Detailed**, compare the returned
+  string with `Should-Be 'True'` or `Should-Be 'False'`. Casting either
+  nonempty string to `[System.Boolean]` returns `$true`.
 
 ## Integration test headers
 
@@ -54,7 +57,7 @@ before the first `Describe` block.
 ### DSC v3 resource header
 
 When creating or updating a DSC v3 resource integration test, call the
-Skill tool with "dscv3-integration-tests". Cover each capability in the
+Skill tool with "dscv3-integration-tests".  Cover each capability in the
 built adapted resource manifest. For export, verify the scope, filters
 and absence of credentials in the serialized configuration. Keep LCM
 coverage for the same class.

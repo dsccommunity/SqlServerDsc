@@ -164,7 +164,8 @@ it as shown in the template.
 1. Document the scope, show a filtered example and list the credentials
    users must supply before applying an export. Where possible, verify that
    different connections to the same object return the same settings.
-   Use `dscv3-integration-tests` to check the serialized output.
+   Call the skill tool with `dscv3-integration-tests` to check the serialized
+   output.
 
 ## Document a feature that uses several resources
 
