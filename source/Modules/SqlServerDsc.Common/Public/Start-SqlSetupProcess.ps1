@@ -38,8 +38,9 @@
         Returns the exit code of Setup.
 
     .NOTES
-        With Timeout, the command waits only for the process it starts and
-        leaves that process running if the timeout expires.
+        With Timeout, the command waits only for the process it starts.
+        If the timeout expires, the command throws a terminating error
+        and leaves Setup running. It returns no exit code.
         On Windows, use WaitForExit to wait without a time limit for Setup
         and all its child processes to finish before you remove temporary
         files or retry the installation.
@@ -49,7 +50,7 @@
         Waits for the Setup process             | Yes      | Yes
         Waits for all child processes           | No       | Yes
         Limits how long the command waits       | Yes      | No
-        Can return while Setup is still running | Yes      | No
+        Returns an exit code before Setup exits | No       | No
 #>
 function Start-SqlSetupProcess
 {

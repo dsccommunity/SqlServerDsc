@@ -27,7 +27,9 @@ call the skill tool with "pester-unit-tests".
 ## Integration test scope
 
 When you write, update, or review integration test acceptance criteria,
-call the skill tool with `pester-integration-tests`.
+call the skill tool with `pester-integration-tests`. For class-based
+resources, also call `dscv3-integration-tests`. If the resource supports
+export, include its checks for filters and credential-free output.
 
 ## Issue tracker
 
