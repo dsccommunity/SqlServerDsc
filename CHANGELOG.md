@@ -21,10 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Keep a standalone instance of _SQL Server 2017_ or later on _Windows_
     at an approved patch level. Point _SqlServerUpdate_ at a specific
     package or a folder of approved updates.
+  - If a DSC v3 export finds no packages or instances, the _PowerShell_
+    adapter can report `Incomplete GET`
+    ([PowerShell/DSC #1954](https://github.com/PowerShell/DSC/issues/1954)).
 - PowerShell commands for managing _SQL Server_ updates
   ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
   - Check the installed build and servicing branch with
     `Get-SqlDscDatabaseEngineBuild` before you choose an update.
+  - After an update, use `Assert-SqlDscDatabaseEngineBuild` to verify the
+    exact running version and optionally the KB and servicing branch.
+    A mismatch stops the pipeline.
   - Find updates in a local folder or search Microsoft's list of builds
     with `Find-SqlDscServerUpdatePackage`.
   - Download and verify an update by KB number or URL with
@@ -488,6 +494,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Moved the SQL Server update test helpers and CI commands to
+  `tests/TestHelpers/CommonTestHelper.psm1`.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
   exported instance and check its required properties and credential types.
 - SqlReplication

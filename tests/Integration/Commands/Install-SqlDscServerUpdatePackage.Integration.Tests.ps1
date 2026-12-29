@@ -4,7 +4,7 @@ param ()
 Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SCENARIO -ne 'Cu') {
     Context 'When CU1 is approved for the isolated SQL Server 2022 instance' {
         It 'Should update the instance from RTM to CU1 and keep it there on repetition' {
-            $package = & "$PSScriptRoot/Scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5022375'
+            $package = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
             $installParameters = @{
                 FilePath              = $package.FullName
                 InstanceName          = $env:SQLSERVICING_INSTANCE
@@ -16,7 +16,7 @@ Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($
             }
 
             $null = Install-SqlDscServerUpdatePackage @installParameters -WhatIf
-            & "$PSScriptRoot/Scripts/Assert-CISqlServerUpdate.ps1" -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm'
+            Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
 
             $result = Install-SqlDscServerUpdatePackage @installParameters
             $buildParameters = @{
@@ -25,7 +25,7 @@ Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($
                 ExpectedBranch    = 'CumulativeUpdate'
                 RemainingCoverage = 'Verification of CU1 and the CU14 and CU14 + GDR scenarios'
             }
-            & "$PSScriptRoot/Scripts/Assert-CISqlServerUpdate.ps1" @buildParameters -Result $result
+            Assert-MockSqlServerUpdate @buildParameters -Result $result -ErrorAction 'Stop'
 
             $result.Status | Should-Be 'Installed'
             $result.ExitCode | Should-Be 0

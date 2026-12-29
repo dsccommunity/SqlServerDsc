@@ -4,9 +4,8 @@ param ()
 Describe 'Read-SqlServerUpdateVersionResource' {
     Context 'When the executable contains one version resource' {
         It 'Should return the embedded version text' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             InModuleScope -Parameters @{ MockFilePath = $mockFilePath } -ScriptBlock {
                 Set-StrictMode -Version 1.0
@@ -34,9 +33,8 @@ Describe 'Read-SqlServerUpdateVersionResource' {
 
     Context 'When two resource names reference the same language directory' {
         It 'Should reject the repeated directory reference' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'shared-language-directory.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             $mockBytes = [System.IO.File]::ReadAllBytes($mockFilePath)
             # Add a second name entry pointing to the existing language directory at offset 0x40.
@@ -56,9 +54,8 @@ Describe 'Read-SqlServerUpdateVersionResource' {
 
     Context 'When the resource directories exceed the total entry limit' {
         It 'Should discard the version resource found before the limit was exceeded' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'directory-entry-limit.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             $mockSectionLength = 0x1000
             $mockBytes = [System.Byte[]]::new(0x200 + $mockSectionLength)
@@ -94,9 +91,8 @@ Describe 'Read-SqlServerUpdateVersionResource' {
 
     Context 'When two language entries need more than four MiB in total' {
         It 'Should reject the resource section without returning partial results' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'resource-decode-limit.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             # Keep the section within four MiB. Two language entries use the same bytes,
             # so their combined decoded size would exceed the limit.

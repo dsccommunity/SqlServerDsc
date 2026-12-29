@@ -7,6 +7,7 @@ BeforeDiscovery {
 
 Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'DscV3Gdr') {
     BeforeAll {
+        Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscModuleName = 'SqlServerDsc'
         $script:dscResourceFriendlyName = 'SqlServerUpdatePackageFile'
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
@@ -57,15 +58,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.afterState.Ensure | Should-Be 'Present'
         (Get-Item -LiteralPath $destinationPath -ErrorAction 'Stop').LastWriteTimeUtc | Should-Be $timestamp
 
-        $extra = & "$PSScriptRoot/../Commands/Scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5022375'
+        $extra = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
         $extraPath = Join-Path -Path $directory.FullName -ChildPath $extra.Name
         Copy-Item -LiteralPath $extra.FullName -Destination $extraPath -ErrorAction 'Stop'
-
-        $rawResult = dsc resource export @resourceParameters
-        $LASTEXITCODE | Should-Be 0
-        $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
-        ($null -ne $document.resources) | Should-BeTrue
-        $document.resources.Count | Should-Be 0
 
         $filterJson = @{ Path = $directory.FullName } | ConvertTo-Json -Compress
         $rawResult = $filterJson | dsc resource export @resourceParameters --file -
@@ -113,14 +108,33 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.inDesiredState | Should-BeTrue
     }
 
+    It 'Should export no packages without a directory filter' {
+        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -ErrorAction 'Stop'
+
+        if ($export.IsIncompleteGet)
+        {
+            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+        }
+
+        $export.ExitCode | Should-Be 0
+        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+        ($document.resources -is [System.Array]) | Should-BeTrue
+        $document.resources.Count | Should-Be 0
+    }
+
     It 'Should export no packages from an empty directory' {
         $directory = New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'Empty') -ItemType 'Directory' -ErrorAction 'Stop'
-        $filterJson = @{ Path = $directory.FullName } | ConvertTo-Json -Compress
+        $filter = @{ Path = $directory.FullName }
+        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -Filter $filter -ErrorAction 'Stop'
 
-        $rawResult = $filterJson | dsc resource export @resourceParameters --file -
-        $LASTEXITCODE | Should-Be 0
-        $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
-        ($null -ne $document.resources) | Should-BeTrue
+        if ($export.IsIncompleteGet)
+        {
+            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+        }
+
+        $export.ExitCode | Should-Be 0
+        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+        ($document.resources -is [System.Array]) | Should-BeTrue
         $document.resources.Count | Should-Be 0
     }
 
@@ -129,6 +143,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         Set-Content -LiteralPath $file -Value 'not a directory' -ErrorAction 'Stop'
         $filterJson = @{ Path = $file } | ConvertTo-Json -Compress
 
+        $previousNativeExitCode = $global:LASTEXITCODE
         $previousNativePreference = $PSNativeCommandUseErrorActionPreference
         $PSNativeCommandUseErrorActionPreference = $false
 
@@ -141,6 +156,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         finally
         {
             $PSNativeCommandUseErrorActionPreference = $previousNativePreference
+            $global:LASTEXITCODE = $previousNativeExitCode
         }
     }
 }

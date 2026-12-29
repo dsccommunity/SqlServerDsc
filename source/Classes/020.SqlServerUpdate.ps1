@@ -366,7 +366,7 @@ class SqlServerUpdate : SqlResourceBase
             }
             catch
             {
-                New-InvalidOperationException -Message $this.localizedData.SqlResourceBase_DiscoveryFailed -ErrorRecord $_
+                New-InvalidOperationException -Message ($this.localizedData.DiscoveryFailed -f $this.InstanceName) -ErrorRecord $_
             }
         }
 

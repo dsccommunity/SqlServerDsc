@@ -8,4 +8,5 @@ ConvertFrom-StringData @'
     Unsupported = Cannot export a supported servicing policy for this instance. (SSU0007)
     RebootFailed = Cannot request a Windows reboot after servicing '{0}'. (SSU0008)
     MissingPolicy = Specify Path to select approved updates or MinimumVersion to check a baseline. (SSU0009)
+    DiscoveryFailed = Could not check whether the Database Engine instance '{0}' is installed on this computer. (SSU0010)
 '@

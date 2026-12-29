@@ -11,7 +11,7 @@ Describe 'Test-SqlDscServerUpdate' -Tag 'Integration_SQL2022' -Skip:($env:SQLSER
 
         Test-SqlDscServerUpdate @parameters | Should-BeTrue
 
-        $file = & "$PSScriptRoot/Scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5038325'
+        $file = Save-MockSqlServerUpdatePackage -KB 'KB5038325' -ErrorAction 'Stop'
         Copy-Item -LiteralPath $file.FullName -Destination $TestDrive -ErrorAction 'Stop'
 
         Test-SqlDscServerUpdate @parameters -MaximumVersion '16.0.4135.3' | Should-BeTrue

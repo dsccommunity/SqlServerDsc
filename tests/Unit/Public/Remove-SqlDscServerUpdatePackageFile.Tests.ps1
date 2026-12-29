@@ -116,9 +116,8 @@ Describe 'Remove-SqlDscServerUpdatePackageFile' {
         }
 
         It 'Should preserve the selected package during a preview' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             Remove-SqlDscServerUpdatePackageFile -FilePath $mockFilePath -Force -WhatIf -ErrorAction 'Stop'
 
@@ -126,9 +125,8 @@ Describe 'Remove-SqlDscServerUpdatePackageFile' {
         }
 
         It 'Should remove the selected package and leave the directory available' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
             $mockSiblingPath = Join-Path -Path $TestDrive -ChildPath 'sibling.exe'
             $mockSiblingContents = 'Keep this file.'
             Set-Content -LiteralPath $mockSiblingPath -Value $mockSiblingContents -NoNewline

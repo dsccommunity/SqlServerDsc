@@ -39,9 +39,8 @@ Describe 'Find-SqlDscServerUpdatePackage' {
 
     Context 'When a build reference identifies neighboring revisions' {
         BeforeAll {
-            $mockWorkbookHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerBuildReference.ps1'
             $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
-            & $mockWorkbookHelper -Path $mockWorkbookPath
+            New-MockSqlServerBuildReference -Path $mockWorkbookPath
         }
 
         It 'Should distinguish releases that differ in the fourth component' {
@@ -88,10 +87,9 @@ Describe 'Find-SqlDscServerUpdatePackage' {
 
     Context 'When a directory contains an unrelated executable' {
         It 'Should find the SQL Server package without treating the other file as an error' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockPackagePath = Join-Path -Path $TestDrive -ChildPath 'sql-update.exe'
             $mockOtherPath = Join-Path -Path $TestDrive -ChildPath 'other.exe'
-            & $mockHelperPath -Path $mockPackagePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockPackagePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
             Set-Content -LiteralPath $mockOtherPath -Value 'other program'
 
             $mockPackages = @(Find-SqlDscServerUpdatePackage -Path $TestDrive)

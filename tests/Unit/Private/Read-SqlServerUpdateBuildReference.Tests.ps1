@@ -4,9 +4,8 @@ param ()
 Describe 'Read-SqlServerUpdateBuildReference' {
     Context 'When a stream contains a supported workbook' {
         It 'Should return the versions and their update types' {
-            $mockWorkbookHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerBuildReference.ps1'
             $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
-            & $mockWorkbookHelper -Path $mockWorkbookPath
+            New-MockSqlServerBuildReference -Path $mockWorkbookPath
             $mockStream = [System.IO.File]::OpenRead($mockWorkbookPath)
 
             try

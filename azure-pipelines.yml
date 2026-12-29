@@ -595,7 +595,8 @@ stages:
             displayName: 'Clean CI worker'
           - powershell: |
               Write-Information -MessageData 'Removing pre-installed SQL Server components that conflict with PrepareImage...' -InformationAction Continue
-              & ./tests/Integration/Commands/Scripts/Remove-SqlServerFromCIImage.ps1 -Confirm:$false -InformationAction Continue -Verbose
+              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -ErrorAction Stop
+              Remove-CISqlServerFromImage -InformationAction Continue -Verbose
             name: removeSqlServerComponents
             displayName: 'Remove pre-installed SQL Server components'
           - powershell: |
@@ -1447,7 +1448,8 @@ stages:
                     $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
                 }
 
-                ./tests/Integration/Commands/Scripts/Invoke-CISqlServerServicing.ps1 -Suite $(SERVICING_SUITE)
+                Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -Global -ErrorAction Stop
+                Invoke-CISqlServerServicing -Suite $(SERVICING_SUITE) -ErrorAction Stop
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()
@@ -1455,6 +1457,27 @@ stages:
               testResultsFormat: 'NUnit'
               testResultsFiles: '$(buildFolderName)/$(testResultFolderName)/NUnit*.xml'
               testRunTitle: 'SQL Server Servicing ($(SERVICING_SUITE))'
+          - pwsh: |
+              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -ErrorAction Stop
+              $logParameters = @{
+                  LogRoot     = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft SQL Server/160/Setup Bootstrap/Log'
+                  Destination = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath 'SqlSetupLogs'
+                  Since       = [System.DateTime]::new([System.Int64] $env:SERVICINGSTARTTICKS, [System.DateTimeKind]::Utc)
+              }
+
+              $hasLogs = Save-CISqlServerSetupLog @logParameters
+              if ($hasLogs)
+              {
+                  Write-Information -MessageData '##vso[task.setvariable variable=HasSqlSetupLogs]true' -InformationAction 'Continue'
+              }
+            displayName: 'Collect SQL Server update Setup logs'
+            condition: and(failed(), ne(variables['ServicingStartTicks'], ''))
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish SQL Server update Setup logs'
+            condition: and(failed(), eq(variables['HasSqlSetupLogs'], 'true'))
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/SqlSetupLogs'
+              artifact: 'SqlSetupLogs_$(SERVICING_SUITE)_$(System.JobAttempt)'
 
   - stage: Integration_Test_Resources_ReportingServices_dbatools
     displayName: 'Integration Test Resources - Reporting Services (dbatools)'

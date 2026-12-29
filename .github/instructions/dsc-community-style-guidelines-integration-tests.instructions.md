@@ -40,11 +40,14 @@ run the steps for each case. Compile the selected configuration with
 `& $ConfigurationName @configurationParameters` in the test. Keep scenario
 selection in the test data so each configuration can compile on its own.
 
-In _Windows PowerShell_ LCM tests, `Test-DscConfiguration` without
-**Detailed** returns a string. Use `Should-Be 'True'` when the node is in
-the desired state and `Should-Be 'False'` when it is not. Compare the string
-directly because casting either nonempty string to `[System.Boolean]`
-returns `$true`.
+In _Windows PowerShell_ LCM tests, match the assertion to the
+`Test-DscConfiguration` parameters.
+
+- With **ReferenceConfiguration**, check the Boolean `InDesiredState`
+  property with `Should-BeTrue` or `Should-BeFalse`.
+- Without **ReferenceConfiguration** or **Detailed**, compare the returned
+  string with `Should-Be 'True'` or `Should-Be 'False'`. Casting either
+  nonempty string to `[System.Boolean]` returns `$true`.
 
 ## Integration test headers
 

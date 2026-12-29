@@ -38,9 +38,8 @@ Describe 'Save-SqlDscServerUpdatePackage' {
 
     Context 'When the download returns an update for a different KB' {
         BeforeAll {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockUnexpectedPath = Join-Path -Path $TestDrive -ChildPath 'unexpected.exe'
-            & $mockHelperPath -Path $mockUnexpectedPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockUnexpectedPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             Mock -CommandName Invoke-SqlServerUpdateWebRequest -MockWith {
                 if ($OutFile)
@@ -171,12 +170,10 @@ downloadInformation[0].files[1].sha256 = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGx
 
     Context 'When Microsoft provides the signed executable and its checksum' -Skip:([System.Environment]::OSVersion.Platform -ne 'Win32NT') {
         BeforeAll {
-            $mockPackageHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
-            $mockWorkbookHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerBuildReference.ps1'
             $mockPackagePath = Join-Path -Path $TestDrive -ChildPath 'download-source.exe'
             $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
-            & $mockPackageHelper -Path $mockPackagePath -Version '16.0.4100.1' -KB '5010001' -BuildLabel 'qfe-cu10'
-            & $mockWorkbookHelper -Path $mockWorkbookPath
+            New-MockSqlServerUpdateExecutable -Path $mockPackagePath -Version '16.0.4100.1' -KB '5010001' -BuildLabel 'qfe-cu10'
+            New-MockSqlServerBuildReference -Path $mockWorkbookPath
 
             $mockDigest = Get-FileHash -LiteralPath $mockPackagePath -Algorithm 'SHA256'
             $mockHashBytes = @(for ($mockIndex = 0; $mockIndex -lt $mockDigest.Hash.Length; $mockIndex += 2)

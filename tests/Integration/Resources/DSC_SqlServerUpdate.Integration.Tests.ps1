@@ -8,6 +8,7 @@ BeforeDiscovery {
 
 Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'LcmGdr') {
     BeforeAll {
+        Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscResourceFriendlyName = 'SqlServerUpdate'
 
         . $initializeResourceTest
@@ -18,11 +19,9 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
     }
 
     It 'Should enforce the approved GDR and remain compliant on a second application' {
-        $scripts = Join-Path -Path $PSScriptRoot -ChildPath '../Commands/Scripts'
-        $verifyUpdate = Join-Path -Path $scripts -ChildPath 'Assert-CISqlServerUpdate.ps1'
-        & $verifyUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm'
+        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
 
-        $fixture = & "$scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5042211'
+        $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5042211' -ErrorAction 'Stop'
         Copy-Item -LiteralPath $fixture.FullName -Destination $env:SQLSERVICING_APPROVED_PATH -ErrorAction 'Stop'
 
         $configurationParameters = @{
@@ -41,7 +40,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
 
         $null = DSC_SqlServerUpdate_Gdr_Config @configurationParameters
         $referenceConfiguration = Join-Path -Path $TestDrive -ChildPath 'localhost.mof'
-        Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop' | Should-Be 'False'
+        $referenceResult = Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop'
+        $referenceResult.InDesiredState | Should-BeFalse
 
         $startParameters = @{
             Path         = $TestDrive
@@ -52,7 +52,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         }
 
         $null = Start-DscConfiguration @startParameters
-        & $verifyUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -RemainingCoverage 'LCM state and repeated enforcement'
+        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -RemainingCoverage 'LCM state and repeated enforcement' -ErrorAction 'Stop'
 
         $result = Get-DscConfiguration -ErrorAction 'Stop' |
             Where-Object -FilterScript { $_.ResourceId -eq '[SqlServerUpdate]ApprovedUpdate' }
@@ -62,7 +62,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
         $null = Start-DscConfiguration @startParameters
-        & $verifyUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr'
+        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -ErrorAction 'Stop'
         Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
     }
 }

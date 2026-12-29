@@ -66,9 +66,8 @@ Describe 'Test-SqlDscServerUpdatePackage' {
 
     Context 'When the file is a supported SQL Server update' {
         BeforeAll {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'synthetic.exe'
-            & $mockHelperPath -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
         }
 
         It 'Should return false for a different build without requiring signature validation' {

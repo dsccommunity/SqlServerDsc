@@ -14,7 +14,7 @@ Describe 'Find-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env
     }
 
     It 'Should find the same CU in the offline package folder' {
-        $null = & "$PSScriptRoot/Scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5022375'
+        $null = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
 
         $package = Find-SqlDscServerUpdatePackage -Path $env:SQLSERVICING_FIXTURE_PATH -KB 'KB5022375' -ErrorAction 'Stop'
 

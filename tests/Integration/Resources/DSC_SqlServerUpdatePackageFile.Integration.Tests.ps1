@@ -45,7 +45,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         }
 
         $null = DSC_SqlServerUpdatePackageFile_Present_Config @configurationParameters
-        Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop' | Should-Be 'False'
+        $referenceResult = Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop'
+        $referenceResult.InDesiredState | Should-BeFalse
 
         $null = Start-DscConfiguration @startParameters
         $result = Get-DscConfiguration -ErrorAction 'Stop' |
@@ -61,7 +62,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
         $null = DSC_SqlServerUpdatePackageFile_Absent_Config @configurationParameters
-        Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop' | Should-Be 'False'
+        $referenceResult = Test-DscConfiguration -ReferenceConfiguration $referenceConfiguration -ErrorAction 'Stop'
+        $referenceResult.InDesiredState | Should-BeFalse
 
         $null = Start-DscConfiguration @startParameters
         $result = Get-DscConfiguration -ErrorAction 'Stop' |

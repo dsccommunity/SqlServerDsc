@@ -3,7 +3,7 @@ param ()
 
 Describe 'Get-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'CommandsCu') {
     It 'Should identify SQL Server 2022 CU1 from a renamed file with no workbook' {
-        $fixture = & "$PSScriptRoot/Scripts/Save-CISqlServerUpdatePackage.ps1" -KB 'KB5022375'
+        $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
         $destination = Join-Path -Path $TestDrive -ChildPath 'approved-package.exe'
         Copy-Item -LiteralPath $fixture.FullName -Destination $destination -ErrorAction 'Stop'
 

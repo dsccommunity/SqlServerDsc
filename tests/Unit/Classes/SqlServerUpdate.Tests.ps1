@@ -537,4 +537,25 @@ Describe 'SqlServerUpdate\Export()' -Tag 'Export' {
 
         Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
     }
+
+    Context 'When local instance discovery fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                throw 'Instance discovery failed.'
+            }
+        }
+
+        It 'Should report the discovery error for the requested instance' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlServerUpdate] @{ InstanceName = 'Sales' }
+                $mockMessage = $mockFilter.localizedData.DiscoveryFailed -f $mockFilter.InstanceName
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlServerUpdate]::Export($mockFilter) } |
+                    Should-Throw -ExceptionMessage "*$mockMessage*" -AllowNonTerminatingError
+            }
+
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
 }

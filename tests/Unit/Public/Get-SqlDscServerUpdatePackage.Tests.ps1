@@ -47,12 +47,11 @@ Describe 'Get-SqlDscServerUpdatePackage' {
 
     Context 'When invalid and missing files precede a valid package' {
         It 'Should report both errors and inspect the valid package' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockInvalidPath = Join-Path -Path $TestDrive -ChildPath 'not-a-package.exe'
             $mockMissingPath = Join-Path -Path $TestDrive -ChildPath 'missing.exe'
             $mockValidPath = Join-Path -Path $TestDrive -ChildPath 'update.exe'
             Set-Content -LiteralPath $mockInvalidPath -Value 'not a portable executable'
-            & $mockHelperPath -Path $mockValidPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockValidPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
 
             $mockResult = @(
                 $mockInvalidPath, $mockMissingPath, $mockValidPath | Get-SqlDscServerUpdatePackage -ErrorAction 'Continue' 2>&1
@@ -72,11 +71,10 @@ Describe 'Get-SqlDscServerUpdatePackage' {
 
     Context 'When the file has embedded package metadata' {
         It 'Should read metadata from two renamed packages in one pipeline' {
-            $mockHelperPath = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockCuPath = Join-Path -Path $TestDrive -ChildPath 'first.exe'
             $mockGdrPath = Join-Path -Path $TestDrive -ChildPath 'second.exe'
-            & $mockHelperPath -Path $mockCuPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
-            & $mockHelperPath -Path $mockGdrPath -Version '16.0.1125.1' -KB '5042211' -BuildLabel 'gdr'
+            New-MockSqlServerUpdateExecutable -Path $mockCuPath -Version '16.0.4135.4' -KB '5038325' -BuildLabel 'qfe-cu14'
+            New-MockSqlServerUpdateExecutable -Path $mockGdrPath -Version '16.0.1125.1' -KB '5042211' -BuildLabel 'gdr'
 
             $mockPackages = @($mockCuPath, $mockGdrPath | Get-SqlDscServerUpdatePackage)
 
@@ -91,12 +89,10 @@ Describe 'Get-SqlDscServerUpdatePackage' {
 
     Context 'When the embedded update type is unknown' {
         It 'Should preserve the unknown type until a workbook identifies the exact release' {
-            $mockPackageHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
-            $mockWorkbookHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerBuildReference.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'unknown.exe'
             $mockWorkbookPath = Join-Path -Path $TestDrive -ChildPath 'builds.xlsx'
-            & $mockPackageHelper -Path $mockFilePath -Version '16.0.4100.2' -KB '5010002' -BuildLabel 'unrecognized'
-            & $mockWorkbookHelper -Path $mockWorkbookPath
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4100.2' -KB '5010002' -BuildLabel 'unrecognized'
+            New-MockSqlServerBuildReference -Path $mockWorkbookPath
 
             $mockOffline = Get-SqlDscServerUpdatePackage -FilePath $mockFilePath
             $mockWithWorkbook = Get-SqlDscServerUpdatePackage -FilePath $mockFilePath -BuildReferencePath $mockWorkbookPath
@@ -120,9 +116,8 @@ Describe 'Get-SqlDscServerUpdatePackage' {
         }
 
         It 'Should supply the credential during workbook discovery' {
-            $mockPackageHelper = Join-Path -Path $PSScriptRoot -ChildPath '../../TestHelpers/New-TestSqlServerUpdateExecutable.ps1'
             $mockFilePath = Join-Path -Path $TestDrive -ChildPath 'unknown.exe'
-            & $mockPackageHelper -Path $mockFilePath -Version '16.0.4100.2' -KB '5010002' -BuildLabel 'unrecognized'
+            New-MockSqlServerUpdateExecutable -Path $mockFilePath -Version '16.0.4100.2' -KB '5010002' -BuildLabel 'unrecognized'
             $mockParameters = @{
                 FilePath           = $mockFilePath
                 BuildReferencePath = $mockWorkbookPath

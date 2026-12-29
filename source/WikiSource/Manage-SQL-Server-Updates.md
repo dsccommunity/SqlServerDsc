@@ -176,6 +176,7 @@ An empty array means the configured policy is satisfied.
 | `Save-SqlDscServerUpdatePackage` | Downloads and verifies a package by KB or URL. Returns the saved file. |
 | `Remove-SqlDscServerUpdatePackageFile` | Removes one verified update executable. |
 | `Get-SqlDscDatabaseEngineBuild` | Reports the installed build, update level, KB and servicing branch when available. |
+| `Assert-SqlDscDatabaseEngineBuild` | Stops the pipeline if the running version, KB or servicing branch differs from the values you specify. |
 | `Install-SqlDscServerUpdatePackage` | Applies one executable to one local instance and returns the installation result. |
 | `Test-SqlDscServerUpdate` | Returns a Boolean by default. Use **Detailed** for the observed build, target version and reason for a change. |
 | `Update-SqlDscServerPatchLevel` | Selects the highest applicable approved build, applies one package if required and returns the result. |
@@ -220,10 +221,25 @@ orchestration or a CI agent, set **SuppressReboot** to suppress this request
 and handle the reboot yourself. SQL Server service restarts can still occur.
 If Setup reports that it initiated a reboot, stop the sequence.
 
-After Setup exits, use `Get-SqlDscDatabaseEngineBuild` to check the running
-build and branch. Wait until Windows no longer requires a reboot and the
-running build is verified before you apply another patch. If Setup fails
-or the build differs from the target, inspect the [Setup logs][logs].
+After Setup exits and you complete any required reboot, verify the running
+build before you apply another patch. For example, check that the Sales
+instance runs the approved CU14 build.
+
+```powershell
+$expected = @{
+    InstanceName            = 'Sales'
+    ExpectedVersion         = '16.0.4135.4'
+    ExpectedKB              = 'KB5038325'
+    ExpectedServicingBranch = 'CumulativeUpdate'
+}
+Assert-SqlDscDatabaseEngineBuild @expected
+```
+
+Omit **ExpectedKB** and **ExpectedServicingBranch** to check only the
+version. The command returns no output on success. A stopped instance or
+any other version, including a newer build, causes a terminating error.
+If Setup fails or the build differs from the target, inspect the
+[Setup logs][logs].
 
 ## Export a baseline or package list with DSC v3
 
