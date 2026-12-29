@@ -5,6 +5,9 @@ applyTo: "tests/[Uu]nit/**/*.[Tt]ests.ps1"
 
 # Unit Tests Guidelines
 
+When you write, update or review unit tests, call the skill tool with
+`pester-unit-tests`.
+
 - For localized strings, get the expected text with
   `InModuleScope -ScriptBlock { $script:localizedData.Key }`. Format it with
   the test inputs as needed. This applies to wildcard matches in
@@ -44,37 +47,6 @@ DSC resources.
 ### MOF resource unit tests
 
 Put each test in `tests/Unit/DSCResources/DSC_{Name}.Tests.ps1`.
-The folder's `Pester.BeforeContainer.ps1` imports _SqlServerDsc_ and the
-SQL command stubs. Use `Get-Module` to get the `ModuleBase` of the loaded
-_SqlServerDsc_ module.
-
-In the test file's `BeforeAll` block, import the resource and set the
-_Pester_ defaults before any file-specific mocks. Use the module name
-with its `DSC_` prefix. For example, use this block in `DSC_SqlAG.Tests.ps1`.
-
-<!-- markdownlint-disable MD013 -->
-```powershell
-BeforeAll {
-    $dscResourceName = 'DSC_SqlAG'
-    $moduleBase = (Get-Module -Name 'SqlServerDsc').ModuleBase
-    $resourcePath = "$moduleBase/DSCResources/$dscResourceName/$dscResourceName.psm1"
-
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Stop'
-    $script:resourceModule = Import-Module -Name $resourcePath -PassThru -ErrorAction 'Stop'
-    $ErrorActionPreference = $previousErrorActionPreference
-
-    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $dscResourceName
-    $PSDefaultParameterValues['Mock:ModuleName'] = $dscResourceName
-    $PSDefaultParameterValues['Should-Invoke:ModuleName'] = $dscResourceName
-    $PSDefaultParameterValues['Should-NotInvoke:ModuleName'] = $dscResourceName
-}
-```
-<!-- markdownlint-enable MD013 -->
-
-Save the imported module in `$script:resourceModule` so the folder's
-`AfterAll` block can remove it. Shared cleanup also removes the SQL
-command stub module. SMO types remain in the PowerShell session.
 
 ## Required Test Templates
 

@@ -180,6 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     tests. Its static checker reports style issues without running the tests.
     The skill specifies **-Actual** and **-Expected** for `Should-HaveType`
     to preserve the type of collection inputs.
+  - Added the `pester-tests` and `pester-integration-tests` skills for
+    shared _Pester_ guidance and tests that use real dependencies.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified

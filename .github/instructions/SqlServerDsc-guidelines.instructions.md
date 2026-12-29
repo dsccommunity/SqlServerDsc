@@ -102,6 +102,25 @@ case-sensitive collation.
   - Integration test script files must be added to a group within the test stage in ./azure-pipelines.yml.
     - Choose the appropriate group number based on the required dependencies
 
+### DSC v3 export tests
+
+For _Database Engine_ resources, check that **Protocol** and **Port** are
+empty in both filtered and unfiltered exports. Verify ports that the
+resource manages separately from the port used to connect.
+
+### Shared test helpers
+
+Apply the [Pester criteria][helpers] when adding or reviewing a shared
+test helper. Define shared test helpers as functions in
+`tests/TestHelpers/CommonTestHelper.psm1`. Check for an existing function
+before adding one.
+
+Keep CI commands that prepare agents, run test suites or collect test logs
+in the same module. Tests and pipelines import the module and call its
+functions directly.
+
+[helpers]: ../../.agents/skills/pester-tests/SKILL.md#test-helpers
+
 ## Unit tests
 
 - Use the [SMO stubs](#smo-stubs) for SQL Server Management Objects.

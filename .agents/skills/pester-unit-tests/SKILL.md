@@ -1,9 +1,8 @@
 ---
 name: pester-unit-tests
 description: >-
-  Write or review acceptance criteria for Pester unit tests, review test
-  coverage and assertions, write or update tests, fix style, or change
-  shared setup in Pester.BeforeContainer.ps1.
+  Write or review Pester unit test acceptance criteria, coverage, mocks,
+  error handling and assertions. Update unit tests and fix their style.
 ---
 
 # Pester unit tests
@@ -22,18 +21,54 @@ the caller's next statement.
 Use unit tests to verify which operations the code requests or skips.
 Use integration tests to verify actual changes to external systems.
 
-## Prefer built-in Pester commands
+## Acceptance criteria
 
-Choose the simplest built-in _Pester_ command that detects the defect.
-Add custom logic only for behavior that the command cannot verify.
+1. Read the requirement and identify each decision the code must make.
+1. For a DSC resource, read the implementation instructions for its
+   resource type. Define the expected behavior of Get, Test, and Set
+   independently. For each prerequisite, cover confirmed absence, a
+   failed read, and the case where another resource creates it before Set.
+1. For each outcome, state the condition, expected result, and operations
+   the code must perform or skip. Leave test tools and helpers to the
+   test author.
+   For example, “If validation fails, report the error and skip the write.”
 
-- If you expect success, call the command directly.
-- For mocked commands, use `Should-Invoke` or `Should-NotInvoke`.
-  For .NET methods, use a counter on each stub object.
-- For `Should-HaveType`, always use **-Actual** and **-Expected**. Passing
-  the value directly preserves its type even if it becomes a collection.
+For a criteria-only task, stop here. The remaining steps apply to test files.
 
-### Error handling
+## Prepare the unit tests
+
+Call the skill tool with `pester-tests` for readability, discovery, shared
+setup, assertions and cleanup. Identify dependencies in the code under test.
+
+## Select safe tests before each run
+
+Run only unit tests and other checks that leave the host and remote machines
+unchanged. Never run integration tests. They can install software, change
+configuration, or restart services.
+
+Follow the [safe test selection procedure][safe-tests] in `pester-tests`.
+
+## Find and follow the repository instructions
+
+1. Read the repository's contributor and agent guidance. Follow its pointers
+   to the coding standards, test templates, and build and test commands.
+1. Identify the target test path. For a new file, use the repository's file
+   layout rules to choose the path before writing the test.
+1. Find and read all instructions that apply to that path. Check general
+   rules, directory-specific guidance, and file patterns. Include applicable
+   PowerShell, Pester, and unit test instructions. Repeat for each file you
+   touch.
+1. Check the [shared setup][setup] before you review or change a test
+   header. Account for inherited imports, defaults and cleanup.
+1. Derive style requirements from the applicable instructions, designated
+   templates, and configured checks. Use the repository's precedence rules
+   to resolve conflicts.
+1. Never infer a style rule from a pattern, even if every test uses it.
+   Where guidance is silent, leave existing style alone. For new code,
+   choose a clear form compatible with the project's Pester version and
+   treat it as a choice, not a repository requirement.
+
+## Error handling
 
 Choose the assertion by what the command must do after an error.
 
@@ -55,52 +90,21 @@ Assign the result of `Should-Throw` to `$null` unless you need the error
 record. If _PowerShell_ wraps the exception, inspect the cause on that
 record. To verify output before termination, collect it inside the block.
 
-## Acceptance criteria
+## Mock call counts
 
-1. Read the requirement and identify each decision the code must make.
-1. For a DSC resource, read the implementation instructions for its
-   resource type. Define the expected behavior of Get, Test, and Set
-   independently. For each prerequisite, cover confirmed absence, a
-   failed read, and the case where another resource creates it before Set.
-1. For each outcome, state the condition, expected result, and operations
-   the code must perform or skip. Leave test tools and helpers to the
-   test author.
-   For example, “If validation fails, report the error and skip the write.”
+For mocked commands, use `Should-Invoke` or `Should-NotInvoke`.
+For .NET methods, use a counter on each stub object.
 
-For a criteria-only task, stop here. The remaining steps apply to test files.
+Check calls in the current `It` block. Never assert call counts across an
+entire `Describe` or `Context`. Add **-ParameterFilter** when only some calls
+match the scenario.
 
-## Select safe tests before each run
-
-Run only unit tests and other checks that leave the host and remote machines
-unchanged. Never run integration tests. They can install software, change
-configuration, or restart services.
-
-Before any baseline or verification run, check what the command runs,
-including setup and teardown. Select safe test files explicitly if the
-default command runs multiple suites. If you cannot isolate the safe tests,
-use static analysis and report what you skipped and why.
-
-## Find and follow the repository instructions
-
-1. Read the repository's contributor and agent guidance. Follow its pointers
-   to the coding standards, test templates, and build and test commands.
-1. Identify the target test path. For a new file, use the repository's file
-   layout rules to choose the path before writing the test.
-1. Find and read all instructions that apply to that path. Check general
-   rules, directory-specific guidance, and file patterns. Include applicable
-   PowerShell, Pester, and unit test instructions. Repeat for each file you
-   touch.
-1. Read each `Pester.BeforeContainer.ps1` from `tests/` down to the test
-   file's folder. Account for shared imports, defaults, and cleanup when
-   you review or change a test header.
-1. Derive style requirements from the applicable instructions, designated
-   templates, and configured checks. Use the repository's precedence rules
-   to resolve conflicts.
-1. Use existing tests to understand behavior, coverage, and dependencies.
-   Never infer a style rule from a pattern, even if every test uses it.
-   Where guidance is silent, leave existing style alone. For new code,
-   choose a clear form compatible with the project's Pester version and
-   treat it as a choice, not a repository requirement.
+- For zero matching calls, use `Should-NotInvoke -CommandName <name>`.
+  Never use `Should-Invoke -Times 0`.
+- For one or more matching calls, use
+  `Should-Invoke -CommandName <name> -Exactly -Times <n> -Scope It`,
+  where `<n>` is the expected positive count. In _Pester_ 6, adding
+  **-Exactly** to **-Times** `1` rejects extra calls.
 
 ## Test variable names
 
@@ -115,13 +119,6 @@ variables supplied by _PowerShell_ or _Pester_ and of parameters bound
 by the mocked command. For example, in a **-ParameterFilter** block,
 compare `$Name` with `$mockExpectedName`.
 
-## Test readability
-
-Prioritize readability over the Don't Repeat Yourself (DRY) principle.
-Repeat code, including entire `It` blocks, when that makes each scenario
-easier to understand on its own. Keep the inputs, the call, and the
-expected result together so the reader can see what differs between cases.
-
 ## Command metadata tests
 
 When writing or reviewing tests, use the applicable templates.
@@ -131,29 +128,6 @@ When writing or reviewing tests, use the applicable templates.
 - [Command attributes](references/command-attributes.md) covers
   `ConfirmImpact`, `ValidateSet`, `ValidateRange`, and `OutputType`
   for the whole command or for specific parameter sets.
-
-## Decide what belongs in `Pester.BeforeContainer.ps1`
-
-Keep scenario setup and cleanup in each test file. Share only test
-infrastructure such as imports, stub types and _Pester_ defaults.
-
-1. If the entire test suite needs the step, put it in
-   `tests/Pester.BeforeContainer.ps1`.
-1. Otherwise, check each affected folder. Use its `Pester.BeforeContainer.ps1`
-   only if **every test file in that folder and its subfolders** needs
-   the step. For example, `tests/Unit/Pester.BeforeContainer.ps1` applies
-   to all unit tests.
-1. If only some files need the step, repeat it in those test files.
-
-Choose the block according to when the step runs.
-
-- Use `BeforeDiscovery` for dependencies needed during discovery.
-- Use `BeforeAll` for shared imports, stubs, and module defaults.
-- Use `AfterAll` to restore shared state and remove temporary modules.
-  The per-file copy of `$PSDefaultParameterValues` needs no cleanup.
-
-Keep file-specific data, mocks, and cleanup in the test file. For example,
-each MOF resource test imports its own resource and sets its module defaults.
 
 ## Review tests without editing
 
@@ -166,10 +140,10 @@ Report missing cases and unnecessary checks separately from style issues.
 For a style change, also report any change to what passes.
 
 For each custom assertion, helper, counter, or error handler, identify
-what a [built-in Pester command](#prefer-built-in-pester-commands) would
+what a [built-in Pester command][assertions] would
 miss. Recommend the built-in command if it detects the same defects.
 
-Apply the [test readability](#test-readability) guidance to repeated code.
+Apply the [test readability][readability] guidance to repeated code.
 Accept duplication that keeps scenarios self-contained. Flag a problem
 only if you can identify a defect or explain what makes the test hard to
 follow.
@@ -212,7 +186,7 @@ $report.Summary | Format-List
 1. Apply the documented rules for setup, test structure, mocks, assertions,
    and cleanup. Check existing setup against those rules before reusing it.
    Keep unrelated cases intact.
-1. Try [built-in Pester commands](#prefer-built-in-pester-commands) with
+1. Try [built-in Pester commands][assertions] with
    the existing mocks or stubs before you write a helper.
 1. Check arguments and call counts when they affect the required behavior.
    For example, if validation fails, check the error and verify that
@@ -237,9 +211,13 @@ $report.Summary | Format-List
   match each original case to its edited case. Equal totals can hide a
   missing test replaced by a new one.
 - Run the [static checks](#static-checks) on each edited test file.
-  For zero calls, use `Should-NotInvoke` and preserve the filter
-  and effective scope. In _Pester_ 6, adding **-Exactly** to **-Times** `1`
-  rejects extra calls.
+  When changing [mock call counts](#mock-call-counts), preserve the
+  filter and effective scope.
 - Use the repository's commands to run the selected safe checks. Confirm
   that the intended cases ran. Report failures, skipped cases, unresolved
   differences from the instructions, and any checks you could not run.
+
+[safe-tests]: ../pester-tests/SKILL.md#select-safe-tests-before-each-run
+[setup]: ../pester-tests/SKILL.md#shared-setup
+[assertions]: ../pester-tests/SKILL.md#assertions
+[readability]: ../pester-tests/SKILL.md#test-readability

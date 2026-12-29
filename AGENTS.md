@@ -22,7 +22,12 @@ general project rules.
 ## Unit test scope
 
 When you write, update, or review unit tests or their acceptance criteria,
-call the Skill tool with "pester-unit-tests".
+call the skill tool with "pester-unit-tests".
+
+## Integration test scope
+
+When you write, update, or review integration test acceptance criteria,
+call the skill tool with `pester-integration-tests`.
 
 ## Issue tracker
 
