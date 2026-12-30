@@ -2468,6 +2468,65 @@ Describe 'SqlLogin\CONNECT SQL permission' {
     }
 }
 
+Describe 'SqlLogin\CONNECT SQL check query' {
+    BeforeAll {
+        Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+        Mock -CommandName Connect-SQL -MockWith {
+            if ($LoginType -ne 'SqlLogin')
+            {
+                return $mockServer
+            }
+
+            $mockFailure = [System.Exception]::new('Login failed')
+            $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+            throw $mockFailure
+        }
+    }
+
+    BeforeEach {
+        $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+        $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+        $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
+        $mockConnection = [PSCustomObject] @{ Query = $null }
+        $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+            param ($Query)
+
+            $this.Query = $Query
+
+            return 1
+        }
+        $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
+
+        $mockParameters = @{
+            Name            = 'SqlLogin1'
+            LoginType       = 'SqlLogin'
+            InstanceName    = 'MSSQLSERVER'
+            ServerName      = 'localhost'
+            LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+        }
+
+        InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
+            Set-StrictMode -Version 1.0
+            Test-TargetResource @Arguments | Should-BeFalse
+        }
+    }
+
+    It 'Should check access in master and not in the default database of the account' {
+        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+            $LoginType -ne 'SqlLogin'
+        } -Exactly -Times 1 -Scope It
+        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+            $LoginType -ne 'SqlLogin' -and $DatabaseName -eq 'master'
+        } -Exactly -Times 1 -Scope It
+    }
+
+    It 'Should treat only error 15406 as unknown access' {
+        $mockCatch = [regex]::Match($mockConnection.Query, '(?s)BEGIN CATCH(.*)END CATCH').Groups[1].Value.Trim()
+
+        $mockCatch | Should-BeString 'IF ERROR_NUMBER() <> 15406 THROW;'
+    }
+}
+
 Describe 'SqlLogin\CONNECT SQL direct deny' {
     BeforeDiscovery {
         $mockCases = @(

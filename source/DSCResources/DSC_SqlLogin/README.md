@@ -48,9 +48,10 @@ You do not need to grant impersonation. If **Test** confirms missing
 access, it stops even if the password is wrong. Restore access or use
 `PasswordHash`.
 
-If the access check itself fails, for example because the query times out,
-**Test** stops with an error. **SuppressPasswordResetWarning** does not
-silence this error. Correct the failure and apply the configuration again.
+The access check runs in `master`. If the check itself fails, for example
+because the query times out or `master` denies the login, **Test** stops
+with an error. **SuppressPasswordResetWarning** does not silence this
+error. Correct the failure and apply the configuration again.
 
 If **Test** cannot determine access and finds no other cause, it returns
 `false` and warns that **Set** can reset a correct password. To silence

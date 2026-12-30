@@ -249,8 +249,6 @@ function Set-TargetResource
                         New-InvalidOperationException -Message $errorMessage
                     }
 
-                    # Update SQL login data if either `PasswordPolicyEnforced or `PasswordExpirationEnabled` is specified and not in desired state.
-                    # Avoids executing `Update-SQLServerLogin` twice if both are not in desired state.
                     # Validate before changing any property of the existing login.
                     $changePassword = [System.Boolean] $LoginCredential
 
@@ -284,6 +282,8 @@ function Set-TargetResource
                         $changePassword = -not $credentialMatches
                     }
 
+                    # Update SQL login data if either `PasswordPolicyEnforced or `PasswordExpirationEnabled` is specified and not in desired state.
+                    # Avoids executing `Update-SQLServerLogin` twice if both are not in desired state.
                     if ( ( $PSBoundParameters.ContainsKey('LoginPasswordPolicyEnforced') -and $login.PasswordPolicyEnforced -ne $LoginPasswordPolicyEnforced ) -or
                          ( $PSBoundParameters.ContainsKey('LoginPasswordExpirationEnabled') -and $login.PasswordExpirationEnabled -ne $LoginPasswordExpirationEnabled ) )
                     {
@@ -1126,7 +1126,12 @@ function Test-SqlLoginCredential
                 {
                     try
                     {
-                        $ServerObject = Connect-SQL @target
+                        <#
+                            The access check impersonates the login, which must be able
+                            to use the current database. Every login can use master by
+                            default.
+                        #>
+                        $ServerObject = Connect-SQL @target -DatabaseName 'master'
                     }
                     catch
                     {
@@ -1159,8 +1164,8 @@ function Test-SqlLoginCredential
 
                     <#
                         EXECUTE AS returns error 15406 if the account cannot
-                        impersonate the login, and 916 if the login cannot use the
-                        current database. Only these errors leave the access unknown.
+                        impersonate the login. Only this error leaves the access
+                        unknown. Any other error stops the check.
                     #>
                     $permissionQuery = @"
 DECLARE @access int = -1, @impersonating bit = 0;
@@ -1169,7 +1174,7 @@ BEGIN TRY
     SET @impersonating = 1;
 END TRY
 BEGIN CATCH
-    IF ERROR_NUMBER() NOT IN (15406, 916) THROW;
+    IF ERROR_NUMBER() <> 15406 THROW;
 END CATCH;
 IF @impersonating = 1
 BEGIN
