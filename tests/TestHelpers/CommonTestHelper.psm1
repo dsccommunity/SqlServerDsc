@@ -1064,11 +1064,11 @@ function Invoke-MockDscResourceExport
         if ($PSBoundParameters.ContainsKey('Filter'))
         {
             $filterJson = $Filter | ConvertTo-Json -Compress -ErrorAction 'Stop'
-            $output = $filterJson | dsc resource export @resourceParameters --file - 2>&1
+            $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
         }
         else
         {
-            $output = dsc resource export @resourceParameters 2>&1
+            $output = dsc --trace-level trace --trace-format json resource export @resourceParameters 2>&1
         }
 
         $exitCode = $LASTEXITCODE
@@ -1079,12 +1079,14 @@ function Invoke-MockDscResourceExport
     }
 
     $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+    $traceText = $diagnostics -join [System.Environment]::NewLine
+    Write-Verbose -Message $traceText -Verbose
     $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
 
     return [PSCustomObject] @{
         ExitCode        = $exitCode
         StandardOutput  = $standardOutput -join [System.Environment]::NewLine
-        IsIncompleteGet = $exitCode -eq 2 -and $diagnostics -match 'Incomplete GET for resource'
+        IsIncompleteGet = $exitCode -eq 2 -and $traceText -match '(?m)^(?=.*"level"\s*:\s*"ERROR").*Incomplete GET for resource'
     }
 }
 

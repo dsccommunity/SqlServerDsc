@@ -33,6 +33,62 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
     }
 
+    BeforeDiscovery {
+        $traceLevels = @(
+            @{ TraceLevel = 'debug' }
+            @{ TraceLevel = 'trace' }
+        )
+    }
+
+    Context 'When Microsoft DSC requests <TraceLevel> diagnostics' -ForEach $traceLevels {
+        It 'Should return the model database and route the resource and command diagnostics' {
+            $desired = @{
+                InstanceName       = $script:instanceName
+                ServerName         = $script:serverName
+                Name               = 'model'
+                CompatibilityLevel = 'Version160'
+                Credential         = $script:sqlAdminCredential
+            }
+
+            $inputJson = $desired | ConvertTo-Json -Compress
+            $output = $inputJson | dsc --trace-level $TraceLevel resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1
+            $exitCode = $LASTEXITCODE
+            $exitCode | Should-Be 0
+
+            $json = $output | Where-Object -FilterScript { $_ -is [System.String] }
+            $result = $json | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.actualState.Name | Should-Be 'model'
+            $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
+            $result.actualState.Ensure | Should-Be 'Present'
+
+            # The model database uses the default compatibility level of the CI instance.
+            if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2025')
+            {
+                $result.actualState.CompatibilityLevel | Should-Be 'Version170'
+            }
+            else
+            {
+                $result.actualState.CompatibilityLevel | Should-Be 'Version160'
+            }
+
+            # Match formatted messages. The trace also contains localization templates.
+            $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+            $traceText = $diagnostics -join [System.Environment]::NewLine
+            Write-Verbose -Message $traceText -Verbose
+            $traceText.Contains("Evaluating the current state of the database 'model' on the instance 'DSCSQLTEST'") | Should-BeTrue
+            $traceText.Contains("Getting supported compatibility levels for instance 'DSCSQLTEST'") | Should-BeTrue
+            $hasDebug = $traceText -match 'Found \d+ supported compatibility level\(s\) for SQL Server major version \d+'
+            if ($TraceLevel -eq 'trace')
+            {
+                $hasDebug | Should-BeTrue
+            }
+            else
+            {
+                $hasDebug | Should-BeFalse
+            }
+        }
+    }
+
     Context 'When getting the current state of the model database' {
         It 'Should return the expected current state for the model database' {
             $desiredParameters = @{
@@ -44,7 +100,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -53,7 +110,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            $summary = $result.actualState | Select-Object -Property InstanceName, Name, Ensure, RecoveryModel
+            Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.Name | Should-Be 'model'
             $result.actualState.InstanceName | Should-Be $script:instanceName
@@ -70,7 +128,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -79,7 +138,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            $summary = $result.actualState | Select-Object -Property InstanceName, Name, Ensure, RecoveryModel
+            Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.Name | Should-Be 'master'
             $result.actualState.InstanceName | Should-Be $script:instanceName
@@ -97,7 +157,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -106,7 +167,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            Write-Verbose -Message "DSC reported inDesiredState = $($result.inDesiredState)" -Verbose
 
             $result.inDesiredState | Should-BeTrue
         }
@@ -121,7 +182,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -130,7 +192,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            Write-Verbose -Message "DSC reported inDesiredState = $($result.inDesiredState)" -Verbose
 
             $result.inDesiredState | Should-BeFalse
         }
@@ -146,7 +208,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -155,7 +218,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            $summary = $result.actualState | Select-Object -Property InstanceName, Name, Ensure, RecoveryModel
+            Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.Name | Should-Be 'NonExistentDatabase_DSCv3Test'
             $result.actualState.Ensure | Should-Be 'Absent'
@@ -173,7 +237,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -182,7 +247,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            Write-Verbose -Message "DSC reported inDesiredState = $($result.inDesiredState)" -Verbose
 
             $result.inDesiredState | Should-BeFalse
         }
@@ -199,7 +264,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource set --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -208,7 +274,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            $summary = $result.afterState | Select-Object -Property InstanceName, Name, Ensure, RecoveryModel
+            Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.afterState.RecoveryModel | Should-Be 'Simple'
         }
@@ -225,7 +292,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabase --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -234,7 +302,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json -Depth 5 | Out-String)" -Verbose
+            Write-Verbose -Message "DSC reported inDesiredState = $($result.inDesiredState)" -Verbose
 
             $result.inDesiredState | Should-BeTrue
         }

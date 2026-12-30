@@ -1455,7 +1455,13 @@ function Invoke-SetupAction
         'RemoveNode'
     )
 
-    if ($VerbosePreference -eq 'Continue' -and $setupAction -in $quietSimpleSetupActions)
+    # DSC enables diagnostic streams at module scope. Only explicit options
+    # should change the setup user interface during a DSC operation.
+    $showSetup = $VerbosePreference -eq 'Continue' -and (-not $env:DSC_TRACE_LEVEL -or $PSBoundParameters['Verbose'])
+    $showProgress = $DebugPreference -in @('Continue', 'Inquire') -and
+        (-not $env:DSC_TRACE_LEVEL -or $PSBoundParameters['Debug'])
+
+    if ($showSetup -and $setupAction -in $quietSimpleSetupActions)
     {
         $quietMode = '/QUIETSIMPLE'
     }
@@ -1466,7 +1472,7 @@ function Invoke-SetupAction
 
     $setupArgument = '{0} /ACTION={1}' -f $quietMode, $setupAction
 
-    if ($DebugPreference -in @('Continue', 'Inquire'))
+    if ($showProgress)
     {
         $setupArgument += ' /INDICATEPROGRESS' # cspell: disable-line
     }

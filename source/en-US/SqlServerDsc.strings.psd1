@@ -27,7 +27,7 @@ ConvertFrom-StringData @'
     Install_SqlDscServerUpdatePackage_InvalidPackage = Could not verify SQL Server update package '{0}'. (ISDSUP0010)
     Install_SqlDscServerUpdatePackage_TargetChanged = The SQL Server build or servicing branch on '{0}' changed while preparing the update. Check the installed state and try again. (ISDSUP0011)
     Install_SqlDscServerUpdatePackage_StageCleanupFailed = Installation failed. {0} Could not remove the temporary package. {1} (ISDSUP0012)
-    Install_SqlDscServerUpdatePackage_SetupLogUnavailable = Could not determine the SQL Server Setup log file. {0} (ISDSUP0013)
+    Install_SqlDscServerUpdatePackage_SetupLogUnavailable = Could not determine the SQL Server Setup log file (error category {0}). (ISDSUP0013)
     Install_SqlDscServerUpdatePackage_ShouldProcessDescription = Update SQL Server instance '{0}' to build '{1}'.
     Install_SqlDscServerUpdatePackage_ShouldProcessConfirmation = Update SQL Server instance '{0}' to build '{1}'?
     Install_SqlDscServerUpdatePackage_ShouldProcessCaption = Install a SQL Server update
@@ -401,7 +401,7 @@ ConvertFrom-StringData @'
     Save_SqlDscSqlServerMediaFile_DownloaderExitFailed = The SQL Server media downloader did not complete successfully. Exit code: '{0}'. (SSDSSM0003)
     Save_SqlDscSqlServerMediaFile_NoIsoFoundAfterDownload = The downloader did not create an ISO file in '{0}'. (SSDSSM0004)
     Save_SqlDscSqlServerMediaFile_MultipleFilesFoundAfterDownload = The download created multiple ISO files. The command cannot determine which file to use. (SSDSSM0002)
-    SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media from '{0}'.
+    SqlServerMediaFile_Save_DownloadingInformation = Downloading the SQL Server media to '{0}'.
     SqlServerMediaFile_Save_IsExecutable = Downloaded an executable file. Using the executable to download the media file.
     Save_SqlDscSqlServerMediaFile_CleanupFailed = {0} Cleanup of the temporary directory '{1}' also failed. {2} (SSDSSM0005)
     SqlServerMediaFile_Save_RenamingFile = Renaming the downloaded file from '{0}' to '{1}'.
@@ -525,8 +525,9 @@ ConvertFrom-StringData @'
     Invoke_RsCimMethod_NoErrorDetails = No error details were returned by the method. See HRESULT code for more information. (IRCM0002)
     Invoke_RsCimMethod_HResultError = HRESULT: {0}, Error: {1} (IRCM0003)
     Invoke_RsCimMethod_AttemptError = Attempt {0}: {1} (IRCM0004)
-    Invoke_RsCimMethod_AttemptFailed = Attempt {0} failed. {1} (IRCM0005)
+    Invoke_RsCimMethod_AttemptFailed = Attempt {0} failed with HRESULT {1}. (IRCM0005)
     Invoke_RsCimMethod_WaitingBeforeRetry = Waiting {0} seconds before retry attempt {1}. (IRCM0006)
+    Invoke_RsCimMethod_AttemptFailedWithoutHResult = Attempt {0} failed. (IRCM0007)
 
     ## Test-SqlDscRSInstalled
     Test_SqlDscRSInstalled_Checking = Checking if Reporting Services instance '{0}' is installed.

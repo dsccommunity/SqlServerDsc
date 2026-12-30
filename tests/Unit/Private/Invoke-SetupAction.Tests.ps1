@@ -507,6 +507,42 @@ Describe 'Invoke-SetupAction' -Tag 'Private' {
                 }
             }
 
+            Context 'When DSC enables diagnostic streams' {
+                BeforeAll {
+                    $mockPreviousTraceLevel = $env:DSC_TRACE_LEVEL
+                    $env:DSC_TRACE_LEVEL = 'trace'
+                }
+
+                AfterAll {
+                    $env:DSC_TRACE_LEVEL = $mockPreviousTraceLevel
+                }
+
+                It 'Should keep setup quiet without explicit command options' {
+                    InModuleScope -ScriptBlock {
+                        $VerbosePreference = 'Continue'
+                        $DebugPreference = 'Continue'
+
+                        Set-StrictMode -Version 1.0
+                        Invoke-SetupAction @mockDefaultParameters -Confirm:$false 4>$null 5>$null
+                    }
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It -ParameterFilter {
+                        $ArgumentList -match '^/QUIET ' -and $ArgumentList -notmatch '/INDICATEPROGRESS'
+                    }
+                }
+
+                It 'Should honor explicit verbose and debug options' {
+                    InModuleScope -ScriptBlock {
+                        Set-StrictMode -Version 1.0
+                        Invoke-SetupAction @mockDefaultParameters -Confirm:$false -Verbose -Debug 4>$null 5>$null
+                    }
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It -ParameterFilter {
+                        $ArgumentList -match '^/QUIETSIMPLE ' -and $ArgumentList -match '/INDICATEPROGRESS'
+                    }
+                }
+            }
+
             Context 'When setup cannot start' {
                 BeforeAll {
                     Mock -CommandName Start-SqlSetupProcess -MockWith {
