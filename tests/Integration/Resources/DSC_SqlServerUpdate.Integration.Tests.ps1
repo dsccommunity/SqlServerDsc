@@ -6,7 +6,7 @@ BeforeDiscovery {
     $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 }
 
-Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'LcmGdr') {
+Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'LcmGdr') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscResourceFriendlyName = 'SqlServerUpdate'
@@ -52,7 +52,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         }
 
         $null = Start-DscConfiguration @startParameters
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -RemainingCoverage 'LCM state and repeated enforcement' -ErrorAction 'Stop'
+        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -ErrorAction 'Stop'
 
         $result = Get-DscConfiguration -ErrorAction 'Stop' |
             Where-Object -FilterScript { $_.ResourceId -eq '[SqlServerUpdate]ApprovedUpdate' }

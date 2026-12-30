@@ -1,7 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-Describe 'Save-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'CommandsCu') {
+Describe 'Save-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'CommandsCu') {
     It 'Should save and return the exact signed CU1 executable' {
         $destination = Join-Path -Path $env:SQLSERVICING_FIXTURE_PATH -ChildPath 'SQLServer2022-KB5022375-x64.exe'
 

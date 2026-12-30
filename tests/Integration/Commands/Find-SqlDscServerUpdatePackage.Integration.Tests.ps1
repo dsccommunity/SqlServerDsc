@@ -1,7 +1,11 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-Describe 'Find-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'CommandsCu') {
+Describe 'Find-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'CommandsCu') {
+    BeforeAll {
+        Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+    }
+
     It 'Should distinguish the GDR from the CU branch security release' {
         $releases = @(Find-SqlDscServerUpdatePackage -Online -Version '16.0' -ErrorAction 'Stop')
         $gdr = $releases | Where-Object -Property KB -EQ 'KB5042211'

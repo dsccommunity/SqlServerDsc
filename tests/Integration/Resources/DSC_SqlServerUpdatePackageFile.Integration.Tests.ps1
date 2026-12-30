@@ -6,7 +6,7 @@ BeforeDiscovery {
     $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 }
 
-Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'LcmGdr') {
+Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'LcmGdr') {
     BeforeAll {
         $script:dscResourceFriendlyName = 'SqlServerUpdatePackageFile'
 

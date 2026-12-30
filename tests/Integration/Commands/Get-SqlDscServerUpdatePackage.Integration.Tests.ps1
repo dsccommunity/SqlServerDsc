@@ -1,7 +1,11 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-Describe 'Get-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'CommandsCu') {
+Describe 'Get-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'CommandsCu') {
+    BeforeAll {
+        Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+    }
+
     It 'Should identify SQL Server 2022 CU1 from a renamed file with no workbook' {
         $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
         $destination = Join-Path -Path $TestDrive -ChildPath 'approved-package.exe'

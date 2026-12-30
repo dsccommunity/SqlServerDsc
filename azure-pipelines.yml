@@ -1405,6 +1405,11 @@ stages:
     jobs:
       - job: Test_Servicing
         displayName: 'SQL Server 2022 servicing'
+        variables:
+          TEST_CONFIGURATION: 'Integration_SQL2022_Servicing'
+          SQLSERVICING_INSTANCE: 'DSCSQLTEST'
+          SQLSERVICING_FIXTURE_PATH: '$(Agent.TempDirectory)\Fixtures'
+          SQLSERVICING_APPROVED_PATH: '$(Agent.TempDirectory)\Approved'
         strategy:
           matrix:
             Commands_CU:
@@ -1432,13 +1437,27 @@ stages:
           - powershell: winrm quickconfig -quiet
             displayName: 'Configure WinRM'
             condition: and(succeeded(), eq(variables['SERVICING_SUITE'], 'LcmGdr'))
+          - task: PowerShell@2
+            displayName: 'Prepare servicing agent'
+            inputs:
+              targetType: 'inline'
+              pwsh: $(SERVICING_PWSH)
+              script: |
+                if ($env:TF_BUILD -ne 'True' -or ($PSVersionTable.PSEdition -ne 'Desktop' -and -not $IsWindows))
+                {
+                    throw 'Run servicing tests only on an isolated Windows Azure Pipelines agent.'
+                }
+
+                Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -ErrorAction Stop
+                Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
+                $null = New-Item -Path $env:SQLSERVICING_FIXTURE_PATH, $env:SQLSERVICING_APPROVED_PATH -ItemType Directory
           - pwsh: |
               Install-PSResource -Name 'PSDSC' -Repository 'PSGallery' -TrustRepository -Quiet -Confirm:$false
               Install-DscExe -IncludePrerelease -Force -Verbose
             displayName: 'Install DSCv3'
             condition: and(succeeded(), eq(variables['SERVICING_SUITE'], 'DscV3Gdr'))
           - task: PowerShell@2
-            displayName: 'Run isolated servicing tests'
+            displayName: 'Run SQL Server servicing integration tests'
             inputs:
               targetType: 'inline'
               pwsh: $(SERVICING_PWSH)
@@ -1448,8 +1467,55 @@ stages:
                     $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
                 }
 
-                Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -Global -ErrorAction Stop
-                Invoke-CISqlServerServicing -Suite $(SERVICING_SUITE) -ErrorAction Stop
+                $tests = @(
+                    # Group 0 - Installation media
+                    'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
+                    # Group 1 - SQL Server 2022 RTM
+                    'tests/Integration/Commands/Install-SqlDscServer.Integration.Tests.ps1'
+
+                    if ($env:SERVICING_SUITE -in 'CommandsCu', 'CommandsGdr')
+                    {
+                        # Group 2 - Verify the running RTM build
+                        'tests/Integration/Commands/Get-SqlDscDatabaseEngineBuild.Integration.Tests.ps1'
+                        'tests/Integration/Commands/Assert-SqlDscDatabaseEngineBuild.Integration.Tests.ps1'
+
+                        if ($env:SERVICING_SUITE -eq 'CommandsCu')
+                        {
+                            # Group 3 - Inspect packages before installing CU1
+                            'tests/Integration/Commands/Save-SqlDscServerUpdatePackage.Integration.Tests.ps1'
+                            'tests/Integration/Commands/Find-SqlDscServerUpdatePackage.Integration.Tests.ps1'
+                            'tests/Integration/Commands/Get-SqlDscServerUpdatePackage.Integration.Tests.ps1'
+                            'tests/Integration/Commands/Test-SqlDscServerUpdatePackage.Integration.Tests.ps1'
+                            'tests/Integration/Commands/Remove-SqlDscServerUpdatePackageFile.Integration.Tests.ps1'
+                            # Group 4 - Install CU1 and evaluate the next update
+                            'tests/Integration/Commands/Install-SqlDscServerUpdatePackage.Integration.Tests.ps1'
+                            'tests/Integration/Commands/Test-SqlDscServerUpdate.Integration.Tests.ps1'
+                        }
+
+                        # Group 5 - Apply the policy to CU1 or RTM
+                        'tests/Integration/Commands/Update-SqlDscServerPatchLevel.Integration.Tests.ps1'
+                    }
+                    elseif ($env:SERVICING_SUITE -eq 'LcmGdr')
+                    {
+                        # Group 2 - Manage the package before updating the instance
+                        'tests/Integration/Resources/DSC_SqlServerUpdatePackageFile.Integration.Tests.ps1'
+                        # Group 3
+                        'tests/Integration/Resources/DSC_SqlServerUpdate.Integration.Tests.ps1'
+                    }
+                    elseif ($env:SERVICING_SUITE -eq 'DscV3Gdr')
+                    {
+                        # Group 2 - Manage the package before updating the instance
+                        'tests/Integration/Resources/DSCv3_SqlServerUpdatePackageFile.Integration.Tests.ps1'
+                        # Group 3
+                        'tests/Integration/Resources/DSCv3_SqlServerUpdate.Integration.Tests.ps1'
+                    }
+                    else
+                    {
+                        throw "Unknown servicing suite '$env:SERVICING_SUITE'."
+                    }
+                )
+
+                ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
           - task: PublishTestResults@2
             displayName: 'Publish Test Results'
             condition: succeededOrFailed()

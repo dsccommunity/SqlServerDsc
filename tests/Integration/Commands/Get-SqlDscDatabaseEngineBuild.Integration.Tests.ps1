@@ -1,7 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Script Analyzer does not recognize Pester test variables.')]
 param ()
 
-Describe 'Get-SqlDscDatabaseEngineBuild' -Tag 'Integration_SQL2022' -Skip:(-not $env:SQLSERVICING_INSTANCE) {
+Describe 'Get-SqlDscDatabaseEngineBuild' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not $env:SQLSERVICING_INSTANCE) {
     Context 'When the isolated instance is running the SQL Server 2022 RTM build' {
         It 'Should report the same installed build from the local instance and its SMO connection' {
             $localBuild = Get-SqlDscDatabaseEngineBuild -InstanceName $env:SQLSERVICING_INSTANCE -ErrorAction 'Stop'

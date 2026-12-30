@@ -5,7 +5,7 @@ BeforeDiscovery {
     $script:dscResourceFriendlyName = 'SqlServerUpdatePackageFile'
 }
 
-Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'DscV3Gdr') {
+Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'DscV3Gdr') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscModuleName = 'SqlServerDsc'

@@ -5,7 +5,7 @@ BeforeDiscovery {
     $script:dscResourceFriendlyName = 'SqlServerUpdate'
 }
 
-Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'DscV3Gdr') {
+Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'DscV3Gdr') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscModuleName = 'SqlServerDsc'
@@ -63,7 +63,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
             ExpectedVersion   = '16.0.1125.1'
             ExpectedKB        = 'KB5042211'
             ExpectedBranch    = 'Gdr'
-            RemainingCoverage = 'DSC v3 repeat enforcement and exports'
         }
 
         Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'

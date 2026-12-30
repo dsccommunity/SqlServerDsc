@@ -1,6 +1,60 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
+Describe 'Install-SqlDscServer' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not $env:SERVICING_SUITE) {
+    Context 'When installing an unpatched SQL Server 2022 instance for servicing' {
+        BeforeAll {
+            Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+        }
+
+        AfterAll {
+            if ($env:IsoImagePath)
+            {
+                $null = Dismount-DiskImage -ImagePath $env:IsoImagePath -ErrorAction 'Stop'
+                Remove-Item -LiteralPath $env:IsoImagePath -Force -ErrorAction 'Stop'
+            }
+        }
+
+        It 'Should install and start the RTM build without a pending restart' {
+            $sqlServerDsc = Get-Module -Name $script:moduleName
+            $pendingRestart = & $sqlServerDsc { Test-PendingRestart -ErrorAction 'Stop' }
+            $pendingRestart | Should-BeFalse
+
+            $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+
+            try
+            {
+                $agentAccount = $identity.Name
+            }
+            finally
+            {
+                $identity.Dispose()
+            }
+
+            # The LCM runs as Local System. Commands and DSC v3 use the agent account.
+            $installParameters = @{
+                Install              = $true
+                AcceptLicensingTerms = $true
+                InstanceName         = $env:SQLSERVICING_INSTANCE
+                Features             = @('SQLENGINE')
+                SqlSysAdminAccounts  = @($agentAccount, 'NT AUTHORITY\SYSTEM')
+                UpdateEnabled        = $false
+                MediaPath            = $env:IsoDrivePath
+                Force                = $true
+                ErrorAction          = 'Stop'
+            }
+
+            $null = Install-SqlDscServer @installParameters
+
+            # Collect only Setup logs from updates after the RTM installation.
+            $startTicks = [System.DateTime]::UtcNow.Ticks
+            Write-Information -MessageData "##vso[task.setvariable variable=ServicingStartTicks]$startTicks" -InformationAction 'Continue'
+
+            Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+        }
+    }
+}
+
 # cSpell: ignore SQLSERVERAGENT, DSCSQLTEST
 Describe 'Install-SqlDscServer' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {

@@ -1,7 +1,11 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Script Analyzer does not recognize Pester test variables.')]
 param ()
 
-Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SCENARIO -ne 'Cu') {
+Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'CommandsCu') {
+    BeforeAll {
+        Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+    }
+
     Context 'When CU1 is approved for the isolated SQL Server 2022 instance' {
         It 'Should update the instance from RTM to CU1 and keep it there on repetition' {
             $package = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
@@ -23,7 +27,6 @@ Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022' -Skip:($
                 ExpectedVersion   = [System.Version] '16.0.4003.1'
                 ExpectedKB        = 'KB5022375'
                 ExpectedBranch    = 'CumulativeUpdate'
-                RemainingCoverage = 'Verification of CU1 and the CU14 and CU14 + GDR scenarios'
             }
             Assert-MockSqlServerUpdate @buildParameters -Result $result -ErrorAction 'Stop'
 

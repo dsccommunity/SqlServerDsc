@@ -128,6 +128,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to preserve the type of collection inputs.
   - Added the `pester-tests` and `pester-integration-tests` skills for
     shared _Pester_ guidance and tests that use real dependencies.
+  - Updated the _Pester_ guidance to keep tests self-contained and use the
+    project test runner.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
@@ -531,6 +533,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The _SQL Server_ servicing jobs now use the standard `build.ps1` test
+  task and run the remaining tests after a failure.
 - Moved the SQL Server update test helpers and CI commands to
   `tests/TestHelpers/CommonTestHelper.psm1`.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
