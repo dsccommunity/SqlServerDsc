@@ -38,9 +38,9 @@ one script in that directory.
 
 [ste]: https://www.asd-ste100.org/
 
-### Validate command examples
+### Validate public command examples
 
-When you add or change a command example, follow the [SMO stub
+When you add or change a public command example, follow the [SMO stub
 instructions](#smo-stubs). In the new process, load the stubs with
 `Add-Type` and run `Invoke-ScriptAnalyzer` on the command file with
 `-Settings ./.vscode/analyzersettings.psd1`.
@@ -75,7 +75,7 @@ Leave **Protocol**, **Port** and **Credential** empty.
 ### SQL object names
 
 For each SQL object type, check whether a collation governs how SQL Server
-compares its names. If it does, design commands, functions, and DSC resources
+compares its names. If it does, design functions and DSC resources
 to work without knowing the target's collation in advance. Collations can
 differ between instances and between databases on the same instance.
 
@@ -86,7 +86,7 @@ differ between instances and between databases on the same instance.
   the comparison depends on collation. Both operators use fixed rules for
   case sensitivity.
 - Verify the same lookup under both case-sensitive and case-insensitive
-  collations. If the command accepts pipeline input, verify both targets
+  collations. If the function accepts pipeline input, verify both targets
   in the same pipeline.
 
 For example, if only `MyObject` exists, a lookup for `myobject` must find

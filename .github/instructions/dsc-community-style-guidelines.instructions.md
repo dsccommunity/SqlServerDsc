@@ -6,9 +6,14 @@ applyTo: "**"
 # DSC Community Guidelines
 
 ## Terminology
-- **Command**: Public command
-- **Function**: Private function
-- **Resource**: DSC class-based resource
+
+- A **public command** is a function the module exports for users.
+- A **private function** is a function the module uses internally and
+  does not export.
+- A **resource** is a class-based DSC resource.
+
+Use **function** when a rule applies to both public commands and private
+functions. When a rule applies to only one, use the full term.
 
 ## Build & Test Workflow Requirements
 - Run PowerShell script files from repository root

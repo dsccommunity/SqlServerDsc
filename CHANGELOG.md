@@ -580,6 +580,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added integration test configuration that creates script files and executes
     the resource in a single configuration using `DependsOn`.
 - _SqlServerDsc_
+  - Clarified which contributor guidelines apply to public commands,
+    private functions or both.
   - Updated tests and contributor instructions to use `InModuleScope` for
     access to module internals.
   - Removed the sentence limit for `.NOTES` in the help for public commands
