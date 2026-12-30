@@ -24,7 +24,7 @@
 
     # Build dependencies needed for using the module
     'DscResource.Base' = @{
-        Version    = '2.1.0-preview0006'
+        Version    = 'latest'
         Parameters = @{
             AllowPrerelease = $true
         }
