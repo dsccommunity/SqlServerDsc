@@ -5,7 +5,7 @@ applyTo: "**"
 
 # DSC Community Guidelines
 
-## Terminology
+## Development terminology
 
 - A **public command** is a function the module exports for users.
 - A **private function** is a function the module uses internally and
