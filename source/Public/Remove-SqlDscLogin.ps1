@@ -176,7 +176,7 @@ function Remove-SqlDscLogin
                         }
 
                         Write-Debug -Message (
-                            $script:localizedData.Login_Remove_KillProcessFailed -f $process.Spid
+                            $script:localizedData.Login_Remove_KillProcessFailed -f $process.Spid, $_.Exception.Message
                         )
                     }
                 }

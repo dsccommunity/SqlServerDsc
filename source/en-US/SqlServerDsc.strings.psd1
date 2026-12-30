@@ -123,7 +123,7 @@ ConvertFrom-StringData @'
 
     ## Test-SqlDscServerPermission
     ServerPermission_TestingDesiredState = Testing desired state for server permissions for principal '{0}' on instance '{1}'.
-    ServerPermission_Test_TestFailed = Failed to test server permissions for principal '{0}'.
+    ServerPermission_Test_TestFailed = Failed to test server permissions for principal '{0}': {1}
     ServerPermission_Test_CurrentPermissions = Current server permissions for principal '{0}': {1}
     ServerPermission_Test_NoPermissionsFound = No server permissions found for principal '{0}'.
 
@@ -216,7 +216,7 @@ ConvertFrom-StringData @'
     Login_Remove_Failed = Removal of the login '{0}' failed. (RSDL0001)
     Login_Remove_KillingActiveSessions = Killing active sessions for login '{0}'. (RSDL0002)
     Login_Remove_KillingProcess = Killing process with SPID '{0}' for login '{1}'. (RSDL0003)
-    Login_Remove_KillProcessFailed = Failed to kill process with SPID '{0}'. It may have already terminated. (RSDL0004)
+    Login_Remove_KillProcessFailed = Failed to kill process with SPID '{0}'. It may have already terminated. Error: {1} (RSDL0004)
 
     ## Enable-SqlDscLogin
     Login_Enable_ShouldProcessVerboseDescription = Enabling the login '{0}' on the instance '{1}'.

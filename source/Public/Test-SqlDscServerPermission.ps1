@@ -266,7 +266,7 @@ function Test-SqlDscServerPermission
             }
 
             Write-Verbose -Message (
-                $script:localizedData.ServerPermission_Test_TestFailed -f $principalName
+                $script:localizedData.ServerPermission_Test_TestFailed -f $principalName, $_.Exception.Message
             )
 
             return $false
