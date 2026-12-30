@@ -1091,7 +1091,7 @@ function Select-MockDscOutput
                 return $message
             }
         }
-        elseif ($message -match '^PID \d+: ' -and $message -notmatch '[{}\r\n]|\\[rn]|jsonInput=|Output:|credential|password|username|productkey')
+        elseif ($message -match '^PID \d+: ' -and $message -notmatch '[{}\r\n]|\\[rn]|jsonInput=|Output:|credential|password|productkey|api[_-]?key|secret')
         {
             Write-Verbose -Message ('[{0}] {1}' -f $record.level, $message) -Verbose
         }

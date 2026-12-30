@@ -1509,9 +1509,7 @@ function Invoke-SetupAction
 
     $boundParameterName = $PSBoundParameters.Keys.Where({ $_ -notin $ignoreParameters })
 
-    # Build diagnostics separately. Argument values can contain secrets,
-    # including credentials in proxy addresses or paths.
-    $verboseSetupArgument = $setupArgument
+    $sensitiveValue = @()
 
     $pathParameter = @(
         'InstallSharedDir'
@@ -1554,9 +1552,6 @@ function Invoke-SetupAction
 
         $setupArgument += ' /{0}' -f $parameterName
 
-        $displayName = $parameterName -replace '^PRODUCTKEY$', 'PID'
-        $verboseSetupArgument += ' /{0}="********"' -f $displayName
-
         switch ($parameterName)
         {
             <#
@@ -1581,6 +1576,8 @@ function Invoke-SetupAction
             # Must be handled differently because the parameter name could not be $PID.
             'PRODUCTKEY' # cspell: disable-line
             {
+                $sensitiveValue += $PSBoundParameters.$parameterName
+
                 $setupArgument = $setupArgument -replace $parameterName, ('PID="{0}"' -f $PSBoundParameters.$parameterName)
 
                 break
@@ -1718,6 +1715,8 @@ function Invoke-SetupAction
                     $PSCmdlet.ThrowTerminatingError($_)
                 }
 
+                $sensitiveValue += $passwordClearText
+
                 $setupArgument += '="{0}"' -f $passwordClearText
 
                 break
@@ -1745,6 +1744,19 @@ function Invoke-SetupAction
             }
         }
     }
+
+    $verboseSetupArgument = $setupArgument
+
+    # Obfuscate sensitive values.
+    foreach ($currentSensitiveValue in $sensitiveValue)
+    {
+        $escapedRegExString = [System.Text.RegularExpressions.Regex]::Escape($currentSensitiveValue)
+
+        $verboseSetupArgument = $verboseSetupArgument -replace $escapedRegExString, '********'
+    }
+
+    # Clear sensitive values.
+    $sensitiveValue = $null
 
     Write-Verbose -Message ($script:localizedData.Invoke_SetupAction_SetupArguments -f $verboseSetupArgument)
 
