@@ -359,11 +359,11 @@ function Install-SqlDscServerUpdatePackage
                 catch [System.Management.Automation.ItemNotFoundException]
                 {
                     # Setup can finish before a diagnostic file is available.
-                    Write-Debug -Message ($script:localizedData.Install_SqlDscServerUpdatePackage_SetupLogUnavailable -f $_.Exception.Message)
+                    Write-Debug -Message $script:localizedData.Install_SqlDscServerUpdatePackage_SetupLogUnavailable
                 }
                 catch
                 {
-                    Write-Warning -Message ($script:localizedData.Install_SqlDscServerUpdatePackage_SetupLogUnavailable -f $_.Exception.Message)
+                    Write-Warning -Message $script:localizedData.Install_SqlDscServerUpdatePackage_SetupLogUnavailable
                 }
             }
 
