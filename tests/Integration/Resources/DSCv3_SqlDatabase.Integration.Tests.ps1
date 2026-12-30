@@ -33,10 +33,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
     }
 
-    Context 'When Microsoft DSC requests <TraceLevel> diagnostics' -ForEach @(
-        @{ TraceLevel = 'debug' }
-        @{ TraceLevel = 'trace' }
-    ) {
+    BeforeDiscovery {
+        $traceLevels = @(
+            @{ TraceLevel = 'debug' }
+            @{ TraceLevel = 'trace' }
+        )
+    }
+
+    Context 'When Microsoft DSC requests <TraceLevel> diagnostics' -ForEach $traceLevels {
         It 'Should return the model database and route the resource and command diagnostics' {
             $desired = @{
                 InstanceName       = $script:instanceName
@@ -58,13 +62,30 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
             $result.actualState.Ensure | Should-Be 'Present'
 
+            # The model database uses the default compatibility level of the CI instance.
+            if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2025')
+            {
+                $result.actualState.CompatibilityLevel | Should-Be 'Version170'
+            }
+            else
+            {
+                $result.actualState.CompatibilityLevel | Should-Be 'Version160'
+            }
+
             # Match formatted messages. The trace also contains localization templates.
             $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
             $traceText = $diagnostics -join [System.Environment]::NewLine
             $traceText.Contains("Evaluating the current state of the database 'model' on the instance 'DSCSQLTEST'") | Should-BeTrue
             $traceText.Contains("Getting supported compatibility levels for instance 'DSCSQLTEST'") | Should-BeTrue
             $hasDebug = $traceText -match 'Found \d+ supported compatibility level\(s\) for SQL Server major version \d+'
-            $hasDebug | Should-Be ($TraceLevel -eq 'trace')
+            if ($TraceLevel -eq 'trace')
+            {
+                $hasDebug | Should-BeTrue
+            }
+            else
+            {
+                $hasDebug | Should-BeFalse
+            }
         }
     }
 

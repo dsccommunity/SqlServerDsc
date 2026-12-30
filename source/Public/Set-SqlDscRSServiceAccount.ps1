@@ -140,9 +140,7 @@ function Set-SqlDscRSServiceAccount
 
         $userName = $Credential.UserName
 
-        Write-Verbose -Message ($script:localizedData.Set_SqlDscRSServiceAccount_Setting -f $userName, $instanceName)
-
-        $descriptionMessage = $script:localizedData.Set_SqlDscRSServiceAccount_ShouldProcessDescription -f $userName, $instanceName
+        $descriptionMessage = $script:localizedData.Set_SqlDscRSServiceAccount_ShouldProcessDescription -f $instanceName
         $confirmationMessage = $script:localizedData.Set_SqlDscRSServiceAccount_ShouldProcessConfirmation -f $userName
         $captionMessage = $script:localizedData.Set_SqlDscRSServiceAccount_ShouldProcessCaption
 

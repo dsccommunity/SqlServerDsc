@@ -136,7 +136,7 @@ function Request-SqlDscRSDatabaseRightsScript
             }
         }
 
-        Write-Verbose -Message ($script:localizedData.Request_SqlDscRSDatabaseRightsScript_Generating -f $DatabaseName, $UserName, $rsInstanceName)
+        Write-Verbose -Message ($script:localizedData.Request_SqlDscRSDatabaseRightsScript_Generating -f $DatabaseName, $rsInstanceName)
 
         $invokeRsCimMethodParameters = @{
             CimInstance = $Configuration
