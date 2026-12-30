@@ -28,30 +28,35 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         $desiredJson = $desired | ConvertTo-Json -Compress
 
-        $rawResult = $desiredJson | dsc resource get @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource get @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.DestinationPath | Should-Be $destinationPath
         $result.actualState._exist | Should-BeFalse
 
-        $rawResult = $desiredJson | dsc resource test @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeFalse
 
-        $rawResult = $desiredJson | dsc resource set @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource set @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.DestinationPath | Should-Be $destinationPath
         $result.afterState._exist | Should-BeTrue
         $result.afterState.KB | Should-Be 'KB5042211'
 
-        $rawResult = $desiredJson | dsc resource test @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeTrue
 
-        $rawResult = $desiredJson | dsc resource get @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource get @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.DestinationPath | Should-Be $destinationPath
@@ -59,7 +64,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.actualState.KB | Should-Be 'KB5042211'
 
         $timestamp = (Get-Item -LiteralPath $destinationPath -ErrorAction 'Stop').LastWriteTimeUtc
-        $rawResult = $desiredJson | dsc resource set @resourceParameters --file -
+        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource set @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState._exist | Should-BeTrue
@@ -70,7 +76,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         Copy-Item -LiteralPath $extra.FullName -Destination $extraPath -ErrorAction 'Stop'
 
         $filterJson = @{ Path = $directory.FullName } | ConvertTo-Json -Compress
-        $rawResult = $filterJson | dsc resource export @resourceParameters --file -
+        $rawResult = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $document.resources.Count | Should-Be 2
@@ -91,13 +98,15 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         }
 
         $absentJson = $absent | ConvertTo-Json -Compress
-        $rawResult = $absentJson | dsc resource get @resourceParameters --file -
+        $rawResult = $absentJson | dsc --trace-level trace --trace-format json resource get @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.DestinationPath | Should-Be $destinationPath
         $result.actualState._exist | Should-BeTrue
 
-        $rawResult = $absentJson | dsc resource test @resourceParameters --file -
+        $rawResult = $absentJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeFalse
@@ -114,7 +123,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         }
 
         $configurationJson = $configuration | ConvertTo-Json -Depth 6 -Compress
-        $rawResult = $configurationJson | dsc config set --file - --output-format json
+        $rawResult = $configurationJson | dsc --trace-level trace --trace-format json config set --file - --output-format json 2>&1 |
+            Select-MockDscOutput
         $exitCode = $LASTEXITCODE
         $exitCode | Should-Be 0
         $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
@@ -124,7 +134,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.afterState.DestinationPath | Should-Be $destinationPath
         $result.afterState._exist | Should-BeFalse
 
-        $rawResult = $absentJson | dsc resource get @resourceParameters --file -
+        $rawResult = $absentJson | dsc --trace-level trace --trace-format json resource get @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.DestinationPath | Should-Be $destinationPath
@@ -134,7 +145,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         Test-Path -LiteralPath $extraPath -PathType 'Leaf' | Should-BeTrue
         Get-Content -LiteralPath $adjacentPath -ErrorAction 'Stop' | Should-Be 'Approved packages'
 
-        $rawResult = $absentJson | dsc resource test @resourceParameters --file -
+        $rawResult = $absentJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeTrue
@@ -155,7 +167,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
     It 'Should reject <Reason>' -ForEach $invalidFilters {
         $PSNativeCommandUseErrorActionPreference = $false
-        $diagnostics = $InputJson | dsc resource export @resourceParameters --file - 2>&1
+        $diagnostics = $InputJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1 |
+            Select-MockDscOutput -DiagnosticLevel 'ERROR'
         $exitCode = $LASTEXITCODE
         $exitCode | Should-NotBe 0
         ($diagnostics -join ' ').Contains('SSUPF0006') | Should-BeTrue
@@ -204,7 +217,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         try
         {
-            $diagnostics = $filterJson | dsc resource export @resourceParameters --file - 2>&1
+            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1 |
+                Select-MockDscOutput -DiagnosticLevel 'ERROR'
             ($LASTEXITCODE -eq 0) | Should-BeFalse
             ($diagnostics -join ' ').Contains('SSUPF0007') | Should-BeTrue
         }

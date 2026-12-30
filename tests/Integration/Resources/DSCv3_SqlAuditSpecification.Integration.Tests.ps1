@@ -6,6 +6,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlAuditSpecification'
 }
@@ -108,7 +109,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should get the initial state before <Stage>' {
-            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -134,7 +136,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should detect drift before <Stage>' {
-            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -152,7 +155,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         It 'Should apply <Stage> in one set operation' {
             if ($desired._exist)
             {
-                $rawResult = $desiredJson | dsc resource set --resource SqlServerDsc/SqlAuditSpecification --output-format json --file -
+                $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource set --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - 2>&1 |
+                    Select-MockDscOutput
                 $exitCode = $LASTEXITCODE
                 $exitCode | Should-Be 0
                 $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
@@ -171,7 +175,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 }
 
                 $configurationJson = $configuration | ConvertTo-Json -Depth 6 -Compress
-                $rawResult = $configurationJson | dsc config set --file - --output-format json
+                $rawResult = $configurationJson | dsc --trace-level trace --trace-format json config set --file - --output-format json 2>&1 |
+                    Select-MockDscOutput
                 $exitCode = $LASTEXITCODE
                 $exitCode | Should-Be 0
                 $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
@@ -221,7 +226,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should report compliance after <Stage>' {
-            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -237,7 +243,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should read back the configured properties after <Stage>' {
-            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE

@@ -1014,6 +1014,93 @@ function Assert-MockSqlServerUpdate
 
 <#
     .SYNOPSIS
+        Separates DSC v3 results from adapter diagnostics in integration tests.
+
+    .DESCRIPTION
+        Passes standard output through unchanged. Writes single-line adapter
+        messages to the verbose stream. DSC traces can contain entire input
+        documents, credentials and raw results, even with input from stdin.
+
+    .PARAMETER InputObject
+        A line from DSC with JSON tracing and standard error redirected to output.
+
+    .PARAMETER DiagnosticLevel
+        Return only messages at this level for assertions. Trace records can
+        contain localization templates with the same IDs as actual errors.
+
+    .EXAMPLE
+        dsc --trace-level trace --trace-format json resource export --resource SqlServerDsc/SqlServerUpdate 2>&1 |
+            Select-MockDscOutput
+
+    .INPUTS
+        System.String, System.Management.Automation.ErrorRecord
+
+    .OUTPUTS
+        System.String
+#>
+function Select-MockDscOutput
+{
+    [CmdletBinding()]
+    [OutputType([System.String])]
+    param
+    (
+        [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
+        [AllowEmptyString()]
+        [System.Object]
+        $InputObject,
+
+        [Parameter()]
+        [ValidateSet('WARN', 'ERROR')]
+        [System.String]
+        $DiagnosticLevel
+    )
+
+    process
+    {
+        if ($InputObject -is [System.String] -and -not $DiagnosticLevel)
+        {
+            return $InputObject
+        }
+
+        if ($InputObject -isnot [System.Management.Automation.ErrorRecord])
+        {
+            return
+        }
+
+        # DSC prefixes messages from the adapter with its process ID.
+        $line = $InputObject.ToString()
+        if (-not $DiagnosticLevel -and $line -notmatch 'PID \d+:')
+        {
+            return
+        }
+
+        try
+        {
+            $record = $line | ConvertFrom-Json -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # Never echo unparsed standard error.
+            return
+        }
+
+        $message = $record.fields.message
+        if ($DiagnosticLevel)
+        {
+            if ($record.level -eq $DiagnosticLevel)
+            {
+                return $message
+            }
+        }
+        elseif ($message -match '^PID \d+: ' -and $message -notmatch '[{}\r\n]|\\[rn]|jsonInput=|Output:|credential|password|username|productkey')
+        {
+            Write-Verbose -Message ('[{0}] {1}' -f $record.level, $message) -Verbose
+        }
+    }
+}
+
+<#
+    .SYNOPSIS
         Runs a DSC v3 resource export and captures its result.
 
     .DESCRIPTION
@@ -1064,11 +1151,11 @@ function Invoke-MockDscResourceExport
         if ($PSBoundParameters.ContainsKey('Filter'))
         {
             $filterJson = $Filter | ConvertTo-Json -Compress -ErrorAction 'Stop'
-            $output = $filterJson | dsc resource export @resourceParameters --file - 2>&1
+            $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
         }
         else
         {
-            $output = dsc resource export @resourceParameters 2>&1
+            $output = dsc --trace-level trace --trace-format json resource export @resourceParameters 2>&1
         }
 
         $exitCode = $LASTEXITCODE
@@ -1078,14 +1165,15 @@ function Invoke-MockDscResourceExport
         $global:LASTEXITCODE = $previousNativeExitCode
     }
 
-    $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+    $warnings = $output | Select-MockDscOutput -DiagnosticLevel 'WARN'
+    $errors = $output | Select-MockDscOutput -DiagnosticLevel 'ERROR'
     $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
 
     return [PSCustomObject] @{
         ExitCode        = $exitCode
         StandardOutput  = $standardOutput -join [System.Environment]::NewLine
-        HasPathWarning  = [System.Boolean] ($diagnostics -match 'SSUPF0005')
-        IsIncompleteGet = $exitCode -eq 2 -and $diagnostics -match 'Incomplete GET for resource'
+        HasPathWarning  = [System.Boolean] ($warnings -match 'SSUPF0005')
+        IsIncompleteGet = $exitCode -eq 2 -and $errors -match 'Incomplete GET for resource'
     }
 }
 
