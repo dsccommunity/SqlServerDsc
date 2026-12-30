@@ -129,8 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added the `pester-tests` and `pester-integration-tests` skills for
     shared _Pester_ guidance and tests that use real dependencies.
   - Updated the _Pester_ guidance to keep tests self-contained and use the
-    project test runner. Agents must explain how each proposed test helper
-    improves readability and get user approval before creating it.
+    project test runner. Before proposing or keeping a test helper, agents
+    check the module and its dependencies for a public command that performs
+    the same operation. Agents must explain how each proposed test helper
+    improves readability and get user approval before creating it. Each
+    helper's `.NOTES` must explain what the call makes easier to read.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
@@ -538,7 +541,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   task and run the remaining tests after a failure.
 - Kept SQL Server update fixtures, CI agent preparation and log collection
   in `tests/TestHelpers/CommonTestHelper.psm1`. Moved scenario setup and
-  assertions into the tests that use them.
+  assertions into the tests that use them. Documented why each remaining
+  helper belongs in the module.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
   exported instance and check its required properties and credential types.
 - _SqlAudit_
@@ -578,6 +582,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - _SqlServerDsc_
   - Updated tests and contributor instructions to use `InModuleScope` for
     access to module internals.
+  - Removed the sentence limit for `.NOTES` in the help for public commands
+    and private functions.
   - Clarified how to write changelog entries for production changes and chores.
   - Updated the changelog guidelines to list resources and public commands
     separately in alphabetical order within each change type.

@@ -28,12 +28,10 @@ tool with `pester-tests` directly.
 - A test file can contain multiple `Describe` blocks. For example, when a
   script defines several functions, each function can have its own
   `Describe` block.
-- Call public commands directly in `It`. When setup or verification needs
-  module scope, put only that step in `InModuleScope -ScriptBlock { ... }`.
-- Use `InModuleScope` for private functions, class resources, internal types
-  and module variables. Pass test data with **-Parameters**.
-  Replace `& $module { ... }` and `& (Get-Module ...) { ... }` with this
-  pattern when reviewing tests.
+- Call public commands directly in `It`.
+- Use `InModuleScope -ScriptBlock { ... }` to access private functions,
+  class resources, internal types and module variables. Put only the steps
+  that need module scope inside the block. Pass test data with **-Parameters**.
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)
 - Setup/teardown in `BeforeAll`,`BeforeEach`/`AfterAll`,`AfterEach` close to usage

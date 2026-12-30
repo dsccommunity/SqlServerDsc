@@ -82,7 +82,9 @@ supports Markdown in the class's comment-based help. Follow the
   if the command accepts no pipeline input.
 - In `.OUTPUTS`, list each return type. Match both `[OutputType()]` and
   the values returned. Use `None.` if the command returns no output.
-- .NOTES: Include only if it conveys critical info (constraints, side effects, security, version compatibility, breaking behavior). Keep to ≤2 short sentences.
+- For public commands and private functions, use `.NOTES` only for critical
+  constraints, side effects, security, version compatibility or breaking
+  changes. Use as much detail as readers need.
 
 When you add or change help for a public command, rebuild the module.
 Use `New-MarkdownHelp` for each affected command, then run

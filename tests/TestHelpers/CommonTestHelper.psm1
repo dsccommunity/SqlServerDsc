@@ -17,6 +17,11 @@
 
     .OUTPUTS
         None.
+
+    .NOTES
+        The discovery block is easier to read when it specifies the required
+        SqlServer version in one call. This helper handles installation for
+        all users and verifies that PowerShell can find that version.
 #>
 function Install-CISqlServerModule
 {
@@ -79,7 +84,9 @@ function Install-CISqlServerModule
         None.
 
     .NOTES
-        Use only on disposable CI agents. This command deletes module directories.
+        Use only on disposable CI agents because this helper deletes module
+        directories. The pipeline is easier to read when one call names the
+        modules to remove and the helper finds and deletes each version.
 #>
 function Remove-CIPowerShellModule
 {
@@ -163,6 +170,11 @@ function Remove-CIPowerShellModule
 
     .OUTPUTS
         None.
+
+    .NOTES
+        Offline tests are easier to read when one call creates the build
+        workbook. Writing XML and assembling the ZIP archive inline would
+        obscure the build and KB values each test checks.
 #>
 function New-MockSqlServerBuildReference
 {
@@ -282,6 +294,11 @@ function New-MockSqlServerBuildReference
 
     .OUTPUTS
         None.
+
+    .NOTES
+        The version, KB number and build label are easier to compare across
+        test cases when this helper handles the binary layout of the PE
+        headers and version resource.
 #>
 function New-MockSqlServerUpdateExecutable
 {
@@ -403,6 +420,11 @@ function New-MockSqlServerUpdateExecutable
         `System.IO.FileInfo`
 
         The validated executable.
+
+    .NOTES
+        Use this helper only for setup. Keeping cache management and build
+        verification here makes it easier to see which KB the test selects
+        and when it approves the package.
 #>
 function Save-MockSqlServerUpdatePackage
 {
@@ -472,6 +494,11 @@ function Save-MockSqlServerUpdatePackage
 
     .OUTPUTS
         None.
+
+    .NOTES
+        Use only on disposable Windows agents in Azure Pipelines. The steps
+        before the PrepareImage tests are easier to follow when one cleanup
+        call replaces the registry searches and uninstall commands.
 #>
 function Remove-CISqlServerFromImage
 {
@@ -724,6 +751,11 @@ function Remove-CISqlServerFromImage
         `System.Boolean`
 
         Returns true if the function saved at least one log.
+
+    .NOTES
+        The pipeline is easier to read when one call prepares the logs for
+        publication after a failure. This helper filters logs by time,
+        preserves their paths and masks sensitive settings.
 #>
 function Save-CISqlServerSetupLog
 {
