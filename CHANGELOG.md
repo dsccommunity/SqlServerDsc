@@ -500,6 +500,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking change for preview users**. _SqlAgentMail_,
+  _SqlAuditSpecification_, _SqlDatabaseMailAccount_,
+  _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and
+  _SqlServerUpdatePackageFile_ now use **_exist**. Replace
+  `Ensure = 'Present'` with `_exist = $true` or omit the property.
+  Replace `Ensure = 'Absent'` with `_exist = $false`. In a _Microsoft DSC_
+  configuration, use `_exist: false` for removal. Recompile existing
+  _Windows PowerShell DSC_ configurations
+  ([issue #2640](https://github.com/dsccommunity/SqlServerDsc/issues/2640)).
 - Moved the SQL Server update test helpers and CI commands to
   `tests/TestHelpers/CommonTestHelper.psm1`.
 - _Database Mail_ resources now use _DscResource.Base_ to create each

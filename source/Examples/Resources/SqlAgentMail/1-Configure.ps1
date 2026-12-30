@@ -11,6 +11,7 @@ Configuration Example
         SqlAgentMail MailSettings
         {
             InstanceName = 'MSSQLSERVER'
+            _exist       = $true
             ProfileName  = 'Operations'
         }
     }

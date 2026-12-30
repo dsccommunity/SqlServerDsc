@@ -11,6 +11,7 @@ Configuration Example
         SqlDatabaseMailProfile MailSettings
         {
             InstanceName = 'MSSQLSERVER'
+            _exist       = $true
             ProfileName  = 'Operations'
             PublicAccess = 'Public'
         }

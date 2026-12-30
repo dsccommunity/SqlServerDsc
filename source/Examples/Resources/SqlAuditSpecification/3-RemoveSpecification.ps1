@@ -12,7 +12,7 @@ Configuration Example
         {
             InstanceName = 'MSSQLSERVER'
             Name         = 'Logins'
-            Ensure       = 'Absent'
+            _exist       = $false
         }
     }
 }

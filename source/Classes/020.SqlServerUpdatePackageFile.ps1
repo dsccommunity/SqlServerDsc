@@ -22,7 +22,7 @@
         Use a separate destination for each approved release. An invalid or
         different file is replaced only after the download passes verification.
         A missing Microsoft checksum causes a warning. A signature failure or
-        checksum mismatch prevents publication. Use `Absent` to remove a verified
+        checksum mismatch prevents publication. Set **_exist** to `$false` to remove a verified
         package. This leaves adjacent files and installed updates unchanged.
 
         ## Export the files
@@ -40,17 +40,17 @@
         Specify the full local or UNC path of one `.exe` file. Create the parent folder
         before you apply the configuration.
 
-    .PARAMETER Ensure
-        Use `Present` (the default) with **KB** or **Url** to keep an approved file. Use
-        `Absent` to remove only that file.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to keep the approved file. Specify
+        **KB** or **Url**. Set it to `$false` to remove only the verified file.
 
     .PARAMETER KB
-        Specify the Microsoft KB number, for example `KB5042211`. For `Present`, specify
+        Specify the Microsoft KB number, for example `KB5042211`. To keep the file, specify
         either **KB** or **Url**.
 
     .PARAMETER Url
         Specify an HTTPS URL. Keep the original SQL Server file name with its
-        KB number in the URL or in **DestinationPath**. For `Present`, specify either **Url** or **KB**.
+        KB number in the URL or in **DestinationPath**. To keep the file, specify either **Url** or **KB**.
 
     .PARAMETER SourceCredential
         Supply a credential to access the network share. Omit it to use the execution
@@ -78,8 +78,8 @@ class SqlServerUpdatePackageFile : ResourceBase
     $DestinationPath
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     [DscProperty()]
     [ValidatePattern('^(?:KB)?\d{6,8}$')]
@@ -102,6 +102,8 @@ class SqlServerUpdatePackageFile : ResourceBase
     [SqlReason[]]
     $Reasons
 
+    hidden [System.Boolean] $MissingDirectory
+
     SqlServerUpdatePackageFile () : base ($PSScriptRoot)
     {
         $this.ExcludeDscProperties += @('DestinationPath', 'Url', 'SourceCredential', 'Path')
@@ -115,6 +117,11 @@ class SqlServerUpdatePackageFile : ResourceBase
     [System.Boolean] Test()
     {
         return ([ResourceBase] $this).Test()
+    }
+
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
     }
 
     [void] Set()
@@ -138,14 +145,14 @@ class SqlServerUpdatePackageFile : ResourceBase
             New-ArgumentException -ArgumentName 'DestinationPath' -Message $this.localizedData.InvalidDestination
         }
 
-        if ($this.Ensure -eq [Ensure]::Absent)
+        if (-not $this._exist)
         {
             $properties.Remove('KB')
             return
         }
 
         # Compare the verified KB observed at the destination with the approved KB.
-        # Without a source, Get can still inspect the file, but Present cannot be enforced.
+        # Without a source, Get can still inspect the file, but Set cannot publish it.
         $properties.KB = [System.String]::Empty
         if ($this.Url)
         {
@@ -175,7 +182,7 @@ class SqlServerUpdatePackageFile : ResourceBase
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
     {
         $state = @{
-            Ensure = [Ensure]::Absent
+            _exist = $false
         }
 
         try
@@ -187,7 +194,7 @@ class SqlServerUpdatePackageFile : ResourceBase
                 ErrorAction      = 'Stop'
             }
 
-            $file = Use-SqlServerUpdateFilePath @lookup -Operation {
+            $destination = Use-SqlServerUpdateFilePath @lookup -Operation {
                 param
                 (
                     [Parameter(Mandatory = $true)]
@@ -197,18 +204,27 @@ class SqlServerUpdatePackageFile : ResourceBase
 
                 try
                 {
-                    Get-Item -LiteralPath $NativePath -ErrorAction 'Stop'
+                    $null = Get-Item -LiteralPath $NativePath -ErrorAction 'Stop'
+                    return @{
+                        Exists           = $true
+                        MissingDirectory = $false
+                    }
                 }
                 catch [System.Management.Automation.ItemNotFoundException]
                 {
-                    # A missing destination is a known state.
-                    return
+                    # Check the directory while the share credential is still active.
+                    $parentPath = [System.IO.Path]::GetDirectoryName($NativePath)
+                    return @{
+                        Exists           = $false
+                        MissingDirectory = -not (Test-Path -LiteralPath $parentPath -PathType 'Container' -ErrorAction 'Stop')
+                    }
                 }
             }
 
-            if ($file)
+            $this.MissingDirectory = $destination.MissingDirectory
+            if ($destination.Exists)
             {
-                $state.Ensure = [Ensure]::Present
+                $state._exist = $true
                 $inspect = @{
                     FilePath         = $properties.DestinationPath
                     SourceCredential = $this.SourceCredential
@@ -220,7 +236,7 @@ class SqlServerUpdatePackageFile : ResourceBase
                     $metadata = Get-SqlDscServerUpdatePackage @inspect
                     $state.KB = $metadata.KB
 
-                    if ($this.Ensure -eq [Ensure]::Present -and -not ($this.KB -or $this.Url))
+                    if ($this._exist -and -not ($this.KB -or $this.Url))
                     {
                         $state.Reasons = @(
                             @{
@@ -230,7 +246,7 @@ class SqlServerUpdatePackageFile : ResourceBase
                         )
                     }
                 }
-                elseif ($this.Ensure -eq [Ensure]::Present)
+                elseif ($this._exist)
                 {
                     $state.Reasons = @(
                         @{
@@ -257,8 +273,13 @@ class SqlServerUpdatePackageFile : ResourceBase
             ErrorAction      = 'Stop'
         }
 
-        if ($this.Ensure -eq [Ensure]::Present)
+        if ($this._exist)
         {
+            if ($this.MissingDirectory)
+            {
+                New-ObjectNotFoundException -Message ($this.localizedData.MissingDirectory -f $this.DestinationPath)
+            }
+
             if ($this.KB)
             {
                 $parameters.KB = $this.KB
@@ -275,7 +296,7 @@ class SqlServerUpdatePackageFile : ResourceBase
 
         try
         {
-            if ($this.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Remove-SqlDscServerUpdatePackageFile -FilePath $this.DestinationPath @parameters
             }
@@ -303,7 +324,7 @@ class SqlServerUpdatePackageFile : ResourceBase
     hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
     {
         if ($null -ne $filteringInstance -and ($null -ne $filteringInstance.DestinationPath -or
-            $filteringInstance.KB -or $filteringInstance.Url -or $filteringInstance.Ensure -ne [Ensure]::Present))
+            $filteringInstance.KB -or $filteringInstance.Url -or -not $filteringInstance._exist))
         {
             New-ArgumentException -ArgumentName 'Path' -Message $this.localizedData.InvalidFilter
         }
@@ -334,7 +355,7 @@ class SqlServerUpdatePackageFile : ResourceBase
                 $this.NewExportInstance(@{
                     DestinationPath = $file.FilePath
                     KB              = $file.KB
-                    Ensure          = [Ensure]::Present
+                    _exist          = $true
                 })
             }
         }

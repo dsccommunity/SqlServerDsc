@@ -48,6 +48,7 @@ Configuration DSC_SqlAuditSpecification_Partial_Config
             InstanceName        = $Node.InstanceName
             Name                = $Node.SpecificationName
             Credential          = $Node.Credential
+            _exist              = $true
             ActionGroupsInclude = @('SuccessfulLoginGroup')
             ActionGroupsExclude = @('FailedLoginGroup')
         }
@@ -102,7 +103,7 @@ Configuration DSC_SqlAuditSpecification_Remove_Config
             InstanceName = $Node.InstanceName
             Name         = $Node.SpecificationName
             Credential   = $Node.Credential
-            Ensure       = 'Absent'
+            _exist       = $false
         }
     }
 }

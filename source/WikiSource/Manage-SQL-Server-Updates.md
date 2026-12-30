@@ -262,7 +262,7 @@ filter. Supply any required credentials again before applying an export.
 
 Update all configurations that require the file before you remove it. Select
 a replacement if those instances still need a patch. Use the [withdraw
-example][remove] to set **Ensure** to `Absent` for one **DestinationPath**.
+example][remove] to set **_exist** to `$false` for one **DestinationPath**.
 This keeps other files and installed updates in place. To stop managing an
 instance's patch level, remove its _SqlServerUpdate_ block and apply the
 updated configuration. Use your manual recovery plan if an installed patch

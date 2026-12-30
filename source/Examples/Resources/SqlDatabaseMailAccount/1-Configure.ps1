@@ -11,6 +11,7 @@ Configuration Example
         SqlDatabaseMailAccount MailSettings
         {
             InstanceName   = 'MSSQLSERVER'
+            _exist         = $true
             AccountName    = 'Alerts'
             EmailAddress   = 'alerts@example.org'
             MailServerName = 'smtp.example.org'

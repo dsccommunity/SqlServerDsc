@@ -23,7 +23,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $desired = @{
             DestinationPath = $destinationPath
             KB              = 'KB5042211'
-            Ensure          = 'Present'
+            _exist          = $true
         }
 
         $desiredJson = $desired | ConvertTo-Json -Compress
@@ -32,7 +32,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.DestinationPath | Should-Be $destinationPath
-        $result.actualState.Ensure | Should-Be 'Absent'
+        $result.actualState._exist | Should-BeFalse
 
         $rawResult = $desiredJson | dsc resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
@@ -43,7 +43,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.DestinationPath | Should-Be $destinationPath
-        $result.afterState.Ensure | Should-Be 'Present'
+        $result.afterState._exist | Should-BeTrue
         $result.afterState.KB | Should-Be 'KB5042211'
 
         $rawResult = $desiredJson | dsc resource test @resourceParameters --file -
@@ -51,11 +51,18 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeTrue
 
+        $rawResult = $desiredJson | dsc resource get @resourceParameters --file -
+        $LASTEXITCODE | Should-Be 0
+        $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+        $result.actualState.DestinationPath | Should-Be $destinationPath
+        $result.actualState._exist | Should-BeTrue
+        $result.actualState.KB | Should-Be 'KB5042211'
+
         $timestamp = (Get-Item -LiteralPath $destinationPath -ErrorAction 'Stop').LastWriteTimeUtc
         $rawResult = $desiredJson | dsc resource set @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
-        $result.afterState.Ensure | Should-Be 'Present'
+        $result.afterState._exist | Should-BeTrue
         (Get-Item -LiteralPath $destinationPath -ErrorAction 'Stop').LastWriteTimeUtc | Should-Be $timestamp
 
         $extra = Save-MockSqlServerUpdatePackage -KB 'KB5022375' -ErrorAction 'Stop'
@@ -73,31 +80,56 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         foreach ($entry in $document.resources)
         {
             $entry.type | Should-Be $resourceName
-            $entry.properties.Ensure | Should-Be 'Present'
+            $entry.properties._exist | Should-BeTrue
+            ($entry.properties.PSObject.Properties.Name -contains 'Ensure') | Should-BeFalse
             ($null -eq $entry.properties.SourceCredential) | Should-BeTrue
         }
 
         $absent = @{
-            DestinationPath = $destinationPath
-            Ensure          = 'Absent'
+            destinationPath = $destinationPath
+            _exist          = $false
         }
 
         $absentJson = $absent | ConvertTo-Json -Compress
+        $rawResult = $absentJson | dsc resource get @resourceParameters --file -
+        $LASTEXITCODE | Should-Be 0
+        $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+        $result.actualState.DestinationPath | Should-Be $destinationPath
+        $result.actualState._exist | Should-BeTrue
+
         $rawResult = $absentJson | dsc resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeFalse
 
-        $rawResult = $absentJson | dsc resource set @resourceParameters --file -
-        $LASTEXITCODE | Should-Be 0
-        $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+        $configuration = @{
+            '$schema' = 'https://aka.ms/dsc/schemas/v3/bundled/config/document.json'
+            resources = @(
+                @{
+                    name       = 'Remove SqlServerUpdatePackageFile'
+                    type       = 'SqlServerDsc/SqlServerUpdatePackageFile'
+                    properties = $absent
+                }
+            )
+        }
+
+        $configurationJson = $configuration | ConvertTo-Json -Depth 6 -Compress
+        $rawResult = $configurationJson | dsc config set --file - --output-format json
+        $exitCode = $LASTEXITCODE
+        $exitCode | Should-Be 0
+        $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+        $document.hadErrors | Should-BeFalse
+        $document.results.Count | Should-Be 1
+        $result = $document.results[0].result
         $result.afterState.DestinationPath | Should-Be $destinationPath
-        $result.afterState.Ensure | Should-Be 'Absent'
+        $result.afterState._exist | Should-BeFalse
 
         $rawResult = $absentJson | dsc resource get @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
-        $result.actualState.Ensure | Should-Be 'Absent'
+        $result.actualState.DestinationPath | Should-Be $destinationPath
+        $result.actualState._exist | Should-BeFalse
+        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
         Test-Path -LiteralPath $destinationPath | Should-BeFalse
         Test-Path -LiteralPath $extraPath -PathType 'Leaf' | Should-BeTrue
         Get-Content -LiteralPath $adjacentPath -ErrorAction 'Stop' | Should-Be 'Approved packages'
@@ -108,8 +140,18 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.inDesiredState | Should-BeTrue
     }
 
+    It 'Should reject an unsupported package filter' {
+        $PSNativeCommandUseErrorActionPreference = $false
+        $diagnostics = '{"_exist":false}' | dsc resource export @resourceParameters --file - 2>&1
+        $exitCode = $LASTEXITCODE
+        $exitCode | Should-NotBe 0
+        ($diagnostics -join ' ').Contains('SSUPF0006') | Should-BeTrue
+    }
+
     It 'Should export no packages without a directory filter' {
         $export = Invoke-MockDscResourceExport -ResourceName $resourceName -ErrorAction 'Stop'
+
+        $export.HasPathWarning | Should-BeTrue
 
         if ($export.IsIncompleteGet)
         {
@@ -151,7 +193,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         {
             $diagnostics = $filterJson | dsc resource export @resourceParameters --file - 2>&1
             ($LASTEXITCODE -eq 0) | Should-BeFalse
-            ($diagnostics -join [System.Environment]::NewLine) | Should-MatchString 'not-a-directory\.txt'
+            ($diagnostics -join ' ').Contains('SSUPF0007') | Should-BeTrue
         }
         finally
         {

@@ -34,8 +34,9 @@ Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
             $mockState = $script:mockResource.Get()
 
             $mockState.PSObject.Properties.Name | Should-NotContainCollection 'Valid'
-            $mockState.Ensure | Should-Be 'Absent'
-            $mockState.Reasons.Code | Should-ContainCollection 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:Ensure'
+            $mockState.DestinationPath | Should-Be $script:mockResource.DestinationPath
+            $mockState._exist | Should-BeFalse
+            $mockState.Reasons.Code | Should-ContainCollection 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:_exist'
         }
     }
 
@@ -52,7 +53,7 @@ Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
                 Set-StrictMode -Version 1.0
                 $mockState = $script:mockResource.Get()
 
-                $mockState.Ensure | Should-Be 'Present'
+                $mockState._exist | Should-BeTrue
                 $mockState.Reasons | Should-BeCollection -Count 1
                 $mockState.Reasons[0].Code | Should-Be 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:PackageVerificationFailed'
                 $mockExpectedReason = $script:mockResource.localizedData.PackageVerificationFailed -f $script:mockResource.DestinationPath
@@ -75,7 +76,7 @@ Describe 'SqlServerUpdatePackageFile\Get()' -Tag 'Get' {
                 Set-StrictMode -Version 1.0
                 $mockState = $mockResource.Get()
 
-                $mockState.Ensure | Should-Be 'Present'
+                $mockState._exist | Should-BeTrue
                 $mockState.KB | Should-Be 'KB5042211'
                 $mockState.Reasons | Should-BeCollection -Count 1
                 $mockState.Reasons[0].Code | Should-Be 'SqlServerUpdatePackageFile:SqlServerUpdatePackageFile:SourceRequired'
@@ -162,6 +163,23 @@ Describe 'SqlServerUpdatePackageFile\Test()' -Tag 'Test' {
         InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
     }
 
+    Context 'When removal is requested without a package source' {
+        It 'Should detect only the presence of the file' {
+            InModuleScope -ScriptBlock {
+                $mockRemoval = [SqlServerUpdatePackageFile] @{
+                    DestinationPath = $script:mockResource.DestinationPath
+                    _exist          = $false
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockRemoval.Test() | Should-BeFalse
+                $mockRemoval.DestinationPath = Join-Path -Path $TestDrive -ChildPath 'Missing.exe'
+                $mockRemoval.KB = 'KB5038325'
+                $mockRemoval.Test() | Should-BeTrue
+            }
+        }
+    }
+
     It 'Should accept only the selected update' {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
@@ -210,6 +228,34 @@ Describe 'SqlServerUpdatePackageFile\Set()' -Tag 'Set' {
         InModuleScope -ScriptBlock $mockInitialize -Parameters @{ mockPath = $mockPath }
     }
 
+    Context 'When the destination directory is missing' {
+        It 'Should report the missing directory before it requests a download' {
+            InModuleScope -ScriptBlock {
+                $script:mockResource.DestinationPath = Join-Path -Path $TestDrive -ChildPath 'Missing/Approved.exe'
+                Set-StrictMode -Version 1.0
+                $mockError = { $script:mockResource.Set() } | Should-Throw -AllowNonTerminatingError
+                $mockError.CategoryInfo.Category | Should-Be 'ObjectNotFound'
+            }
+
+            Should-NotInvoke -CommandName Save-SqlDscServerUpdatePackage
+            Should-NotInvoke -CommandName Remove-SqlDscServerUpdatePackageFile
+        }
+
+        It 'Should publish the package if another resource creates the directory' {
+            InModuleScope -ScriptBlock {
+                $mockDirectory = Join-Path -Path $TestDrive -ChildPath 'NewDirectory'
+                $script:mockResource.DestinationPath = Join-Path -Path $mockDirectory -ChildPath 'Approved.exe'
+
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Test() | Should-BeFalse
+                $null = New-Item -Path $mockDirectory -ItemType Directory -ErrorAction 'Stop'
+                $script:mockResource.Set()
+            }
+
+            Should-Invoke -CommandName Save-SqlDscServerUpdatePackage -Exactly -Times 1 -Scope It
+        }
+    }
+
     It 'Should restore the package only once from <MockInitial>' -ForEach @(
         @{ MockInitial = 'missing' }
         @{ MockInitial = 'damaged' }
@@ -246,11 +292,14 @@ Describe 'SqlServerUpdatePackageFile\Set()' -Tag 'Set' {
     It 'Should remove the selected package once' {
         Set-Content -LiteralPath $mockPath -Value 'KB5042211'
         InModuleScope -ScriptBlock {
-            $script:mockResource.Ensure = 'Absent'
+            $mockRemoval = [SqlServerUpdatePackageFile] @{
+                DestinationPath = $script:mockResource.DestinationPath
+                _exist          = $false
+            }
+
             Set-StrictMode -Version 1.0
-            $script:mockResource.Set()
-            $script:mockResource.Test() | Should-BeTrue
-            $script:mockResource.Set()
+            $mockRemoval.Set()
+            $mockRemoval.Set()
         }
 
         Should-Invoke -CommandName Remove-SqlDscServerUpdatePackageFile -Exactly -Times 1 -Scope It
@@ -276,6 +325,19 @@ Describe 'SqlServerUpdatePackageFile\Set()' -Tag 'Set' {
 }
 
 Describe 'SqlServerUpdatePackageFile\Export()' -Tag 'Export' {
+    Context 'When the filter requests absent objects' {
+        It 'Should reject the filter' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlServerUpdatePackageFile] @{ _exist = $false }
+                $mockMessage = $mockFilter.localizedData.InvalidFilter
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlServerUpdatePackageFile]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
     It 'Should warn and return no results without a directory' {
         InModuleScope -ScriptBlock {
             Set-StrictMode -Version 1.0
@@ -314,7 +376,7 @@ Describe 'SqlServerUpdatePackageFile\Export()' -Tag 'Export' {
                 foreach ($mockEntry in $mockResult)
                 {
                     $mockEntry.SourceCredential | Should-BeNull
-                    $mockEntry.Ensure | Should-Be 'Present'
+                    $mockEntry._exist | Should-BeTrue
                 }
             }
         }

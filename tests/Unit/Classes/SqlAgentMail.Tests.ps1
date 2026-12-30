@@ -33,6 +33,19 @@ Describe 'SqlAgentMail\Export()' -Tag 'Export' {
         }
     }
 
+    Context 'When the filter requests absent objects' {
+        It 'Should reject the filter' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlAgentMail] @{ _exist = $false }
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f '_exist', 'SqlAgentMail'
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlAgentMail]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
     Context 'When SQL Server Agent has no active mail profile' {
         BeforeAll {
             Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
@@ -46,6 +59,23 @@ Describe 'SqlAgentMail\Export()' -Tag 'Export' {
                 $mockResult = [SqlAgentMail]::Export()
 
                 $mockResult.Count | Should-Be 0
+            }
+        }
+    }
+
+    Context 'When the export cannot read the target' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer.JobServer.MockRefreshException = 'Read failed'
+                $mockServer
+            }
+        }
+
+        It 'Should propagate the error instead of returning an empty export' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { [SqlAgentMail]::Export() } | Should-Throw -AllowNonTerminatingError
             }
         }
     }
@@ -79,6 +109,8 @@ Describe 'SqlAgentMail\Export()' -Tag 'Export' {
                 $mockResult = [SqlAgentMail]::Export($mockFilter)
 
                 $mockResult.Count | Should-Be 1
+                $mockResult[0]._exist | Should-BeTrue
+                ($mockResult[0].PSObject.Properties.Name -contains 'Ensure') | Should-BeFalse
                 $mockResult[0].InstanceName | Should-Be 'Finance'
                 $mockResult[0].ServerName | Should-Be 'sql-host'
                 ($null -eq $mockResult[0].Credential) | Should-BeTrue
@@ -115,6 +147,24 @@ Describe 'SqlAgentMail\Get()' -Tag 'Get' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When the target exists and removal is requested' {
+        It 'Should report the existing target and its keys' {
+            InModuleScope -ScriptBlock {
+                $script:mockProfile.Create()
+                $script:mockServer.JobServer.AgentMailType = 'DatabaseMail'
+                $script:mockServer.JobServer.DatabaseMailProfile = 'Operations'
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $mockResult = $script:mockResource.Get()
+
+                $mockResult._exist | Should-BeTrue
+                $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
+                $mockResult.ProfileName | Should-Be 'Operations'
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should report the current state without a write' {
             InModuleScope -ScriptBlock {
@@ -122,7 +172,21 @@ Describe 'SqlAgentMail\Get()' -Tag 'Get' {
                 $mockResult = $script:mockResource.Get()
 
                 $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
-                $mockResult.Ensure | Should-Be 'Absent'
+                $mockResult.ProfileName | Should-Be 'Operations'
+                $mockResult._exist | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When the prerequisites exist but the association read fails' {
+        It 'Should stop without treating the association as absent' {
+            InModuleScope -ScriptBlock {
+                $script:mockProfile.Create()
+                $script:mockServer.JobServer.MockRefreshException = 'Read failed'
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Get() } | Should-Throw -AllowNonTerminatingError
             }
         }
     }
@@ -144,6 +208,20 @@ Describe 'SqlAgentMail\Test()' -Tag 'Test' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When removal is requested for an existing target' {
+        It 'Should detect drift even if no other settings need to change' {
+            InModuleScope -ScriptBlock {
+                $script:mockProfile.Create()
+                $script:mockServer.JobServer.AgentMailType = 'DatabaseMail'
+                $script:mockServer.JobServer.DatabaseMailProfile = 'Operations'
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should detect drift' {
             InModuleScope -ScriptBlock {
@@ -156,10 +234,23 @@ Describe 'SqlAgentMail\Test()' -Tag 'Test' {
     Context 'When absence is requested and the object is missing' {
         It 'Should ignore settings that apply only to an existing object' {
             InModuleScope -ScriptBlock {
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
 
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Test() | Should-BeTrue
+            }
+        }
+    }
+
+    Context 'When the prerequisites exist but the association read fails' {
+        It 'Should stop without treating the association as absent' {
+            InModuleScope -ScriptBlock {
+                $script:mockProfile.Create()
+                $script:mockServer.JobServer.MockRefreshException = 'Read failed'
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Test() } | Should-Throw -AllowNonTerminatingError
             }
         }
     }
@@ -179,6 +270,20 @@ Describe 'SqlAgentMail\Test()' -Tag 'Test' {
 Describe 'SqlAgentMail\Set()' -Tag 'Set' {
     BeforeEach {
         InModuleScope -ScriptBlock $mockInitialize
+    }
+
+    Context 'When the prerequisites exist but the association read fails' {
+        It 'Should stop without treating the association as absent' {
+            InModuleScope -ScriptBlock {
+                $script:mockProfile.Create()
+                $script:mockServer.JobServer.MockRefreshException = 'Read failed'
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $null = { $script:mockResource.Set() } | Should-Throw -AllowNonTerminatingError
+                $script:mockServer.JobServer.AlterCount | Should-Be 0
+            }
+        }
     }
 
     Context 'When the read fails' {
@@ -212,7 +317,7 @@ Describe 'SqlAgentMail\Set()' -Tag 'Set' {
                 $script:mockProfile.Create()
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Set()
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
                 $script:mockResource.Set()
                 $script:mockResource.Set()
 
@@ -243,7 +348,7 @@ Describe 'SqlAgentMail\Set()' -Tag 'Set' {
                 $script:mockProfile.Create()
                 $script:mockServer.JobServer.AgentMailType = 'DatabaseMail'
                 $script:mockServer.JobServer.DatabaseMailProfile = 'Other'
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
 
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Set()

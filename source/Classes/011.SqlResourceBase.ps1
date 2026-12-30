@@ -117,8 +117,9 @@ class SqlResourceBase : ResourceBase
                 continue
             }
 
-            # A typed filter has this default even when the caller omits Ensure.
-            if ($name -eq 'Ensure' -and $this.$name -eq [Ensure]::Present)
+            # Typed filters include the default existence value even if the caller omits it.
+            if (($name -eq 'Ensure' -and $this.$name -eq [Ensure]::Present) -or
+                ($name -eq '_exist' -and $this.$name))
             {
                 continue
             }

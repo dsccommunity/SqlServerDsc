@@ -34,9 +34,9 @@
     .PARAMETER ProfileName
         Specify the Database Mail profile name. You must supply this property.
 
-    .PARAMETER Ensure
-        Use `Present` to configure the association or `Absent` to remove it.
-        The default is `Present`.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to configure the association.
+        Set it to `$false` to remove only this association.
 
     .PARAMETER InstanceName
         Specify the SQL Server instance name. Use `MSSQLSERVER` for the
@@ -77,8 +77,8 @@ class SqlAgentMail : SqlResourceBase
     $ProfileName
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     hidden [System.Boolean] $MissingProfile
 
@@ -135,6 +135,11 @@ class SqlAgentMail : SqlResourceBase
         return ([ResourceBase] $this).Test()
     }
 
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
+    }
+
     [void] Set()
     {
         ([ResourceBase] $this).Set()
@@ -147,7 +152,7 @@ class SqlAgentMail : SqlResourceBase
             ServerName   = $this.ServerName
             InstanceName = $properties.InstanceName
             ProfileName  = $properties.ProfileName
-            Ensure       = [Ensure]::Absent
+            _exist       = $false
         }
 
         try
@@ -165,7 +170,7 @@ class SqlAgentMail : SqlResourceBase
 
                     if ($null -ne $active -and $active.ID -eq $mailProfile.ID)
                     {
-                        $state.Ensure = [Ensure]::Present
+                        $state._exist = $true
                     }
                 }
             }
@@ -189,7 +194,7 @@ class SqlAgentMail : SqlResourceBase
 
         try
         {
-            if ($properties.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Disable-SqlDscAgentMail -ServerObject $server -Force -ErrorAction 'Stop'
             }

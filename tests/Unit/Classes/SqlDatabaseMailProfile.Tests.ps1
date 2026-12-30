@@ -33,6 +33,19 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
         }
     }
 
+    Context 'When the filter requests absent objects' {
+        It 'Should reject the filter' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailProfile] @{ _exist = $false }
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f '_exist', 'SqlDatabaseMailProfile'
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailProfile]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
     Context 'When the target node has no Database Engine instances' {
         BeforeAll {
             Mock -CommandName Get-SqlDscInstalledInstance
@@ -211,7 +224,7 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
                 ($null -eq $mockResult[0].Credential) | Should-BeTrue
                 $mockResult[0].SqlServerObject | Should-BeNull
                 $mockResult[0].ProfileName | Should-Be 'Alerts'
-                $mockResult[0].Ensure | Should-Be ([Ensure]::Present)
+                $mockResult[0]._exist | Should-BeTrue
                 $mockResult[0].PublicAccess | Should-Be 'Default'
                 $mockResult[0].Description | Should-Be 'On call'
             }
@@ -246,6 +259,24 @@ Describe 'SqlDatabaseMailProfile\Get()' -Tag 'Get' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When the target exists and removal is requested' {
+        It 'Should report the existing target and its keys' {
+            InModuleScope -ScriptBlock {
+                $mockProfile = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($script:mockServer.Mail, 'Operations')
+                $mockProfile.Create()
+                $mockProfile.AddPrincipal('public', $false)
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $mockResult = $script:mockResource.Get()
+
+                $mockResult._exist | Should-BeTrue
+                $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
+                $mockResult.ProfileName | Should-Be 'Operations'
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should report the current state without a write' {
             InModuleScope -ScriptBlock {
@@ -253,7 +284,8 @@ Describe 'SqlDatabaseMailProfile\Get()' -Tag 'Get' {
                 $mockResult = $script:mockResource.Get()
 
                 $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
-                $mockResult.Ensure | Should-Be 'Absent'
+                $mockResult.ProfileName | Should-Be 'Operations'
+                $mockResult._exist | Should-BeFalse
             }
         }
     }
@@ -275,6 +307,20 @@ Describe 'SqlDatabaseMailProfile\Test()' -Tag 'Test' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When removal is requested for an existing target' {
+        It 'Should detect drift even if no other settings need to change' {
+            InModuleScope -ScriptBlock {
+                $mockProfile = [Microsoft.SqlServer.Management.Smo.Mail.MailProfile]::new($script:mockServer.Mail, 'Operations')
+                $mockProfile.Create()
+                $mockProfile.AddPrincipal('public', $false)
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should detect drift' {
             InModuleScope -ScriptBlock {
@@ -287,7 +333,7 @@ Describe 'SqlDatabaseMailProfile\Test()' -Tag 'Test' {
     Context 'When absence is requested and the object is missing' {
         It 'Should ignore settings that apply only to an existing object' {
             InModuleScope -ScriptBlock {
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
 
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Test() | Should-BeTrue
@@ -360,7 +406,7 @@ Describe 'SqlDatabaseMailProfile\Set()' -Tag 'Set' {
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Set()
                 $mockItem = $script:mockServer.Mail.Profiles[0]
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
                 $script:mockResource.Set()
                 $script:mockResource.Set()
 

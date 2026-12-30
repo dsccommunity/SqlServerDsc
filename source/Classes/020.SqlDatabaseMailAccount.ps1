@@ -38,9 +38,9 @@
     .PARAMETER AccountName
         Specify the Database Mail account name. You must supply this property.
 
-    .PARAMETER Ensure
-        Use `Present` to configure the account or `Absent` to remove it.
-        The default is `Present`.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to configure the account.
+        Set it to `$false` to remove only this account.
 
     .PARAMETER EmailAddress
         Specify the sender address. Supply **MailServerName** and **EmailAddress**
@@ -125,8 +125,8 @@ class SqlDatabaseMailAccount : SqlResourceBase
     $AccountName
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     [DscProperty()]
     [System.String]
@@ -241,23 +241,19 @@ class SqlDatabaseMailAccount : SqlResourceBase
         return ([ResourceBase] $this).Test()
     }
 
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
+    }
+
     [void] Set()
     {
         ([ResourceBase] $this).Set()
     }
 
-    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
-    {
-        if ($properties.Ensure -eq [Ensure]::Absent)
-        {
-            $properties.Clear()
-            $properties.Ensure = [Ensure]::Absent
-        }
-    }
-
     hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
     {
-        if ($this.Ensure -eq [Ensure]::Present -and
+        if ($this._exist -and
             (($this.Authentication -eq 'Basic') -ne ($null -ne $this.SmtpCredential)))
         {
             New-ArgumentException -ArgumentName 'SmtpCredential' -Message $this.localizedData.InvalidAuthentication
@@ -269,7 +265,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
         $differences = ([ResourceBase] $this).Compare($currentState, $excludeProperties)
 
         # Compare only the SMTP identity. Never put a credential in Reasons.
-        if ($this.Ensure -eq [Ensure]::Present -and $this.SmtpCredential -and
+        if ($this._exist -and $this.SmtpCredential -and
             $currentState.SmtpUserName -cne $this.SmtpCredential.UserName)
         {
             $differences += @{
@@ -290,7 +286,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
             ServerName     = $this.ServerName
             InstanceName   = $properties.InstanceName
             AccountName    = $properties.AccountName
-            Ensure         = [Ensure]::Absent
+            _exist         = $false
         }
 
         try
@@ -300,7 +296,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
             if ($null -ne $this.CurrentAccount)
             {
                 $endpoint = Get-SqlDscMailServer -MailAccount $this.CurrentAccount -ErrorAction 'Stop'
-                $state.Ensure = [Ensure]::Present
+                $state._exist = $true
                 $state.EmailAddress = $this.CurrentAccount.EmailAddress
                 $state.Description = $this.CurrentAccount.Description
                 $state.DisplayName = $this.CurrentAccount.DisplayName
@@ -326,7 +322,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
 
     hidden [void] Modify([System.Collections.Hashtable] $properties)
     {
-        if ($properties.Ensure -eq [Ensure]::Present -and (-not $this.EmailAddress -or -not $this.MailServerName))
+        if ($properties['_exist'] -and (-not $this.EmailAddress -or -not $this.MailServerName))
         {
             New-ArgumentException -ArgumentName 'EmailAddress' -Message $this.localizedData.CreationRequirements
         }
@@ -335,7 +331,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
         $smtp = @{}
         $changes = $properties
 
-        if ($properties.Ensure -eq [Ensure]::Present)
+        if ($properties['_exist'])
         {
             $changes = $this.CachedDesiredState
         }
@@ -368,13 +364,13 @@ class SqlDatabaseMailAccount : SqlResourceBase
 
         try
         {
-            if ($properties.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Remove-SqlDscMailAccount -MailAccount $this.CurrentAccount -Force -ErrorAction 'Stop'
                 return
             }
 
-            if ($properties.Ensure -eq [Ensure]::Present)
+            if ($properties['_exist'])
             {
                 $server = $this.GetServerObject()
                 New-SqlDscMailAccount -ServerObject $server -Name $this.AccountName @sender @smtp -Force -ErrorAction 'Stop'

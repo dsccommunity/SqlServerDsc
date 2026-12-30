@@ -64,9 +64,9 @@
         Specify the port number for a TCP connection. Omit this property to
         use the default port or instance discovery.
 
-    .PARAMETER Ensure
-        Use `Present` to create or update the specification. This is the default.
-        Use `Absent` to remove only the specification and ignore its other settings.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to create or update the specification.
+        Set it to `$false` to remove only the specification. This keeps the audit.
 
     .PARAMETER AuditName
         Specify the server audit that receives events. To create a specification,
@@ -119,8 +119,8 @@ class SqlAuditSpecification : SqlResourceBase
     $Name
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     [DscProperty()]
     [System.String]
@@ -160,6 +160,11 @@ class SqlAuditSpecification : SqlResourceBase
         return ([ResourceBase] $this).Test()
     }
 
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
+    }
+
     [void] Set()
     {
         ([ResourceBase] $this).Set()
@@ -167,10 +172,8 @@ class SqlAuditSpecification : SqlResourceBase
 
     hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
     {
-        if ($properties.Ensure -eq [Ensure]::Absent)
+        if (-not $this._exist)
         {
-            $properties.Clear()
-            $properties.Ensure = [Ensure]::Absent
             return
         }
 
@@ -185,6 +188,11 @@ class SqlAuditSpecification : SqlResourceBase
 
     hidden [void] AssertProperties([System.Collections.Hashtable] $properties)
     {
+        if (-not $this._exist)
+        {
+            return
+        }
+
         if ($properties.ContainsKey('ActionGroups') -and
             ($properties.ContainsKey('ActionGroupsInclude') -or $properties.ContainsKey('ActionGroupsExclude')))
         {
@@ -222,7 +230,7 @@ class SqlAuditSpecification : SqlResourceBase
             Name         = $properties.Name
             InstanceName = $properties.InstanceName
             ServerName   = $this.ServerName
-            Ensure       = [Ensure]::Absent
+            _exist       = $false
         }
 
         try
@@ -231,7 +239,7 @@ class SqlAuditSpecification : SqlResourceBase
 
             if ($null -ne $item)
             {
-                $currentState.Ensure = [Ensure]::Present
+                $currentState._exist = $true
                 $currentState.AuditName = $item.AuditName
                 $currentState.Enabled = $item.Enabled
                 $currentState.ActionGroups = $item.ActionGroups
@@ -252,7 +260,7 @@ class SqlAuditSpecification : SqlResourceBase
                 }
             }
 
-            if ($this.Ensure -eq [Ensure]::Present -and $this.AuditName)
+            if ($this._exist -and $this.AuditName)
             {
                 # Only a missing audit produces a non-terminating error. Read failures terminate.
                 $audit = Get-SqlDscAudit -ServerObject $server -Name $this.AuditName -Refresh -ErrorAction 'SilentlyContinue'
@@ -299,7 +307,7 @@ class SqlAuditSpecification : SqlResourceBase
             ErrorAction  = 'Stop'
         }
 
-        if ($properties.Ensure -eq [Ensure]::Present)
+        if ($properties['_exist'])
         {
             $groups = $this.ActionGroups
 
@@ -324,11 +332,11 @@ class SqlAuditSpecification : SqlResourceBase
 
         try
         {
-            if ($properties.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Remove-SqlDscAuditSpecification @parameters
             }
-            elseif ($properties.Ensure -eq [Ensure]::Present)
+            elseif ($properties['_exist'])
             {
                 New-SqlDscAuditSpecification @parameters
             }

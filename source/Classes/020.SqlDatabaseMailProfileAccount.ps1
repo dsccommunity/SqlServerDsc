@@ -37,9 +37,9 @@
     .PARAMETER AccountName
         Specify the Database Mail account name. You must supply this property.
 
-    .PARAMETER Ensure
-        Use `Present` to configure the link or `Absent` to remove it.
-        The default is `Present`.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to configure the link.
+        Set it to `$false` to remove only this link.
 
     .PARAMETER SequenceNumber
         Specify the position from 0 through 2147483647. If you omit it, DSC
@@ -90,8 +90,8 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
     $AccountName
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     [DscProperty()]
     [ValidateRange(0, 2147483647)]
@@ -152,18 +152,14 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
         return ([ResourceBase] $this).Test()
     }
 
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
+    }
+
     [void] Set()
     {
         ([ResourceBase] $this).Set()
-    }
-
-    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
-    {
-        if ($properties.Ensure -eq [Ensure]::Absent)
-        {
-            $properties.Clear()
-            $properties.Ensure = [Ensure]::Absent
-        }
     }
 
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
@@ -174,7 +170,7 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
             InstanceName   = $properties.InstanceName
             ProfileName    = $properties.ProfileName
             AccountName    = $properties.AccountName
-            Ensure         = [Ensure]::Absent
+            _exist         = $false
         }
 
         try
@@ -195,7 +191,7 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
 
                 if ($null -ne $link)
                 {
-                    $state.Ensure = [Ensure]::Present
+                    $state._exist = $true
                     $state.SequenceNumber = $link.SequenceNumber
                 }
             }
@@ -225,11 +221,11 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
 
         try
         {
-            if ($properties.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Remove-SqlDscMailProfileAccount @parameters
             }
-            elseif ($properties.Ensure -eq [Ensure]::Present)
+            elseif ($properties['_exist'])
             {
                 $sequence = $this.SequenceNumber
 

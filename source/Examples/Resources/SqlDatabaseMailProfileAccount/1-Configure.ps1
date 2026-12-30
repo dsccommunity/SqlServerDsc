@@ -11,6 +11,7 @@ Configuration Example
         SqlDatabaseMailProfileAccount MailSettings
         {
             InstanceName   = 'MSSQLSERVER'
+            _exist         = $true
             ProfileName    = 'Operations'
             AccountName    = 'Alerts'
             SequenceNumber = 1

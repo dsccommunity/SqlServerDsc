@@ -1038,7 +1038,7 @@ function Assert-MockSqlServerUpdate
     .OUTPUTS
         `System.Management.Automation.PSCustomObject`
 
-        Returns ExitCode, StandardOutput and IsIncompleteGet.
+        Returns ExitCode, StandardOutput, HasPathWarning and IsIncompleteGet.
 #>
 function Invoke-MockDscResourceExport
 {
@@ -1084,6 +1084,7 @@ function Invoke-MockDscResourceExport
     return [PSCustomObject] @{
         ExitCode        = $exitCode
         StandardOutput  = $standardOutput -join [System.Environment]::NewLine
+        HasPathWarning  = [System.Boolean] ($diagnostics -match 'SSUPF0005')
         IsIncompleteGet = $exitCode -eq 2 -and $diagnostics -match 'Incomplete GET for resource'
     }
 }

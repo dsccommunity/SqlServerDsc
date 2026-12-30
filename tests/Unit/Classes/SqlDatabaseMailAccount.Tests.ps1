@@ -36,6 +36,36 @@ Describe 'SqlDatabaseMailAccount\Export()' -Tag 'Export' {
         }
     }
 
+    Context 'When the filter requests absent objects' {
+        It 'Should reject the filter' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlDatabaseMailAccount] @{ _exist = $false }
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_UnsupportedExportFilter -f '_exist', 'SqlDatabaseMailAccount'
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailAccount]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+        }
+    }
+
+    Context 'When the export cannot read the target' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockServer.Mail.Accounts.MockRefreshException = 'Read failed'
+                $mockServer
+            }
+        }
+
+        It 'Should propagate the error instead of returning an empty export' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { [SqlDatabaseMailAccount]::Export() } | Should-Throw -AllowNonTerminatingError
+            }
+        }
+    }
+
     Context 'When no filter is supplied' {
         It 'Should enumerate all local Database Engine instances' {
             InModuleScope -ScriptBlock {
@@ -65,6 +95,8 @@ Describe 'SqlDatabaseMailAccount\Export()' -Tag 'Export' {
                 $mockResult = [SqlDatabaseMailAccount]::Export($mockFilter)
 
                 $mockResult.Count | Should-Be 1
+                $mockResult[0]._exist | Should-BeTrue
+                ($mockResult[0].PSObject.Properties.Name -contains 'Ensure') | Should-BeFalse
                 $mockResult[0].InstanceName | Should-Be 'Finance'
                 $mockResult[0].ServerName | Should-Be 'sql-host'
                 ($null -eq $mockResult[0].Credential) | Should-BeTrue
@@ -129,6 +161,23 @@ Describe 'SqlDatabaseMailAccount\Get()' -Tag 'Get' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When the target exists and removal is requested' {
+        It 'Should report the existing target and its keys' {
+            InModuleScope -ScriptBlock {
+                $mockAccount = [Microsoft.SqlServer.Management.Smo.Mail.MailAccount]::new($script:mockServer.Mail, 'Alerts')
+                $mockAccount.Create()
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $mockResult = $script:mockResource.Get()
+
+                $mockResult._exist | Should-BeTrue
+                $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
+                $mockResult.AccountName | Should-Be 'Alerts'
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should report the current state without a write' {
             InModuleScope -ScriptBlock {
@@ -136,7 +185,8 @@ Describe 'SqlDatabaseMailAccount\Get()' -Tag 'Get' {
                 $mockResult = $script:mockResource.Get()
 
                 $mockResult.InstanceName | Should-Be 'DSCSQLTEST'
-                $mockResult.Ensure | Should-Be 'Absent'
+                $mockResult.AccountName | Should-Be 'Alerts'
+                $mockResult._exist | Should-BeFalse
             }
         }
     }
@@ -175,6 +225,19 @@ Describe 'SqlDatabaseMailAccount\Test()' -Tag 'Test' {
         InModuleScope -ScriptBlock $mockInitialize
     }
 
+    Context 'When removal is requested for an existing target' {
+        It 'Should detect drift even if no other settings need to change' {
+            InModuleScope -ScriptBlock {
+                $mockAccount = [Microsoft.SqlServer.Management.Smo.Mail.MailAccount]::new($script:mockServer.Mail, 'Alerts')
+                $mockAccount.Create()
+                $script:mockResource._exist = $false
+
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
     Context 'When the desired object is absent' {
         It 'Should detect drift' {
             InModuleScope -ScriptBlock {
@@ -187,7 +250,7 @@ Describe 'SqlDatabaseMailAccount\Test()' -Tag 'Test' {
     Context 'When absence is requested and the object is missing' {
         It 'Should ignore settings that apply only to an existing object' {
             InModuleScope -ScriptBlock {
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
 
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Test() | Should-BeTrue
@@ -246,9 +309,15 @@ Describe 'SqlDatabaseMailAccount\Set()' -Tag 'Set' {
                 Set-StrictMode -Version 1.0
                 $script:mockResource.Set()
                 $mockItem = $script:mockServer.Mail.Accounts[0]
-                $script:mockResource.Ensure = 'Absent'
-                $script:mockResource.Set()
-                $script:mockResource.Set()
+                $mockRemoval = [SqlDatabaseMailAccount] @{
+                    InstanceName = 'DSCSQLTEST'
+                    AccountName  = 'Alerts'
+                    _exist       = $false
+                }
+
+                $mockRemoval.SqlServerObject = $script:mockServer
+                $mockRemoval.Set()
+                $mockRemoval.Set()
 
                 $mockItem.DropCount | Should-Be 1
             }

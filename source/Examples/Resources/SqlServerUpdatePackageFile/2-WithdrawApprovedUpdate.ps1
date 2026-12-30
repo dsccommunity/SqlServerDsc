@@ -13,7 +13,7 @@ Configuration Example
         SqlServerUpdatePackageFile WithdrawnUpdate
         {
             DestinationPath = 'C:\Approved\SQLServer2022-KB5042211-x64.exe'
-            Ensure          = 'Absent'
+            _exist          = $false
         }
     }
 }

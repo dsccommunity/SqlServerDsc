@@ -19,7 +19,6 @@ Configuration DSC_SqlDatabaseMailProfile_Create_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
-            Ensure         = 'Present'
             Description    = 'Alerts'
             PublicAccess   = 'Public'
         }
@@ -47,7 +46,7 @@ Configuration DSC_SqlDatabaseMailProfile_Update_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
-            Ensure         = 'Present'
+            _exist         = $true
             Description    = 'Operations'
             PublicAccess   = 'Private'
         }
@@ -75,7 +74,7 @@ Configuration DSC_SqlDatabaseMailProfile_Remove_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
-            Ensure         = 'Absent'
+            _exist         = $false
         }
     }
 }

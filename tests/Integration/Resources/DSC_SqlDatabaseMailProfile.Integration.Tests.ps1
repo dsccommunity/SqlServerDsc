@@ -22,7 +22,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Create_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     Description    = 'Alerts'
                     PublicAccess   = 'Public'
                 }
@@ -30,7 +30,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Update_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     Description    = 'Operations'
                     PublicAccess   = 'Private'
                 }
@@ -38,7 +38,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Remove_Config'
                 Expected          = @{
-                    Ensure         = 'Absent'
+                    _exist         = $false
                 }
             }
         )
@@ -78,6 +78,10 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
             Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
+            # Apply the same MOF again to check that the LCM keeps the desired state.
+            $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
+            Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
+
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlDatabaseMailProfile]MailSettings' }
 
@@ -87,6 +91,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             foreach ($property in $Expected.Keys)
             {
                 $result.$property | Should-Be $Expected[$property]
+            }
+
+            if (-not $Expected._exist)
+            {
+                Test-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' | Should-BeFalse
             }
         }
     }

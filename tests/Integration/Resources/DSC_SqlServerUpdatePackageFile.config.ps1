@@ -1,5 +1,29 @@
 <#
     .SYNOPSIS
+        Stages an approved update without an explicit existence setting.
+
+    .DESCRIPTION
+        Saves GDR KB5042211 as the executable selected by DestinationPath.
+
+    .EXAMPLE
+        DSC_SqlServerUpdatePackageFile_Default_Config @configurationParameters
+#>
+Configuration DSC_SqlServerUpdatePackageFile_Default_Config
+{
+    Import-DscResource -ModuleName SqlServerDsc
+
+    node $AllNodes.NodeName
+    {
+        SqlServerUpdatePackageFile ApprovedPackage
+        {
+            DestinationPath = $Node.DestinationPath
+            KB              = 'KB5042211'
+        }
+    }
+}
+
+<#
+    .SYNOPSIS
         Stages one approved SQL Server update.
 
     .DESCRIPTION
@@ -18,7 +42,7 @@ Configuration DSC_SqlServerUpdatePackageFile_Present_Config
         {
             DestinationPath = $Node.DestinationPath
             KB              = 'KB5042211'
-            Ensure          = 'Present'
+            _exist          = $true
         }
     }
 }
@@ -42,7 +66,7 @@ Configuration DSC_SqlServerUpdatePackageFile_Absent_Config
         SqlServerUpdatePackageFile ApprovedPackage
         {
             DestinationPath = $Node.DestinationPath
-            Ensure          = 'Absent'
+            _exist          = $false
         }
     }
 }

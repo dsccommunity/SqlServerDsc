@@ -22,7 +22,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Create_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     EmailAddress   = 'alerts@example.org'
                     MailServerName = 'smtp.example.org'
                     EnableSsl      = $true
@@ -33,7 +33,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Basic_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     Authentication = 'Basic'
                     SmtpUserName   = 'sender'
                     EnableSsl      = $true
@@ -42,7 +42,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Update_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     DisplayName    = 'Team'
                     Authentication = 'Anonymous'
                     TcpPort        = 25
@@ -52,7 +52,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Remove_Config'
                 Expected          = @{
-                    Ensure         = 'Absent'
+                    _exist         = $false
                 }
             }
         )
@@ -95,6 +95,10 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
             Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
+            # Apply the same MOF again to check that the LCM keeps the desired state.
+            $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
+            Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
+
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlDatabaseMailAccount]MailSettings' }
 
@@ -104,6 +108,11 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             foreach ($property in $Expected.Keys)
             {
                 $result.$property | Should-Be $Expected[$property]
+            }
+
+            if (-not $Expected._exist)
+            {
+                Test-SqlDscMailAccount -ServerObject $server -Name $accountName -ErrorAction 'Stop' | Should-BeFalse
             }
         }
     }

@@ -34,9 +34,9 @@
     .PARAMETER ProfileName
         Specify the Database Mail profile name. You must supply this property.
 
-    .PARAMETER Ensure
-        Use `Present` to configure the profile or `Absent` to remove it.
-        The default is `Present`.
+    .PARAMETER _exist
+        Set this property to `$true` or omit it to configure the profile.
+        Set it to `$false` to remove only this profile.
 
     .PARAMETER Description
         Describe the profile. Omit this property to leave the description unchanged.
@@ -86,8 +86,8 @@ class SqlDatabaseMailProfile : SqlResourceBase
     $ProfileName
 
     [DscProperty()]
-    [Ensure]
-    $Ensure = [Ensure]::Present
+    [System.Boolean]
+    $_exist = $true
 
     [DscProperty()]
     [System.String]
@@ -147,18 +147,14 @@ class SqlDatabaseMailProfile : SqlResourceBase
         return ([ResourceBase] $this).Test()
     }
 
+    # The PowerShell adapter checks for this method on the concrete class.
+    hidden [void] SetHandlesExist()
+    {
+    }
+
     [void] Set()
     {
         ([ResourceBase] $this).Set()
-    }
-
-    hidden [void] NormalizeProperties([System.Collections.Hashtable] $properties)
-    {
-        if ($properties.Ensure -eq [Ensure]::Absent)
-        {
-            $properties.Clear()
-            $properties.Ensure = [Ensure]::Absent
-        }
     }
 
     hidden [System.Collections.Hashtable] GetCurrentState([System.Collections.Hashtable] $properties)
@@ -168,7 +164,7 @@ class SqlDatabaseMailProfile : SqlResourceBase
             ServerName   = $this.ServerName
             InstanceName = $properties.InstanceName
             ProfileName  = $properties.ProfileName
-            Ensure       = [Ensure]::Absent
+            _exist       = $false
         }
 
         try
@@ -177,7 +173,7 @@ class SqlDatabaseMailProfile : SqlResourceBase
 
             if ($null -ne $this.CurrentProfile)
             {
-                $state.Ensure = [Ensure]::Present
+                $state._exist = $true
                 $state.Description = $this.CurrentProfile.Description
                 $state.PublicAccess = $this.CurrentProfile.PublicAccess
             }
@@ -206,13 +202,13 @@ class SqlDatabaseMailProfile : SqlResourceBase
 
         try
         {
-            if ($properties.Ensure -eq [Ensure]::Absent)
+            if (-not $this._exist)
             {
                 Remove-SqlDscMailProfile -MailProfile $this.CurrentProfile -Force -ErrorAction 'Stop'
                 return
             }
 
-            if ($properties.Ensure -eq [Ensure]::Present)
+            if ($properties['_exist'])
             {
                 New-SqlDscMailProfile @parameters
                 $parameters.Remove('Description')

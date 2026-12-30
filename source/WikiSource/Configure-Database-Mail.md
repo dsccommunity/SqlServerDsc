@@ -163,7 +163,7 @@ Omit a key to match all its values. A blank key stops the export. Supply
 only connection settings and the filters in the table. For example,
 **LoggingLevel** and **EnableSsl** are settings that the export reads.
 You cannot use them to select objects. Each exported object that has
-**Ensure** uses `Present`. The export rejects `Ensure = Absent`.
+**_exist** sets it to `$true`. The export rejects `_exist = $false`.
 
 > [!IMPORTANT]
 > Export never returns credentials, sign-in names or passwords.
@@ -196,17 +196,17 @@ stored password. If only the password changes, pipe the account from
 
 ## Remove a mail configuration
 
-To remove only one account from a profile, set **Ensure** to `Absent` on
+To remove only one account from a profile, set **_exist** to `$false` on
 the matching _SqlDatabaseMailProfileAccount_ block. This keeps both the
 account and the profile.
 
 To remove the entire setup, use **DependsOn** to reverse the creation order.
 
 1. If _SQL Server Agent_ uses the profile, select another profile or set
-   **Ensure** to `Absent` in _SqlAgentMail_. Restart the service after the
+   **_exist** to `$false` in _SqlAgentMail_. Restart the service after the
    change.
-1. Set **Ensure** to `Absent` on each link that you want to remove.
-1. Set **Ensure** to `Absent` on the profiles and accounts you no longer need.
+1. Set **_exist** to `$false` on each link that you want to remove.
+1. Set **_exist** to `$false` on the profiles and accounts you no longer need.
    DSC refuses to delete a profile or account that still has links.
 1. If nothing else on the instance uses _Database Mail_, you can disable it.
    In _SqlConfiguration_, set **OptionName** to `Database Mail XPs` and

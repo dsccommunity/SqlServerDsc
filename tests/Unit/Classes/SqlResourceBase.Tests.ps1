@@ -79,8 +79,8 @@ Describe 'SqlResourceBase\AssertExportFilter()' -Tag 'AssertExportFilter' {
                 MockValue = $false
             }
             @{
-                MockName  = 'Ensure'
-                MockValue = 'Absent'
+                MockName  = '_exist'
+                MockValue = $false
             }
             @{
                 MockName  = 'Description'

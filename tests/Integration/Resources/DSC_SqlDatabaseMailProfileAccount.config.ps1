@@ -20,7 +20,6 @@ Configuration DSC_SqlDatabaseMailProfileAccount_Create_Config
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
             AccountName    = $Node.AccountName
-            Ensure         = 'Present'
             SequenceNumber = 1
         }
     }
@@ -48,7 +47,7 @@ Configuration DSC_SqlDatabaseMailProfileAccount_Update_Config
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
             AccountName    = $Node.AccountName
-            Ensure         = 'Present'
+            _exist         = $true
             SequenceNumber = 2
         }
     }
@@ -76,7 +75,7 @@ Configuration DSC_SqlDatabaseMailProfileAccount_Remove_Config
             Credential     = $Node.Credential
             ProfileName    = $Node.ProfileName
             AccountName    = $Node.AccountName
-            Ensure         = 'Absent'
+            _exist         = $false
         }
     }
 }

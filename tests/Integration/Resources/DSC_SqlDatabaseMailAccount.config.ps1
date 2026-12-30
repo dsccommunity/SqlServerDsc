@@ -19,7 +19,6 @@ Configuration DSC_SqlDatabaseMailAccount_Create_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             AccountName    = $Node.AccountName
-            Ensure         = 'Present'
             EmailAddress   = 'alerts@example.org'
             MailServerName = 'smtp.example.org'
             EnableSsl      = $true
@@ -50,7 +49,7 @@ Configuration DSC_SqlDatabaseMailAccount_Basic_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             AccountName    = $Node.AccountName
-            Ensure         = 'Present'
+            _exist         = $true
             EmailAddress   = 'alerts@example.org'
             MailServerName = 'smtp.example.org'
             EnableSsl      = $true
@@ -82,7 +81,7 @@ Configuration DSC_SqlDatabaseMailAccount_Update_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             AccountName    = $Node.AccountName
-            Ensure         = 'Present'
+            _exist         = $true
             DisplayName    = 'Team'
             Authentication = 'Anonymous'
             TcpPort        = 25
@@ -112,7 +111,7 @@ Configuration DSC_SqlDatabaseMailAccount_Remove_Config
             InstanceName   = $Node.InstanceName
             Credential     = $Node.Credential
             AccountName    = $Node.AccountName
-            Ensure         = 'Absent'
+            _exist         = $false
         }
     }
 }

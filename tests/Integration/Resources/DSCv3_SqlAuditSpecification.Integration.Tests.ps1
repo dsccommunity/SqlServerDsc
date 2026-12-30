@@ -15,36 +15,36 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         $stages = @(
             @{
                 Stage             = 'Create'
-                InitialEnsure     = 'Absent'
+                InitiallyPresent  = $false
                 DesiredProperties = @{
-                    Ensure       = 'Present'
+                    _exist       = $true
                     ActionGroups = @('FailedLoginGroup', 'BackupRestoreGroup')
                     Enabled      = $true
                 }
             }
             @{
                 Stage             = 'Partial'
-                InitialEnsure     = 'Present'
+                InitiallyPresent  = $true
                 DesiredProperties = @{
-                    Ensure              = 'Present'
+                    _exist              = $true
                     ActionGroupsInclude = @('SuccessfulLoginGroup')
                     ActionGroupsExclude = @('FailedLoginGroup')
                 }
             }
             @{
                 Stage             = 'Replace'
-                InitialEnsure     = 'Present'
+                InitiallyPresent  = $true
                 DesiredProperties = @{
-                    Ensure       = 'Present'
+                    _exist       = $true
                     ActionGroups = @('AuditChangeGroup')
                     Enabled      = $false
                 }
             }
             @{
                 Stage             = 'Remove'
-                InitialEnsure     = 'Present'
+                InitiallyPresent  = $true
                 DesiredProperties = @{
-                    Ensure = 'Absent'
+                    _exist = $false
                 }
             }
         )
@@ -76,17 +76,17 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
     Context 'When DSC v3 applies the <Stage> configuration' -ForEach $stages {
         BeforeAll {
             $desired = @{
-                InstanceName = 'DSCSQLTEST'
-                ServerName   = Get-ComputerName
-                Name         = $specificationName
-                Credential   = @{
+                instanceName = 'DSCSQLTEST'
+                serverName   = Get-ComputerName
+                name         = $specificationName
+                credential   = @{
                     username = 'SqlAdmin'
                     password = $credential.GetNetworkCredential().Password
                 }
             } + $DesiredProperties
 
             # The fixture audit name is available only after discovery.
-            if ($InitialEnsure -eq 'Absent' -and $desired.Ensure -eq 'Present')
+            if (-not $InitiallyPresent -and $desired._exist)
             {
                 $desired.AuditName = $auditName
             }
@@ -95,7 +95,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should get the initial state before <Stage>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -105,16 +105,16 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            $summary = $result.actualState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
+            $summary = $result.actualState | Select-Object -Property Name, _exist, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
             $result.actualState.Name | Should-Be $desired.Name
             $result.actualState.InstanceName | Should-Be $desired.InstanceName
-            $result.actualState.Ensure | Should-Be $InitialEnsure
+            $result.actualState._exist | Should-Be $InitiallyPresent
         }
 
         It 'Should detect drift before <Stage>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -130,22 +130,42 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should apply <Stage> in one set operation' {
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
-                ConvertFrom-Json -ErrorAction 'Stop'
-
-            $dscExitCode = $LASTEXITCODE
-
-            if ($dscExitCode -ne 0)
+            if ($desired._exist)
             {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
+                $rawResult = $desiredJson | dsc resource set --resource SqlServerDsc/SqlAuditSpecification --output-format json --file -
+                $exitCode = $LASTEXITCODE
+                $exitCode | Should-Be 0
+                $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+            }
+            else
+            {
+                $configuration = @{
+                    '$schema' = 'https://aka.ms/dsc/schemas/v3/bundled/config/document.json'
+                    resources = @(
+                        @{
+                            name       = 'Remove SqlAuditSpecification'
+                            type       = 'SqlServerDsc/SqlAuditSpecification'
+                            properties = $desired
+                        }
+                    )
+                }
+
+                $configurationJson = $configuration | ConvertTo-Json -Depth 6 -Compress
+                $rawResult = $configurationJson | dsc config set --file - --output-format json
+                $exitCode = $LASTEXITCODE
+                $exitCode | Should-Be 0
+                $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+                $document.hadErrors | Should-BeFalse
+                $document.results.Count | Should-Be 1
+                $result = $document.results[0].result
             }
 
-            $summary = $result.afterState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
+            $summary = $result.afterState | Select-Object -Property Name, _exist, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
             $result.afterState.Name | Should-Be $desired.Name
             $result.afterState.InstanceName | Should-Be $desired.InstanceName
-            $result.afterState.Ensure | Should-Be $desired.Ensure
+            $result.afterState._exist | Should-Be $desired._exist
 
             if ($desired.ContainsKey('AuditName'))
             {
@@ -174,7 +194,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should report compliance after <Stage>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -190,7 +210,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should read back the configured properties after <Stage>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlAuditSpecification --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -200,12 +220,12 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            $summary = $result.actualState | Select-Object -Property Name, Ensure, AuditName, ActionGroups, Enabled
+            $summary = $result.actualState | Select-Object -Property Name, _exist, AuditName, ActionGroups, Enabled
             Write-Verbose -Message ($summary | ConvertTo-Json -Depth 5) -Verbose
 
             $result.actualState.Name | Should-Be $desired.Name
             $result.actualState.InstanceName | Should-Be $desired.InstanceName
-            $result.actualState.Ensure | Should-Be $desired.Ensure
+            $result.actualState._exist | Should-Be $desired._exist
 
             if ($desired.ContainsKey('AuditName'))
             {
@@ -230,6 +250,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             foreach ($group in $desired['ActionGroupsExclude'])
             {
                 $result.actualState.ActionGroups | Should-NotContainCollection $group
+            }
+
+            if (-not $desired._exist)
+            {
+                Get-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -ErrorAction 'Stop' |
+                    Should-BeNull
+                $audit = Get-SqlDscAudit -ServerObject $serverObject -Name $auditName -Refresh -ErrorAction 'Stop'
+                $audit.Guid | Should-Be $auditObject.Guid
             }
         }
     }

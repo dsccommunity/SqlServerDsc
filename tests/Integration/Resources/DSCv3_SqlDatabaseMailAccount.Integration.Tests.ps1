@@ -9,12 +9,24 @@ BeforeAll {
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlDatabaseMailAccount'
 
-    # Installation stops the default instance, but unfiltered exports need both instances.
-    Start-Service -Name 'MSSQLSERVER' -Verbose -ErrorAction 'Stop'
+    # Restore only services that this suite starts, in reverse dependency order.
+    $script:startedServices = @()
+    foreach ($serviceName in @('MSSQLSERVER'))
+    {
+        $service = Get-Service -Name $serviceName -ErrorAction 'Stop'
+        if ($service.Status -eq 'Stopped')
+        {
+            $script:startedServices = @($serviceName) + $script:startedServices
+            Start-Service -Name $serviceName -ErrorAction 'Stop'
+        }
+    }
 }
 
 AfterAll {
-    Stop-Service -Name 'MSSQLSERVER' -Force -Verbose -ErrorAction 'Stop'
+    foreach ($serviceName in $script:startedServices)
+    {
+        Stop-Service -Name $serviceName -Force -ErrorAction 'Stop'
+    }
 }
 
 Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
@@ -23,7 +35,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             @{
                 Scenario          = 'Create'
                 DesiredProperties = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     EmailAddress   = 'alerts@example.org'
                     MailServerName = 'smtp.example.org'
                     EnableSsl      = $true
@@ -31,13 +43,13 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     Authentication = 'Windows'
                 }
                 ExpectedBefore    = @{
-                    Ensure         = 'Absent'
+                    _exist         = $false
                 }
             }
             @{
                 Scenario          = 'Basic'
                 DesiredProperties = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     Authentication = 'Basic'
                     EnableSsl      = $true
                 }
@@ -48,23 +60,23 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             @{
                 Scenario          = 'Update'
                 DesiredProperties = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                     DisplayName    = 'Team'
                     Authentication = 'Anonymous'
                     TcpPort        = 25
                     EnableSsl      = $false
                 }
                 ExpectedBefore    = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                 }
             }
             @{
                 Scenario          = 'Remove'
                 DesiredProperties = @{
-                    Ensure         = 'Absent'
+                    _exist         = $false
                 }
                 ExpectedBefore    = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                 }
             }
         )
@@ -80,15 +92,18 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
         $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
         $accountName = 'Account_{0}' -f [System.Guid]::NewGuid().ToString('N')
+
+        $otherName = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
+        New-SqlDscMailAccount -ServerObject $server -Name $otherName -EmailAddress other@example.org -MailServerName smtp.example.org -Force -ErrorAction 'Stop'
     }
 
     Context 'When DSC v3 applies <Scenario>' -ForEach $scenarios {
         BeforeAll {
             $desired = @{
-                InstanceName = 'DSCSQLTEST'
-                ServerName   = Get-ComputerName
-                AccountName  = $accountName
-                Credential   = @{
+                instanceName = 'DSCSQLTEST'
+                serverName   = Get-ComputerName
+                accountName  = $accountName
+                credential   = @{
                     username = 'SqlAdmin'
                     password = $credential.GetNetworkCredential().Password
                 }
@@ -106,7 +121,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the initial state before <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -116,7 +131,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            $summary = $result.actualState | Select-Object -Property InstanceName, AccountName, Ensure, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
+            $summary = $result.actualState | Select-Object -Property InstanceName, AccountName, _exist, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
@@ -129,7 +144,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should detect drift before <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -145,17 +160,37 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should apply <Scenario> in one set operation' {
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
-                ConvertFrom-Json -ErrorAction 'Stop'
-
-            $dscExitCode = $LASTEXITCODE
-
-            if ($dscExitCode -ne 0)
+            if ($desired._exist)
             {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
+                $rawResult = $desiredJson | dsc resource set --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file -
+                $exitCode = $LASTEXITCODE
+                $exitCode | Should-Be 0
+                $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+            }
+            else
+            {
+                $configuration = @{
+                    '$schema' = 'https://aka.ms/dsc/schemas/v3/bundled/config/document.json'
+                    resources = @(
+                        @{
+                            name       = 'Remove SqlDatabaseMailAccount'
+                            type       = 'SqlServerDsc/SqlDatabaseMailAccount'
+                            properties = $desired
+                        }
+                    )
+                }
+
+                $configurationJson = $configuration | ConvertTo-Json -Depth 6 -Compress
+                $rawResult = $configurationJson | dsc config set --file - --output-format json
+                $exitCode = $LASTEXITCODE
+                $exitCode | Should-Be 0
+                $document = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
+                $document.hadErrors | Should-BeFalse
+                $document.results.Count | Should-Be 1
+                $result = $document.results[0].result
             }
 
-            $summary = $result.afterState | Select-Object -Property InstanceName, AccountName, Ensure, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
+            $summary = $result.afterState | Select-Object -Property InstanceName, AccountName, _exist, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.afterState.InstanceName | Should-Be 'DSCSQLTEST'
@@ -174,7 +209,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should report compliance after <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -190,7 +225,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the desired settings after <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -200,7 +235,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
             }
 
-            $summary = $result.actualState | Select-Object -Property InstanceName, AccountName, Ensure, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
+            $summary = $result.actualState | Select-Object -Property InstanceName, AccountName, _exist, EmailAddress, MailServerName, EnableSsl, TcpPort, Authentication, DisplayName
             Write-Verbose -Message ($summary | ConvertTo-Json -Compress) -Verbose
 
             $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
@@ -216,10 +251,35 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             {
                 $result.actualState.$property | Should-Be $DesiredProperties[$property]
             }
+
+            if (-not $desired._exist)
+            {
+                Test-SqlDscMailAccount -ServerObject $server -Name $accountName -ErrorAction 'Stop' | Should-BeFalse
+            }
         }
 
         if ($Scenario -eq 'Basic')
         {
+            It 'Should reject an export filter with <Reason>' -ForEach @(
+                @{
+                    Reason  = 'a blank key'
+                    Filter  = @{ AccountName = ' ' }
+                    ErrorId = 'SRB0008'
+                }
+                @{
+                    Reason  = 'a request for absent objects'
+                    Filter  = @{ _exist = $false }
+                    ErrorId = 'SRB0009'
+                }
+            ) {
+                $inputJson = (@{ InstanceName = $desired.InstanceName } + $Filter) | ConvertTo-Json -Compress
+                $PSNativeCommandUseErrorActionPreference = $false
+                $diagnostic = $inputJson | dsc resource export --resource SqlServerDsc/SqlDatabaseMailAccount --file - 2>&1
+                $exitCode = $LASTEXITCODE
+                $exitCode | Should-NotBe 0
+                ($diagnostic -join ' ').Contains($ErrorId) | Should-BeTrue
+            }
+
             It 'Should export all local instances with only the CI connection credential' {
                 $connection = @{ credential = $desired.Credential } | ConvertTo-Json -Compress
                 $outputJson = $connection | dsc resource export --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file -
@@ -236,10 +296,19 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                         $_.properties.AccountName -eq $desired.AccountName
                 })
 
+                $otherMatches = @($document.resources | Where-Object -FilterScript {
+                    $_.properties.InstanceName -eq $desired.InstanceName -and
+                        $_.properties.AccountName -eq $otherName
+                })
+
+                $otherMatches.Count | Should-Be 1
                 $matchesForInstance.Count | Should-Be 1
                 $settings = $matchesForInstance[0].properties
                 foreach ($entry in $document.resources)
                 {
+                    $entry.type | Should-Be 'SqlServerDsc/SqlDatabaseMailAccount'
+                    $entry.properties._exist | Should-BeTrue
+                    ($entry.properties.PSObject.Properties.Name -contains 'Ensure') | Should-BeFalse
                     ($null -eq $entry.properties.Credential) | Should-BeTrue
                     $entry.properties.Port | Should-BeNull
                     ([System.String]::IsNullOrEmpty($entry.properties.Protocol)) | Should-BeTrue
@@ -274,6 +343,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 $settings = $document.resources[0].properties
                 $settings.InstanceName | Should-Be $desired.InstanceName
                 $settings.AccountName | Should-Be $desired.AccountName
+                $settings._exist | Should-BeTrue
+                ($settings.PSObject.Properties.Name -contains 'Ensure') | Should-BeFalse
                 ($null -eq $settings.Credential) | Should-BeTrue
                 $settings.Port | Should-BeNull
                 ([System.String]::IsNullOrEmpty($settings.Protocol)) | Should-BeTrue
@@ -289,9 +360,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
     }
 
     AfterAll {
-        if ($accountName)
+        foreach ($name in @($otherName, $accountName) | Where-Object -FilterScript { $_ })
         {
-            Get-SqlDscMailAccount -ServerObject $server -Name $accountName -ErrorAction 'Stop' |
+            Get-SqlDscMailAccount -ServerObject $server -Name $name -ErrorAction 'Stop' |
                 Remove-SqlDscMailAccount -Force -ErrorAction 'Stop'
         }
     }

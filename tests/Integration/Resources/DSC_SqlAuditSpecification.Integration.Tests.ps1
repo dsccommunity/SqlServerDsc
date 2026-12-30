@@ -22,6 +22,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Create_Config'
                 Expected          = @{
+                    _exist = $true
                     UsesFixtureAudit = $true
                     ActionGroups     = @('FailedLoginGroup', 'BackupRestoreGroup')
                     Enabled          = $true
@@ -30,6 +31,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Partial_Config'
                 Expected          = @{
+                    _exist = $true
                     ActionGroupsInclude = @('SuccessfulLoginGroup')
                     ActionGroupsExclude = @('FailedLoginGroup')
                 }
@@ -37,6 +39,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Replace_Config'
                 Expected          = @{
+                    _exist = $true
                     ActionGroups = @('AuditChangeGroup')
                     Enabled      = $false
                 }
@@ -44,7 +47,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Remove_Config'
                 Expected          = @{
-                    Ensure = 'Absent'
+                    _exist = $false
                 }
             }
         )
@@ -100,16 +103,17 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
             Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
+            # Apply the same MOF again to check that the LCM keeps the desired state.
+            $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
+            Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
+
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlAuditSpecification]LoginEvents' }
 
             $result.Name | Should-Be $specificationName
             $result.InstanceName | Should-Be $configurationParameters.ConfigurationData.AllNodes[0].InstanceName
 
-            if ($Expected.ContainsKey('Ensure'))
-            {
-                $result.Ensure | Should-Be $Expected.Ensure
-            }
+            $result._exist | Should-Be $Expected._exist
 
             if ($Expected['UsesFixtureAudit'])
             {
@@ -134,6 +138,14 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             foreach ($group in $Expected['ActionGroupsExclude'])
             {
                 $result.ActionGroups | Should-NotContainCollection $group
+            }
+
+            if (-not $Expected._exist)
+            {
+                Get-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -ErrorAction 'Stop' |
+                    Should-BeNull
+                $audit = Get-SqlDscAudit -ServerObject $serverObject -Name $auditName -Refresh -ErrorAction 'Stop'
+                $audit.Guid | Should-Be $auditObject.Guid
             }
         }
     }

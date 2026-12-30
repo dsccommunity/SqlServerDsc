@@ -20,15 +20,21 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
     BeforeDiscovery {
         $stages = @(
             @{
+                ConfigurationName = 'DSC_SqlAgentMail_Default_Config'
+                Expected          = @{
+                    _exist         = $true
+                }
+            }
+            @{
                 ConfigurationName = 'DSC_SqlAgentMail_Create_Config'
                 Expected          = @{
-                    Ensure         = 'Present'
+                    _exist         = $true
                 }
             }
             @{
                 ConfigurationName = 'DSC_SqlAgentMail_Remove_Config'
                 Expected          = @{
-                    Ensure         = 'Absent'
+                    _exist         = $false
                 }
             }
         )
@@ -52,6 +58,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
         $initialProfile = $agent.DatabaseMailProfile
         $initialType = $agent.AgentMailType
+        $otherProfile = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
+        New-SqlDscMailProfile -ServerObject $server -Name $otherProfile -Force -ErrorAction 'Stop'
     }
 
     Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
@@ -80,6 +88,10 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
             Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
+            # Apply the same MOF again to check that the LCM keeps the desired state.
+            $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
+            Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
+
             $result = Get-DscConfiguration -ErrorAction 'Stop' |
                 Where-Object -FilterScript { $_.ResourceId -eq '[SqlAgentMail]MailSettings' }
 
@@ -89,6 +101,22 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             foreach ($property in $Expected.Keys)
             {
                 $result.$property | Should-Be $Expected[$property]
+            }
+
+            if (-not $Expected._exist)
+            {
+                Test-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' | Should-BeTrue
+                $currentAgent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
+                $currentAgent.AgentMailType.ToString() | Should-Be 'SqlAgentMail'
+                ([System.String]::IsNullOrEmpty($currentAgent.DatabaseMailProfile)) | Should-BeTrue
+
+                # Reapply removal after an administrator selects another profile.
+                Set-SqlDscAgentMail -ServerObject $server -ProfileName $otherProfile -Force -ErrorAction 'Stop'
+                $null = Start-DscConfiguration -Path $TestDrive -ComputerName localhost -Wait -Force -ErrorAction 'Stop'
+                Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
+                $currentAgent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
+                $currentAgent.AgentMailType.ToString() | Should-Be 'DatabaseMail'
+                $currentAgent.DatabaseMailProfile | Should-Be $otherProfile
             }
         }
     }
@@ -115,6 +143,19 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             if ($profileName)
             {
                 Get-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' |
+                    Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+            }
+        }
+        catch
+        {
+            $cleanupErrors += $_
+        }
+
+        try
+        {
+            if ($otherProfile)
+            {
+                Get-SqlDscMailProfile -ServerObject $server -Name $otherProfile -ErrorAction 'Stop' |
                     Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
             }
         }

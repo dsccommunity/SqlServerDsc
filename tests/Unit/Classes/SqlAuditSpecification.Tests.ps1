@@ -34,7 +34,7 @@ Describe 'SqlAuditSpecification' {
         It 'Should manage presence and leave the enabled state and groups unspecified' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $script:mockResource.Ensure | Should-Be 'Present'
+                $script:mockResource._exist | Should-BeTrue
                 $script:mockResource.Enabled | Should-BeNull
                 $script:mockResource.ActionGroups | Should-BeNull
             }
@@ -58,7 +58,7 @@ Describe 'SqlAuditSpecification\Get()' -Tag 'Get' {
                 $mockResult.Name | Should-Be 'Logins'
                 $mockResult.InstanceName | Should-Be 'Accounting'
                 $mockResult.ServerName | Should-Be 'Finance'
-                $mockResult.Ensure | Should-Be 'Present'
+                $mockResult._exist | Should-BeTrue
                 $mockResult.AuditName | Should-Be 'History'
                 $mockResult.Enabled | Should-BeTrue
                 Should-BeCollection -Actual $mockResult.ActionGroups -Expected @('FailedLoginGroup', 'BackupRestoreGroup') -IgnoreOrder
@@ -74,7 +74,7 @@ Describe 'SqlAuditSpecification\Get()' -Tag 'Get' {
                 Set-StrictMode -Version 1.0
                 $mockResult = $script:mockResource.Get()
 
-                $mockResult.Ensure | Should-Be 'Absent'
+                $mockResult._exist | Should-BeFalse
                 $mockResult.Name | Should-Be 'Logins'
             }
         }
@@ -120,11 +120,24 @@ Describe 'SqlAuditSpecification\Test()' -Tag 'Test' {
         }
     }
 
+    Context 'When removal is requested for an existing specification' {
+        It 'Should detect drift without requiring a valid group list or audit' {
+            InModuleScope -ScriptBlock {
+                $script:mockServer.ServerAuditSpecifications.Add($script:mockItem)
+                $script:mockResource._exist = $false
+                $script:mockResource.ActionGroups = @('UnknownGroup')
+
+                Set-StrictMode -Version 1.0
+                $script:mockResource.Test() | Should-BeFalse
+            }
+        }
+    }
+
     Context 'When the specification and audit are absent' {
         It 'Should accept desired absence and ignore unrelated settings' {
             InModuleScope -ScriptBlock {
                 $script:mockResource.AuditName = 'Missing'
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
                 $script:mockResource.Enabled = $true
 
                 Set-StrictMode -Version 1.0
@@ -315,7 +328,7 @@ Describe 'SqlAuditSpecification\Set()' -Tag 'Set' {
         It 'Should drop only the specification once' {
             InModuleScope -ScriptBlock {
                 $script:mockServer.ServerAuditSpecifications.Add($script:mockItem)
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
                 $script:mockResource.AuditName = 'Missing'
 
                 Set-StrictMode -Version 1.0
@@ -415,7 +428,7 @@ Describe 'SqlAuditSpecification\Set()' -Tag 'Set' {
         It 'Should surface the failure and restore event collection' {
             InModuleScope -ScriptBlock {
                 $script:mockServer.ServerAuditSpecifications.Add($script:mockItem)
-                $script:mockResource.Ensure = 'Absent'
+                $script:mockResource._exist = $false
                 $script:mockItem.MockDropException = 'Drop failed'
                 $mockMessage = $script:mockResource.localizedData.ChangeFailed -f 'Logins'
 
