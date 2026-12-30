@@ -500,7 +500,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking change for preview users**. _SqlAgentMail_,
+- The preview resources _SqlAgentMail_,
   _SqlAuditSpecification_, _SqlDatabaseMailAccount_,
   _SqlDatabaseMailProfile_, _SqlDatabaseMailProfileAccount_ and
   _SqlServerUpdatePackageFile_ now use **_exist**. Replace
