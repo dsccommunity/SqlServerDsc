@@ -6,6 +6,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlDatabaseMailAccount'
 
@@ -106,7 +107,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the initial state before <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -129,7 +131,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should detect drift before <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -145,7 +148,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should apply <Scenario> in one set operation' {
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource set --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -174,7 +178,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should report compliance after <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -190,7 +195,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the desired settings after <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                Select-MockDscOutput |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -222,7 +228,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         {
             It 'Should export all local instances with only the CI connection credential' {
                 $connection = @{ credential = $desired.Credential } | ConvertTo-Json -Compress
-                $outputJson = $connection | dsc resource export --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file -
+                $outputJson = $connection | dsc --trace-level trace --trace-format json resource export --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                    Select-MockDscOutput
                 $dscExitCode = $LASTEXITCODE
 
                 if ($dscExitCode -ne 0)
@@ -260,7 +267,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     AccountName  = $desired.AccountName
                 } | ConvertTo-Json -Compress
 
-                $outputJson = $filter | dsc resource export --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file -
+                $outputJson = $filter | dsc --trace-level trace --trace-format json resource export --resource SqlServerDsc/SqlDatabaseMailAccount --output-format json --file - 2>&1 |
+                    Select-MockDscOutput
                 $dscExitCode = $LASTEXITCODE
 
                 if ($dscExitCode -ne 0)
