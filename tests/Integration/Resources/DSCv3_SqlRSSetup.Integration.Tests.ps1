@@ -10,7 +10,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     # Need to define the variables here which will be used in Pester Run.
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlRSSetup'
@@ -44,8 +43,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
             }
 
             # Capture DSC output so it can be inspected later in the test
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlRSSetup --output-format pretty-json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlRSSetup --output-format pretty-json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -77,8 +75,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -112,8 +109,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource set --resource SqlServerDsc/SqlRSSetup --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource set --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -145,8 +141,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE

@@ -34,21 +34,18 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         $desiredJson = $desired | ConvertTo-Json -Compress
 
-        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource get @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $desiredJson | dsc --trace-level trace resource get @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.actualState.InstanceName | Should-Be $desired.InstanceName
         $result.actualState.InstalledVersion | Should-Be '16.0.1000.6'
 
-        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeFalse
 
-        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource set @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $desiredJson | dsc --trace-level trace resource set @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.InstanceName | Should-Be $desired.InstanceName
@@ -63,21 +60,18 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
 
-        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource test @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.inDesiredState | Should-BeTrue
 
-        $rawResult = $desiredJson | dsc --trace-level trace --trace-format json resource set @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $desiredJson | dsc --trace-level trace resource set @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.InstalledVersion | Should-Be '16.0.1125.1'
         Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
 
-        $rawResult = dsc --trace-level trace --trace-format json resource export @resourceParameters 2>&1 |
-            Select-MockDscOutput
+        $rawResult = dsc --trace-level trace resource export @resourceParameters
         $LASTEXITCODE | Should-Be 0
         $all = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $current = $all.resources |
@@ -88,8 +82,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $current.properties.ServicingPolicy | Should-Be 'Gdr'
 
         $filterJson = @{ InstanceName = $desired.InstanceName } | ConvertTo-Json -Compress
-        $rawResult = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1 |
-            Select-MockDscOutput
+        $rawResult = $filterJson | dsc --trace-level trace resource export @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
         $filtered = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $filtered.resources.Count | Should-Be 1
@@ -133,10 +126,11 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         try
         {
-            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1 |
-                Select-MockDscOutput -ErrorMessage
+            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
             ($LASTEXITCODE -eq 0) | Should-BeFalse
-            ($diagnostics -join ' ').Contains('InstanceName') | Should-BeTrue
+            $traceText = $diagnostics -join [System.Environment]::NewLine
+            Write-Verbose -Message $traceText -Verbose
+            $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*InstanceName'
         }
         finally
         {

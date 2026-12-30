@@ -10,7 +10,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlDatabase'
 }
@@ -51,7 +50,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential         = $script:sqlAdminCredential
             }
 
-            # Keep the credential and the adapter trace out of the test output.
             $inputJson = $desired | ConvertTo-Json -Compress
             $output = $inputJson | dsc --trace-level $TraceLevel resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1
             $exitCode = $LASTEXITCODE
@@ -76,6 +74,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
             # Match formatted messages. The trace also contains localization templates.
             $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
             $traceText = $diagnostics -join [System.Environment]::NewLine
+            Write-Verbose -Message $traceText -Verbose
             $traceText.Contains("Evaluating the current state of the database 'model' on the instance 'DSCSQLTEST'") | Should-BeTrue
             $traceText.Contains("Getting supported compatibility levels for instance 'DSCSQLTEST'") | Should-BeTrue
             $hasDebug = $traceText -match 'Found \d+ supported compatibility level\(s\) for SQL Server major version \d+'
@@ -101,8 +100,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -130,8 +128,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -160,8 +157,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -186,8 +182,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -213,8 +208,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential   = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -243,8 +237,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -271,8 +264,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource set --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource set --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
@@ -300,8 +292,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 Credential    = $script:sqlAdminCredential
             }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace --trace-format json resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1 |
-                Select-MockDscOutput |
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabase --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
