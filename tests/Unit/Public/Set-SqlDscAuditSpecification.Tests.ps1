@@ -118,7 +118,11 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         }
 
         BeforeEach {
-            $mockPipeline = [System.Management.Automation.PowerShell]::Create()
+            # Keep module startup separate from the streams of the operation we cancel.
+            $mockSession = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+            $mockSession.ThrowOnRunspaceOpenError = $true
+            $mockSession.ImportPSModule([System.String[]] @('SqlServerDsc'))
+            $mockPipeline = [System.Management.Automation.PowerShell]::Create($mockSession)
             $mockReady = [System.Threading.ManualResetEventSlim]::new()
         }
 
@@ -133,7 +137,6 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $null = $mockPipeline.AddScript({
                 param ($mockServer, $mockItem, $mockReady, $mockAction)
 
-                Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
                 Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name AddAuditSpecificationDetail -Force -Value {
                     $this.Details.Add($args[0])
                     $mockReady.Set()
@@ -166,7 +169,6 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $null = $mockPipeline.AddScript({
                 param ($mockServer, $mockItem, $mockReady)
 
-                Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
                 Add-Member -InputObject $mockItem -MemberType ScriptMethod -Name Disable -Force -Value {
                     $this.Enabled = $false
                     $mockReady.Set()
