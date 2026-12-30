@@ -10,6 +10,7 @@ on:
 # cSpell: ignore codeql SARIF
 jobs:
   pssa:
+    if: github.head_ref != 'diagnostic/2640-lcm-exist'
     name: PSScriptAnalyzer
     runs-on: windows-latest
     permissions:

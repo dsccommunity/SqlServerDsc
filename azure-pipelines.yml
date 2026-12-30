@@ -203,7 +203,45 @@ variables:
 
 # cSpell: ignore setvariable updatebuildnumber DSCSQLTEST hqrmtest quickconfig dbatools
 stages:
+  # Temporary diagnostic PR only. Each spelling gets a fresh WMI repository.
+  - stage: Diagnose_LCM
+    condition: endsWith(variables['System.PullRequest.SourceBranch'], 'diagnostic/2640-lcm-exist')
+    jobs:
+      - job: Compare_Property
+        pool:
+          vmImage: 'windows-2022'
+        timeoutInMinutes: 12
+        strategy:
+          matrix:
+            Canonical:
+              PROPERTY_NAME: '_exist'
+            Control:
+              PROPERTY_NAME: 'Exist'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            fetchTags: false
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Get only the module from the failed PR build'
+            inputs:
+              buildType: specific
+              project: '$(System.TeamProjectId)'
+              definition: '11'
+              buildVersionToDownload: specific
+              pipelineId: '14565'
+              artifactName: output
+              itemPattern: 'builtModule/SqlServerDsc/**'
+              targetPath: '$(Agent.TempDirectory)/diagnostic'
+          - powershell: winrm quickconfig -quiet
+            displayName: 'Configure local WinRM for the LCM'
+          - powershell: |
+              Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1 -ErrorAction Stop
+              Invoke-CILcmPropertyDiagnostic -PropertyName '$(PROPERTY_NAME)' -ErrorAction Stop
+            displayName: 'Test $(PROPERTY_NAME) in Windows PowerShell 5.1'
+
   - stage: Build
+    dependsOn: []
+    condition: not(endsWith(variables['System.PullRequest.SourceBranch'], 'diagnostic/2640-lcm-exist'))
     jobs:
       - job: Package_Module
         displayName: 'Package Module'

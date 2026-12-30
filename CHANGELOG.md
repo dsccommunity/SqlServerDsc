@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Compare `_exist` and `Exist` on Windows Server 2022 to diagnose why the
+  Local Configuration Manager cannot register a resource class
+  ([issue #2640](https://github.com/dsccommunity/SqlServerDsc/issues/2640)).
 - DSC resources for automating _SQL Server_ updates
   ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053))
   - Make a verified update available to several servers. Use

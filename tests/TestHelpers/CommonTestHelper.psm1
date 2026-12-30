@@ -1,5 +1,177 @@
 <#
     .SYNOPSIS
+        Checks whether the Windows LCM can register a Boolean DSC property.
+
+    .DESCRIPTION
+        Runs only on a disposable Windows PowerShell agent. Compares a minimal
+        resource with the six resource schemas from Azure Pipelines build 14565.
+        Records the value the LCM passes to Test() without contacting SQL Server.
+
+    .PARAMETER PropertyName
+        The property name for this agent. Each agent tests one spelling.
+
+    .EXAMPLE
+        Invoke-CILcmPropertyDiagnostic -PropertyName '_exist'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+#>
+function Invoke-CILcmPropertyDiagnostic
+{
+    [CmdletBinding()]
+    [OutputType()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('_exist', 'Exist')]
+        [System.String]
+        $PropertyName
+    )
+
+    if ($env:TF_BUILD -ne 'True' -or $PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Minor -ne 1)
+    {
+        throw 'Use an isolated Windows PowerShell 5.1 Azure Pipelines agent.'
+    }
+
+    $ErrorActionPreference = 'Stop'
+    $root = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath 'diagnostic'
+    $modules = Join-Path -Path $env:ProgramFiles -ChildPath 'WindowsPowerShell\Modules'
+    $modulePath = Join-Path -Path $modules -ChildPath 'SqlServerDsc'
+    $probePath = Join-Path -Path $modules -ChildPath 'LcmProbe'
+    if ((Test-Path -LiteralPath $modulePath) -or (Test-Path -LiteralPath $probePath))
+    {
+        throw 'The diagnostic requires a clean agent without SqlServerDsc or LcmProbe.'
+    }
+
+    $resources = [ordered] @{
+        LcmProbe                      = "Name = 'Sample'"
+        SqlAgentMail                  = "InstanceName = 'Test'`nProfileName = 'Profile'"
+        SqlAuditSpecification         = "InstanceName = 'Test'`nName = 'Audit'"
+        SqlDatabaseMailAccount        = "InstanceName = 'Test'`nAccountName = 'Account'"
+        SqlDatabaseMailProfile        = "InstanceName = 'Test'`nProfileName = 'Profile'"
+        SqlDatabaseMailProfileAccount = "InstanceName = 'Test'`nProfileName = 'Profile'`nAccountName = 'Account'"
+        SqlServerUpdatePackageFile    = "DestinationPath = 'C:\Diagnostic.exe'`nKB = 'KB5042211'"
+    }
+
+    # Keep the resource metadata intact. Test() records the value received from
+    # the LCM so a successful compilation alone cannot count as a successful test.
+    $recordValue = @'
+[System.IO.File]::WriteAllText('MARKER', $this._exist.ToString())
+        return $true
+'@
+    $probe = @'
+[DscResource()]
+class LcmProbe
+{
+    [DscProperty(Key)]
+    [System.String] $Name
+
+    [DscProperty()]
+    [System.Boolean] $_exist = $true
+
+    [LcmProbe] Get() { return $this }
+    [System.Boolean] Test() { RECORD_VALUE }
+    [void] Set() { throw 'Set must not run in this diagnostic.' }
+}
+'@
+    $marker = Join-Path -Path $root -ChildPath 'received.txt'
+    $recordValue = $recordValue.Replace('MARKER', $marker)
+    $probe = $probe.Replace('RECORD_VALUE', $recordValue).Replace('_exist', $PropertyName)
+    $null = New-Item -Path $probePath -ItemType Directory
+    Set-Content -LiteralPath "$probePath\LcmProbe.psm1" -Value $probe -Encoding UTF8
+    New-ModuleManifest -Path "$probePath\LcmProbe.psd1" -RootModule 'LcmProbe.psm1' -ModuleVersion '1.0.0' -DscResourcesToExport 'LcmProbe'
+
+    Copy-Item -LiteralPath "$root\builtModule\SqlServerDsc" -Destination $modulePath -Recurse
+    $scriptPath = Join-Path -Path $modulePath -ChildPath '17.6.0\SqlServerDsc.psm1'
+    $module = Get-Content -LiteralPath $scriptPath -Raw
+    $original = 'return ([ResourceBase] $this).Test()'
+    foreach ($resource in $resources.Keys)
+    {
+        if ($resource -eq 'LcmProbe')
+        {
+            continue
+        }
+
+        $start = $module.IndexOf("class $resource :")
+        $end = $module.IndexOf("`n}", $start)
+        $class = $module.Substring($start, $end - $start)
+        if (-not $class.Contains($original) -or -not $class.Contains('$_exist = $true'))
+        {
+            throw "Unexpected class definition for $resource in build 14565."
+        }
+
+        $module = $module.Replace($class, $class.Replace($original, $recordValue).Replace('_exist', $PropertyName))
+    }
+
+    Set-Content -LiteralPath $scriptPath -Value $module -Encoding UTF8
+    $configuration = @'
+Configuration CheckProperty
+{
+    Import-DscResource -ModuleName MODULE_NAME -Name RESOURCE_NAME
+    Node localhost
+    {
+        RESOURCE_NAME Sample
+        {
+            RESOURCE_KEYS
+            ASSIGNMENT
+        }
+    }
+}
+'@
+    $failures = 0
+    Write-Information -MessageData "Windows $([System.Environment]::OSVersion.Version), PowerShell $($PSVersionTable.PSVersion), property $PropertyName" -InformationAction Continue
+    foreach ($resource in $resources.Keys)
+    {
+        $moduleName = if ($resource -eq 'LcmProbe') { 'LcmProbe' } else { 'SqlServerDsc' }
+        $definition = $configuration.Replace('MODULE_NAME', $moduleName).Replace('RESOURCE_NAME', $resource).Replace('RESOURCE_KEYS', $resources[$resource])
+        foreach ($case in @('Omitted', 'True', 'False'))
+        {
+            $step = 'Compile'
+            $id = "$resource $PropertyName $case"
+            try
+            {
+                $assignment = if ($case -eq 'Omitted') { '' } else { '{0} = ${1}' -f $PropertyName, $case }
+                $directory = Join-Path -Path $root -ChildPath "$resource-$case"
+                $null = New-Item -Path $directory -ItemType Directory
+                $configurationScript = Join-Path -Path $directory -ChildPath 'CheckProperty.ps1'
+                Set-Content -LiteralPath $configurationScript -Value $definition.Replace('ASSIGNMENT', $assignment) -Encoding UTF8
+                . $configurationScript
+                $null = CheckProperty -OutputPath $directory -ErrorAction Stop
+                $reference = Join-Path -Path $directory -ChildPath 'localhost.mof'
+                $null = Get-Item -LiteralPath $reference
+
+                $step = 'Test-DscConfiguration'
+                [System.IO.File]::WriteAllText($marker, 'NotCalled')
+                $result = Test-DscConfiguration -ReferenceConfiguration $reference -ErrorAction Stop
+                $step = 'CheckValue'
+                $received = [System.IO.File]::ReadAllText($marker)
+                $expected = ($case -ne 'False').ToString()
+                if (-not $result.InDesiredState -or $received -ne $expected)
+                {
+                    throw "Expected $expected and received $received."
+                }
+
+                Write-Information -MessageData "RESULT $id PASS Test() received $received" -InformationAction Continue
+            }
+            catch
+            {
+                $failures++
+                Write-Information -MessageData "RESULT $id FAIL $step $($_.FullyQualifiedErrorId) $($_.Exception.Message)" -InformationAction Continue
+            }
+        }
+    }
+
+    if ($failures)
+    {
+        throw "$failures of 21 cases failed for $PropertyName. See the RESULT lines above."
+    }
+}
+
+<#
+    .SYNOPSIS
         Ensure the correct module stubs are loaded.
 
     .PARAMETER SQLVersion
