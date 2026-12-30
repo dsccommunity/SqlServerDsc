@@ -1455,7 +1455,13 @@ function Invoke-SetupAction
         'RemoveNode'
     )
 
-    if ($VerbosePreference -eq 'Continue' -and $setupAction -in $quietSimpleSetupActions)
+    # DSC enables diagnostic streams at module scope. Only explicit options
+    # should change the setup user interface during a DSC operation.
+    $showSetup = $VerbosePreference -eq 'Continue' -and (-not $env:DSC_TRACE_LEVEL -or $PSBoundParameters['Verbose'])
+    $showProgress = $DebugPreference -in @('Continue', 'Inquire') -and
+        (-not $env:DSC_TRACE_LEVEL -or $PSBoundParameters['Debug'])
+
+    if ($showSetup -and $setupAction -in $quietSimpleSetupActions)
     {
         $quietMode = '/QUIETSIMPLE'
     }
@@ -1466,7 +1472,7 @@ function Invoke-SetupAction
 
     $setupArgument = '{0} /ACTION={1}' -f $quietMode, $setupAction
 
-    if ($DebugPreference -in @('Continue', 'Inquire'))
+    if ($showProgress)
     {
         $setupArgument += ' /INDICATEPROGRESS' # cspell: disable-line
     }
@@ -1503,7 +1509,9 @@ function Invoke-SetupAction
 
     $boundParameterName = $PSBoundParameters.Keys.Where({ $_ -notin $ignoreParameters })
 
-    $sensitiveValue = @()
+    # Build diagnostics separately. Argument values can contain secrets,
+    # including credentials in proxy addresses or paths.
+    $verboseSetupArgument = $setupArgument
 
     $pathParameter = @(
         'InstallSharedDir'
@@ -1546,6 +1554,9 @@ function Invoke-SetupAction
 
         $setupArgument += ' /{0}' -f $parameterName
 
+        $displayName = if ($parameterName -eq 'PRODUCTKEY') { 'PID' } else { $parameterName }
+        $verboseSetupArgument += ' /{0}="********"' -f $displayName
+
         switch ($parameterName)
         {
             <#
@@ -1570,8 +1581,6 @@ function Invoke-SetupAction
             # Must be handled differently because the parameter name could not be $PID.
             'PRODUCTKEY' # cspell: disable-line
             {
-                $sensitiveValue += $PSBoundParameters.$parameterName
-
                 $setupArgument = $setupArgument -replace $parameterName, ('PID="{0}"' -f $PSBoundParameters.$parameterName)
 
                 break
@@ -1709,8 +1718,6 @@ function Invoke-SetupAction
                     $PSCmdlet.ThrowTerminatingError($_)
                 }
 
-                $sensitiveValue += $passwordClearText
-
                 $setupArgument += '="{0}"' -f $passwordClearText
 
                 break
@@ -1738,19 +1745,6 @@ function Invoke-SetupAction
             }
         }
     }
-
-    $verboseSetupArgument = $setupArgument
-
-    # Obfuscate sensitive values.
-    foreach ($currentSensitiveValue in $sensitiveValue)
-    {
-        $escapedRegExString = [System.Text.RegularExpressions.Regex]::Escape($currentSensitiveValue)
-
-        $verboseSetupArgument = $verboseSetupArgument -replace $escapedRegExString, '********'
-    }
-
-    # Clear sensitive values.
-    $sensitiveValue = $null
 
     Write-Verbose -Message ($script:localizedData.Invoke_SetupAction_SetupArguments -f $verboseSetupArgument)
 

@@ -219,7 +219,7 @@ function Invoke-RsCimMethod
             $collectedErrors.Add($attemptError)
         }
 
-        Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_AttemptFailed -f $attemptNumber, $errorDetails)
+        Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_AttemptFailed -f $attemptNumber)
 
         # If there are more attempts, wait before retrying.
         if ($attemptNumber -lt $maxAttempts)

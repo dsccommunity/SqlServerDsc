@@ -140,7 +140,7 @@ function Save-SqlDscSqlServerMediaFile
     else
     {
         # Use PowerShell's localized confirmation prompt for a new download.
-        $descriptionMessage = $script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url
+        $descriptionMessage = $script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $destinationFilePath
         $confirmationMessage = [System.String]::Empty
         $captionMessage = [System.String]::Empty
     }
@@ -183,13 +183,13 @@ function Save-SqlDscSqlServerMediaFile
         }
 
         $downloadPath = Join-Path -Path $stagingDirectory.FullName -ChildPath $downloadName -ErrorAction 'Stop'
-        Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $Url)
+        Write-Verbose -Message ($script:localizedData.SqlServerMediaFile_Save_DownloadingInformation -f $destinationFilePath)
 
         $previousProtocol = [System.Net.ServicePointManager]::SecurityProtocol
         try
         {
             [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-            $null = Invoke-WebRequest -Uri $Url -OutFile $downloadPath -UseBasicParsing -ErrorAction 'Stop'
+            $null = Invoke-WebRequest -Uri $Url -Verbose:$false -Debug:$false -OutFile $downloadPath -UseBasicParsing -ErrorAction 'Stop'
         }
         finally
         {

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- In _Microsoft DSC_, use `--trace-level debug` to see verbose messages
+  from _SqlServerDsc_ resources and commands. Use `--trace-level trace` to
+  see debug messages too. Both options keep _SQL Server_ setup unattended
+  ([issue #2639](https://github.com/dsccommunity/SqlServerDsc/issues/2639)).
 - DSC resources for automating _SQL Server_ updates
   ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053))
   - Make a verified update available to several servers. Use

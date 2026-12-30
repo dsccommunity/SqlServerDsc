@@ -33,6 +33,41 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
     }
 
+    Context 'When Microsoft DSC requests <TraceLevel> diagnostics' -ForEach @(
+        @{ TraceLevel = 'debug' }
+        @{ TraceLevel = 'trace' }
+    ) {
+        It 'Should return the model database and route the resource and command diagnostics' {
+            $desired = @{
+                InstanceName       = $script:instanceName
+                ServerName         = $script:serverName
+                Name               = 'model'
+                CompatibilityLevel = 'Version160'
+                Credential         = $script:sqlAdminCredential
+            }
+
+            # Keep the credential and the adapter trace out of the test output.
+            $inputJson = $desired | ConvertTo-Json -Compress
+            $output = $inputJson | dsc --trace-level $TraceLevel resource get --resource SqlServerDsc/SqlDatabase --output-format json --file - 2>&1
+            $exitCode = $LASTEXITCODE
+            $exitCode | Should-Be 0
+
+            $json = $output | Where-Object -FilterScript { $_ -is [System.String] }
+            $result = $json | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.actualState.Name | Should-Be 'model'
+            $result.actualState.InstanceName | Should-Be 'DSCSQLTEST'
+            $result.actualState.Ensure | Should-Be 'Present'
+
+            # Match formatted messages. The trace also contains localization templates.
+            $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+            $traceText = $diagnostics -join [System.Environment]::NewLine
+            $traceText.Contains("Evaluating the current state of the database 'model' on the instance 'DSCSQLTEST'") | Should-BeTrue
+            $traceText.Contains("Getting supported compatibility levels for instance 'DSCSQLTEST'") | Should-BeTrue
+            $hasDebug = $traceText -match 'Found \d+ supported compatibility level\(s\) for SQL Server major version \d+'
+            $hasDebug | Should-Be ($TraceLevel -eq 'trace')
+        }
+    }
+
     Context 'When getting the current state of the model database' {
         It 'Should return the expected current state for the model database' {
             $desiredParameters = @{
