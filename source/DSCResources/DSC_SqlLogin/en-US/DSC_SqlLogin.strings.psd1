@@ -27,8 +27,12 @@ ConvertFrom-StringData @'
     PasswordValidButLoginDisabled = The password for the login '{0}' is valid, but the login is disabled.
     PasswordValidationFailed = The password was not correct, password validation failed for the login '{0}'.
     PasswordHash_Unavailable = Cannot compare the password. Check connection encryption and access to the login password metadata and LOGINPROPERTY.
+    PasswordHash_CleanupFailed = Compared the password but cannot release the connection ({0}). The login did not change. Correct the failure and apply the configuration again.
+    PasswordHash_QueryAndCleanupFailed = Cannot compare the password ({0}) and cannot release the connection ({1}). The login did not change, but the connection can still be open. Correct the failure and apply the configuration again.
     ConnectSql_Denied = Cannot validate the password because the login lacks CONNECT SQL. Restore access or use PasswordHash.
     ConnectSql_Unknown = Cannot confirm CONNECT SQL access. Set may reset a correct password. Use PasswordHash for reliable password comparison.
+    ConnectSql_CheckFailed = Cannot validate the password because the check for CONNECT SQL access failed ({0}). The password did not change. Correct the failure and apply the configuration again, or use PasswordHash.
+    ConnectSql_CheckAndRevertFailed = Cannot validate the password because the check for CONNECT SQL access failed ({0}). The connection can still use the security context of the login because REVERT also failed ({1}). The password did not change. Start a new PowerShell session and apply the configuration again, or use PasswordHash.
     PasswordValidationError = Password validation failed with an error.
     AlterLoginFailed = Altering the login '{0}' failed.
     CreateLoginFailedOnPassword = Creation of the login '{0}' failed due to a problem with the password.

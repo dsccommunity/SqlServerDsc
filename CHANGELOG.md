@@ -231,9 +231,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - _SqlLogin_
   - With `Login`, **Test** retries specific database failures on `master`.
-    It stops for confirmed missing `CONNECT SQL` access and warns if it
-    cannot confirm access after error 18456. Set **SuppressPasswordResetWarning**
-    to `true` to silence this warning. **Set** keeps its reset behavior.
+    After error 18456, it stops if `CONNECT SQL` access is missing or the
+    access check fails, and warns if it cannot confirm access. Set
+    **SuppressPasswordResetWarning** to `true` to silence this warning.
+    **Set** keeps its reset behavior.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - The _Database Mail_ LCM integration tests now compare the result of
   `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_

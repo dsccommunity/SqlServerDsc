@@ -745,6 +745,89 @@ function Test-TargetResource
 
 <#
     .SYNOPSIS
+        Gets the SQL Server error numbers from an error record.
+    .DESCRIPTION
+        Reads each inner exception. SqlException.Number represents only the
+        first entry in Errors.
+    .PARAMETER ErrorRecord
+        Error from the connection or the query.
+    .EXAMPLE
+        Get-SqlErrorNumber -ErrorRecord $_
+    .OUTPUTS
+        `System.Int32[]` - One value for each different error number.
+#>
+function Get-SqlErrorNumber
+{
+    [CmdletBinding()]
+    [OutputType([System.Int32[]])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.ErrorRecord]
+        $ErrorRecord
+    )
+
+    $numbers = [System.Collections.Generic.HashSet[int]]::new()
+    $failure = $ErrorRecord.Exception
+
+    while ($failure)
+    {
+        if ($null -ne $failure.Number)
+        {
+            $null = $numbers.Add($failure.Number)
+        }
+
+        foreach ($reportedError in $failure.Errors)
+        {
+            $null = $numbers.Add($reportedError.Number)
+        }
+
+        $failure = $failure.InnerException
+    }
+
+    return [int[]] @($numbers)
+}
+
+<#
+    .SYNOPSIS
+        Describes a failure without the driver message.
+    .DESCRIPTION
+        A driver message can contain names or values. This function returns
+        only the exception type and the SQL Server error numbers.
+    .PARAMETER ErrorRecord
+        Error to describe.
+    .EXAMPLE
+        Get-SqlFailureSummary -ErrorRecord $_
+    .OUTPUTS
+        `System.String` - Exception type, followed by any error numbers.
+#>
+function Get-SqlFailureSummary
+{
+    [CmdletBinding()]
+    [OutputType([System.String])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.Management.Automation.ErrorRecord]
+        $ErrorRecord
+    )
+
+    # PowerShell and SMO wrap the SqlException, and a timeout has its own inner exception.
+    $failure = $ErrorRecord.Exception
+
+    while ($null -eq $failure.Number -and $failure.InnerException)
+    {
+        $failure = $failure.InnerException
+    }
+
+    $summary = @($failure.GetType().Name)
+    $summary += Get-SqlErrorNumber -ErrorRecord $ErrorRecord
+
+    return $summary -join ' '
+}
+
+<#
+    .SYNOPSIS
         Compares a SQL login password on the target instance.
     .DESCRIPTION
         Uses the administrative connection. Only the comparison result and
@@ -780,22 +863,26 @@ function Get-SqlLoginPasswordState
     )
 
     $ErrorActionPreference = 'Stop'
-    $connection = $ServerObject.ConnectionContext.SqlConnectionObject
-
-    # Check the actual provider settings before binding the plaintext parameter.
-    $settings = [System.Data.Common.DbConnectionStringBuilder]::new()
-    $settings.set_ConnectionString($connection.ConnectionString)
-
-    if ($settings['Encrypt'] -notin @('True', 'Yes', 'Mandatory', 'Strict'))
-    {
-        New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
-    }
-
-    $openedHere = $connection.State -eq 'Closed'
-    $command = $connection.CreateCommand()
+    $command = $null
+    $openedHere = $false
+    $queryFailure = $null
 
     try
     {
+        $connection = $ServerObject.ConnectionContext.SqlConnectionObject
+
+        # Check the actual provider settings before binding the plaintext parameter.
+        $settings = [System.Data.Common.DbConnectionStringBuilder]::new()
+        $settings.set_ConnectionString($connection.ConnectionString)
+
+        if ($settings['Encrypt'] -notin @('True', 'Yes', 'Mandatory', 'Strict'))
+        {
+            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+        }
+
+        $openedHere = $connection.State -eq 'Closed'
+        $command = $connection.CreateCommand()
+
         if ($openedHere)
         {
             $connection.Open()
@@ -814,29 +901,68 @@ FROM sys.sql_logins WHERE name = @login;
 '@
         $command.Parameters.Add('@login', [System.Data.SqlDbType]::NVarChar, -1).Value = $Name
         $command.Parameters.Add('@candidate', [System.Data.SqlDbType]::NVarChar, -1).Value = $Credential.GetNetworkCredential().Password
-        return $command.ExecuteScalar()
+        $state = $command.ExecuteScalar()
     }
-    finally
+    catch
     {
-        try
+        $queryFailure = $_
+    }
+
+    # Try each step even if an earlier one fails. Clear the plaintext parameter first.
+    $cleanupFailures = @(
+        if ($command)
         {
-            $command.Parameters.Clear()
-        }
-        finally
-        {
+            try
+            {
+                $command.Parameters.Clear()
+            }
+            catch
+            {
+                Get-SqlFailureSummary -ErrorRecord $_
+            }
+
             try
             {
                 $command.Dispose()
             }
-            finally
+            catch
             {
-                if ($openedHere)
+                Get-SqlFailureSummary -ErrorRecord $_
+            }
+
+            if ($openedHere)
+            {
+                try
                 {
                     $connection.Close()
                 }
+                catch
+                {
+                    Get-SqlFailureSummary -ErrorRecord $_
+                }
             }
         }
+    )
+
+    # Do not include driver messages or parameter values in these errors.
+    if ($cleanupFailures -and $queryFailure)
+    {
+        $queryFailureSummary = Get-SqlFailureSummary -ErrorRecord $queryFailure
+
+        New-InvalidOperationException -Message ($script:localizedData.PasswordHash_QueryAndCleanupFailed -f $queryFailureSummary, ($cleanupFailures -join ', '))
     }
+
+    if ($cleanupFailures)
+    {
+        New-InvalidOperationException -Message ($script:localizedData.PasswordHash_CleanupFailed -f ($cleanupFailures -join ', '))
+    }
+
+    if ($queryFailure)
+    {
+        New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+    }
+
+    return $state
 }
 
 <#
@@ -921,14 +1047,15 @@ function Test-SqlLoginCredential
             {
                 $ServerObject = Connect-SQL @target -Encrypt
             }
-
-            $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential -ErrorAction 'Stop'
         }
         catch
         {
             # Do not include driver diagnostics or parameter values.
             New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
         }
+
+        # This function removes the driver messages from its own errors.
+        $state = Get-SqlLoginPasswordState -ServerObject $ServerObject -Name $Name -Credential $Credential -ErrorAction 'Stop'
 
         if ($state -isnot [int] -or $state -notin @(0, 1, 2))
         {
@@ -961,24 +1088,7 @@ function Test-SqlLoginCredential
         }
         catch
         {
-            # SqlException.Number represents only the first entry in Errors.
-            $numbers = [System.Collections.Generic.HashSet[int]]::new()
-            $failure = $_.Exception
-
-            while ($failure)
-            {
-                if ($null -ne $failure.Number)
-                {
-                    $null = $numbers.Add($failure.Number)
-                }
-
-                foreach ($reportedError in $failure.Errors)
-                {
-                    $null = $numbers.Add($reportedError.Number)
-                }
-
-                $failure = $failure.InnerException
-            }
+            $numbers = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-SqlErrorNumber -ErrorRecord $_))
 
             # Only database errors, possibly accompanied by 18456, justify a retry.
             $databaseErrors = [int[]] @(976, 4060, 4064)
@@ -1046,27 +1156,34 @@ function Test-SqlLoginCredential
                 {
                     # HasAccess does not account for inherited grants or denies.
                     $loginLiteral = $login.Name.Replace("'", "''")
+
+                    <#
+                        EXECUTE AS returns error 15406 if the account cannot
+                        impersonate the login, and 916 if the login cannot use the
+                        current database. Only these errors leave the access unknown.
+                    #>
                     $permissionQuery = @"
 DECLARE @access int = -1, @impersonating bit = 0;
 BEGIN TRY
     EXECUTE AS LOGIN = N'$loginLiteral';
     SET @impersonating = 1;
-    SET @access = HAS_PERMS_BY_NAME(NULL, NULL, 'CONNECT SQL');
-    REVERT;
 END TRY
 BEGIN CATCH
-    IF @impersonating = 1 REVERT;
-    SET @access = -1;
+    IF ERROR_NUMBER() NOT IN (15406, 916) THROW;
 END CATCH;
+IF @impersonating = 1
+BEGIN
+    SET @access = HAS_PERMS_BY_NAME(NULL, NULL, 'CONNECT SQL');
+    REVERT;
+END;
 SELECT @access;
 "@
-                    $access = $null
 
                     try
                     {
                         $access = $ServerObject.ConnectionContext.ExecuteScalar($permissionQuery)
 
-                        if ($access -notin @(0, 1) -and $login.DenyWindowsLogin)
+                        if ($access -eq -1 -and $login.DenyWindowsLogin)
                         {
                             $roles = @($login.ListMembers())
 
@@ -1078,8 +1195,27 @@ SELECT @access;
                     }
                     catch
                     {
-                        # Login does not require permission to impersonate the target.
-                        $access = $null
+                        $checkFailure = Get-SqlFailureSummary -ErrorRecord $_
+
+                        # A timeout can leave this connection in the context of the login.
+                        try
+                        {
+                            $null = $ServerObject.ConnectionContext.ExecuteNonQuery('REVERT;')
+                        }
+                        catch
+                        {
+                            $revertFailure = Get-SqlFailureSummary -ErrorRecord $_
+
+                            New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckAndRevertFailed -f $checkFailure, $revertFailure)
+                        }
+
+                        New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f $checkFailure)
+                    }
+
+                    # HAS_PERMS_BY_NAME returns NULL if it fails.
+                    if ($access -notin @(-1, 0, 1))
+                    {
+                        New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f 'HAS_PERMS_BY_NAME')
                     }
 
                     if ($access -eq 0)

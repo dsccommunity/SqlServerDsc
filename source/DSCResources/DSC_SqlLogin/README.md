@@ -48,6 +48,10 @@ You do not need to grant impersonation. If **Test** confirms missing
 access, it stops even if the password is wrong. Restore access or use
 `PasswordHash`.
 
+If the access check itself fails, for example because the query times out,
+**Test** stops with an error. **SuppressPasswordResetWarning** does not
+silence this error. Correct the failure and apply the configuration again.
+
 If **Test** cannot determine access and finds no other cause, it returns
 `false` and warns that **Set** can reset a correct password. To silence
 only this warning, set **SuppressPasswordResetWarning** to `true`. With
@@ -72,8 +76,9 @@ The account needs access to the login's password hash in
 These permissions expose sensitive metadata. On SQL Server 2022 and later
 check `VIEW ANY CRYPTOGRAPHICALLY SECURED DEFINITION`. Earlier versions
 can require `CONTROL SERVER`. Use `Login` if you cannot grant this access.
-If comparison is unavailable, the resource stops before it changes the
-login. It does not switch to `Login`.
+If comparison is unavailable or the resource cannot release the connection,
+the resource stops before it changes the login. It does not switch to
+`Login`.
 
 ### Expired passwords and required changes
 
