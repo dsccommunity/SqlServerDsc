@@ -1554,7 +1554,7 @@ function Invoke-SetupAction
 
         $setupArgument += ' /{0}' -f $parameterName
 
-        $displayName = if ($parameterName -eq 'PRODUCTKEY') { 'PID' } else { $parameterName }
+        $displayName = $parameterName -replace '^PRODUCTKEY$', 'PID'
         $verboseSetupArgument += ' /{0}="********"' -f $displayName
 
         switch ($parameterName)

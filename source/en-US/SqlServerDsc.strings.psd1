@@ -123,7 +123,7 @@ ConvertFrom-StringData @'
 
     ## Test-SqlDscServerPermission
     ServerPermission_TestingDesiredState = Testing desired state for server permissions for principal '{0}' on instance '{1}'.
-    ServerPermission_Test_TestFailed = Failed to test server permissions for principal '{0}': {1}
+    ServerPermission_Test_TestFailed = Failed to test server permissions for principal '{0}'.
     ServerPermission_Test_CurrentPermissions = Current server permissions for principal '{0}': {1}
     ServerPermission_Test_NoPermissionsFound = No server permissions found for principal '{0}'.
 
@@ -216,7 +216,7 @@ ConvertFrom-StringData @'
     Login_Remove_Failed = Removal of the login '{0}' failed. (RSDL0001)
     Login_Remove_KillingActiveSessions = Killing active sessions for login '{0}'. (RSDL0002)
     Login_Remove_KillingProcess = Killing process with SPID '{0}' for login '{1}'. (RSDL0003)
-    Login_Remove_KillProcessFailed = Failed to kill process with SPID '{0}'. It may have already terminated. Error: {1} (RSDL0004)
+    Login_Remove_KillProcessFailed = Failed to kill process with SPID '{0}'. It may have already terminated. (RSDL0004)
 
     ## Enable-SqlDscLogin
     Login_Enable_ShouldProcessVerboseDescription = Enabling the login '{0}' on the instance '{1}'.
@@ -1011,7 +1011,7 @@ ConvertFrom-StringData @'
     Request_SqlDscRSDatabaseScript_ServiceNotRunning = The Reporting Services service '{0}' for instance '{1}' is not running. Start the service before generating the database creation script. (RSRDBS0002)
 
     ## Request-SqlDscRSDatabaseRightsScript
-    Request_SqlDscRSDatabaseRightsScript_Generating = Generating database rights script for database '{0}' and user '{1}' for Reporting Services instance '{2}'.
+    Request_SqlDscRSDatabaseRightsScript_Generating = Generating the database rights script for database '{0}' on Reporting Services instance '{1}'.
     Request_SqlDscRSDatabaseRightsScript_FailedToGenerate = Failed to generate database rights script for Reporting Services instance '{0}'. (RSRDBRS0001)
     Request_SqlDscRSDatabaseRightsScript_InvalidUserNameFormat = When using IsRemote with Windows authentication, the UserName must be in the format '<domain>\<username>'. The provided value '{0}' is not in the correct format.
 
@@ -1111,8 +1111,7 @@ ConvertFrom-StringData @'
     Get_SqlDscRSServiceAccount_Getting = Getting service account for Reporting Services instance '{0}'.
 
     ## Set-SqlDscRSServiceAccount
-    Set_SqlDscRSServiceAccount_Setting = Setting service account to '{0}' for Reporting Services instance '{1}'.
-    Set_SqlDscRSServiceAccount_ShouldProcessDescription = Setting service account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSServiceAccount_ShouldProcessDescription = Setting the service account for Reporting Services instance '{0}'.
     Set_SqlDscRSServiceAccount_ShouldProcessConfirmation = Are you sure you want to set the service account to '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Set_SqlDscRSServiceAccount_ShouldProcessCaption = Set service account for Reporting Services instance
@@ -1143,8 +1142,7 @@ ConvertFrom-StringData @'
     Set_SqlDscRSSmtpConfiguration_FailedToSet = Failed to set SMTP configuration for Reporting Services instance '{0}'. (SSRSSC0001)
 
     ## Set-SqlDscRSUnattendedExecutionAccount
-    Set_SqlDscRSUnattendedExecutionAccount_Setting = Setting unattended execution account to '{0}' for Reporting Services instance '{1}'.
-    Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription = Setting unattended execution account to '{0}' for Reporting Services instance '{1}'.
+    Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription = Setting the unattended execution account for Reporting Services instance '{0}'.
     Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessConfirmation = Are you sure you want to set the unattended execution account to '{0}'?
     # This string shall not end with full stop (.) since it is used as a title of ShouldProcess messages.
     Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessCaption = Set unattended execution account for Reporting Services instance

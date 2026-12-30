@@ -189,7 +189,15 @@ function Save-SqlDscSqlServerMediaFile
         try
         {
             [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-            $null = Invoke-WebRequest -Uri $Url -Verbose:$false -Debug:$false -OutFile $downloadPath -UseBasicParsing -ErrorAction 'Stop'
+            # The web cmdlet can include a signed URL in diagnostic output.
+            $requestOptions = @{}
+            if ($env:DSC_TRACE_LEVEL)
+            {
+                $requestOptions.Verbose = $false
+                $requestOptions.Debug = $false
+            }
+
+            $null = Invoke-WebRequest -Uri $Url -OutFile $downloadPath -UseBasicParsing @requestOptions -ErrorAction 'Stop'
         }
         finally
         {
