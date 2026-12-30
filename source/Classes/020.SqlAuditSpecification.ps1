@@ -118,6 +118,7 @@ class SqlAuditSpecification : SqlResourceBase
     [System.String]
     $Name
 
+    # Microsoft DSC requires a Boolean. Omission requests presence.
     [DscProperty()]
     [System.Boolean]
     $_exist = $true
@@ -163,6 +164,7 @@ class SqlAuditSpecification : SqlResourceBase
     # The PowerShell adapter checks for this method on the concrete class.
     hidden [void] SetHandlesExist()
     {
+        return
     }
 
     [void] Set()
@@ -307,7 +309,10 @@ class SqlAuditSpecification : SqlResourceBase
             ErrorAction  = 'Stop'
         }
 
-        if ($properties['_exist'])
+        # Updates include only changed settings and can omit _exist.
+        $createSpecification = $properties['_exist']
+
+        if ($createSpecification)
         {
             $groups = $this.ActionGroups
 
@@ -336,7 +341,7 @@ class SqlAuditSpecification : SqlResourceBase
             {
                 Remove-SqlDscAuditSpecification @parameters
             }
-            elseif ($properties['_exist'])
+            elseif ($createSpecification)
             {
                 New-SqlDscAuditSpecification @parameters
             }

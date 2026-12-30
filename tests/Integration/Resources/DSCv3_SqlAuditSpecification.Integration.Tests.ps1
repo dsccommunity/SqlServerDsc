@@ -50,31 +50,44 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         )
     }
 
-    BeforeAll {
-        $auditObject = $null
-        $serverObject = $null
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-        $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
-
-        $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
-        $auditName = 'Audit_{0}' -f $specificationName
-        $auditParameters = @{
-            ServerObject = $serverObject
-            Name         = $auditName
-            LogType      = 'ApplicationLog'
-            PassThru     = $true
-            Force        = $true
-            ErrorAction  = 'Stop'
-        }
-
-        $auditObject = New-SqlDscAudit @auditParameters
-    }
-
     Context 'When DSC v3 applies the <Stage> configuration' -ForEach $stages {
         BeforeAll {
+            $auditObject = $null
+            $serverObject = $null
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+            $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+
+            $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            $auditName = 'Audit_{0}' -f $specificationName
+            $auditParameters = @{
+                ServerObject = $serverObject
+                Name         = $auditName
+                LogType      = 'ApplicationLog'
+                PassThru     = $true
+                Force        = $true
+                ErrorAction  = 'Stop'
+            }
+
+            $auditObject = New-SqlDscAudit @auditParameters
+
+            if ($InitiallyPresent)
+            {
+                $specificationParameters = @{
+                    ServerObject = $serverObject
+                    Name         = $specificationName
+                    AuditName    = $auditName
+                    ActionGroups = @('FailedLoginGroup', 'BackupRestoreGroup')
+                    Enabled      = $true
+                    Force        = $true
+                    ErrorAction  = 'Stop'
+                }
+
+                New-SqlDscAuditSpecification @specificationParameters
+            }
+
             $desired = @{
                 instanceName = 'DSCSQLTEST'
                 serverName   = Get-ComputerName
@@ -110,7 +123,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
             $result.actualState.Name | Should-Be $desired.Name
             $result.actualState.InstanceName | Should-Be $desired.InstanceName
-            $result.actualState._exist | Should-Be $InitiallyPresent
+            if ($InitiallyPresent)
+            {
+                $result.actualState._exist | Should-BeTrue
+            }
+            else
+            {
+                $result.actualState._exist | Should-BeFalse
+            }
         }
 
         It 'Should detect drift before <Stage>' {
@@ -165,7 +185,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
             $result.afterState.Name | Should-Be $desired.Name
             $result.afterState.InstanceName | Should-Be $desired.InstanceName
-            $result.afterState._exist | Should-Be $desired._exist
+            if ($desired._exist)
+            {
+                $result.afterState._exist | Should-BeTrue
+            }
+            else
+            {
+                $result.afterState._exist | Should-BeFalse
+            }
 
             if ($desired.ContainsKey('AuditName'))
             {
@@ -225,7 +252,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
             $result.actualState.Name | Should-Be $desired.Name
             $result.actualState.InstanceName | Should-Be $desired.InstanceName
-            $result.actualState._exist | Should-Be $desired._exist
+            if ($desired._exist)
+            {
+                $result.actualState._exist | Should-BeTrue
+            }
+            else
+            {
+                $result.actualState._exist | Should-BeFalse
+            }
 
             if ($desired.ContainsKey('AuditName'))
             {
@@ -260,52 +294,52 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 $audit.Guid | Should-Be $auditObject.Guid
             }
         }
-    }
 
-    AfterAll {
-        $cleanupErrors = @()
+        AfterAll {
+            $cleanupErrors = @()
 
-        if ($auditObject)
-        {
-            try
+            if ($auditObject)
             {
-                Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $cleanupErrors += $_
+                try
+                {
+                    Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
+
+                try
+                {
+                    Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
             }
 
-            try
+            if ($serverObject)
             {
-                Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+                try
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
             }
-            catch
-            {
-                $cleanupErrors += $_
-            }
-        }
 
-        if ($serverObject)
-        {
-            try
+            if ($cleanupErrors.Count -eq 1)
             {
-                Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                throw $cleanupErrors[0]
             }
-            catch
+
+            if ($cleanupErrors.Count -gt 1)
             {
-                $cleanupErrors += $_
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
             }
-        }
-
-        if ($cleanupErrors.Count -eq 1)
-        {
-            throw $cleanupErrors[0]
-        }
-
-        if ($cleanupErrors.Count -gt 1)
-        {
-            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
         }
     }
 }

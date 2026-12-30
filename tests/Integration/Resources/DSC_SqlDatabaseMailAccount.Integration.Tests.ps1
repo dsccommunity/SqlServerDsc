@@ -21,6 +21,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $stages = @(
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Create_Config'
+                InitiallyPresent  = $false
                 Expected          = @{
                     _exist         = $true
                     EmailAddress   = 'alerts@example.org'
@@ -32,6 +33,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Basic_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist         = $true
                     Authentication = 'Basic'
@@ -41,6 +43,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Update_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist         = $true
                     DisplayName    = 'Team'
@@ -51,6 +54,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailAccount_Remove_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist         = $false
                 }
@@ -58,17 +62,34 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         )
     }
 
-    BeforeAll {
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
-        $smtpPassword = ConvertTo-SecureString -String ([System.Guid]::NewGuid().ToString()) -AsPlainText -Force
-        $smtpCredential = [System.Management.Automation.PSCredential]::new('sender', $smtpPassword)
-        $accountName = 'Account_{0}' -f [System.Guid]::NewGuid().ToString('N')
-    }
-
     Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
+        BeforeAll {
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+            $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+            $smtpPassword = ConvertTo-SecureString -String ([System.Guid]::NewGuid().ToString()) -AsPlainText -Force
+            $smtpCredential = [System.Management.Automation.PSCredential]::new('sender', $smtpPassword)
+            $accountName = 'Account_{0}' -f [System.Guid]::NewGuid().ToString('N')
+
+            if ($InitiallyPresent)
+            {
+                $accountParameters = @{
+                    ServerObject   = $server
+                    Name           = $accountName
+                    EmailAddress   = 'alerts@example.org'
+                    MailServerName = 'smtp.example.org'
+                    Authentication = 'Windows'
+                    TcpPort        = 587
+                    EnableSsl      = $true
+                    Force          = $true
+                    ErrorAction    = 'Stop'
+                }
+
+                New-SqlDscMailAccount @accountParameters
+            }
+        }
+
         AfterEach {
             Wait-ForIdleLcm
         }
@@ -115,13 +136,44 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
                 Test-SqlDscMailAccount -ServerObject $server -Name $accountName -ErrorAction 'Stop' | Should-BeFalse
             }
         }
-    }
 
-    AfterAll {
-        if ($accountName)
-        {
-            Get-SqlDscMailAccount -ServerObject $server -Name $accountName -ErrorAction 'Stop' |
-                Remove-SqlDscMailAccount -Force -ErrorAction 'Stop'
+        AfterAll {
+            $cleanupErrors = @()
+
+            foreach ($name in @($accountName) | Where-Object -FilterScript { $_ })
+            {
+                try
+                {
+                    Get-SqlDscMailAccount -ServerObject $server -Name $name -ErrorAction 'Stop' |
+                        Remove-SqlDscMailAccount -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
+            }
+
+            try
+            {
+                if ($server)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $server -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            if ($cleanupErrors.Count -eq 1)
+            {
+                throw $cleanupErrors[0]
+            }
+
+            if ($cleanupErrors.Count -gt 1)
+            {
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
     $script:dscModuleName = 'SqlServerDsc'
     $script:dscResourceFriendlyName = 'SqlAgentMail'
 
@@ -23,14 +24,45 @@ BeforeAll {
 }
 
 AfterAll {
+    $cleanupErrors = @()
     foreach ($serviceName in $script:startedServices)
     {
-        Stop-Service -Name $serviceName -Force -ErrorAction 'Stop'
+        try
+        {
+            Stop-Service -Name $serviceName -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $cleanupErrors += $_
+        }
+    }
+
+    if ($cleanupErrors.Count -eq 1)
+    {
+        throw $cleanupErrors[0]
+    }
+
+    if ($cleanupErrors.Count -gt 1)
+    {
+        throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
     }
 }
 
 Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
     BeforeDiscovery {
+        $invalidFilters = @(
+            @{
+                Reason  = 'a blank key'
+                Filter  = @{ ProfileName = ' ' }
+                ErrorId = 'SRB0008'
+            }
+            @{
+                Reason  = 'a request for absent objects'
+                Filter  = @{ _exist = $false }
+                ErrorId = 'SRB0009'
+            }
+        )
+
         $scenarios = @(
             @{
                 Scenario          = 'Create'
@@ -53,34 +85,37 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         )
     }
 
-    BeforeAll {
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-
-        # Check both connections before export can use the default 600-second timeout.
-        $defaultServer = Connect-SqlDscDatabaseEngine -InstanceName 'MSSQLSERVER' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
-        Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
-        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
-
-        $initialAgentXps = (Get-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -ErrorAction 'Stop').RunValue
-
-        if ($initialAgentXps -eq 0)
-        {
-            Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 1 -Force -ErrorAction 'Stop'
-        }
-
-        $profileName = 'Profile_{0}' -f [System.Guid]::NewGuid().ToString('N')
-        New-SqlDscMailProfile -ServerObject $server -Name $profileName -Force -ErrorAction 'Stop'
-        $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
-        $initialProfile = $agent.DatabaseMailProfile
-        $initialType = $agent.AgentMailType
-        $otherProfile = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
-        New-SqlDscMailProfile -ServerObject $server -Name $otherProfile -Force -ErrorAction 'Stop'
-    }
-
     Context 'When DSC v3 applies <Scenario>' -ForEach $scenarios {
         BeforeAll {
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+
+            # Check both connections before export can use the default 600-second timeout.
+            $defaultServer = Connect-SqlDscDatabaseEngine -InstanceName 'MSSQLSERVER' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
+            Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
+            $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
+
+            $initialAgentXps = (Get-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -ErrorAction 'Stop').RunValue
+
+            if ($initialAgentXps -eq 0)
+            {
+                Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 1 -Force -ErrorAction 'Stop'
+            }
+
+            $profileName = 'Profile_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            New-SqlDscMailProfile -ServerObject $server -Name $profileName -Force -ErrorAction 'Stop'
+            $agent = Get-SqlDscAgentMail -ServerObject $server -ErrorAction 'Stop'
+            $initialProfile = $agent.DatabaseMailProfile
+            $initialType = $agent.AgentMailType
+            $otherProfile = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            New-SqlDscMailProfile -ServerObject $server -Name $otherProfile -Force -ErrorAction 'Stop'
+
+            if ($ExpectedBefore._exist)
+            {
+                Set-SqlDscAgentMail -ServerObject $server -ProfileName $profileName -Force -ErrorAction 'Stop'
+            }
+
             $desired = @{
                 instanceName = 'DSCSQLTEST'
                 serverName   = Get-ComputerName
@@ -237,18 +272,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
         if ($Scenario -eq 'Create')
         {
-            It 'Should reject an export filter with <Reason>' -ForEach @(
-                @{
-                    Reason  = 'a blank key'
-                    Filter  = @{ ProfileName = ' ' }
-                    ErrorId = 'SRB0008'
-                }
-                @{
-                    Reason  = 'a request for absent objects'
-                    Filter  = @{ _exist = $false }
-                    ErrorId = 'SRB0009'
-                }
-            ) {
+            It 'Should reject an export filter with <Reason>' -ForEach $invalidFilters {
                 $inputJson = (@{ InstanceName = $desired.InstanceName } + $Filter) | ConvertTo-Json -Compress
                 $PSNativeCommandUseErrorActionPreference = $false
                 $diagnostic = $inputJson | dsc resource export --resource SqlServerDsc/SqlAgentMail --file - 2>&1
@@ -291,6 +315,26 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 }
             }
 
+            It 'Should exclude the active profile when the filter names a different profile' {
+                $filter = @{
+                    InstanceName = $desired.InstanceName
+                    Credential   = $desired.Credential
+                    ProfileName  = $otherProfile
+                }
+
+                $export = Invoke-MockDscResourceExport -ResourceName 'SqlServerDsc/SqlAgentMail' -Filter $filter -ErrorAction 'Stop'
+
+                if ($export.IsIncompleteGet)
+                {
+                    Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+                }
+
+                $export.ExitCode | Should-Be 0
+                $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+                ($document.resources -is [System.Array]) | Should-BeTrue
+                $document.resources.Count | Should-Be 0
+            }
+
             It 'Should export only the requested resource and leave credentials empty' {
                 $filter = @{
                     InstanceName = $desired.InstanceName
@@ -324,71 +368,83 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 }
             }
         }
-    }
 
-    AfterAll {
-        $cleanupErrors = @()
+        AfterAll {
+            $cleanupErrors = @()
 
-        try
-        {
-            if ($null -ne $initialType)
+            try
             {
-                $agent.AgentMailType = $initialType
-                $agent.DatabaseMailProfile = [System.String] $initialProfile
-                $agent.Alter()
+                if ($null -ne $initialType)
+                {
+                    $agent.AgentMailType = $initialType
+                    $agent.DatabaseMailProfile = [System.String] $initialProfile
+                    $agent.Alter()
+                }
             }
-        }
-        catch
-        {
-            $cleanupErrors += $_
-        }
-
-        try
-        {
-            if ($profileName)
+            catch
             {
-                Get-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' |
-                    Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+                $cleanupErrors += $_
             }
-        }
-        catch
-        {
-            $cleanupErrors += $_
-        }
 
-        try
-        {
-            if ($otherProfile)
+            try
             {
-                Get-SqlDscMailProfile -ServerObject $server -Name $otherProfile -ErrorAction 'Stop' |
-                    Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+                if ($profileName)
+                {
+                    Get-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' |
+                        Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+                }
             }
-        }
-        catch
-        {
-            $cleanupErrors += $_
-        }
-
-        try
-        {
-            if ($initialAgentXps -eq 0)
+            catch
             {
-                Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 0 -Force -ErrorAction 'Stop'
+                $cleanupErrors += $_
             }
-        }
-        catch
-        {
-            $cleanupErrors += $_
-        }
 
-        if ($cleanupErrors.Count -eq 1)
-        {
-            throw $cleanupErrors[0]
-        }
+            try
+            {
+                if ($otherProfile)
+                {
+                    Get-SqlDscMailProfile -ServerObject $server -Name $otherProfile -ErrorAction 'Stop' |
+                        Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
 
-        if ($cleanupErrors.Count -gt 1)
-        {
-            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
+            try
+            {
+                if ($initialAgentXps -eq 0)
+                {
+                    Set-SqlDscConfigurationOption -ServerObject $server -Name 'Agent XPs' -Value 0 -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            try
+            {
+                if ($server)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $server -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            if ($cleanupErrors.Count -eq 1)
+            {
+                throw $cleanupErrors[0]
+            }
+
+            if ($cleanupErrors.Count -gt 1)
+            {
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
+            }
         }
     }
 }

@@ -77,6 +77,7 @@ class SqlServerUpdatePackageFile : ResourceBase
     [System.String]
     $DestinationPath
 
+    # Microsoft DSC requires a Boolean. Omission requests presence.
     [DscProperty()]
     [System.Boolean]
     $_exist = $true
@@ -122,6 +123,7 @@ class SqlServerUpdatePackageFile : ResourceBase
     # The PowerShell adapter checks for this method on the concrete class.
     hidden [void] SetHandlesExist()
     {
+        return
     }
 
     [void] Set()

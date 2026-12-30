@@ -140,9 +140,22 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.inDesiredState | Should-BeTrue
     }
 
-    It 'Should reject an unsupported package filter' {
+    BeforeDiscovery {
+        $invalidFilters = @(
+            @{
+                Reason = 'a blank directory'
+                InputJson = '{"path":" "}'
+            }
+            @{
+                Reason = 'a request for absent packages'
+                InputJson = '{"_exist":false}'
+            }
+        )
+    }
+
+    It 'Should reject <Reason>' -ForEach $invalidFilters {
         $PSNativeCommandUseErrorActionPreference = $false
-        $diagnostics = '{"_exist":false}' | dsc resource export @resourceParameters --file - 2>&1
+        $diagnostics = $InputJson | dsc resource export @resourceParameters --file - 2>&1
         $exitCode = $LASTEXITCODE
         $exitCode | Should-NotBe 0
         ($diagnostics -join ' ').Contains('SSUPF0006') | Should-BeTrue

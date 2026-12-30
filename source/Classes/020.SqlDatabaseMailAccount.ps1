@@ -124,6 +124,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
     [System.String]
     $AccountName
 
+    # Microsoft DSC requires a Boolean. Omission requests presence.
     [DscProperty()]
     [System.Boolean]
     $_exist = $true
@@ -244,6 +245,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
     # The PowerShell adapter checks for this method on the concrete class.
     hidden [void] SetHandlesExist()
     {
+        return
     }
 
     [void] Set()
@@ -322,7 +324,10 @@ class SqlDatabaseMailAccount : SqlResourceBase
 
     hidden [void] Modify([System.Collections.Hashtable] $properties)
     {
-        if ($properties['_exist'] -and (-not $this.EmailAddress -or -not $this.MailServerName))
+        # Updates include only changed settings and can omit _exist.
+        $createAccount = $properties['_exist']
+
+        if ($createAccount -and (-not $this.EmailAddress -or -not $this.MailServerName))
         {
             New-ArgumentException -ArgumentName 'EmailAddress' -Message $this.localizedData.CreationRequirements
         }
@@ -331,7 +336,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
         $smtp = @{}
         $changes = $properties
 
-        if ($properties['_exist'])
+        if ($createAccount)
         {
             $changes = $this.CachedDesiredState
         }
@@ -370,7 +375,7 @@ class SqlDatabaseMailAccount : SqlResourceBase
                 return
             }
 
-            if ($properties['_exist'])
+            if ($createAccount)
             {
                 $server = $this.GetServerObject()
                 New-SqlDscMailAccount -ServerObject $server -Name $this.AccountName @sender @smtp -Force -ErrorAction 'Stop'

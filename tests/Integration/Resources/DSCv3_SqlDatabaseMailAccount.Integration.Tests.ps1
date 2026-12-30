@@ -23,14 +23,45 @@ BeforeAll {
 }
 
 AfterAll {
+    $cleanupErrors = @()
     foreach ($serviceName in $script:startedServices)
     {
-        Stop-Service -Name $serviceName -Force -ErrorAction 'Stop'
+        try
+        {
+            Stop-Service -Name $serviceName -Force -ErrorAction 'Stop'
+        }
+        catch
+        {
+            $cleanupErrors += $_
+        }
+    }
+
+    if ($cleanupErrors.Count -eq 1)
+    {
+        throw $cleanupErrors[0]
+    }
+
+    if ($cleanupErrors.Count -gt 1)
+    {
+        throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
     }
 }
 
 Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
     BeforeDiscovery {
+        $invalidFilters = @(
+            @{
+                Reason  = 'a blank key'
+                Filter  = @{ AccountName = ' ' }
+                ErrorId = 'SRB0008'
+            }
+            @{
+                Reason  = 'a request for absent objects'
+                Filter  = @{ _exist = $false }
+                ErrorId = 'SRB0009'
+            }
+        )
+
         $scenarios = @(
             @{
                 Scenario          = 'Create'
@@ -54,6 +85,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     EnableSsl      = $true
                 }
                 ExpectedBefore    = @{
+                    _exist         = $true
                     Authentication = 'Windows'
                 }
             }
@@ -82,23 +114,38 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         )
     }
 
-    BeforeAll {
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-
-        # Check both connections before export can use the default 600-second timeout.
-        $defaultServer = Connect-SqlDscDatabaseEngine -InstanceName 'MSSQLSERVER' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
-        Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
-        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
-        $accountName = 'Account_{0}' -f [System.Guid]::NewGuid().ToString('N')
-
-        $otherName = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
-        New-SqlDscMailAccount -ServerObject $server -Name $otherName -EmailAddress other@example.org -MailServerName smtp.example.org -Force -ErrorAction 'Stop'
-    }
-
     Context 'When DSC v3 applies <Scenario>' -ForEach $scenarios {
         BeforeAll {
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+
+            # Check both connections before export can use the default 600-second timeout.
+            $defaultServer = Connect-SqlDscDatabaseEngine -InstanceName 'MSSQLSERVER' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
+            Disconnect-SqlDscDatabaseEngine -ServerObject $defaultServer -Force -ErrorAction 'Stop'
+            $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -StatementTimeout 30 -ErrorAction 'Stop'
+            $accountName = 'Account_{0}' -f [System.Guid]::NewGuid().ToString('N')
+
+            $otherName = 'Other_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            New-SqlDscMailAccount -ServerObject $server -Name $otherName -EmailAddress other@example.org -MailServerName smtp.example.org -Force -ErrorAction 'Stop'
+
+            if ($ExpectedBefore._exist)
+            {
+                $accountParameters = @{
+                    ServerObject   = $server
+                    Name           = $accountName
+                    EmailAddress   = 'alerts@example.org'
+                    MailServerName = 'smtp.example.org'
+                    Authentication = 'Windows'
+                    TcpPort        = 587
+                    EnableSsl      = $true
+                    Force          = $true
+                    ErrorAction    = 'Stop'
+                }
+
+                New-SqlDscMailAccount @accountParameters
+            }
+
             $desired = @{
                 instanceName = 'DSCSQLTEST'
                 serverName   = Get-ComputerName
@@ -198,8 +245,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
             if ($desired.Authentication -eq 'Basic')
             {
-                $result.afterState.SmtpUserName | Should-Be 'sender'
-                $result.afterState.SmtpCredential | Should-BeNull
+                ($result.afterState.SmtpUserName -eq 'sender') | Should-BeTrue
+                ($null -eq $result.afterState.SmtpCredential) | Should-BeTrue
             }
 
             foreach ($property in $DesiredProperties.Keys)
@@ -243,8 +290,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
             if ($desired.Authentication -eq 'Basic')
             {
-                $result.actualState.SmtpUserName | Should-Be 'sender'
-                $result.actualState.SmtpCredential | Should-BeNull
+                ($result.actualState.SmtpUserName -eq 'sender') | Should-BeTrue
+                ($null -eq $result.actualState.SmtpCredential) | Should-BeTrue
             }
 
             foreach ($property in $DesiredProperties.Keys)
@@ -260,18 +307,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
 
         if ($Scenario -eq 'Basic')
         {
-            It 'Should reject an export filter with <Reason>' -ForEach @(
-                @{
-                    Reason  = 'a blank key'
-                    Filter  = @{ AccountName = ' ' }
-                    ErrorId = 'SRB0008'
-                }
-                @{
-                    Reason  = 'a request for absent objects'
-                    Filter  = @{ _exist = $false }
-                    ErrorId = 'SRB0009'
-                }
-            ) {
+            It 'Should reject an export filter with <Reason>' -ForEach $invalidFilters {
                 $inputJson = (@{ InstanceName = $desired.InstanceName } + $Filter) | ConvertTo-Json -Compress
                 $PSNativeCommandUseErrorActionPreference = $false
                 $diagnostic = $inputJson | dsc resource export --resource SqlServerDsc/SqlDatabaseMailAccount --file - 2>&1
@@ -357,13 +393,44 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                 }
             }
         }
-    }
 
-    AfterAll {
-        foreach ($name in @($otherName, $accountName) | Where-Object -FilterScript { $_ })
-        {
-            Get-SqlDscMailAccount -ServerObject $server -Name $name -ErrorAction 'Stop' |
-                Remove-SqlDscMailAccount -Force -ErrorAction 'Stop'
+        AfterAll {
+            $cleanupErrors = @()
+
+            foreach ($name in @($otherName, $accountName) | Where-Object -FilterScript { $_ })
+            {
+                try
+                {
+                    Get-SqlDscMailAccount -ServerObject $server -Name $name -ErrorAction 'Stop' |
+                        Remove-SqlDscMailAccount -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
+            }
+
+            try
+            {
+                if ($server)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $server -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            if ($cleanupErrors.Count -eq 1)
+            {
+                throw $cleanupErrors[0]
+            }
+
+            if ($cleanupErrors.Count -gt 1)
+            {
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
+            }
         }
     }
 }

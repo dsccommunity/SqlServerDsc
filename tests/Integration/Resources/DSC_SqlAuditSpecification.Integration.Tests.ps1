@@ -21,6 +21,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $stages = @(
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Create_Config'
+                InitiallyPresent  = $false
                 Expected          = @{
                     _exist = $true
                     UsesFixtureAudit = $true
@@ -30,6 +31,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Partial_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist = $true
                     ActionGroupsInclude = @('SuccessfulLoginGroup')
@@ -38,6 +40,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Replace_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist = $true
                     ActionGroups = @('AuditChangeGroup')
@@ -46,6 +49,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlAuditSpecification_Remove_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist = $false
                 }
@@ -53,30 +57,45 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         )
     }
 
-    BeforeAll {
-        $auditObject = $null
-        $serverObject = $null
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+    Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
+        BeforeAll {
+            $auditObject = $null
+            $serverObject = $null
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
 
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-        $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+            $serverObject = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
 
-        $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
-        $auditName = 'Audit_{0}' -f $specificationName
-        $auditParameters = @{
-            ServerObject = $serverObject
-            Name         = $auditName
-            LogType      = 'ApplicationLog'
-            PassThru     = $true
-            Force        = $true
-            ErrorAction  = 'Stop'
+            $specificationName = 'Spec_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            $auditName = 'Audit_{0}' -f $specificationName
+            $auditParameters = @{
+                ServerObject = $serverObject
+                Name         = $auditName
+                LogType      = 'ApplicationLog'
+                PassThru     = $true
+                Force        = $true
+                ErrorAction  = 'Stop'
+            }
+
+            $auditObject = New-SqlDscAudit @auditParameters
+
+            if ($InitiallyPresent)
+            {
+                $specificationParameters = @{
+                    ServerObject = $serverObject
+                    Name         = $specificationName
+                    AuditName    = $auditName
+                    ActionGroups = @('FailedLoginGroup', 'BackupRestoreGroup')
+                    Enabled      = $true
+                    Force        = $true
+                    ErrorAction  = 'Stop'
+                }
+
+                New-SqlDscAuditSpecification @specificationParameters
+            }
         }
 
-        $auditObject = New-SqlDscAudit @auditParameters
-    }
-
-    Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
         AfterEach {
             Wait-ForIdleLcm
         }
@@ -113,7 +132,14 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             $result.Name | Should-Be $specificationName
             $result.InstanceName | Should-Be $configurationParameters.ConfigurationData.AllNodes[0].InstanceName
 
-            $result._exist | Should-Be $Expected._exist
+            if ($Expected._exist)
+            {
+                $result._exist | Should-BeTrue
+            }
+            else
+            {
+                $result._exist | Should-BeFalse
+            }
 
             if ($Expected['UsesFixtureAudit'])
             {
@@ -142,58 +168,58 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
 
             if (-not $Expected._exist)
             {
-                Get-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -ErrorAction 'Stop' |
-                    Should-BeNull
+                $currentSpecification = Get-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -ErrorAction 'Stop'
+                $currentSpecification | Should-BeNull
                 $audit = Get-SqlDscAudit -ServerObject $serverObject -Name $auditName -Refresh -ErrorAction 'Stop'
                 $audit.Guid | Should-Be $auditObject.Guid
             }
         }
-    }
 
-    AfterAll {
-        $cleanupErrors = @()
+        AfterAll {
+            $cleanupErrors = @()
 
-        if ($auditObject)
-        {
-            try
+            if ($auditObject)
             {
-                Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
-            }
-            catch
-            {
-                $cleanupErrors += $_
+                try
+                {
+                    Remove-SqlDscAuditSpecification -ServerObject $serverObject -Name $specificationName -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
+
+                try
+                {
+                    Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
             }
 
-            try
+            if ($serverObject)
             {
-                Remove-SqlDscAudit -AuditObject $auditObject -Force -ErrorAction 'Stop'
+                try
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
             }
-            catch
-            {
-                $cleanupErrors += $_
-            }
-        }
 
-        if ($serverObject)
-        {
-            try
+            if ($cleanupErrors.Count -eq 1)
             {
-                Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                throw $cleanupErrors[0]
             }
-            catch
+
+            if ($cleanupErrors.Count -gt 1)
             {
-                $cleanupErrors += $_
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
             }
-        }
-
-        if ($cleanupErrors.Count -eq 1)
-        {
-            throw $cleanupErrors[0]
-        }
-
-        if ($cleanupErrors.Count -gt 1)
-        {
-            throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
         }
     }
 }

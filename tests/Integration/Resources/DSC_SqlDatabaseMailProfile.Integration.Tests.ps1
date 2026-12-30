@@ -21,6 +21,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         $stages = @(
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Create_Config'
+                InitiallyPresent  = $false
                 Expected          = @{
                     _exist         = $true
                     Description    = 'Alerts'
@@ -29,6 +30,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Update_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist         = $true
                     Description    = 'Operations'
@@ -37,6 +39,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
             }
             @{
                 ConfigurationName = 'DSC_SqlDatabaseMailProfile_Remove_Config'
+                InitiallyPresent  = $true
                 Expected          = @{
                     _exist         = $false
                 }
@@ -44,15 +47,21 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
         )
     }
 
-    BeforeAll {
-        Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
-        $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
-        $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
-        $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
-        $profileName = 'Profile_{0}' -f [System.Guid]::NewGuid().ToString('N')
-    }
-
     Context 'When the LCM applies <ConfigurationName>' -ForEach $stages {
+        BeforeAll {
+            Import-Module -Name SqlServerDsc -ErrorAction 'Stop'
+            $password = ConvertTo-SecureString -String 'P@ssw0rd1' -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new('SqlAdmin', $password)
+            $server = Connect-SqlDscDatabaseEngine -InstanceName 'DSCSQLTEST' -Credential $credential -ErrorAction 'Stop'
+            $profileName = 'Profile_{0}' -f [System.Guid]::NewGuid().ToString('N')
+
+            if ($InitiallyPresent)
+            {
+                New-SqlDscMailProfile -ServerObject $server -Name $profileName -Description 'Alerts' -Force -ErrorAction 'Stop'
+                Set-SqlDscMailProfile -ServerObject $server -Name $profileName -PublicAccess Public -Force -ErrorAction 'Stop'
+            }
+        }
+
         AfterEach {
             Wait-ForIdleLcm
         }
@@ -98,13 +107,44 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2017', 
                 Test-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' | Should-BeFalse
             }
         }
-    }
 
-    AfterAll {
-        if ($profileName)
-        {
-            Get-SqlDscMailProfile -ServerObject $server -Name $profileName -ErrorAction 'Stop' |
-                Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+        AfterAll {
+            $cleanupErrors = @()
+
+            foreach ($name in @($profileName) | Where-Object -FilterScript { $_ })
+            {
+                try
+                {
+                    Get-SqlDscMailProfile -ServerObject $server -Name $name -ErrorAction 'Stop' |
+                        Remove-SqlDscMailProfile -Force -ErrorAction 'Stop'
+                }
+                catch
+                {
+                    $cleanupErrors += $_
+                }
+            }
+
+            try
+            {
+                if ($server)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $server -Force -ErrorAction 'Stop'
+                }
+            }
+            catch
+            {
+                $cleanupErrors += $_
+            }
+
+            if ($cleanupErrors.Count -eq 1)
+            {
+                throw $cleanupErrors[0]
+            }
+
+            if ($cleanupErrors.Count -gt 1)
+            {
+                throw [System.AggregateException]::new([System.Exception[]] $cleanupErrors.Exception)
+            }
         }
     }
 }

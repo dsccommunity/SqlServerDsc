@@ -89,6 +89,7 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
     [System.String]
     $AccountName
 
+    # Microsoft DSC requires a Boolean. Omission requests presence.
     [DscProperty()]
     [System.Boolean]
     $_exist = $true
@@ -155,6 +156,7 @@ class SqlDatabaseMailProfileAccount : SqlResourceBase
     # The PowerShell adapter checks for this method on the concrete class.
     hidden [void] SetHandlesExist()
     {
+        return
     }
 
     [void] Set()
