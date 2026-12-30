@@ -181,6 +181,32 @@ Describe 'Install-SqlDscServerUpdatePackage' {
             }
         }
 
+        Context 'When access to the Setup log is denied' {
+            BeforeAll {
+                $mockPreviousProgramFiles = $env:ProgramFiles
+                $env:ProgramFiles = $TestDrive
+
+                Mock -CommandName Get-Item -ParameterFilter {
+                    $LiteralPath -like '*Summary.txt'
+                } -MockWith {
+                    throw [System.UnauthorizedAccessException]::new('Private log details')
+                }
+            }
+
+            AfterAll {
+                $env:ProgramFiles = $mockPreviousProgramFiles
+            }
+
+            It 'Should warn with the error category and omit the exception message' {
+                $mockResult = Install-SqlDscServerUpdatePackage -FilePath $mockPackagePath -InstanceName 'Sales' -AllowCumulativeUpdate -AcceptLicensingTerms -Force -ErrorAction 'Stop' -WarningVariable mockWarnings -WarningAction 'SilentlyContinue'
+
+                $mockResult.Status | Should-Be 'Installed'
+                $mockWarningText = $mockWarnings -join ' '
+                $mockWarningText.Contains('PermissionDenied') | Should-BeTrue
+                $mockWarningText.Contains('Private log details') | Should-BeFalse
+            }
+        }
+
         Context 'When cleanup fails after Setup exits' {
             BeforeAll {
                 Mock -CommandName Set-DscMachineRebootRequired

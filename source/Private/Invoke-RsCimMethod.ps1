@@ -168,6 +168,7 @@ function Invoke-RsCimMethod
         }
 
         # Build error details for this attempt.
+        $hResult = $null
         $errorDetails = $null
         $errorKey = $null
 
@@ -219,7 +220,16 @@ function Invoke-RsCimMethod
             $collectedErrors.Add($attemptError)
         }
 
-        Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_AttemptFailed -f $attemptNumber)
+        # Only log the numeric code. Method error details can contain sensitive data.
+        $diagnosticCode = [System.Int64] 0
+        if ([System.Int64]::TryParse([System.String] $hResult, [ref] $diagnosticCode))
+        {
+            Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_AttemptFailed -f $attemptNumber, $diagnosticCode)
+        }
+        else
+        {
+            Write-Debug -Message ($script:localizedData.Invoke_RsCimMethod_AttemptFailedWithoutHResult -f $attemptNumber)
+        }
 
         # If there are more attempts, wait before retrying.
         if ($attemptNumber -lt $maxAttempts)
