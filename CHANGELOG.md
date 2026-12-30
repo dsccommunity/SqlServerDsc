@@ -18,6 +18,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Select **PasswordValidationMethod** `PasswordHash` to check the password
     on the server over an encrypted connection. The default is `Login`.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- In _Microsoft DSC_, use `--trace-level debug` to see verbose messages
+  from _SqlServerDsc_ resources and commands. Use `--trace-level trace` to
+  see debug messages too. Both options keep _SQL Server_ setup unattended
+  ([issue #2639](https://github.com/dsccommunity/SqlServerDsc/issues/2639)).
+- DSC resources for automating _SQL Server_ updates
+  ([issue #2053](https://github.com/dsccommunity/SqlServerDsc/issues/2053))
+  - Make a verified update available to several servers. Use
+    _SqlServerUpdatePackageFile_ to keep the file on a network share.
+  - Keep a standalone instance of _SQL Server 2017_ or later on _Windows_
+    at an approved patch level. Point _SqlServerUpdate_ at a specific
+    package or a folder of approved updates.
+  - If a DSC v3 export finds no packages or instances, the _PowerShell_
+    adapter can report `Incomplete GET`
+    ([PowerShell/DSC #1954](https://github.com/PowerShell/DSC/issues/1954)).
+- PowerShell commands for managing _SQL Server_ updates
+  ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+  - Check the installed build and servicing branch with
+    `Get-SqlDscDatabaseEngineBuild` before you choose an update.
+  - After an update, use `Assert-SqlDscDatabaseEngineBuild` to verify the
+    exact running version and optionally the KB and servicing branch.
+    A mismatch stops the pipeline.
+  - Find updates in a local folder or search Microsoft's list of builds
+    with `Find-SqlDscServerUpdatePackage`.
+  - Download and verify an update by KB number or URL with
+    `Save-SqlDscServerUpdatePackage`.
+    If a KB matches several files, use **Url** to select one, even if the
+    download paths differ only by case.
+  - Inspect a package with `Get-SqlDscServerUpdatePackage` to see its
+    build and KB number without running it.
+  - Use `Test-SqlDscServerUpdatePackage` to verify the Microsoft signature
+    and confirm that the file matches the update you approved.
+  - Run `Test-SqlDscServerUpdate -Detailed` before a maintenance window
+    to see whether an instance needs an update and why.
+  - Install a specific package on a local instance with
+    `Install-SqlDscServerUpdatePackage`.
+  - Let `Update-SqlDscServerPatchLevel` select and install the latest
+    approved update that matches your servicing policy and version limits.
+  - Withdraw a package with `Remove-SqlDscServerUpdatePackageFile`.
+    Instances that already have the update keep it.
 - _SqlServerDsc_
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
@@ -110,7 +149,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     reports the waiting server and the initialized member that must add it.
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
-    It covers when to provide separate `Enable-*` and `Disable-*` commands,
+    It explains how to name resources after the state they manage and
+    public commands after their actions and results. It shows when to use
+    different nouns for one resource and requires agents to verify verbs
+    with `Get-Verb`. It covers when to provide separate `Enable-*` and
+    `Disable-*` commands,
     how to preserve functionality during migration, how to deprecate a
     resource and how to document features that use several resources.
     The export guidance explains which settings to include and how to
@@ -145,6 +188,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     tests. Its static checker reports style issues without running the tests.
     The skill specifies **-Actual** and **-Expected** for `Should-HaveType`
     to preserve the type of collection inputs.
+  - Added the `pester-tests` and `pester-integration-tests` skills for
+    shared _Pester_ guidance and tests that use real dependencies.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
@@ -468,6 +513,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Moved the SQL Server update test helpers and CI commands to
+  `tests/TestHelpers/CommonTestHelper.psm1`.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
   exported instance and check its required properties and credential types.
 - SqlReplication
@@ -499,6 +546,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - SqlServerDsc
+  - Clarified how to write changelog entries for production changes and chores.
   - Clarified how to group unit tests by method for all PowerShell classes,
     including class-based DSC resources.
   - Setup, connection, and trace flag commands now preserve the caller's

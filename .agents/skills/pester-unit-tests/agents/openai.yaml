@@ -1,4 +1,4 @@
 interface:
   display_name: "Pester Unit Tests"
   short_description: "Specify, write, and review Pester unit tests"
-  default_prompt: "Use $pester-unit-tests to write or review unit test acceptance criteria, tests, or shared setup using the repository instructions."
+  default_prompt: "Use $pester-unit-tests to write or review unit test acceptance criteria, test coverage, mocks and assertions."

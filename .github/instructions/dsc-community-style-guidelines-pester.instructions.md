@@ -1,84 +1,21 @@
 ---
-description: Guidelines for Pester tests and shared setup and cleanup.
-applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1"
+description: Guidelines for Pester tests, helpers, shared setup and cleanup.
+applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,**/TestHelpers/*.psm1"
 ---
 
 # Tests Guidelines
+
+For `Pester.BeforeContainer.ps1`, test helpers, QA tests and any other
+files without a specialized test skill, call the skill tool with
+`pester-tests`. The unit and integration test skills call it for their
+test files.
 
 ## Core Requirements
 
 - Do not run _PSScriptAnalyzer_ on test files.
 - All public commands and class-based resources must have integration tests
 - Use Pester v6 syntax only
-- Use Pester's built-in features for discovery, setup, execution, assertions
-  and cleanup. Write custom logic only for behavior Pester does not provide.
-- Keep test cases inside `Describe` blocks.
-- Assertions only in `It` blocks
 - Never test verbose messages, debug messages or parameter binding behavior
-- Pass all mandatory parameters to avoid prompts
-
-## Test readability
-
-Write tests that a contributor can understand and use as examples. Keep
-the prerequisites, inputs, action, expected result and cleanup for each
-scenario in the test file. Repeat code across files and contexts when it
-helps the reader follow a scenario. This includes complete `It` blocks.
-
-When you write or review a test, check whether a reader can tell what the
-test creates, changes, verifies and removes from the file alone. Accept
-duplication that makes this clear. Keep scenario setup in the test file
-even when several files create the same objects.
-
-## Shared setup
-
-- During the **Discovery phase**, _Pester_ loads the applicable
-  `Pester.BeforeContainer.ps1` scripts from the project root down to the
-  test file's folder. It runs their `BeforeDiscovery` blocks in that order,
-  then runs the test file's own `BeforeDiscovery` blocks.
-- During the **Run phase**, _Pester_ runs the shared `BeforeAll` blocks in
-  the same order, then the test file's own `BeforeAll` blocks. After the
-  tests, it runs the file's `AfterAll` blocks first, then the shared
-  `AfterAll` blocks from the file's folder back up to the project root.
-
-Read the applicable setup scripts in the order _Pester_ loads them.
-Reserve `Pester.BeforeContainer.ps1` for test infrastructure such as
-module imports, stub types and _Pester_ defaults.
-
-- Use `Pester.BeforeContainer.ps1` at the test suite root for steps that
-  every test file in the suite needs.
-- Use a folder's `Pester.BeforeContainer.ps1` only if **every test file in
-  that folder and its subfolders** needs the step.
-- If only some files need the step, keep it in each of those files.
-
-Use the same top-level blocks in a test file and in shared setup.
-
-- Use `BeforeDiscovery` for dependencies and data needed during discovery.
-- Use `BeforeAll` for imports, stubs, and module defaults needed to run
-  tests. Share module defaults only when all files use the same module.
-- Use `AfterAll` to release temporary resources and restore previous
-  values of environment variables and other state that outlives the file.
-
-## Requirements
-
-- Call the operation you want to verify in the `It` block.
-- Keep results and assertions in same `It` block
-- Group cleanup for the same scope in one `AfterAll` or `AfterEach` block.
-  If a step fails, attempt the remaining independent steps and report all
-  failures.
-- Avoid unnecessary remove/recreate cycles
-
-### Output from `It` blocks
-
-Output from an `It` block goes into the test result's `StandardOutput`
-property. Exporting the result can trigger property getters that need
-resources the test has already released.
-
-- Assign unused output from the command under test to `$null`, as in
-  `$null = Get-Something`. If the test uses the output, save it in a
-  variable or pass it to the next command in the pipeline.
-- `Should-Throw` returns an `ErrorRecord`. If the test does not use the
-  record, assign the entire assertion pipeline to `$null`, as in
-  `$null = { Get-Something } | Should-Throw`.
 
 ## Naming
 
@@ -94,9 +31,6 @@ resources the test has already released.
   `Describe` block.
 - Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
 - Private functions/class resources: Always use `InModuleScope`
-- Give each independent scenario its own `Context`. Set up its prerequisites
-  in `BeforeAll` or `BeforeEach` so it can run without an earlier `It` block.
-  Keep steps in order when the test covers a sequence of state changes.
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)
 - Setup/teardown in `BeforeAll`,`BeforeEach`/`AfterAll`,`AfterEach` close to usage
@@ -117,28 +51,9 @@ resources the test has already released.
 - Never use `param()`-block inside `-MockWith` scriptblocks, parameters are auto-bound
 - In `InModuleScope` tests, add `Set-StrictMode -Version 1.0` immediately before invoking the tested function
 
-## Mock call counts
+For tests that use mocks, apply the [mock call count rules][counts].
 
-Check calls in the current `It` block. Never assert call counts across an
-entire `Describe` or `Context`. Add **-ParameterFilter** when only some calls
-match the scenario.
-
-- For zero matching calls, use `Should-NotInvoke -CommandName <name>`.
-  Never use `Should-Invoke -Times 0`.
-- For one or more matching calls, use
-  `Should-Invoke -CommandName <name> -Exactly -Times <n> -Scope It`,
-  where `<n>` is the expected positive count.
-
-## Data-Driven Tests (Test Cases)
-
-When only the inputs or expected results vary, use case data if it makes
-the differences easier to see. Use `It -ForEach` for one test or
-`Context -ForEach` for a sequence of tests. Give scenarios with different
-steps separate contexts.
-
-Define cases in a separate `BeforeDiscovery` block near the tests. Pester
-binds each case property directly as `$PropertyName` without a `param()`
-block. Use the scenario label only in test titles.
+[counts]: ../../.agents/skills/pester-unit-tests/SKILL.md#mock-call-counts
 
 ## Best Practices
 - Cover all scenarios and code paths

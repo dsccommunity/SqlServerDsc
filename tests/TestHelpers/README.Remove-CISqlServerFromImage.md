@@ -1,8 +1,8 @@
-# Remove-SqlServerFromCIImage.ps1
+# Remove-CISqlServerFromImage
 
 ## Overview
 
-This script removes all pre-installed SQL Server components from Microsoft
+This function removes pre-installed SQL Server components from Microsoft
 Hosted CI agents that may conflict with SQL Server Sysprep/PrepareImage
 operations.
 
@@ -26,7 +26,7 @@ PrepareImage/Sysprep operations, causing setup to fail with the error:
 
 ## Solution
 
-This script identifies and removes all SQL Server-related products from the
+This function identifies and removes SQL Server-related products from the
 system registry before running PrepareImage operations. It:
 
 1. Scans the Windows registry for SQL Server-related products
@@ -34,36 +34,18 @@ system registry before running PrepareImage operations. It:
 1. Removes each product silently
 1. Provides detailed logging of the removal process
 
-## Usage
+## CI usage
 
-### In CI Pipeline
-
-The script is automatically run in the Azure Pipelines CI before PrepareImage
-tests:
+Azure Pipelines calls the function on a disposable Windows agent before
+the PrepareImage tests. The function checks for a Windows Azure Pipelines
+agent before it reads the registry. It removes components without prompting.
 
 ```yaml
 - powershell: |
-    Write-Information -MessageData 'Removing pre-installed SQL Server
-    components that conflict with PrepareImage...' -InformationAction Continue
-    & ./tests/Integration/Commands/Remove-SqlServerFromCIImage.ps1
-    -Confirm:$false -InformationAction Continue -Verbose
+    Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
+    Remove-CISqlServerFromImage -Verbose
   name: removeSqlServerComponents
   displayName: 'Remove pre-installed SQL Server components'
-```
-
-### Manual Usage
-
-To run the script manually on a CI agent or local machine:
-
-```powershell
-# Remove all SQL Server components without prompting
-.\Remove-SqlServerFromCIImage.ps1 -Confirm:$false
-
-# Preview what would be removed without actually removing
-.\Remove-SqlServerFromCIImage.ps1 -WhatIf
-
-# Run with verbose output
-.\Remove-SqlServerFromCIImage.ps1 -Verbose -Confirm:$false
 ```
 
 ## How It Works
@@ -79,14 +61,14 @@ To run the script manually on a CI agent or local machine:
    prompts
 1. **Logging**: Creates detailed logs in `%TEMP%` for troubleshooting
 
-## Exit Codes
+## Results
 
-- **0**: All products removed successfully (or no products found)
-- **Non-zero**: One or more products failed to uninstall (warnings are logged)
+The function reports the number of removed, failed and skipped components.
+Check the warnings for each failed removal.
 
 ## Products Removed
 
-The script removes products matching these patterns:
+The function removes products matching these patterns.
 
 - `*SQL Server*LocalDB*`
 - `*SQL Server*Client*`
@@ -105,7 +87,6 @@ The script removes products matching these patterns:
 
 ## Safety
 
-- Uses `SupportsShouldProcess` with `-Confirm` and `-WhatIf` support
 - Validates uninstall methods before execution
 - Logs all actions for audit trail
 - Handles errors gracefully without stopping the entire process
@@ -113,10 +94,7 @@ The script removes products matching these patterns:
 ## Notes
 
 - A system restart may be required after removal for changes to take full effect
-- The script does NOT remove SQL Server instances installed by the tests
-  themselves
-- Only removes pre-installed components that ship with the Microsoft Hosted
-  agent images
+- Run the function before the tests install SQL Server instances.
 
 ## Related Issues
 

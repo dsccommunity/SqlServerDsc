@@ -43,7 +43,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
             }
 
             # Capture DSC output so it can be inspected later in the test
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlRSSetup --output-format pretty-json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlRSSetup --output-format pretty-json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -74,7 +75,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlRSSetup --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -107,7 +109,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlRSSetup --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource set --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 
@@ -138,7 +141,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_Po
                 VersionUpgrade       = $true
             }
 
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlRSSetup --output-format json --input ($desiredParameters | ConvertTo-Json -Compress) | ConvertFrom-Json
+            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
+                ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
 

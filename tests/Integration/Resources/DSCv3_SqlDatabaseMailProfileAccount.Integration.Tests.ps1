@@ -90,7 +90,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the initial state before <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -114,7 +114,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should detect drift before <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -130,7 +130,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should apply <Scenario> in one set operation' {
-            $result = dsc --trace-level info resource set --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace resource set --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -154,7 +154,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should report compliance after <Scenario>' {
-            $result = dsc --trace-level info resource test --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace resource test --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -170,7 +170,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         }
 
         It 'Should return the desired settings after <Scenario>' {
-            $result = dsc --trace-level info resource get --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --input $desiredJson |
+            $result = $desiredJson | dsc --trace-level trace resource get --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file - |
                 ConvertFrom-Json -ErrorAction 'Stop'
 
             $dscExitCode = $LASTEXITCODE
@@ -197,7 +197,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
         {
             It 'Should export all local instances with only the CI connection credential' {
                 $connection = @{ credential = $desired.Credential } | ConvertTo-Json -Compress
-                $outputJson = $connection | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
+                $outputJson = $connection | dsc --trace-level trace resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
                 $dscExitCode = $LASTEXITCODE
 
                 if ($dscExitCode -ne 0)
@@ -235,7 +235,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_SQ
                     AccountName  = $desired.AccountName
                 } | ConvertTo-Json -Compress
 
-                $outputJson = $filter | dsc resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
+                $outputJson = $filter | dsc --trace-level trace resource export --resource SqlServerDsc/SqlDatabaseMailProfileAccount --output-format json --file -
                 $dscExitCode = $LASTEXITCODE
 
                 if ($dscExitCode -ne 0)

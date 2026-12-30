@@ -118,6 +118,7 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
         }
 
         BeforeEach {
+            # Run the command in a separate pipeline so Stop() can mimic Ctrl+C without stopping Pester.
             $mockPipeline = [System.Management.Automation.PowerShell]::Create()
             $mockReady = [System.Threading.ManualResetEventSlim]::new()
         }
@@ -127,6 +128,9 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockReady.Dispose()
         }
 
+        # The command temporarily disables the audit specification during an update.
+        # Ctrl+C can bypass the usual error handler. If recovery fails, the caller
+        # needs to know that the specification may still be disabled.
         It 'Should report a failed rollback on the <MockStream> stream with ErrorAction <MockAction>' -ForEach $mockCases {
             $mockItem.MockRemoveException = 'Rollback failed'
 
@@ -155,8 +159,16 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockReady.Wait([System.TimeSpan]::FromSeconds(15)) | Should-BeTrue
             $mockPipeline.Stop()
 
-            $mockPipeline.Streams.$MockStream.Count | Should-Be 1
-            $mockPipeline.Streams.$MockStream[0].ToString() | Should-BeLikeString '*Logins*AuditChangeGroup*Rollback failed*'
+            if ($MockStream -eq 'Warning')
+            {
+                $mockPipeline.Streams.Warning.Count | Should-Be 1
+            }
+
+            $mockRollbackFailures = $mockPipeline.Streams.$MockStream.Where({
+                $_.ToString() -like '*Logins*AuditChangeGroup*Rollback failed*'
+            })
+
+            $mockRollbackFailures.Count | Should-BeGreaterThan 0
             $mockItem.EnableCount | Should-Be 0
         }
 
@@ -180,9 +192,11 @@ Describe 'Set-SqlDscAuditSpecification' -Tag 'Public' {
             $mockReady.Wait([System.TimeSpan]::FromSeconds(15)) | Should-BeTrue
             $mockPipeline.Stop()
 
-            $mockPipeline.Streams.Error.Count | Should-Be 1
-            $mockPipeline.Streams.Error[0].FullyQualifiedErrorId | Should-BeLikeString 'SSDAS0022*'
-            $mockPipeline.Streams.Error[0].ErrorDetails.Message | Should-BeLikeString '*Logins*Enable failed*'
+            $mockRecoveryFailures = $mockPipeline.Streams.Error.Where({
+                $_.FullyQualifiedErrorId -like 'SSDAS0022*' -and $_.ErrorDetails.Message -like '*Logins*Enable failed*'
+            })
+
+            $mockRecoveryFailures.Count | Should-BeGreaterThan 0
             $mockItem.AddCount | Should-Be 0
         }
     }

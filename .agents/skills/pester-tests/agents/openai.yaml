@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pester Tests"
+  short_description: "Apply shared Pester 6 setup and assertion patterns"
+  default_prompt: "Use $pester-tests to write or review shared Pester setup, assertions, data-driven tests and cleanup."

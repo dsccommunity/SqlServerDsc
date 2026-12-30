@@ -5,4 +5,13 @@ coverage.xml
 testResults.xml
 .codex
 .agents
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/create-dsc-resource/
+!/.agents/skills/dscv3-integration-tests/
+!/.agents/skills/pester-tests/
+!/.agents/skills/pester-unit-tests/
+!/.agents/skills/pester-integration-tests/
 /.scratch/

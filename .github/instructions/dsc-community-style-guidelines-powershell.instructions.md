@@ -118,13 +118,26 @@ if the lookup confirms that the object is missing.
 
 ## ShouldProcess Required Pattern
 
-Every public command and private function that changes state must declare
+Every state-changing command in `source/Public/**` must declare
 `[CmdletBinding(SupportsShouldProcess)]`. Set `ConfirmImpact` to `'Low'`,
 `'Medium'` or `'High'` according to the risk.
 
-Call `$PSCmdlet.ShouldProcess()` immediately before each state change,
-even when the caller supplies **Force**. Apply the change only if the
-call returns `$true`.
+Call `$PSCmdlet.ShouldProcess()` in the public command by default. Delegate
+the check to a function in `source/Private/**` only when it can identify
+the affected targets more precisely or share the same check across
+multiple existing or planned public commands.
+
+When you delegate, declare `SupportsShouldProcess` on the private function
+too. Forward **WhatIf**, **Confirm** and **Force** when the caller supplies
+them.
+
+If the public command delegates all checks and never calls `ShouldProcess()`
+itself, suppress `PSShouldProcess` on that command. In the justification,
+name the private function and explain which change it checks.
+
+Call `$PSCmdlet.ShouldProcess()` once per change, immediately before the
+change, even when the caller supplies **Force**. Apply the change only if
+the call returns `$true`.
 
 With **Verbose** enabled, `ShouldProcess()` writes `$descriptionMessage`
 when it approves a change automatically. With `-Verbose -Confirm:$true`,
@@ -137,9 +150,7 @@ repeat the proposed action.
 - Ensure `$confirmationMessage` succinctly asks for confirmation
 - Keep `$captionMessage` short and descriptive (no trailing `.`)
 
-This production code example uses localized messages. Use the same
-`ShouldProcess` call with inline messages in tools and scripts outside the
-module.
+This example uses localized messages for production code.
 
 ```powershell
 $descriptionMessage = $script:localizedData.FunctionName_Action_ShouldProcessDescription -f $param1, $param2
@@ -154,8 +165,10 @@ if ($PSCmdlet.ShouldProcess($descriptionMessage, $confirmationMessage, $captionM
 
 ## Force Parameter Pattern
 
-Include a **Force** switch on every public command and private function
-that calls `$PSCmdlet.ShouldProcess()` or `$PSCmdlet.ShouldContinue()`.
+Include a **Force** switch on every state-changing public command, even
+when it delegates all checks, and on every private function that calls
+`$PSCmdlet.ShouldProcess()` or `$PSCmdlet.ShouldContinue()`.
+
 For `ShouldProcess()`, suppress the prompt with **Force** unless the caller
 supplies `-Confirm:$true`. Always call `ShouldProcess()` so `-Force -WhatIf`
 reports the proposed change and leaves the target unchanged.
@@ -171,9 +184,11 @@ if ($Force.IsPresent -and -not $PSBoundParameters['Confirm'])
 }
 ```
 
-`ShouldContinue()` ignores `$ConfirmPreference`. If a change needs this
-additional prompt, check **Force** separately inside the `ShouldProcess()`
-block.
+Use `$PSCmdlet.ShouldContinue()` only when a change needs an additional
+prompt after `ShouldProcess()` returns `$true`. `ShouldContinue()` ignores
+`$ConfirmPreference`, including when the caller supplies `-Confirm:$false`.
+With **Force**, skip this prompt. Otherwise, apply the change only if
+`ShouldContinue()` returns `$true`.
 
 With `-Force -Confirm:$true`, `-Confirm:$true` tells `ShouldProcess()` to
 ask the caller to approve the proposed change. If the caller approves,
