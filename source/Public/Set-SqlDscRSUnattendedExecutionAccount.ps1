@@ -111,7 +111,9 @@ function Set-SqlDscRSUnattendedExecutionAccount
         $instanceName = $Configuration.InstanceName
         $userName = $Credential.UserName
 
-        $descriptionMessage = $script:localizedData.Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription -f $instanceName
+        Write-Verbose -Message ($script:localizedData.Set_SqlDscRSUnattendedExecutionAccount_Setting -f $userName, $instanceName)
+
+        $descriptionMessage = $script:localizedData.Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessDescription -f $userName, $instanceName
         $confirmationMessage = $script:localizedData.Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessConfirmation -f $userName
         $captionMessage = $script:localizedData.Set_SqlDscRSUnattendedExecutionAccount_ShouldProcessCaption
 
