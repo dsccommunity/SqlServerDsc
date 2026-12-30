@@ -12,6 +12,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $script:dscResourceFriendlyName = 'SqlServerUpdatePackageFile'
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
+
+        # Each test checks the exit code from dsc, including expected failures.
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+
+    AfterEach {
+        # Clear the native exit code so the next test cannot inherit an expected failure.
+        $global:LASTEXITCODE = 0
     }
 
     It 'Should manage one approved package and export only the requested directory' {
@@ -108,34 +116,42 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.inDesiredState | Should-BeTrue
     }
 
-    It 'Should export no packages without a directory filter' {
-        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -ErrorAction 'Stop'
+    It 'Should report an export failure without a directory filter' {
+        $output = dsc --trace-level trace --trace-format json resource export @resourceParameters 2>&1
+        $dscExitCode = $LASTEXITCODE
+        $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+        Write-Verbose -Message ($diagnostics -join [System.Environment]::NewLine) -Verbose
 
-        if ($export.IsIncompleteGet)
+        # The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).
+        # After the fix, require exit code 0 and an empty resources array.
+        ($dscExitCode -eq 0) | Should-BeFalse
+        $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
+
+        if ($standardOutput)
         {
-            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+            $document = $standardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+            ($document.resources -is [System.Array] -and $document.resources.Count -eq 0) | Should-BeFalse
         }
-
-        $export.ExitCode | Should-Be 0
-        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
-        ($document.resources -is [System.Array]) | Should-BeTrue
-        $document.resources.Count | Should-Be 0
     }
 
-    It 'Should export no packages from an empty directory' {
+    It 'Should report an export failure for an empty directory' {
         $directory = New-Item -Path (Join-Path -Path $TestDrive -ChildPath 'Empty') -ItemType 'Directory' -ErrorAction 'Stop'
-        $filter = @{ Path = $directory.FullName }
-        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -Filter $filter -ErrorAction 'Stop'
+        $filterJson = @{ Path = $directory.FullName } | ConvertTo-Json -Compress
+        $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        $dscExitCode = $LASTEXITCODE
+        $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+        Write-Verbose -Message ($diagnostics -join [System.Environment]::NewLine) -Verbose
 
-        if ($export.IsIncompleteGet)
+        # The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).
+        # After the fix, require exit code 0 and an empty resources array.
+        ($dscExitCode -eq 0) | Should-BeFalse
+        $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
+
+        if ($standardOutput)
         {
-            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+            $document = $standardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+            ($document.resources -is [System.Array] -and $document.resources.Count -eq 0) | Should-BeFalse
         }
-
-        $export.ExitCode | Should-Be 0
-        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
-        ($document.resources -is [System.Array]) | Should-BeTrue
-        $document.resources.Count | Should-Be 0
     }
 
     It 'Should report a failed read for a package export path that is a file' {
@@ -143,22 +159,10 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         Set-Content -LiteralPath $file -Value 'not a directory' -ErrorAction 'Stop'
         $filterJson = @{ Path = $file } | ConvertTo-Json -Compress
 
-        $previousNativeExitCode = $global:LASTEXITCODE
-        $previousNativePreference = $PSNativeCommandUseErrorActionPreference
-        $PSNativeCommandUseErrorActionPreference = $false
-
-        try
-        {
-            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
-            ($LASTEXITCODE -eq 0) | Should-BeFalse
-            $traceText = $diagnostics -join [System.Environment]::NewLine
-            Write-Verbose -Message $traceText -Verbose
-            $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*not-a-directory\.txt'
-        }
-        finally
-        {
-            $PSNativeCommandUseErrorActionPreference = $previousNativePreference
-            $global:LASTEXITCODE = $previousNativeExitCode
-        }
+        $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        ($LASTEXITCODE -eq 0) | Should-BeFalse
+        $traceText = $diagnostics -join [System.Environment]::NewLine
+        Write-Verbose -Message $traceText -Verbose
+        $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*not-a-directory\.txt'
     }
 }

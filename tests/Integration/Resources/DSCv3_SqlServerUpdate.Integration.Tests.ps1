@@ -14,6 +14,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
 
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
+
+        # Each test checks the exit code from dsc, including expected failures.
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+
+    AfterEach {
+        # Clear the native exit code so the next test cannot inherit an expected failure.
+        $global:LASTEXITCODE = 0
     }
 
     It 'Should enforce the GDR build and export a baseline from the running instance' {
@@ -103,40 +111,31 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         }
     }
 
-    It 'Should export no baseline for an instance that is absent' {
-        $filter = @{ InstanceName = 'DSC_NOT_PRESENT' }
-        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -Filter $filter -ErrorAction 'Stop'
+    It 'Should report an export failure for an absent instance' {
+        $filterJson = @{ InstanceName = 'DSC_NOT_PRESENT' } | ConvertTo-Json -Compress
+        $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        $dscExitCode = $LASTEXITCODE
+        $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+        Write-Verbose -Message ($diagnostics -join [System.Environment]::NewLine) -Verbose
 
-        if ($export.IsIncompleteGet)
+        # The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).
+        # After the fix, require exit code 0 and an empty resources array.
+        ($dscExitCode -eq 0) | Should-BeFalse
+        $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
+
+        if ($standardOutput)
         {
-            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+            $document = $standardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+            ($document.resources -is [System.Array] -and $document.resources.Count -eq 0) | Should-BeFalse
         }
-
-        $export.ExitCode | Should-Be 0
-        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
-        ($document.resources -is [System.Array]) | Should-BeTrue
-        $document.resources.Count | Should-Be 0
     }
 
     It 'Should reject a blank instance filter' {
         $filterJson = @{ InstanceName = ' ' } | ConvertTo-Json -Compress
-        $previousNativeExitCode = $global:LASTEXITCODE
-        $previousNativePreference = $PSNativeCommandUseErrorActionPreference
-        $PSNativeCommandUseErrorActionPreference = $false
-
-        try
-        {
-            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
-            ($LASTEXITCODE -eq 0) | Should-BeFalse
-            $traceText = $diagnostics -join [System.Environment]::NewLine
-            Write-Verbose -Message $traceText -Verbose
-            $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*InstanceName'
-        }
-        finally
-        {
-            $PSNativeCommandUseErrorActionPreference = $previousNativePreference
-            # Keep the expected failure from becoming the CI task's exit code.
-            $global:LASTEXITCODE = $previousNativeExitCode
-        }
+        $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        ($LASTEXITCODE -eq 0) | Should-BeFalse
+        $traceText = $diagnostics -join [System.Environment]::NewLine
+        Write-Verbose -Message $traceText -Verbose
+        $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*InstanceName'
     }
 }
