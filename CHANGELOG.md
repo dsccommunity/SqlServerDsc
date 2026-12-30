@@ -536,8 +536,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The _SQL Server_ servicing jobs now use the standard `build.ps1` test
   task and run the remaining tests after a failure.
-- Moved the SQL Server update test helpers and CI commands to
-  `tests/TestHelpers/CommonTestHelper.psm1`.
+- Kept SQL Server update fixtures, CI agent preparation and log collection
+  in `tests/TestHelpers/CommonTestHelper.psm1`. Moved scenario setup and
+  assertions into the tests that use them.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
   exported instance and check its required properties and credential types.
 - _SqlAudit_
@@ -575,6 +576,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added integration test configuration that creates script files and executes
     the resource in a single configuration using `DependsOn`.
 - _SqlServerDsc_
+  - Updated tests and contributor instructions to use `InModuleScope` for
+    access to module internals.
   - Clarified how to write changelog entries for production changes and chores.
   - Updated the changelog guidelines to list resources and public commands
     separately in alphabetical order within each change type.
@@ -595,9 +598,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     item, stop a command, or handle a failed prerequisite in the caller.
     ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
   - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
-    Unit tests now share SMO stub types during discovery and import
-    _CommonTestHelper_ before each file runs. Test folders that use one
-    module set the default module for _Pester_ commands.
+    Unit tests now share SMO stub types during discovery. Only unit tests
+    that create update fixtures import _CommonTestHelper_. Test folders that
+    use one module set the default module for _Pester_ commands.
     MOF resource unit tests now run from `tests/Unit/DSCResources`.
     Each resource test file uses `Get-Module` to locate the built resource,
     imports it, and sets the _Pester_ defaults in `BeforeAll`.

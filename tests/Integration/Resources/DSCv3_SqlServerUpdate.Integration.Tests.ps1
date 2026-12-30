@@ -12,6 +12,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $script:dscResourceFriendlyName = 'SqlServerUpdate'
         Import-Module -Name $script:dscModuleName -ErrorAction 'Stop'
 
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
+
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
 
@@ -25,7 +28,15 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
     }
 
     It 'Should enforce the GDR build and export a baseline from the running instance' {
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1000.6'
+            ExpectedServicingBranch = 'Rtm'
+        }
+
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5042211' -ErrorAction 'Stop'
         Copy-Item -LiteralPath $fixture.FullName -Destination $env:SQLSERVICING_APPROVED_PATH -ErrorAction 'Stop'
@@ -59,13 +70,16 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.afterState.InstanceName | Should-Be $desired.InstanceName
         $result.afterState.InstalledVersion | Should-Be '16.0.1125.1'
         $result.afterState.ServicingBranch | Should-Be 'Gdr'
-        $expected = @{
-            ExpectedVersion   = '16.0.1125.1'
-            ExpectedKB        = 'KB5042211'
-            ExpectedBranch    = 'Gdr'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1125.1'
+            ExpectedKB              = 'KB5042211'
+            ExpectedServicingBranch = 'Gdr'
         }
 
-        Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $rawResult = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
@@ -76,7 +90,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.InstalledVersion | Should-Be '16.0.1125.1'
-        Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $rawResult = dsc --trace-level trace resource export @resourceParameters
         $LASTEXITCODE | Should-Be 0

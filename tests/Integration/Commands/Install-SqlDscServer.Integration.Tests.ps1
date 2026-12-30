@@ -4,7 +4,8 @@ param ()
 Describe 'Install-SqlDscServer' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not $env:SERVICING_SUITE) {
     Context 'When installing an unpatched SQL Server 2022 instance for servicing' {
         BeforeAll {
-            Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+            $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+            $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
         }
 
         AfterAll {
@@ -16,9 +17,7 @@ Describe 'Install-SqlDscServer' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not
         }
 
         It 'Should install and start the RTM build without a pending restart' {
-            $sqlServerDsc = Get-Module -Name $script:moduleName
-            $pendingRestart = & $sqlServerDsc { Test-PendingRestart -ErrorAction 'Stop' }
-            $pendingRestart | Should-BeFalse
+            InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
 
             $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 
@@ -50,7 +49,15 @@ Describe 'Install-SqlDscServer' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not
             $startTicks = [System.DateTime]::UtcNow.Ticks
             Write-Information -MessageData "##vso[task.setvariable variable=ServicingStartTicks]$startTicks" -InformationAction 'Continue'
 
-            Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+            InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+            $expectedBuild = @{
+                InstanceName            = $env:SQLSERVICING_INSTANCE
+                ExpectedVersion         = '16.0.1000.6'
+                ExpectedServicingBranch = 'Rtm'
+            }
+
+            Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
         }
     }
 }

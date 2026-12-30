@@ -3,8 +3,8 @@
         Sets up each unit test file.
 
     .DESCRIPTION
-        Loads SMO stub types for discovery and imports CommonTestHelper for
-        each file. Prevents SqlServerDsc from loading the real SQL module.
+        Loads SMO stub types for discovery and removes the SQL command stubs
+        after use. Prevents SqlServerDsc from loading the real SQL module.
         Each file gets its own copy of the parameter defaults.
 
     .EXAMPLE
@@ -38,14 +38,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:previousSqlServerDscCI = $env:SqlServerDscCI
     $env:SqlServerDscCI = $true
-    $script:commonTestHelper = $null
-    $script:stubModuleName = $null
-
-    $helperPath = "$PSScriptRoot/../TestHelpers/CommonTestHelper.psm1"
-    $previousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Stop'
-    $script:commonTestHelper = Import-Module -Name $helperPath -PassThru -ErrorAction 'Stop'
-    $ErrorActionPreference = $previousErrorActionPreference
+    $script:mockSqlStubModule = $null
 
     # Each file changes only its own copy, so AfterAll does not need to restore the caller's defaults.
     $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
@@ -54,13 +47,8 @@ BeforeAll {
 AfterAll {
     $env:SqlServerDscCI = $script:previousSqlServerDscCI
 
-    if ($script:stubModuleName)
+    if ($script:mockSqlStubModule)
     {
-        Remove-SqlModuleStub -Name $script:stubModuleName
-    }
-
-    if ($script:commonTestHelper)
-    {
-        Remove-Module -ModuleInfo $script:commonTestHelper -Force
+        Remove-Module -ModuleInfo $script:mockSqlStubModule -Force
     }
 }

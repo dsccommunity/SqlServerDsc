@@ -11,8 +11,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-
     $script:dscResourceFriendlyName = 'SqlSetup'
 
     <#
@@ -59,22 +57,22 @@ BeforeAll {
 
         The actual download URL can easiest be found in the browser download history.
     #>
-    if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2025')
+    if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2025')
     {
         $script:sqlVersion = '170'
         $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/dea8c210-c44a-4a9d-9d80-0c81578860c5/ENU/SQLServer2025-x64-ENU-EntDev.iso'
     }
-    elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022', 'Integration_PowerBI')
+    elseif ($env:TEST_CONFIGURATION -in 'Integration_SQL2022', 'Integration_PowerBI')
     {
         $script:sqlVersion = '160'
         $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
     }
-    elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
+    elseif ($env:TEST_CONFIGURATION -eq 'Integration_SQL2019')
     {
         $script:sqlVersion = '150'
         $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/7/c/1/7c14e92e-bdcb-4f89-b7cf-93543e7112d1/SQLServer2019-x64-ENU-Dev.iso'
     }
-    elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
+    elseif ($env:TEST_CONFIGURATION -eq 'Integration_SQL2017')
     {
         $script:sqlVersion = '140'
         $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/E/F/2/EF23C21D-7860-4F05-88CE-39AA114B014B/SQLServer2017-x64-ENU.iso'
@@ -130,8 +128,6 @@ BeforeAll {
 
 AfterAll {
     . $restoreResourceTest
-
-    Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
 
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI') {

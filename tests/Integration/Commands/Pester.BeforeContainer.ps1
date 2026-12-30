@@ -46,7 +46,7 @@ BeforeDiscovery {
 
     if ($env:TEST_SMO_PROVIDER -ne 'SQLPS')
     {
-        Install-SqlServerModuleForCI -Version $requiredVersion -ErrorAction 'Stop'
+        Install-CISqlServerModule -Version $requiredVersion -ErrorAction 'Stop'
     }
 }
 

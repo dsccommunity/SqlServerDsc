@@ -4,6 +4,9 @@ param ()
 Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'CommandsCu') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
+
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
     }
 
     Context 'When CU1 is approved for the isolated SQL Server 2022 instance' {
@@ -20,15 +23,32 @@ Describe 'Install-SqlDscServerUpdatePackage' -Tag 'Integration_SQL2022_Servicing
             }
 
             $null = Install-SqlDscServerUpdatePackage @installParameters -WhatIf
-            Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+            InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+            $expectedBuild = @{
+                InstanceName            = $env:SQLSERVICING_INSTANCE
+                ExpectedVersion         = '16.0.1000.6'
+                ExpectedServicingBranch = 'Rtm'
+            }
+
+            Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
             $result = Install-SqlDscServerUpdatePackage @installParameters
-            $buildParameters = @{
-                ExpectedVersion   = [System.Version] '16.0.4003.1'
-                ExpectedKB        = 'KB5022375'
-                ExpectedBranch    = 'CumulativeUpdate'
+            $outcome = $result | Select-Object -Property InstanceName, PreviousVersion, TargetVersion,
+                InstalledVersion, Status, ExitCode, RebootRequired, LogPath
+            Write-Information -MessageData ($outcome | ConvertTo-Json -Compress) -InformationAction 'Continue'
+
+            $result.RebootRequired | Should-BeFalse
+            InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+            $expectedBuild = @{
+                InstanceName            = $env:SQLSERVICING_INSTANCE
+                ExpectedVersion         = [System.Version] '16.0.4003.1'
+                ExpectedKB              = 'KB5022375'
+                ExpectedServicingBranch = 'CumulativeUpdate'
             }
-            Assert-MockSqlServerUpdate @buildParameters -Result $result -ErrorAction 'Stop'
+
+            Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
             $result.Status | Should-Be 'Installed'
             $result.ExitCode | Should-Be 0

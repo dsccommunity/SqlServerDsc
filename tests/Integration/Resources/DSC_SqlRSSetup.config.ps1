@@ -17,7 +17,7 @@ else
         AllNodes = @(
             @{
                 NodeName             = 'localhost'
-                InstanceName         = if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_PowerBI')
+                InstanceName         = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
                 {
                     'PBIRS'
                 }
@@ -75,7 +75,7 @@ Configuration DSC_SqlRSSetup_InstallReportingServicesAsUser_Config
                 It does not work for Microsoft SQL Server 2017 Reporting Services,
                 see .NOTES section in the resource.
             #>
-            VersionUpgrade       = if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
+            VersionUpgrade       = if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2017')
             {
                 $false
             }
@@ -103,7 +103,7 @@ Configuration DSC_SqlRSSetup_StopReportingServicesInstance_Config
 {
     Import-DscResource -ModuleName 'xPSDesiredStateConfiguration' -ModuleVersion '9.1.0'
 
-    $serviceConfigName = if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_PowerBI')
+    $serviceConfigName = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
     {
         'StopPowerBIReportServerInstance'
     }
@@ -116,7 +116,7 @@ Configuration DSC_SqlRSSetup_StopReportingServicesInstance_Config
     {
         xService $serviceConfigName
         {
-            Name  = if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_PowerBI')
+            Name  = if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
             {
                 'PowerBIReportServer'
             }

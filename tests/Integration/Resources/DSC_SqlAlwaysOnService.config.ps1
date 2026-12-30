@@ -27,11 +27,16 @@ else
     $ignoreIpNetwork = @()
     foreach ($adapterIpAddress in $ignoreAdapterIpAddress)
     {
-        <#
-            Get-NetIPAddressNetwork is in CommonTestHelper.psm1 which is imported
-            withing the integration test before this file is dot-sourced.
-        #>
-        $ipNetwork = (Get-NetIPAddressNetwork -IPAddress $adapterIpAddress.IPAddress -PrefixLength $adapterIpAddress.PrefixLength).NetworkAddress
+        # Clear the host bits of each IPv4 octet to get the network address.
+        $networkBytes = ([System.Net.IPAddress] $adapterIpAddress.IPAddress).GetAddressBytes()
+        $prefixLength = $adapterIpAddress.PrefixLength
+        for ($index = 0; $index -lt $networkBytes.Length; $index++)
+        {
+            $hostBits = [System.Math]::Min(8, [System.Math]::Max(0, 8 * ($index + 1) - $prefixLength))
+            $networkBytes[$index] = $networkBytes[$index] -band (255 -shl $hostBits)
+        }
+
+        $ipNetwork = [System.Net.IPAddress]::new($networkBytes)
         $ignoreIpNetwork += ('{0}/{1}' -f $ipNetwork, $adapterIpAddress.PrefixLength)
     }
 
