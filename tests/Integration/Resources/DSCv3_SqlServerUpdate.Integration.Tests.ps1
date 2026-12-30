@@ -130,11 +130,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
         $dscExitCode = $LASTEXITCODE
         $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
-        Write-Verbose -Message ($diagnostics -join [System.Environment]::NewLine) -Verbose
+        $traceText = $diagnostics -join [System.Environment]::NewLine
+        Write-Verbose -Message $traceText -Verbose
 
         # The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).
         # After the fix, require exit code 0 and an empty resources array.
-        ($dscExitCode -eq 0) | Should-BeFalse
+        $dscExitCode | Should-Be 2
+        $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*Incomplete GET for resource'
+
         $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
 
         if ($standardOutput)
