@@ -17,7 +17,12 @@ applyTo: "**"
 - If setup, the build, or a test reports a missing project dependency, run
   `./build.ps1 -ResolveDependency -Tasks noop` once. Retry the failed step.
 - Build project before running tests: `./build.ps1 -Tasks build`
-- Always run tests in new `pwsh` session: `Invoke-Pester -Path @({test paths}) -Output Detailed`
+- When you change how CI runs tests, follow the [project runner rules][runner].
+- Run local tests in a new `pwsh` session with the project's test command.
+  If the project specifies no local command, use
+  `Invoke-Pester -Path @({test paths}) -Output Detailed`.
+
+[runner]: ../../.agents/skills/pester-tests/SKILL.md#use-the-project-test-runner
 
 ## File Organization
 - Public commands: `source/Public/{CommandName}.ps1`

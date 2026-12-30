@@ -6,11 +6,15 @@ applyTo: "**"
 # SqlServerDsc Requirements
 
 ## Build & Test Workflow Requirements
-- Never use VS Code task, always use PowerShell scripts via terminal, from repository root
-- Run tests without coverage (wildcards allowed): `Invoke-PesterJob -Path '{tests filepath}' -SkipCodeCoverage`
-- Run tests with coverage (wildcards allowed): `Invoke-PesterJob -Path '{tests filepath}' -EnableSourceLineMapping -FilterCodeCoverageResult '{pattern}'`
-- Run QA tests: `Invoke-PesterJob -Path 'tests/QA' -SkipCodeCoverage`
-- Never run integration tests locally
+
+- Run _PowerShell_ scripts in a terminal from the repository root.
+  Never use a _VS Code_ task.
+- Run local unit and QA tests with `Invoke-PesterJob`. **Path** accepts
+  wildcards. Use `tests/QA` for the QA suite.
+  - Without coverage, use `-Path '{tests filepath}' -SkipCodeCoverage`.
+  - For coverage, use `-Path '{tests filepath}' -EnableSourceLineMapping`
+    with `-FilterCodeCoverageResult '{pattern}'`.
+- Never run integration tests locally.
 
 ### SMO stubs
 
@@ -96,30 +100,40 @@ case-sensitive collation.
 
 ## Tests Requirements
 
-- Integration tests:
-  - Use `Connect-SqlDscDatabaseEngine` for SQL Server DB session, and always with correct CI credentials
-  - Test config: tests/Integration/Commands/README.md and tests/Integration/Resources/README.md
-  - Integration test script files must be added to a group within the test stage in ./azure-pipelines.yml.
-    - Choose the appropriate group number based on the required dependencies
+Read the [project conventions][test-support] when you work on an approved
+or existing shared test helper, CI agent preparation or log collection.
+
+[test-support]: ../../tests/TestHelpers/README.md
+
+### Integration tests in CI
+
+Read `tests/Integration/Commands/README.md` or
+`tests/Integration/Resources/README.md` for the test configuration.
+Use `Connect-SqlDscDatabaseEngine` with the correct CI credentials for
+_SQL Server_ sessions.
+
+In `azure-pipelines.yml`, add each test file to the group that runs after
+its prerequisites. Pass the ordered files and the job's tag directly to
+the standard test task.
+
+<!-- markdownlint-disable MD013 -->
+
+```powershell
+./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath $tests
+```
+
+<!-- markdownlint-enable MD013 -->
+
+Keep installation steps that exercise the module in prerequisite or
+installation tests. Keep expected state and assertions in the tests.
+Let _Sampler_ and _Pester_ run the group, handle failures and write the
+test results. Never add a separate runner or suite bootstrap.
 
 ### DSC v3 export tests
 
 For _Database Engine_ resources, check that **Protocol** and **Port** are
 empty in both filtered and unfiltered exports. Verify ports that the
 resource manages separately from the port used to connect.
-
-### Shared test helpers
-
-Apply the [Pester criteria][helpers] when adding or reviewing a shared
-test helper. Define shared test helpers as functions in
-`tests/TestHelpers/CommonTestHelper.psm1`. Check for an existing function
-before adding one.
-
-Keep CI commands that prepare agents, run test suites or collect test logs
-in the same module. Tests and pipelines import the module and call its
-functions directly.
-
-[helpers]: ../../.agents/skills/pester-tests/SKILL.md#test-helpers
 
 ## Unit tests
 

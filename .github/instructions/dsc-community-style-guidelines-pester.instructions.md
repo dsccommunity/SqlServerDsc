@@ -1,14 +1,13 @@
 ---
-description: Guidelines for Pester tests, helpers, shared setup and cleanup.
+description: Self-contained Pester tests, shared setup and cleanup.
 applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,**/TestHelpers/*.psm1"
 ---
 
 # Tests Guidelines
 
-For `Pester.BeforeContainer.ps1`, test helpers, QA tests and any other
-files without a specialized test skill, call the skill tool with
-`pester-tests`. The unit and integration test skills call it for their
-test files.
+The unit and integration test skills call `pester-tests` for their test
+files. For all other files covered by these instructions, call the skill
+tool with `pester-tests` directly.
 
 ## Core Requirements
 

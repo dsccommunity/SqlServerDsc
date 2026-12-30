@@ -129,7 +129,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added the `pester-tests` and `pester-integration-tests` skills for
     shared _Pester_ guidance and tests that use real dependencies.
   - Updated the _Pester_ guidance to keep tests self-contained and use the
-    project test runner.
+    project test runner. Agents must explain how each proposed test helper
+    improves readability and get user approval before creating it.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified

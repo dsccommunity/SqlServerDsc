@@ -186,8 +186,8 @@ $report.Summary | Format-List
 1. Apply the documented rules for setup, test structure, mocks, assertions,
    and cleanup. Check existing setup against those rules before reusing it.
    Keep unrelated cases intact.
-1. Try [built-in Pester commands][assertions] with
-   the existing mocks or stubs before you write a helper.
+1. Use [built-in Pester commands][assertions] with the existing mocks or
+   stubs to keep each scenario self-contained.
 1. Check arguments and call counts when they affect the required behavior.
    For example, if validation fails, check the error and verify that
    the `Save()` call count is `0`.
