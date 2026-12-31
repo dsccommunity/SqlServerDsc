@@ -51,6 +51,18 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
         }
     }
 
+    Context 'When the server has no explicit instance address' {
+        It 'Should reject a blank address before reading any assignments' {
+            $mockConnection = [Microsoft.SqlServer.Management.Common.ServerConnection]::new(' ')
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new($mockConnection)
+
+            $null = { Get-SqlDscServerPermission -ServerObject $mockServerObject } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSDSP0002,Get-SqlDscServerPermission'
+
+            $mockServerObject.MockEnumAllServerPermissionsCallCount | Should-Be 0
+        }
+    }
+
     Context 'When reading permissions from multiple servers in one pipeline' {
         It 'Should return records from both servers in input order' {
             $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
