@@ -21,9 +21,13 @@ AfterAll {
     . $restoreResourceTest
 }
 
-Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
+# Use a separate Describe because CreateLogin requires SQL Server 2022 or later.
+Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
     Context 'When a server role requires the CreateLogin permission' {
         BeforeAll {
+            $serverObject = $null
+            $roleObject = $null
+
             Import-Module -Name 'SqlServerDsc' -ErrorAction 'Stop'
 
             $serverName = Get-ComputerName -ErrorAction 'Stop'
@@ -41,6 +45,16 @@ Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', '
             }
 
             $serverObject = Connect-SqlDscDatabaseEngine @connectionParameters
+
+            # SQLPS can load a version of SMO that predates CreateLogin.
+            $skipCreateLogin = $env:TEST_SMO_PROVIDER -eq 'SQLPS' -and
+                $null -eq [Microsoft.SqlServer.Management.Smo.ServerPermissionSet].GetProperty('CreateLogin')
+
+            if ($skipCreateLogin)
+            {
+                return
+            }
+
             $roleName = 'DscCreateLogin_{0}' -f [System.Guid]::NewGuid().ToString('N')
             $roleObject = New-SqlDscRole -ServerObject $serverObject -Name $roleName -Force -ErrorAction 'Stop'
 
@@ -70,6 +84,12 @@ Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', '
         }
 
         It 'Should grant CreateLogin, read the grant back and preserve it on a second Set' {
+            if ($skipCreateLogin)
+            {
+                Set-ItResult -Skipped -Because 'The SMO version installed by SQLPS does not expose CreateLogin.'
+                return
+            }
+
             $serverObject.EnumServerPermissions($roleName) | Should-BeCollection -Count 0
             $before = Invoke-DscResource @resourceParameters -Method Test
             $before.InDesiredState | Should-BeFalse
@@ -82,11 +102,19 @@ Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', '
             [System.String] $assignment.PermissionState | Should-Be 'Grant'
             $assignment.PermissionType.CreateLogin | Should-BeTrue
 
+            $convertedPermission = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $assignment -ErrorAction 'Stop'
+            $convertedPermission.State | Should-Be 'Grant'
+            $convertedPermission.Permission | Should-BeCollection -Expected @('CreateLogin')
+
+            $convertedSet = ConvertFrom-SqlDscServerPermission -Permission $convertedPermission -ErrorAction 'Stop'
+            $convertedSet.CreateLogin | Should-BeTrue
+            $convertedSet.ToString() | Should-Be $assignment.PermissionType.ToString()
+
             $currentState = Invoke-DscResource @resourceParameters -Method Get
             $currentState.Name | Should-Be $roleName
-            $currentState.PermissionToInclude | Should-BeCollection -Count 1
-            $currentState.PermissionToInclude.State | Should-Be 'Grant'
-            $currentState.PermissionToInclude.Permission | Should-BeCollection -Expected @('CreateLogin')
+            $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
+            $grantState | Should-BeCollection -Count 1
+            $grantState.Permission | Should-BeCollection -Expected @('CreateLogin')
 
             $after = Invoke-DscResource @resourceParameters -Method Test
             $after.InDesiredState | Should-BeTrue
@@ -105,6 +133,12 @@ Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', '
                 if ($roleObject)
                 {
                     Remove-SqlDscRole -RoleObject $roleObject -Force -ErrorAction 'Stop'
+                    $serverObject.Roles.Refresh()
+
+                    if ($serverObject.Roles.Contains($roleName))
+                    {
+                        throw "The test server role '$roleName' still exists after cleanup."
+                    }
                 }
             }
             finally
