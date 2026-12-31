@@ -53,6 +53,12 @@
         Connect-Sql ServerName 'sql.company.local' -InstanceName 'MyInstance' -ErrorAction 'Stop'
 
         Connects to the instance 'MyInstance' on the server 'sql.company.local'.
+
+    .EXAMPLE
+        Connect-Sql -DatabaseName 'master' -NonPooled
+
+        Connects to the database 'master' in the default instance on the local
+        server without the connection pool.
 #>
 function Connect-Sql
 {

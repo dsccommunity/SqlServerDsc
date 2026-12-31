@@ -3123,7 +3123,7 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         It 'Should accept it without a login attempt' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $mockResult = Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true
+                $mockResult = Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled
 
                 $mockResult | Should-BeTrue
             }
@@ -3173,7 +3173,7 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         It 'Should stop if the login should be disabled' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $null = { Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true } |
+                $null = { Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
             }
 

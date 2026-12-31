@@ -753,6 +753,8 @@ function Test-TargetResource
         Error from the connection or the query.
     .EXAMPLE
         Get-SqlErrorNumber -ErrorRecord $_
+    .INPUTS
+        None.
     .OUTPUTS
         `System.Int32[]` - One value for each different error number.
 #>
@@ -798,6 +800,8 @@ function Get-SqlErrorNumber
         Error to describe.
     .EXAMPLE
         Get-SqlFailureSummary -ErrorRecord $_
+    .INPUTS
+        None.
     .OUTPUTS
         `System.String` - Exception type, followed by any error numbers.
 #>
@@ -906,6 +910,8 @@ function Get-SqlLoginErrorRecord
         Desired password.
     .EXAMPLE
         Get-SqlLoginPasswordState -ServerObject $server -Name $name -Credential $credential
+    .INPUTS
+        None.
     .OUTPUTS
         `System.Int32` - Zero for mismatch, one for match, two for a required reset.
 #>
@@ -940,12 +946,22 @@ function Get-SqlLoginPasswordState
         # Check the actual provider settings before binding the plaintext parameter.
         $settings = [System.Data.Common.DbConnectionStringBuilder]::new()
         $settings.set_ConnectionString($connection.ConnectionString)
+    }
+    catch
+    {
+        # Do not include driver messages in this error.
+        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordHash_Unavailable -ErrorId 'GSLPS0001' -Name $Name
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
+    }
 
-        if ($settings['Encrypt'] -notin @('True', 'Yes', 'Mandatory', 'Strict'))
-        {
-            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
-        }
+    if ($settings['Encrypt'] -notin @('True', 'Yes', 'Mandatory', 'Strict'))
+    {
+        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordHash_Unavailable -ErrorId 'GSLPS0002' -Name $Name
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
+    }
 
+    try
+    {
         $openedHere = $connection.State -eq 'Closed'
         $command = $connection.CreateCommand()
 
@@ -1015,17 +1031,20 @@ FROM sys.sql_logins WHERE name = @login;
     {
         $queryFailureSummary = Get-SqlFailureSummary -ErrorRecord $queryFailure
 
-        New-InvalidOperationException -Message ($script:localizedData.PasswordHash_QueryAndCleanupFailed -f $queryFailureSummary, ($cleanupFailures -join ', '))
+        $errorRecord = Get-SqlLoginErrorRecord -Message ($script:localizedData.PasswordHash_QueryAndCleanupFailed -f $queryFailureSummary, ($cleanupFailures -join ', ')) -ErrorId 'GSLPS0003' -Name $Name
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
     }
 
     if ($cleanupFailures)
     {
-        New-InvalidOperationException -Message ($script:localizedData.PasswordHash_CleanupFailed -f ($cleanupFailures -join ', '))
+        $errorRecord = Get-SqlLoginErrorRecord -Message ($script:localizedData.PasswordHash_CleanupFailed -f ($cleanupFailures -join ', ')) -ErrorId 'GSLPS0004' -Name $Name
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
     }
 
     if ($queryFailure)
     {
-        New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordHash_Unavailable -ErrorId 'GSLPS0005' -Name $Name
+        $PSCmdlet.ThrowTerminatingError($errorRecord)
     }
 
     return $state
@@ -1055,6 +1074,8 @@ FROM sys.sql_logins WHERE name = @login;
         Administrative SMO connection from Set.
     .EXAMPLE
         Test-SqlLoginCredential -Name $name -ServerName $server -InstanceName $instance -Credential $credential -Method Login
+    .INPUTS
+        None.
     .OUTPUTS
         `System.Boolean` - True if no password change is needed.
 #>
@@ -1086,12 +1107,12 @@ function Test-SqlLoginCredential
         $Method,
 
         [Parameter()]
-        [System.Boolean]
+        [System.Management.Automation.SwitchParameter]
         $Disabled,
 
         [Parameter()]
-        [System.Boolean]
-        $SuppressPasswordResetWarning = $false,
+        [System.Management.Automation.SwitchParameter]
+        $SuppressPasswordResetWarning,
 
         [Parameter()]
         [System.Object]
@@ -1117,7 +1138,8 @@ function Test-SqlLoginCredential
         catch
         {
             # Do not include driver diagnostics or parameter values.
-            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+            $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordHash_Unavailable -ErrorId 'TSLC0001' -Name $Name
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
         # This function removes the driver messages from its own errors.
@@ -1125,12 +1147,14 @@ function Test-SqlLoginCredential
 
         if ($state -isnot [int] -or $state -notin @(0, 1, 2))
         {
-            New-InvalidOperationException -Message $script:localizedData.PasswordHash_Unavailable
+            $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordHash_Unavailable -ErrorId 'TSLC0002' -Name $Name
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
-        if ($state -eq 2 -and $Disabled)
+        if ($state -eq 2 -and $Disabled.IsPresent)
         {
-            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+            $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0003' -Name $Name
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
 
         return $state -eq 1
@@ -1158,7 +1182,8 @@ function Test-SqlLoginCredential
         }
         catch
         {
-            $numbers = [System.Collections.Generic.HashSet[int]]::new([System.Int32[]] @(Get-SqlErrorNumber -ErrorRecord $_))
+            $errorNumbers = @(Get-SqlErrorNumber -ErrorRecord $_)
+            $numbers = [System.Collections.Generic.HashSet[int]]::new([System.Int32[]] $errorNumbers)
 
             # Only database errors, possibly accompanied by 18456, justify a retry.
             $databaseErrors = [System.Int32[]] @(976, 4060, 4064)
@@ -1171,7 +1196,8 @@ function Test-SqlLoginCredential
 
             if ($numbers.Count -ne 1)
             {
-                New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0004' -Name $Name
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
             }
 
             if ($numbers.Contains(18470))
@@ -1182,12 +1208,13 @@ function Test-SqlLoginCredential
 
             if ($numbers.Contains(18487) -or $numbers.Contains(18488))
             {
-                if (-not $Disabled)
+                if (-not $Disabled.IsPresent)
                 {
                     return $false
                 }
 
-                New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+                $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0005' -Name $Name -ErrorRecord $_
+                $PSCmdlet.ThrowTerminatingError($errorRecord)
             }
 
             if ($database -eq 'Default' -and $numbers.Contains(18456))
@@ -1207,7 +1234,8 @@ function Test-SqlLoginCredential
                     }
                     catch
                     {
-                        New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+                        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0006' -Name $Name -ErrorRecord $_
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
                 }
 
@@ -1353,7 +1381,7 @@ SELECT @access;
                         $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
-                    if ($access -ne 1 -and -not $SuppressPasswordResetWarning)
+                    if ($access -ne 1 -and -not $SuppressPasswordResetWarning.IsPresent)
                     {
                         Write-Warning -Message $script:localizedData.ConnectSql_Unknown
                     }
@@ -1363,7 +1391,8 @@ SELECT @access;
                 return $false
             }
 
-            New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+            $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0016' -Name $Name -ErrorRecord $_
+            $PSCmdlet.ThrowTerminatingError($errorRecord)
         }
         finally
         {

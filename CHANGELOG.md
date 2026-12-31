@@ -14,10 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- _SqlLogin_
-  - Select **PasswordValidationMethod** `PasswordHash` to check the password
-    on the server over an encrypted connection. The default is `Login`.
-    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - In _Microsoft DSC_, use `--trace-level debug` to see verbose messages
   from _SqlServerDsc_ resources and commands. Use `--trace-level trace` to
   see debug messages too. Both options keep _SQL Server_ setup unattended
@@ -79,6 +75,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SQL Server_ instance uses a case-sensitive collation, match the case of
     **Name** to the existing database name. A case mismatch can cause the
     resource to create a second database when **Ensure** is `Present`.
+- _SqlLogin_
+  - Select **PasswordValidationMethod** `PasswordHash` to check the password
+    on the server over an encrypted connection. The default is `Login`.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - Set **SuppressPasswordResetWarning** to `true` to silence the warning
+    that **Set** can reset a correct password.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -259,14 +262,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- _SqlLogin_
-  - With `Login`, **Test** retries specific database failures on `master`.
-    After error 18456, it stops if `CONNECT SQL` access or `CONNECT` on the
-    endpoint is missing or the access check fails, and warns if it cannot
-    confirm access. The sign-in does not use the connection pool. Set
-    **SuppressPasswordResetWarning** to `true` to silence this warning.
-    **Set** keeps its reset behavior.
-    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - The _Database Mail_ LCM integration tests now compare the result of
   `Test-DscConfiguration` with the string `'True'` that _Windows PowerShell_
   returns when the node is in the desired state.
@@ -347,6 +342,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
     **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlLogin_
+  - With `Login`, **Test** could report a wrong password if the login could
+    not open its default database. It now tries `master` once.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - With `Login`, **Test** could report a wrong password if the login
+    lacked `CONNECT SQL` or `CONNECT` on the endpoint. It now stops with an
+    error if access is missing or the access check fails. It warns if it cannot
+    confirm access. **Set** keeps its reset behavior.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - With `Login`, **Test** could repeat an earlier sign-in failure from the
+    connection pool. The sign-in no longer uses the pool.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - SqlServerDsc
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
