@@ -107,8 +107,12 @@
         ```
 
     .PARAMETER Name
-        The name of the principal (login or server role) that should be granted
-        or denied the permission.
+        Set the required key to the name of the login or server role that
+        DSC manages. For export, omit **Name** to include all matching
+        principals or supply it to select one principal per instance. SQL
+        Server compares the name with the instance collation. A matching
+        login takes precedence over a server role. Export keeps the stored
+        spelling of the managed name.
 
     .PARAMETER Permission
         Set the complete list of server permissions for the principal. The
@@ -275,6 +279,8 @@ class SqlPermission : SqlResourceBase
             $grantees[$grantee].Add($assignment)
         }
 
+        $supportedNames = [System.Enum]::GetNames([SqlServerPermission])
+
         # A principal can be named Keys. Use the actual dictionary accessor.
         $items = foreach ($grantee in $grantees.get_Keys())
         {
@@ -301,37 +307,29 @@ class SqlPermission : SqlResourceBase
                 continue
             }
 
-            try
+            # Validate SMO permission names before conversion so the error
+            # can identify the unsupported permission without the grantee.
+            foreach ($principalAssignment in $principalAssignments)
             {
-                $permissionGroups = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $principalAssignments -ErrorAction 'Stop'
-            }
-            catch
-            {
-                # Only expose an unsupported permission's name from SMO's
-                # Boolean permission properties. The base class handles other failures.
-                $supportedNames = [System.Enum]::GetNames([SqlServerPermission])
-
-                foreach ($principalAssignment in $principalAssignments)
+                $permissionType = $principalAssignment.PermissionType
+                if ($null -eq $permissionType)
                 {
-                    if ($null -eq $principalAssignment.PermissionType)
-                    {
-                        continue
-                    }
-
-                    foreach ($permissionProperty in $principalAssignment.PermissionType.PSObject.Properties)
-                    {
-                        if ($permissionProperty.TypeNameOfValue -eq 'System.Boolean' -and
-                            $permissionProperty.Name -notin $supportedNames -and $permissionProperty.get_Value())
-                        {
-                            $message = $this.localizedData.Export_UnsupportedServerPermission -f $permissionProperty.Name
-                            throw [SqlResourceExportException]::new($message)
-                        }
-                    }
+                    continue
                 }
 
-                throw $_
+                foreach ($permissionProperty in $permissionType.PSObject.Properties)
+                {
+                    if ($permissionProperty.Name -notin $supportedNames -and
+                        $permissionProperty.TypeNameOfValue -eq 'System.Boolean' -and
+                        $permissionProperty.get_Value())
+                    {
+                        $message = $this.localizedData.Export_UnsupportedServerPermission -f $permissionProperty.Name
+                        throw [SqlResourceExportException]::new($message)
+                    }
+                }
             }
 
+            $permissionGroups = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $principalAssignments -ErrorAction 'Stop'
             $seenPermissions = [System.Collections.Generic.HashSet[System.String]]::new([System.StringComparer]::OrdinalIgnoreCase)
             $included = foreach ($group in $permissionGroups)
             {
