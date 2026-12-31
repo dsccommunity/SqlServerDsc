@@ -144,8 +144,7 @@ class SqlResourceBase : ResourceBase
         {
             try
             {
-                # The connection can write the authentication username to its diagnostics.
-                $server = $target.GetServerObject() 4>$null 5>$null
+                $server = $target.GetServerObject()
                 $items = $filteringInstance.ExportFromServer($server)
                 foreach ($properties in $items)
                 {
