@@ -94,8 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _Report Server_ installations without installation media. Filter by
     **InstanceName** or supply **MediaPath** for all results. Before setup,
     review the license terms because **AcceptLicensingTerms** is `true`.
-    Check each installer path and replace any **ProductKey** placeholder
-    or remove **ProductKey** and set **Edition** instead
+    Check each installer path. If **Edition** is `None`, DSC could not
+    identify a supported edition. Verify whether setup used a product key
+    or a free edition. Replace the **ProductKey** placeholder with your key,
+    or remove **ProductKey** and set **Edition** to the free edition name
     ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
@@ -589,10 +591,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
 - _SqlRSSetup_
-  - Replaced the internal `ReportServerEdition` enum with a string and
-    `ValidateSet` because _Windows PowerShell DSC_ cannot import resources
-    with nullable enum properties. **Edition** accepts the same three names.
-    When the edition is unset, `Get()` now returns `$null` instead of `0`
+  - Named the zero value of `ReportServerEdition` `None` so DSC can
+    report an unspecified edition without a nullable enum, which
+    _Windows PowerShell DSC_ cannot import. Setup treats `None` the same
+    as an omitted **Edition**
     ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - _SqlScript_
   - Added integration test configuration that creates script files and executes

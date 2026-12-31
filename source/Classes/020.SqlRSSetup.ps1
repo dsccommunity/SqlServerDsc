@@ -64,16 +64,18 @@
           omitted the path, replace `{change to correct path}`.
         - Check **Edition**. Export uses `Developer`, `Evaluation` or
           `ExpressAdvanced` if it can identify a supported edition. Otherwise,
-          it omits **Edition** and supplies a **ProductKey** placeholder. Replace
-          the placeholder with your key, or remove **ProductKey** and set
-          **Edition** instead. Export never reads an installed product key.
+          it sets **Edition** to `None` and supplies a **ProductKey** placeholder.
+          Verify whether setup used a product key or a free edition. Export
+          never reads an installed product key. If you use a product key,
+          replace the placeholder and keep **Edition** set to `None`.
+          For a free edition, remove **ProductKey** and set **Edition** to
+          the edition name.
 
         ## Known issues
 
         - The _PowerShell_ adapter in _DSC_ `3.4.0-preview.5` writes unused
           properties as `null`. Remove these properties before you apply the
-          configuration. In particular, keep only one of **Edition** and
-          **ProductKey**. The resource uses the default **Timeout** of
+          configuration. The resource uses the default **Timeout** of
           `7200` seconds for each exported installation.
 
         * When using action 'Uninstall', the same version of the executable as the
@@ -104,9 +106,9 @@
         If you omit the path during export, replace the placeholder before setup.
 
     .PARAMETER ProductKey
-        Specifies the product key to use for the installation or repair, e.g.
-        '12345-12345-12345-12345-12345'. This parameter is mutually exclusive with
-        the parameter Edition.
+        Supply the product key for installation or repair. If you supply a
+        product key, omit **Edition** or set it to `None`. If you omit the
+        product key for installation, select a free **Edition**.
 
     .PARAMETER EditionUpgrade
         Upgrades the edition of the installed product. Requires that either the
@@ -114,8 +116,11 @@
         upgrade is performed.
 
     .PARAMETER Edition
-        Specifies a free custom edition to use for the installation or repair. This
-        parameter is mutually exclusive with the parameter ProductKey.
+        Select `Developer`, `Evaluation` or `ExpressAdvanced` for installation
+        or repair without a **ProductKey**. The default, `None`, leaves the
+        edition unspecified. Installation then requires a **ProductKey**.
+        An exported value of `None` means that DSC could not identify a
+        supported edition. Verify which edition or product key to use.
 
     .PARAMETER LogPath
         Specifies the file path where to write the log files, e.g. 'C:\Logs\Install.log'.
@@ -217,10 +222,8 @@ class SqlRSSetup : ResourceBase
     [Nullable[System.Boolean]]
     $EditionUpgrade
 
-    # Windows PowerShell DSC rejects nullable enums. An unset string stays null on export.
     [DscProperty()]
-    [ValidateSet('Developer', 'Evaluation', 'ExpressAdvanced')]
-    [System.String]
+    [ReportServerEdition]
     $Edition
 
     [DscProperty()]
@@ -341,15 +344,10 @@ class SqlRSSetup : ResourceBase
                     Action               = 'Install'
                     AcceptLicensingTerms = $true
                     MediaPath            = $installer
+                    Edition              = $this.GetExportEdition($installation.InstanceName)
                 }
 
-                $exportEdition = $this.GetExportEdition($installation.InstanceName)
-
-                if ($exportEdition)
-                {
-                    $properties.Edition = $exportEdition
-                }
-                else
+                if ($properties.Edition -eq [ReportServerEdition]::None)
                 {
                     $properties.ProductKey = '{change to correct product key, or remove parameter and set edition instead}'
                 }
@@ -366,7 +364,7 @@ class SqlRSSetup : ResourceBase
         return @($results)
     }
 
-    hidden [System.String] GetExportEdition([System.String] $installedName)
+    hidden [ReportServerEdition] GetExportEdition([System.String] $installedName)
     {
         $details = $null
         $mapping = $null
@@ -379,12 +377,12 @@ class SqlRSSetup : ResourceBase
         catch
         {
             # The report server provider can be unavailable.
-            return $null
+            return [ReportServerEdition]::None
         }
 
         if ([System.String]::IsNullOrWhiteSpace($details.EditionID))
         {
-            return $null
+            return [ReportServerEdition]::None
         }
 
         try
@@ -394,18 +392,15 @@ class SqlRSSetup : ResourceBase
         catch
         {
             # An unreadable edition ID also requires the product key placeholder.
-            return $null
+            return [ReportServerEdition]::None
         }
 
-        $editionProperty = $this.GetType().GetProperty('Edition')
-        $editionValidation = [System.Attribute]::GetCustomAttribute($editionProperty, [ValidateSet])
-
-        if ($mapping.Edition -in $editionValidation.ValidValues)
+        if ($mapping.Edition -in [System.Enum]::GetNames([ReportServerEdition]))
         {
             return $mapping.Edition
         }
 
-        return $null
+        return [ReportServerEdition]::None
     }
 
     [SqlRSSetup] Get()

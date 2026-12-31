@@ -37,6 +37,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
 
         $manifest.type | Should-Be $resourceName
         ($manifest.capabilities -contains 'export') | Should-BeTrue
+        $manifest.schema.properties.edition.anyOf[0].enum | Should-BeCollection -IgnoreOrder -Expected @(
+            'None', 'Developer', 'Evaluation', 'ExpressAdvanced'
+        )
         $manifest.schema.required | Should-BeCollection -IgnoreOrder -Expected @(
             'instanceName', 'action', 'acceptLicensingTerms', 'mediaPath'
         )
@@ -281,7 +284,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
             }
         }
 
-        It 'Should export SSRS with a product key placeholder and no edition' {
+        It 'Should export SSRS with Edition set to None and a product key placeholder' {
             $outputJson = '{"instanceName":"SSRS"}' |
                 dsc --trace-level trace resource export @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
@@ -297,12 +300,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
             $settings.mediaPath | Should-Be '{change to correct path}'
             ($settings.productKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
                 Should-BeTrue
-            ($null -eq $settings.edition) | Should-BeTrue
-
-            if (-not $writesNulls)
-            {
-                ($settings.PSObject.Properties.Name -contains 'edition') | Should-BeFalse
-            }
+            $settings.edition | Should-Be 'None'
 
             $unexpected = $settings.PSObject.Properties.Name -match 'credential|login|userName|password'
             $unexpected.Count | Should-Be 0

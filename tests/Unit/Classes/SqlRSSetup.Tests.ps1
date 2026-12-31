@@ -139,16 +139,13 @@ Describe 'SqlRSSetup' {
             }
         }
 
-        It 'Should expose Edition as a string with the supported editions for Windows PowerShell DSC' {
+        It 'Should default Edition to the zero enum value None' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
 
-                $mockProperty = [SqlRSSetup].GetProperty('Edition')
-                $mockProperty.PropertyType | Should-Be ([System.String])
-                $mockValidation = [System.Attribute]::GetCustomAttribute($mockProperty, [ValidateSet])
-                $mockValidation.ValidValues | Should-BeCollection -IgnoreOrder -Expected @(
-                    'Developer', 'Evaluation', 'ExpressAdvanced'
-                )
+                $mockResource = [SqlRSSetup]::new()
+                $mockResource.Edition | Should-Be ([ReportServerEdition]::None)
+                $mockResource.Edition.value__ | Should-Be 0
             }
         }
     }
@@ -257,7 +254,7 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
             }
         }
 
-        It 'Should keep the installation and use only a key placeholder' {
+        It 'Should keep the installation with Edition set to None and a product key placeholder' {
             $mockResults = @(InModuleScope -ScriptBlock {
                 $mockFilter = [SqlRSSetup] @{ InstanceName = 'SSRS' }
 
@@ -268,7 +265,7 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
             $mockResults.Count | Should-Be 1
             $mockResults[0].InstanceName | Should-Be 'SSRS'
             $mockResults[0].InstallFolder | Should-Be 'C:\SSRS'
-            $mockResults[0].Edition | Should-BeNull
+            $mockResults[0].Edition | Should-Be 'None'
             ($mockResults[0].ProductKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
                 Should-BeTrue
         }
@@ -478,7 +475,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    $currentState.Edition | Should-BeNull
+                    $currentState.Edition | Should-Be 'None'
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
@@ -536,7 +533,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    $currentState.Edition | Should-BeNull
+                    $currentState.Edition | Should-Be 'None'
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
@@ -576,6 +573,39 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlRSSetup\Test()' -Tag 'Test' {
+    Context 'When installation specifies Edition None' {
+        BeforeEach {
+            & $initializeMockSetup
+
+            InModuleScope -ScriptBlock {
+                $script:mockSetup.Edition = 'None'
+            }
+
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{ InstanceName = 'SSRS' }
+            }
+        }
+
+        It 'Should accept the product key placeholder on an installed instance' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockSetup.ProductKey = '{change to correct product key, or remove parameter and set edition instead}'
+                $script:mockSetup.Test() | Should-BeTrue
+            }
+        }
+
+        It 'Should require a product key for installation' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockMessage = $script:mockSetup.localizedData.EditionOrProductKeyMissing
+                $null = { $script:mockSetup.Test() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+        }
+    }
+
     Context 'When evaluating an upgrade of an installed instance' {
         BeforeEach {
             InModuleScope -ScriptBlock {
@@ -1530,6 +1560,34 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
+    Context 'When installation specifies Edition None and a product key' {
+        BeforeAll {
+            Mock -CommandName Install-SqlDscReportingService -MockWith {
+                return 0
+            }
+        }
+
+        It 'Should pass the product key and omit Edition from setup' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlRSSetup] @{
+                    InstanceName         = 'SSRS'
+                    MediaPath            = 'setup.exe'
+                    Edition              = 'None'
+                    ProductKey           = 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                }
+
+                $mockResource.Modify(@{})
+            }
+
+            Should-Invoke -CommandName Install-SqlDscReportingService -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ProductKey -eq 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' -and -not $PesterBoundParameters.ContainsKey('Edition')
+            }
+        }
+    }
+
     Context 'When the installer returns a failure exit code' {
         BeforeAll {
             Mock -CommandName Install-SqlDscReportingService -MockWith {
