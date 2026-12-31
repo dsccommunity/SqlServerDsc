@@ -126,9 +126,17 @@ Describe 'SqlPermission\Get()' -Tag 'Get' {
                 }
                 else
                 {
-                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
-                        $mockLookupException
-                    )
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
                 }
 
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
@@ -1145,9 +1153,17 @@ Describe 'SqlPermission\Set()' -Tag 'Set' {
                 }
                 else
                 {
-                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
-                        $mockLookupException
-                    )
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
                 }
 
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
@@ -1417,9 +1433,17 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
                 }
                 else
                 {
-                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
-                        $mockLookupException
-                    )
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
                 }
 
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f

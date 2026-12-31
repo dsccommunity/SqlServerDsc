@@ -18,7 +18,8 @@ Describe 'Get-SqlDscRole' -Tag 'Public' {
         It 'Should stop and preserve the lookup error' {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockLookupException = [System.InvalidOperationException]::new('Named lookup failed')
-            $mockServer.Roles = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new($mockLookupException)
+            $mockLookupMethod = { throw $mockLookupException }.GetNewClosure()
+            Add-Member -InputObject $mockServer.Roles -MemberType ScriptMethod -Name get_Item -Value $mockLookupMethod -Force
 
             $mockError = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
                 Should-Throw -AllowNonTerminatingError
