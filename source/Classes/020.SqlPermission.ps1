@@ -81,6 +81,7 @@
 
         Specify one entry for each state (`Grant`, `Deny`, `GrantWithGrant`).
         Use an empty permission array for a state that must have no permissions.
+        List each permission only once across all states in **Permission**.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.
@@ -97,6 +98,7 @@
 
         Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
         Specify at least one permission for each listed state.
+        List each permission only once across all states in **PermissionToInclude**.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.
@@ -112,6 +114,7 @@
 
         Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
         Specify at least one permission for each listed state.
+        List each permission only once across all states in **PermissionToExclude**.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.
