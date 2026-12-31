@@ -519,10 +519,10 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
                     $mockServer, 'PrivateLogin'
                 )
 
-                $mockState = 'UnexpectedState'
-                if ($InstanceName -eq 'ConflictingStates')
+                $mockState = 'Grant'
+                if ($InstanceName -eq 'ConversionFailure')
                 {
-                    $mockState = 'Grant'
+                    $mockState = 'UnexpectedState'
                 }
 
                 $mockServer.MockEnumAllServerPermissionsResult = @(
@@ -546,9 +546,13 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
 
                 if ($InstanceName -eq 'LookupFailure')
                 {
-                    $mockServer.Logins = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
-                        [System.InvalidOperationException]::new('Cannot find PrivateLogin because of a connection error.')
-                    )
+                    $mockLookupMethod = {
+                        throw [System.InvalidOperationException]::new(
+                            'Cannot find PrivateLogin because of a connection error.'
+                        )
+                    }
+
+                    Add-Member -InputObject $mockServer.Logins -MemberType ScriptMethod -Name get_Item -Value $mockLookupMethod -Force
                 }
 
                 return $mockServer
