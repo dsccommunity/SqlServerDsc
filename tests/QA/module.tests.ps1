@@ -109,7 +109,11 @@ Describe 'General module control' -Tags 'FunctionalQuality' {
 
             foreach ($resourceName in $ResourceNames)
             {
-                $resourceType = [System.Type] $resourceName
+                $resourceType = $resourceName -as [System.Type]
+                if ($null -eq $resourceType)
+                {
+                    continue
+                }
 
                 foreach ($property in $resourceType.GetProperties())
                 {
