@@ -42,6 +42,52 @@ Describe 'ServerPermission' -Tag 'ServerPermission' {
         }
     }
 
+    Context 'When setting server permission names' {
+        It 'Should accept every name in the SqlServerPermission enum' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockPermissionNames = [System.Enum]::GetNames([SqlServerPermission])
+
+                $mockResult = [ServerPermission] @{
+                    State      = 'Grant'
+                    Permission = $mockPermissionNames
+                }
+
+                Should-HaveType -Actual $mockResult.Permission -Expected ([System.String[]])
+                Should-BeCollection -Actual $mockResult.Permission -Expected $mockPermissionNames -IgnoreOrder
+
+                $mockValidation = $mockResult.GetType().GetProperty('Permission').GetCustomAttributes(
+                    [System.Management.Automation.ValidateSetAttribute],
+                    $false
+                )
+                Should-BeCollection -Actual $mockValidation.ValidValues -Expected $mockPermissionNames -IgnoreOrder
+            }
+        }
+
+        It 'Should reject an unknown server permission name' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockPermission = [ServerPermission] @{ State = 'Grant' }
+
+                $null = { $mockPermission.Permission = 'UnknownPermission' } |
+                    Should-Throw -FullyQualifiedErrorId 'ExceptionWhenSetting' -AllowNonTerminatingError
+            }
+        }
+
+        It 'Should reject an invalid permission state' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockPermission = [ServerPermission] @{ Permission = @('CreateLogin') }
+
+                $null = { $mockPermission.State = 'Revoke' } |
+                    Should-Throw -FullyQualifiedErrorId 'ExceptionWhenSetting' -AllowNonTerminatingError
+            }
+        }
+    }
+
     Context 'When comparing two objects using method Equals()' {
         Context 'When both objects are equal' {
             Context 'When property Permission has a single value' {

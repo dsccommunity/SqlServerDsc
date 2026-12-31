@@ -6,7 +6,9 @@
         The state of the permission.
 
     .PARAMETER Permission
-        The permissions to be granted or denied for the user in the database.
+        The server permissions to grant, deny or revoke for a login or server
+        role. Use names from the SqlServerPermission enum that the target SQL
+        Server instance and installed SMO version support.
 
     .NOTES
         The DSC properties specifies the attribute Mandatory but State was meant
@@ -61,41 +63,59 @@ class ServerPermission : IComparable, System.IEquatable[Object]
 
     [DscProperty(Mandatory)]
     [AllowEmptyCollection()]
+    # Keep these names in sync with the SqlServerPermission enum.
     [ValidateSet(
         'AdministerBulkOperations',
-        'AlterAnyServerAudit',
-        'AlterAnyCredential',
+        'AlterAnyAvailabilityGroup',
         'AlterAnyConnection',
+        'AlterAnyCredential',
         'AlterAnyDatabase',
-        'AlterAnyEventNotification',
         'AlterAnyEndpoint',
-        'AlterAnyLogin',
+        'AlterAnyEventNotification',
+        'AlterAnyEventSession',
+        'AlterAnyEventSessionAddEvent',
+        'AlterAnyEventSessionAddTarget',
+        'AlterAnyEventSessionDisable',
+        'AlterAnyEventSessionDropEvent',
+        'AlterAnyEventSessionDropTarget',
+        'AlterAnyEventSessionEnable',
+        'AlterAnyEventSessionOption',
         'AlterAnyLinkedServer',
+        'AlterAnyLogin',
+        'AlterAnyServerAudit',
+        'AlterAnyServerRole',
         'AlterResources',
         'AlterServerState',
         'AlterSettings',
         'AlterTrace',
         'AuthenticateServer',
-        'ControlServer',
+        'ConnectAnyDatabase',
         'ConnectSql',
+        'ControlServer',
         'CreateAnyDatabase',
+        'CreateAnyEventSession',
+        'CreateAvailabilityGroup',
         'CreateDdlEventNotification',
         'CreateEndpoint',
-        'CreateTraceEventNotification',
-        'Shutdown',
-        'ViewAnyDefinition',
-        'ViewAnyDatabase',
-        'ViewServerState',
-        'ExternalAccessAssembly',
-        'UnsafeAssembly',
-        'AlterAnyServerRole',
+        'CreateLogin',
         'CreateServerRole',
-        'AlterAnyAvailabilityGroup',
-        'CreateAvailabilityGroup',
-        'AlterAnyEventSession',
+        'CreateTraceEventNotification',
+        'DropAnyEventSession',
+        'ExternalAccessAssembly',
+        'ImpersonateAnyLogin',
         'SelectAllUserSecurables',
-        'ConnectAnyDatabase',
-        'ImpersonateAnyLogin'
+        'Shutdown',
+        'UnsafeAssembly',
+        'ViewAnyCryptographicallySecuredDefinition',
+        'ViewAnyDatabase',
+        'ViewAnyDefinition',
+        'ViewAnyErrorLog',
+        'ViewAnyPerformanceDefinition',
+        'ViewAnySecurityDefinition',
+        'ViewServerPerformanceState',
+        'ViewServerSecurityAudit',
+        'ViewServerSecurityState',
+        'ViewServerState'
     )]
     [System.String[]]
     $Permission

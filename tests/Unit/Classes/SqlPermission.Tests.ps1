@@ -1378,6 +1378,52 @@ Describe 'SqlPermission\Set()' -Tag 'Set' {
             }
         }
     }
+
+    Context 'When the installed SMO version lacks one requested permission' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscLogin -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Login]::new($ServerObject, $Name)
+            }
+
+            Mock -CommandName Get-SqlDscServerPermission -MockWith {
+                $mockPermissionSet = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+                $mockPermissionSet.ViewServerState = $true
+
+                return [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                    PermissionType  = $mockPermissionSet
+                    PermissionState = 'Grant'
+                }
+            }
+
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should fail before revoking a current grant or adding a supported grant' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlPermission] @{
+                    Name         = 'ReportReaders'
+                    InstanceName = 'NamedInstance'
+                    Permission   = @(
+                        [ServerPermission] @{ State = 'Grant'; Permission = @('ConnectSql') }
+                        [ServerPermission] @{ State = 'GrantWithGrant'; Permission = @() }
+                        [ServerPermission] @{ State = 'Deny'; Permission = @('ViewAnyErrorLog') }
+                    )
+                }
+                $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
+                $mockMessage = $mockResource.localizedData.FailedToSetPermission -f $mockResource.Name
+
+                Set-StrictMode -Version 1.0
+                $null = { $mockResource.Set() } |
+                    Should-Throw -ExceptionMessage "*$mockMessage*" -AllowNonTerminatingError
+            }
+
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+        }
+    }
 }
 
 Describe 'SqlPermission\Test()' -Tag 'Test' {

@@ -75,6 +75,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SQL Server_ instance uses a case-sensitive collation, match the case of
     **Name** to the existing database name. A case mismatch can cause the
     resource to create a second database when **Ensure** is `Present`.
+- _SqlPermission_
+  - Configure any permission defined by `SqlServerPermission` that the
+    target SQL Server instance and installed SMO version support.
+    `Set()` checks that SMO can represent all changes before changing any
+    permissions.
+    ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118)).
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
