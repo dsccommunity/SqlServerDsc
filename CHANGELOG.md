@@ -634,7 +634,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified which contributor guidelines apply to public commands,
     private functions or both.
   - Improved cleanup of the temporary logins and roles in server permission
-    integration tests.
+    integration tests
+    ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118),
+    [issue #2658](https://github.com/dsccommunity/SqlServerDsc/issues/2658)).
   - Updated tests and contributor instructions to use `InModuleScope` for
     access to module internals.
   - Removed the sentence limit for `.NOTES` in the help for public commands
