@@ -67,6 +67,16 @@ function Get-SqlDscLogin
 
     process
     {
+        try
+        {
+            # Invoke the getter explicitly so that a read failure reaches catch.
+            $loginCollection = $ServerObject.PSObject.Properties['Logins'].get_Value()
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
         if ($Refresh.IsPresent)
         {
             Write-Verbose -Message ($script:localizedData.Login_Get_RefreshingLogins -f $ServerObject.InstanceName)
@@ -74,7 +84,7 @@ function Get-SqlDscLogin
             # Make sure the logins are up-to-date to get any newly created logins.
             try
             {
-                $ServerObject.Logins.Refresh()
+                $loginCollection.Refresh()
             }
             catch
             {
@@ -91,7 +101,8 @@ function Get-SqlDscLogin
 
             try
             {
-                $loginObject = $ServerObject.Logins[$Name]
+                # Use the SMO indexer to preserve the instance collation and lookup errors.
+                $loginObject = $loginCollection.get_Item($Name)
             }
             catch
             {
@@ -117,7 +128,7 @@ function Get-SqlDscLogin
         {
             Write-Verbose -Message ($script:localizedData.Login_Get_ReturningAllLogins -f $ServerObject.InstanceName)
 
-            $loginObject = $ServerObject.Logins
+            $loginObject = $loginCollection
         }
 
         return [Microsoft.SqlServer.Management.Smo.Login[]] $loginObject
