@@ -111,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Updated the integration test requirements for _PowerShell DSC_ and
     _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
     when setup and cleanup repeat across files.
+  - Clarified when a DSC v3 export must keep a login name as a resource
+    key. The integration test template now uses `dsc resource test` to
+    check that filtered and unfiltered exports match the unchanged target.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
     Added guidance on formatting comment-based help, verifying external
