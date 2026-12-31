@@ -11,8 +11,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-
     $script:dscResourceFriendlyName = 'SqlRS'
 
     <#
@@ -20,15 +18,15 @@ BeforeAll {
         to run the correct tests depending of what version of SQL Server is
         being tested in the current job.
     #>
-    if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022')
+    if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2022')
     {
         $script:sqlVersion = '160'
     }
-    elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
+    elseif ($env:TEST_CONFIGURATION -eq 'Integration_SQL2019')
     {
         $script:sqlVersion = '150'
     }
-    elseif (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
+    elseif ($env:TEST_CONFIGURATION -eq 'Integration_SQL2017')
     {
         $script:sqlVersion = '140'
     }
@@ -44,8 +42,6 @@ BeforeAll {
 
 AfterAll {
     . $restoreResourceTest
-
-    Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
 
 # TODO: SQL Server 2022 has been disabled due to unknown issue with the resource SqlRS. See issue #2009.

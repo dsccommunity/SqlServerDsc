@@ -11,29 +11,24 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-
     $script:dscResourceFriendlyName = 'SqlAlwaysOnService'
 
     . $initializeResourceTest
 
-    # These sets variables used for verification from the dot-sourced $ConfigurationData variable.
-    $mockLoopbackAdapterName = $ConfigurationData.AllNodes.LoopbackAdapterName
+    # Keep the adapter on the worker so the cluster remains available.
+    $adapterName = $ConfigurationData.AllNodes.LoopbackAdapterName
+    Import-Module -Name 'LoopbackAdapter' -ErrorAction 'Stop'
+    $adapterNames = Get-LoopbackAdapter -ErrorAction 'Stop' |
+        Select-Object -ExpandProperty Name
 
-    <#
-        Create the loopback adapter to be used with the cluster.
-        The loopback adapter is kept on the build worker after test finishes
-        so that the cluster is available.
-        The IP address of the loopback adapter is set in the dependencies
-        configuration.
-    #>
-    New-IntegrationLoopbackAdapter -AdapterName $mockLoopbackAdapterName
+    if ($adapterName -notin $adapterNames)
+    {
+        $null = New-LoopbackAdapter -Name $adapterName -Force -ErrorAction 'Stop'
+    }
 }
 
 AfterAll {
     . $restoreResourceTest
-
-    Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
 
 <#

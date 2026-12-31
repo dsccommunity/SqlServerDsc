@@ -25,8 +25,6 @@ else
                 ImagePath       = $env:IsoImagePath
                 DriveLetter     = $env:IsoDriveLetter
 
-                Thumbprint      = $env:SqlCertificateThumbprint
-
                 CertificateFile = $env:DscPublicCertificatePath
             }
         )

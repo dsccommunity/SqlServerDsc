@@ -1,463 +1,5 @@
 <#
     .SYNOPSIS
-        Ensure the correct module stubs are loaded.
-
-    .PARAMETER SQLVersion
-        The major version of the SQL instance.
-
-    .PARAMETER ModuleName
-        The name of the module to load the stubs for. Default is 'SqlServer'.
-
-    .OUTPUTS
-        [System.String]
-
-        The name of the module that was imported if the parameter PassThru was specified.
-#>
-function Import-SqlModuleStub
-{
-    [CmdletBinding(DefaultParameterSetName = 'Module')]
-    [OutputType([System.String])]
-    param
-    (
-        [Parameter(Mandatory = $true, ParameterSetName = 'Version')]
-        [System.UInt32]
-        $SQLVersion,
-
-        [Parameter(ParameterSetName = 'Module')]
-        [ValidateSet('SQLPS', 'SqlServer')]
-        [System.String]
-        $ModuleName = 'SqlServer',
-
-        [Parameter()]
-        [System.Management.Automation.SwitchParameter]
-        $PassThru
-    )
-
-    <#
-        Translate the module names to their appropriate stub name.
-        This must be the correct casing to work cross-platform.
-    #>
-    $modulesAndStubs = @{
-        SQLPS     = 'SQLPSStub'
-        SqlServer = 'SqlServerStub'
-    }
-
-    # Determine which module to ensure is loaded based on the parameters passed
-    if ( $PsCmdlet.ParameterSetName -eq 'Version' )
-    {
-        if ( $SQLVersion -le 12 )
-        {
-            $ModuleName = 'SQLPS'
-        }
-        elseif ( $SQLVersion -ge 13 )
-        {
-            $ModuleName = 'SqlServer'
-        }
-    }
-
-    # Get the stub name
-    $stubModuleName = $modulesAndStubs.$ModuleName
-
-    # Ensure none of the other stub modules are loaded
-    [System.Array] $otherStubModules = $modulesAndStubs.Values | Where-Object -FilterScript {
-        $_ -ne $stubModuleName
-    }
-
-    Get-Module -Name $otherStubModules -All | Remove-Module -Force
-
-    # If the desired module is not loaded, load it now
-    if ( -not ( Get-Module -Name $stubModuleName ) )
-    {
-        # Build the path to the module stub
-        $moduleStubPath = Join-Path -Path ( Join-Path -Path ( Join-Path -Path ( Split-Path -Path $PSScriptRoot -Parent ) -ChildPath Unit ) -ChildPath Stubs ) -ChildPath "$($stubModuleName).psm1"
-
-        Import-Module -Name $moduleStubPath -Force -Global -WarningAction 'SilentlyContinue'
-    }
-
-    if ($PassThru.IsPresent)
-    {
-        return $stubModuleName
-    }
-}
-
-<#
-    .SYNOPSIS
-        Ensure the module stubs are unloaded.
-#>
-function Remove-SqlModuleStub
-{
-    [CmdletBinding()]
-    param
-    (
-        [Parameter()]
-        [ValidateSet('SQLPSStub', 'SqlServerStub')]
-        [System.String[]]
-        $Name = @(
-            # Possible stub modules.
-            'SQLPSStub'
-            'SqlServerStub'
-        )
-    )
-
-    Get-Module $Name -All | Remove-Module -Force
-}
-
-<#
-    .SYNOPSIS
-        Installs the PowerShell module 'LoopbackAdapter' from PowerShell Gallery
-        and creates a new network loopback adapter.
-
-    .PARAMETER AdapterName
-        The name of the loopback adapter to create.
-#>
-function New-IntegrationLoopbackAdapter
-{
-    [CmdletBinding()]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.String]
-        $AdapterName
-    )
-
-    $loopbackAdapterModuleName = 'LoopbackAdapter'
-
-    # Ensure the loopback adapter module is downloaded
-    if (-not (Get-Module -Name $loopbackAdapterModuleName -ListAvailable))
-    {
-        throw ('Missing module ''{0}''' -f $loopbackAdapterModuleName)
-    }
-
-    # Import the loopback adapter module
-    Import-Module -Name $loopbackAdapterModuleName -Force
-
-    $loopbackAdapterParameters = @{
-        Name = $AdapterName
-    }
-
-    try
-    {
-        # Does the loopback adapter already exist?
-        $null = Get-LoopbackAdapter @loopbackAdapterParameters
-    }
-    catch
-    {
-        # The loopback Adapter does not exist so create it
-        $loopbackAdapterParameters['Force'] = $true
-        $loopbackAdapterParameters['ErrorAction'] = 'Stop'
-
-        $null = New-LoopbackAdapter @loopbackAdapterParameters
-    } # try
-} # function New-IntegrationLoopbackAdapter
-
-<#
-    .SYNOPSIS
-        Removes a new network loopback adapter.
-
-    .PARAMETER AdapterName
-        The name of the loopback adapter to remove.
-#>
-function Remove-IntegrationLoopbackAdapter
-{
-    [CmdletBinding()]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [String]
-        $AdapterName
-    )
-
-    $loopbackAdapterParameters = @{
-        Name = $AdapterName
-    }
-
-    try
-    {
-        # Does the loopback adapter exist?
-        $null = Get-LoopbackAdapter @loopbackAdapterParameters
-    }
-    catch
-    {
-        # Loopback Adapter does not exist - do nothing
-        return
-    }
-
-    if ($env:APPVEYOR)
-    {
-        # Running in AppVeyor so force silent uninstall of LoopbackAdapter
-        $forceUninstall = $true
-    }
-    else
-    {
-        $forceUninstall = $false
-    }
-
-    $loopbackAdapterParameters['Force'] = $forceUninstall
-
-    # Remove Loopback Adapter
-    Remove-LoopbackAdapter @loopbackAdapterParameters
-} # function Remove-IntegrationLoopbackAdapter
-
-<#
-    .SYNOPSIS
-        Returns the IP network address from an IPv4 address and prefix length.
-
-    .PARAMETER IpAddress
-        The IP address to look up.
-
-    .PARAMETER PrefixLength
-        The prefix length of the network.
-#>
-function Get-NetIPAddressNetwork
-{
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [IPAddress]
-        $IPAddress,
-
-        [Parameter(Mandatory = $true)]
-        [System.UInt32]
-        $PrefixLength
-    )
-
-    $cidrNotation = $PrefixLength
-
-    # Create array to hold our output mask.
-    $subnetMaskOctet = @()
-
-    # For loop to run through each octet.
-    for ($octetNumber = 0; $octetNumber -lt 4; $octetNumber++)
-    {
-        # If there are 8 or more bits left.
-        if ($cidrNotation -gt 7)
-        {
-            # Add 255 to mask array, and subtract 8 bits.
-            $subnetMaskOctet += [byte] 255
-            $cidrNotation -= 8
-        }
-        else
-        {
-            <#
-                Bits are less than 8, calculate octet bits and
-                zero out the $cidrNotation variable.
-            #>
-            $subnetMaskOctet += [byte] 255 -shl (8 - $cidrNotation)
-            $cidrNotation = 0
-        }
-    }
-
-    # Convert the calculated octets to the subnet representation.
-    $subnetMask = [IPAddress] ($subnetMaskOctet -join '.')
-
-    $networkAddress = ([IPAddress]($IPAddress.Address -band $subnetMask.Address)).IPAddressToString
-
-    $networkObject = [PSCustomObject] @{
-        IPAddress      = $IPAddress
-        PrefixLength   = $PrefixLength
-        SubnetMask     = $subnetMask
-        NetworkAddress = $networkAddress
-    }
-
-    return $networkObject
-}
-
-<#
-    .SYNOPSIS
-        This command will create a new self-signed certificate to be used to
-        secure Sql Server connection.
-
-    .OUTPUTS
-        Returns the created certificate. Writes the path to the public
-        certificate in the machine environment variable $env:sqlPrivateCertificatePath,
-        and the certificate thumbprint in the machine environment variable
-        $env:SqlCertificateThumbprint.
-#>
-function New-SQLSelfSignedCertificate
-{
-    [CmdletBinding()]
-    param ()
-
-    $sqlPublicCertificatePath = Join-Path -Path $env:temp -ChildPath 'SqlPublicKey.cer'
-    $sqlPrivateCertificatePath = Join-Path -Path $env:temp -ChildPath 'SqlPrivateKey.cer'
-    $sqlPrivateKeyPassword = ConvertTo-SecureString -String "1234" -Force -AsPlainText
-
-    $certificateSubject = $env:COMPUTERNAME
-
-    <#
-        There are build workers still on Windows Server 2012 R2 so let's
-        use the alternate method of New-SelfSignedCertificate.
-    #>
-    Import-Module -Name 'PSPKI'
-
-    $newSelfSignedCertificateExParameters = @{
-        Subject            = "CN=$certificateSubject"
-        EKU                = 'Server Authentication'
-        KeyUsage           = 'KeyEncipherment, DataEncipherment'
-        <#
-            Include 'localhost' so that connections to 'localhost\<instance>' pass
-            the server certificate name validation, which is enforced by default
-            by SQL Server 2025 (Microsoft.Data.SqlClient) when encryption is used.
-        #>
-        SAN                = @("dns:$certificateSubject", 'dns:localhost')
-        FriendlyName       = 'Sql Encryption certificate'
-        Path               = $sqlPrivateCertificatePath
-        Password           = $sqlPrivateKeyPassword
-        Exportable         = $true
-        KeyLength          = 2048
-        ProviderName       = 'Microsoft Enhanced Cryptographic Provider v1.0'
-        AlgorithmName      = 'RSA'
-        SignatureAlgorithm = 'SHA256'
-    }
-
-    $certificate = New-SelfSignedCertificateEx @newSelfSignedCertificateExParameters
-
-    Write-Verbose -Message ('Created self-signed certificate ''{0}'' with thumbprint ''{1}''.' -f $certificate.Subject, $certificate.Thumbprint)
-
-    # Update a machine and session environment variable with the path to the private certificate.
-    [Environment]::SetEnvironmentVariable('SqlPrivateCertificatePath', $sqlPrivateCertificatePath, 'Machine')
-    Write-Verbose -Message ('Machine environment variable SqlPrivateCertificatePath set to ''{0}''' -f [System.Environment]::GetEnvironmentVariable('SqlPrivateCertificatePath', 'Machine'))
-
-    $env:SqlPrivateCertificatePath = $sqlPrivateCertificatePath
-    Write-Verbose -Message ('Session environment variable $env:SqlPrivateCertificatePath set to ''{0}''' -f $env:SqlPrivateCertificatePath)
-
-    # Update a machine and session environment variable with the thumbprint of the certificate.
-    [Environment]::SetEnvironmentVariable('SqlCertificateThumbprint', $certificate.Thumbprint, 'Machine')
-    Write-Verbose -Message ('Machine environment variable $env:SqlCertificateThumbprint set to ''{0}''' -f [System.Environment]::GetEnvironmentVariable('SqlCertificateThumbprint', 'Machine'))
-
-    $env:SqlCertificateThumbprint = $certificate.Thumbprint
-    Write-Verbose -Message ('Session environment variable $env:SqlCertificateThumbprint set to ''{0}''' -f $env:SqlCertificateThumbprint)
-
-    # Import the created certificate into the Local Machine Trusted Root store
-    try
-    {
-        Import-PfxCertificate -FilePath $sqlPrivateCertificatePath -Password $sqlPrivateKeyPassword -CertStoreLocation 'Cert:\LocalMachine\Root' -ErrorAction Stop | Out-Null
-        Write-Verbose -Message ('Imported certificate into Cert:\\LocalMachine\\Root with thumbprint ''{0}''.' -f $certificate.Thumbprint)
-    }
-    catch
-    {
-        Write-Warning -Message ('Failed to import certificate into trusted root store: {0}' -f $_.Exception.Message)
-    }
-
-    return $certificate
-}
-
-<#
-    .SYNOPSIS
-        Returns $true if the environment variable CONFIGURATION is set to the value
-        passed in the parameter Category.
-
-    .PARAMETER Category
-        One or more categories to check if they are set in $env:TEST_CONFIGURATION.
-#>
-function Test-ContinuousIntegrationTaskCategory
-{
-    [OutputType([System.Boolean])]
-    [CmdletBinding()]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.String[]]
-        $Category
-    )
-
-    $result = $false
-
-    if ($env:TEST_CONFIGURATION -in $Category)
-    {
-        $result = $true
-    }
-
-    return $result
-}
-
-<#
-    .SYNOPSIS
-        Used to test arguments passed to Start-SqlSetupProcess while inside and It-block.
-
-        This function must be called inside a Mock, since it depends being run inside an It-block.
-
-    .PARAMETER Argument
-        A string containing all the arguments separated with space and each argument should start with '/'.
-        Only the first string in the array is evaluated.
-
-    .PARAMETER ExpectedArgument
-        A hash table containing all the expected arguments.
-#>
-function Test-SetupArgument
-{
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.String]
-        $Argument,
-
-        [Parameter(Mandatory = $true)]
-        [System.Collections.Hashtable]
-        $ExpectedArgument
-    )
-
-    $argumentHashTable = @{}
-
-    # Break the argument string into a hash table
-    ($Argument -split ' ?/') | ForEach-Object -Process {
-        <#
-            This regex must support different types of values, and no values:
-            /ENU /ACTION="Install" /FEATURES=SQLENGINE /SQLSYSADMINACCOUNTS="COMPANY\sqladmin" "COMPANY\SQLAdmins" /FailoverClusterDisks="Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs"
-        #>
-        if ($_ -imatch '(\w+)(=([^\/]+)"?)?')
-        {
-            $key = $Matches[1]
-            if ($key -in @('FailoverClusterDisks', 'FailoverClusterIPAddresses'))
-            {
-                $value = ($Matches[3] -replace '" "', '; ') -replace '"', ''
-            }
-            elseif ($key -in @('SkipRules'))
-            {
-                # Do no transformation.
-                $value = $Matches[3]
-            }
-            else
-            {
-                $value = ($Matches[3] -replace '" "', ' ') -replace '"', ''
-            }
-
-            $argumentHashTable.Add($key, $value)
-        }
-    }
-
-    $actualValues = $argumentHashTable.Clone()
-
-    # Limit the output in the console when everything is fine.
-    if ($actualValues.Count -ne $ExpectedArgument.Count)
-    {
-        Write-Warning -Message 'Verified the setup argument count (expected vs actual)'
-        Write-Warning -Message ('Expected: {0}' -f ($ExpectedArgument.Keys -join ','))
-        Write-Warning -Message ('Actual: {0}' -f ($actualValues.Keys -join ','))
-    }
-
-    # Start by checking whether we have the same number of parameters
-    $actualValues.Count | Should -Be $ExpectedArgument.Count `
-        -Because ('the expected arguments was: {0}' -f ($ExpectedArgument.Keys -join ','))
-
-    Write-Verbose -Message 'Verified actual setup argument values against expected setup argument values'
-
-    foreach ($argumentKey in $ExpectedArgument.Keys)
-    {
-        $argumentKeyName = $actualValues.GetEnumerator() |
-            Where-Object -FilterScript {
-                $_.Name -eq $argumentKey
-            } | Select-Object -ExpandProperty 'Name'
-
-        $argumentKeyName | Should -Be $argumentKey -Because 'the argument should have been included when setup.exe was called'
-
-        $argumentValue = $actualValues.$argumentKey
-        $argumentValue | Should -Be $ExpectedArgument.$argumentKey -Because 'the argument should have been set to the correct value when calling setup.exe'
-    }
-}
-
-<#
-    .SYNOPSIS
         Installs the requested SqlServer module version for CI.
 
     .DESCRIPTION
@@ -468,15 +10,20 @@ function Test-SetupArgument
         Specifies the exact version of SqlServer to install.
 
     .EXAMPLE
-        Install-SqlServerModuleForCI -Version '22.4.5.1' -ErrorAction 'Stop'
+        Install-CISqlServerModule -Version '22.4.5.1' -ErrorAction 'Stop'
 
     .INPUTS
         None.
 
     .OUTPUTS
         None.
+
+    .NOTES
+        The discovery block is easier to read when it specifies the required
+        SqlServer version in one call. This helper handles installation for
+        all users and verifies that PowerShell can find that version.
 #>
-function Install-SqlServerModuleForCI
+function Install-CISqlServerModule
 {
     [CmdletBinding()]
     [OutputType()]
@@ -517,22 +64,34 @@ function Install-SqlServerModuleForCI
 
 <#
     .SYNOPSIS
-        Remove installed module.
+        Removes installed PowerShell modules from a CI agent.
+
+    .DESCRIPTION
+        Removes all available versions before SqlServerDsc loads SQL assemblies.
+        This lets the CI job select the required SQL module version.
 
     .PARAMETER Name
         Specifies an array of module names to remove. Defaults to 'SqlServer' and
         'SQLPS'.
 
+    .EXAMPLE
+        Remove-CIPowerShellModule -Name 'SqlServer'
+
+    .INPUTS
+        None.
+
+    .OUTPUTS
+        None.
+
     .NOTES
-        Removes any existing versions of the SqlServer and SQLPS module.
-        Importing module SqlServerDsc will import the module SqlServer or SQLPS.
-        If SqlServer is imported it will render it locked and it is not possible
-        to switch to another version. Also, regardless of SqlServer or SQLPS it
-        could load the wrong assembly versions which will break SqlServerDsc if,
-        for example, SqlServer is switch to another version.
+        Use only on disposable CI agents because this helper deletes module
+        directories. The pipeline is easier to read when one call names the
+        modules to remove and the helper finds and deletes each version.
 #>
-function Remove-PowerShellModuleFromCI
+function Remove-CIPowerShellModule
 {
+    [CmdletBinding()]
+    [OutputType()]
     param
     (
         [Parameter()]
@@ -611,6 +170,11 @@ function Remove-PowerShellModuleFromCI
 
     .OUTPUTS
         None.
+
+    .NOTES
+        Offline tests are easier to read when one call creates the build
+        workbook. Writing XML and assembling the ZIP archive inline would
+        obscure the build and KB values each test checks.
 #>
 function New-MockSqlServerBuildReference
 {
@@ -730,6 +294,11 @@ function New-MockSqlServerBuildReference
 
     .OUTPUTS
         None.
+
+    .NOTES
+        The version, KB number and build label are easier to compare across
+        test cases when this helper handles the binary layout of the PE
+        headers and version resource.
 #>
 function New-MockSqlServerUpdateExecutable
 {
@@ -851,6 +420,11 @@ function New-MockSqlServerUpdateExecutable
         `System.IO.FileInfo`
 
         The validated executable.
+
+    .NOTES
+        Use this helper only for setup. Keeping cache management and build
+        verification here makes it easier to see which KB the test selects
+        and when it approves the package.
 #>
 function Save-MockSqlServerUpdatePackage
 {
@@ -906,192 +480,6 @@ function Save-MockSqlServerUpdatePackage
 
 <#
     .SYNOPSIS
-        Checks the observed build and reboot requirement in a servicing test.
-
-    .DESCRIPTION
-        Records the outcome reported by the installer, when available. Checks
-        the bundled pending restart command and queries the running instance
-        for the expected build, servicing branch and Knowledge Base identifier.
-        Stops the test if a restart or an unexpected build blocks further work.
-
-    .PARAMETER ExpectedVersion
-        The expected four-part Database Engine version.
-
-    .PARAMETER ExpectedKB
-        The expected Knowledge Base identifier. Omit for an RTM build.
-
-    .PARAMETER ExpectedBranch
-        The expected servicing branch.
-
-    .PARAMETER Result
-        The result returned by an update installation command, when available.
-
-    .PARAMETER RemainingCoverage
-        Scenarios that cannot proceed if Windows needs a restart.
-
-    .EXAMPLE
-        Assert-MockSqlServerUpdate -ExpectedVersion 16.0.1000.6 -ExpectedBranch Rtm -ErrorAction 'Stop'
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        None.
-#>
-function Assert-MockSqlServerUpdate
-{
-    [CmdletBinding()]
-    [OutputType()]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.Version]
-        $ExpectedVersion,
-
-        [Parameter()]
-        [System.String]
-        $ExpectedKB,
-
-        [Parameter(Mandatory = $true)]
-        [ValidateSet('Rtm', 'Gdr', 'CumulativeUpdate')]
-        [System.String]
-        $ExpectedBranch,
-
-        [Parameter()]
-        [System.Management.Automation.PSObject]
-        $Result,
-
-        [Parameter()]
-        [System.String]
-        $RemainingCoverage = 'Verification of the running build and the remaining tests in this job'
-    )
-
-    $sqlServerDsc = Get-Module -Name 'SqlServerDsc'
-
-    if (-not $sqlServerDsc)
-    {
-        $message = 'Import the built SqlServerDsc module before checking SQL Server servicing.'
-        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-            [System.InvalidOperationException]::new($message), 'SqlServerDscNotLoaded',
-            [System.Management.Automation.ErrorCategory]::InvalidOperation, 'SqlServerDsc'
-        ))
-    }
-
-    if ($null -ne $Result)
-    {
-        $outcome = $Result | Select-Object -Property InstanceName, PreviousVersion, TargetVersion, InstalledVersion, Status,
-            ExitCode, RebootRequired, LogPath
-        Write-Information -MessageData ($outcome | ConvertTo-Json -Compress) -InformationAction 'Continue'
-    }
-
-    $pendingRestart = & $sqlServerDsc { Test-PendingRestart -ErrorAction 'Stop' }
-
-    if ($pendingRestart -or ($null -ne $Result -and $Result.RebootRequired))
-    {
-        $message = "Windows requires a reboot. Outstanding coverage in this job includes $RemainingCoverage."
-        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-            [System.InvalidOperationException]::new($message), 'RestartRequired',
-            [System.Management.Automation.ErrorCategory]::InvalidOperation, $env:SQLSERVICING_INSTANCE
-        ))
-    }
-
-    $assertParameters = @{
-        InstanceName            = $env:SQLSERVICING_INSTANCE
-        ExpectedVersion         = $ExpectedVersion
-        ExpectedServicingBranch = $ExpectedBranch
-    }
-
-    if ($ExpectedKB)
-    {
-        $assertParameters.ExpectedKB = $ExpectedKB
-    }
-
-    Assert-SqlDscDatabaseEngineBuild @assertParameters -ErrorAction 'Stop'
-
-    $servicing = "$ExpectedBranch $ExpectedKB".TrimEnd()
-    Write-Information -MessageData "Verified SQL Server build $ExpectedVersion ($servicing). Windows does not require a reboot." -InformationAction 'Continue'
-}
-
-<#
-    .SYNOPSIS
-        Runs a DSC v3 resource export and captures its result.
-
-    .DESCRIPTION
-        Separates standard output from diagnostics and identifies the Incomplete
-        GET error from PowerShell/DSC #1954. Restores the previous native exit code.
-
-    .PARAMETER ResourceName
-        The qualified name of the adapted DSC resource.
-
-    .PARAMETER Filter
-        The optional filter to pass to DSC on standard input.
-
-    .EXAMPLE
-        $export = Invoke-MockDscResourceExport -ResourceName 'SqlServerDsc/SqlServerUpdatePackageFile'
-
-    .EXAMPLE
-        $export = Invoke-MockDscResourceExport -ResourceName 'SqlServerDsc/SqlServerUpdate' -Filter @{ InstanceName = 'DSC_NOT_PRESENT' }
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        `System.Management.Automation.PSCustomObject`
-
-        Returns ExitCode, StandardOutput and IsIncompleteGet.
-#>
-function Invoke-MockDscResourceExport
-{
-    [CmdletBinding()]
-    [OutputType([System.Management.Automation.PSCustomObject])]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [System.String]
-        $ResourceName,
-
-        [Parameter()]
-        [System.Collections.Hashtable]
-        $Filter
-    )
-
-    $resourceParameters = @('--resource', $ResourceName, '--output-format', 'json')
-    $previousNativeExitCode = $global:LASTEXITCODE
-    $PSNativeCommandUseErrorActionPreference = $false
-
-    try
-    {
-        if ($PSBoundParameters.ContainsKey('Filter'))
-        {
-            $filterJson = $Filter | ConvertTo-Json -Compress -ErrorAction 'Stop'
-            $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
-        }
-        else
-        {
-            $output = dsc --trace-level trace --trace-format json resource export @resourceParameters 2>&1
-        }
-
-        $exitCode = $LASTEXITCODE
-    }
-    finally
-    {
-        $global:LASTEXITCODE = $previousNativeExitCode
-    }
-
-    $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
-    $traceText = $diagnostics -join [System.Environment]::NewLine
-    Write-Verbose -Message $traceText -Verbose
-    $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
-
-    return [PSCustomObject] @{
-        ExitCode        = $exitCode
-        StandardOutput  = $standardOutput -join [System.Environment]::NewLine
-        IsIncompleteGet = $exitCode -eq 2 -and $traceText -match '(?m)^(?=.*"level"\s*:\s*"ERROR").*Incomplete GET for resource'
-    }
-}
-
-<#
-    .SYNOPSIS
         Removes pre-installed SQL Server components from a Windows CI agent.
 
     .DESCRIPTION
@@ -1106,6 +494,11 @@ function Invoke-MockDscResourceExport
 
     .OUTPUTS
         None.
+
+    .NOTES
+        Use only on disposable Windows agents in Azure Pipelines. The steps
+        before the PrepareImage tests are easier to follow when one cleanup
+        call replaces the registry searches and uninstall commands.
 #>
 function Remove-CISqlServerFromImage
 {
@@ -1332,272 +725,6 @@ function Remove-CISqlServerFromImage
 
 <#
     .SYNOPSIS
-        Runs one isolated SQL Server servicing suite in Windows CI.
-
-    .DESCRIPTION
-        Provisions a fresh SQL Server 2022 RTM instance and runs each selected
-        Pester file in sequence. Stops before the next file if the current file
-        fails, the expected build cannot be verified or Windows requires a reboot.
-
-    .PARAMETER Suite
-        Selects a command, LCM or DSC v3 suite and its servicing branch.
-
-    .PARAMETER ListTests
-        Lists the selected integration test files without executing them.
-
-    .EXAMPLE
-        Invoke-CISqlServerServicing -Suite CommandsCu
-
-    .EXAMPLE
-        Invoke-CISqlServerServicing -Suite LcmGdr -ListTests
-
-    .INPUTS
-        None.
-
-    .OUTPUTS
-        `System.String`
-
-        Test file paths when ListTests is supplied.
-#>
-function Invoke-CISqlServerServicing
-{
-    [CmdletBinding()]
-    [OutputType([System.String])]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [ValidateSet('CommandsCu', 'CommandsGdr', 'LcmGdr', 'DscV3Gdr')]
-        [System.String]
-        $Suite,
-
-        [Parameter()]
-        [System.Management.Automation.SwitchParameter]
-        $ListTests
-    )
-
-    $ErrorActionPreference = 'Stop'
-
-    $rtm = @{
-        ExpectedVersion = [System.Version] '16.0.1000.6'
-        ExpectedBranch  = 'Rtm'
-    }
-
-    $cu1 = @{
-        ExpectedVersion = [System.Version] '16.0.4003.1'
-        ExpectedKB      = 'KB5022375'
-        ExpectedBranch  = 'CumulativeUpdate'
-    }
-
-    $cu14Security = @{
-        ExpectedVersion = [System.Version] '16.0.4140.3'
-        ExpectedKB      = 'KB5042578'
-        ExpectedBranch  = 'CumulativeUpdate'
-    }
-
-    $gdr = @{
-        ExpectedVersion = [System.Version] '16.0.1125.1'
-        ExpectedKB      = 'KB5042211'
-        ExpectedBranch  = 'Gdr'
-    }
-
-    $tests = @(switch ($Suite)
-        {
-            'CommandsCu'
-            {
-                # Inspect and stage media before changing the instance.
-                'Commands/Get-SqlDscDatabaseEngineBuild'
-                'Commands/Assert-SqlDscDatabaseEngineBuild'
-                'Commands/Save-SqlDscServerUpdatePackage'
-                'Commands/Find-SqlDscServerUpdatePackage'
-                'Commands/Get-SqlDscServerUpdatePackage'
-                'Commands/Test-SqlDscServerUpdatePackage'
-                'Commands/Remove-SqlDscServerUpdatePackageFile'
-                'Commands/Install-SqlDscServerUpdatePackage'
-                'Commands/Test-SqlDscServerUpdate'
-                'Commands/Update-SqlDscServerPatchLevel'
-            }
-
-            'CommandsGdr'
-            {
-                'Commands/Get-SqlDscDatabaseEngineBuild'
-                'Commands/Assert-SqlDscDatabaseEngineBuild'
-                'Commands/Update-SqlDscServerPatchLevel'
-            }
-
-            'LcmGdr'
-            {
-                'Resources/DSC_SqlServerUpdatePackageFile'
-                'Resources/DSC_SqlServerUpdate'
-            }
-
-            'DscV3Gdr'
-            {
-                'Resources/DSCv3_SqlServerUpdatePackageFile'
-                'Resources/DSCv3_SqlServerUpdate'
-            }
-        })
-
-    if ($ListTests)
-    {
-        return $tests | ForEach-Object -Process { "tests/Integration/$_.Integration.Tests.ps1" }
-    }
-
-    if ($env:TF_BUILD -ne 'True' -or ($PSVersionTable.PSEdition -ne 'Desktop' -and -not $IsWindows))
-    {
-        $message = 'Run servicing integration tests only on an isolated Windows Azure Pipelines agent.'
-        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-            [System.InvalidOperationException]::new($message), 'IsolatedWindowsAgentRequired',
-            [System.Management.Automation.ErrorCategory]::InvalidOperation, $Suite
-        ))
-    }
-
-    $env:TEST_CONFIGURATION = 'Integration_SQL2022'
-    $env:SQLSERVICING_SUITE = $Suite
-    $env:SQLSERVICING_SCENARIO = if ($Suite -eq 'CommandsCu')
-    {
-        'Cu'
-    }
-    else
-    {
-        'Gdr'
-    }
-
-    $env:SQLSERVICING_INSTANCE = 'DSCSQLTEST'
-    $jobDirectory = Join-Path -Path $env:AGENT_TEMPDIRECTORY -ChildPath ('SqlServicing_{0}' -f [System.Guid]::NewGuid().ToString('N'))
-    $env:SQLSERVICING_FIXTURE_PATH = Join-Path -Path $jobDirectory -ChildPath 'Fixtures'
-    $env:SQLSERVICING_APPROVED_PATH = Join-Path -Path $jobDirectory -ChildPath 'Approved'
-    $null = New-Item -Path $env:SQLSERVICING_FIXTURE_PATH, $env:SQLSERVICING_APPROVED_PATH -ItemType 'Directory' -Force
-
-    ./build.ps1 -Tasks noop
-    Import-Module -Name "$PSScriptRoot/IntegrationMediaReadiness.psm1" -ErrorAction 'Stop'
-    Remove-PowerShellModuleFromCI -Name @('SqlServer', 'SQLPS')
-    Install-SqlServerModuleForCI -Version '22.2.0' -ErrorAction 'Stop'
-    Import-Module -Name 'SqlServerDsc' -Global -ErrorAction 'Stop'
-    Import-SqlDscPreferredModule -ErrorAction 'Stop'
-    Import-Module -Name 'Pester' -Global -MinimumVersion '6.2.0' -ErrorAction 'Stop'
-
-    $sqlServerDsc = Get-Module -Name 'SqlServerDsc'
-
-    if (& $sqlServerDsc { Test-PendingRestart -ErrorAction 'Stop' })
-    {
-        $message = "Windows requires a reboot before RTM Setup. All $Suite scenarios remain unverified."
-        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-            [System.InvalidOperationException]::new($message), 'RestartBeforeSetup',
-            [System.Management.Automation.ErrorCategory]::InvalidOperation, $Suite
-        ))
-    }
-
-    $isoUrl = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
-    $media = Save-SqlDscSqlServerMediaFile -Url $isoUrl -DestinationPath $jobDirectory -Force -Quiet -ErrorAction 'Stop'
-    $mountedImage = Mount-DiskImage -ImagePath $media.FullName -ErrorAction 'Stop'
-
-    try
-    {
-        $volume = Wait-SqlIntegrationMediaVolume -DiskImage $mountedImage
-        $currentIdentity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-
-        try
-        {
-            $agentAccount = $currentIdentity.Name
-        }
-        finally
-        {
-            $currentIdentity.Dispose()
-        }
-
-        # LCM uses Local System. Command and DSC v3 tests use the agent identity.
-        $installParameters = @{
-            Install              = $true
-            AcceptLicensingTerms = $true
-            InstanceName         = $env:SQLSERVICING_INSTANCE
-            Features             = @('SQLENGINE')
-            SqlSysAdminAccounts  = @($agentAccount, 'NT AUTHORITY\SYSTEM')
-            UpdateEnabled        = $false
-            MediaPath            = $volume.DrivePath
-            Force                = $true
-            ErrorAction          = 'Stop'
-        }
-
-        $null = Install-SqlDscServer @installParameters
-    }
-    finally
-    {
-        $null = Dismount-DiskImage -ImagePath $media.FullName -ErrorAction 'Stop'
-        Remove-Item -LiteralPath $media.FullName -Force -ErrorAction 'Stop'
-    }
-
-    # Exclude the initial RTM installation from the update diagnostics.
-    Write-Information -MessageData ("##vso[task.setvariable variable=ServicingStartTicks]{0}" -f [System.DateTime]::UtcNow.Ticks) -InformationAction 'Continue'
-
-    $currentState = $rtm
-    $endStateByTest = @{
-        'Commands/Install-SqlDscServerUpdatePackage' = $cu1
-        'Commands/Update-SqlDscServerPatchLevel'     = if ($Suite -eq 'CommandsCu')
-        {
-            $cu14Security
-        }
-        else
-        {
-            $gdr
-        }
-        'Resources/DSC_SqlServerUpdate'             = $gdr
-        'Resources/DSCv3_SqlServerUpdate'           = $gdr
-    }
-
-    $resultDirectory = New-Item -Path 'output/testResults' -ItemType 'Directory' -Force
-
-    for ($index = 0; $index -lt $tests.Count; $index++)
-    {
-        $test = $tests[$index]
-        $outstanding = $tests[$index..($tests.Count - 1)] -join ', '
-        Assert-MockSqlServerUpdate @currentState -RemainingCoverage $outstanding -ErrorAction 'Stop'
-
-        $testPath = "tests/Integration/$test.Integration.Tests.ps1"
-        $testName = Split-Path -Path $test -Leaf
-        $testResultPath = Join-Path -Path $resultDirectory.FullName -ChildPath "NUnit_$testName.xml"
-        $configuration = New-PesterConfiguration -Hashtable @{
-            Run = @{
-                Path     = @($testPath)
-                PassThru = $true
-            }
-            Filter = @{
-                Tag = @($env:TEST_CONFIGURATION)
-            }
-            Output = @{
-                Verbosity = 'Detailed'
-            }
-            Should = @{
-                DisableV5 = $true
-            }
-            TestResult = @{
-                Enabled      = $true
-                OutputFormat = 'NUnitXml'
-                OutputPath   = $testResultPath
-            }
-        }
-
-        $testRun = Invoke-Pester -Configuration $configuration
-
-        if ($testRun.Result -ne 'Passed' -or $testRun.PassedCount -eq 0)
-        {
-            $message = "The selected tests in '$testPath' did not complete successfully. This job could not verify $outstanding."
-            $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
-                [System.InvalidOperationException]::new($message), 'ServicingTestsFailed',
-                [System.Management.Automation.ErrorCategory]::InvalidOperation, $testPath
-            ))
-        }
-
-        if ($endStateByTest.ContainsKey($test))
-        {
-            $currentState = $endStateByTest[$test]
-        }
-
-        Assert-MockSqlServerUpdate @currentState -RemainingCoverage $outstanding -ErrorAction 'Stop'
-    }
-}
-
-<#
-    .SYNOPSIS
         Saves the SQL Server Setup logs for a failed servicing job.
 
     .DESCRIPTION
@@ -1624,6 +751,11 @@ function Invoke-CISqlServerServicing
         `System.Boolean`
 
         Returns true if the function saved at least one log.
+
+    .NOTES
+        The pipeline is easier to read when one call prepares the logs for
+        publication after a failure. This helper filters logs by time,
+        preserves their paths and masks sensitive settings.
 #>
 function Save-CISqlServerSetupLog
 {

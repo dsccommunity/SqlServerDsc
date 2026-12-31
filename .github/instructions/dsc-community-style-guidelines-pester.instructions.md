@@ -1,14 +1,13 @@
 ---
-description: Guidelines for Pester tests, helpers, shared setup and cleanup.
+description: Self-contained Pester tests, shared setup and cleanup.
 applyTo: "**/*.[Tt]ests.ps1,**/Pester.BeforeContainer.ps1,**/TestHelpers/*.psm1"
 ---
 
 # Tests Guidelines
 
-For `Pester.BeforeContainer.ps1`, test helpers, QA tests and any other
-files without a specialized test skill, call the skill tool with
-`pester-tests`. The unit and integration test skills call it for their
-test files.
+The unit and integration test skills call `pester-tests` for their test
+files. For all other files covered by these instructions, call the skill
+tool with `pester-tests` directly.
 
 ## Core Requirements
 
@@ -29,8 +28,10 @@ test files.
 - A test file can contain multiple `Describe` blocks. For example, when a
   script defines several functions, each function can have its own
   `Describe` block.
-- Public commands: Never use `InModuleScope` (unless retrieving localized strings or creating an object using an internal class)
-- Private functions/class resources: Always use `InModuleScope`
+- Call public commands directly in `It`.
+- Use `InModuleScope -ScriptBlock { ... }` to access private functions,
+  class resources, internal types and module variables. Put only the steps
+  that need module scope inside the block. Pass test data with **-Parameters**.
 - Use nested `Context` blocks for complex scenarios
 - Mocking in `BeforeAll` (`BeforeEach` only when required)
 - Setup/teardown in `BeforeAll`,`BeforeEach`/`AfterAll`,`AfterEach` close to usage

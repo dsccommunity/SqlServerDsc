@@ -61,10 +61,10 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 
 ### Comment-based help
 
-Use plain text for public commands, private functions and functions in
-MOF-based DSC resources. Use PowerShell help keywords to organize the
-text. Markdown headings inside a section such as `.NOTES` can cause
-_PlatyPS_ to reject the section when it generates external help.
+Use plain text for functions, including those in MOF-based DSC resources.
+Use PowerShell help keywords to organize the text. Markdown headings
+inside a section such as `.NOTES` can cause _PlatyPS_ to reject the
+section when it generates external help.
 
 Class-based DSC resources use a separate documentation process that
 supports Markdown in the class's comment-based help. Follow the
@@ -79,10 +79,12 @@ supports Markdown in the class's comment-based help. Follow the
 - Use inline code for type names in `.INPUTS` and `.OUTPUTS`. Give each
   type its own section and a one-line description.
 - In `.INPUTS`, list each type accepted through the pipeline. Use `None.`
-  if the command accepts no pipeline input.
+  if the function accepts no pipeline input.
 - In `.OUTPUTS`, list each return type. Match both `[OutputType()]` and
-  the values returned. Use `None.` if the command returns no output.
-- .NOTES: Include only if it conveys critical info (constraints, side effects, security, version compatibility, breaking behavior). Keep to ≤2 short sentences.
+  the values returned. Use `None.` if the function returns no output.
+- For public commands and private functions, use `.NOTES` only for critical
+  constraints, side effects, security, version compatibility or breaking
+  changes. Use as much detail as readers need.
 
 When you add or change help for a public command, rebuild the module.
 Use `New-MarkdownHelp` for each affected command, then run
@@ -99,9 +101,9 @@ succeed and that the changed content appears in the XML help file.
 - Never use backtick as line continuation in production code.
 - Use `[Alias()]` attribute for function aliases, never `Set-Alias` or `New-Alias`
 
-### Test commands
+### Functions with the Test verb
 
-Return exactly one Boolean value per input item from a `Test-*` command.
+Return exactly one Boolean value per input item from a `Test-*` function.
 Return `$true` if the condition is met and `$false` otherwise.
 When testing whether an object exists, return `$false` without an error
 if the lookup confirms that the object is missing.
@@ -118,14 +120,14 @@ if the lookup confirms that the object is missing.
 
 ## ShouldProcess Required Pattern
 
-Every state-changing command in `source/Public/**` must declare
+Every state-changing public command in `source/Public/**` must declare
 `[CmdletBinding(SupportsShouldProcess)]`. Set `ConfirmImpact` to `'Low'`,
 `'Medium'` or `'High'` according to the risk.
 
 Call `$PSCmdlet.ShouldProcess()` in the public command by default. Delegate
-the check to a function in `source/Private/**` only when it can identify
-the affected targets more precisely or share the same check across
-multiple existing or planned public commands.
+the check to a private function in `source/Private/**` only when it can
+identify the affected targets more precisely or share the same check
+across multiple existing or planned public commands.
 
 When you delegate, declare `SupportsShouldProcess` on the private function
 too. Forward **WhatIf**, **Confirm** and **Force** when the caller supplies
@@ -261,7 +263,7 @@ function Get-Something
 ### Switch parameters
 
 Use `[System.Management.Automation.SwitchParameter]` for true-or-false
-options on public commands and private functions. Use `[System.Boolean]`
+options on module functions. Use `[System.Boolean]`
 only when the input contract requires Boolean data, such as Boolean values
 received from the pipeline.
 

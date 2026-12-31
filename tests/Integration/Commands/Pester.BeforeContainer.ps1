@@ -23,15 +23,16 @@ BeforeDiscovery {
     }
 
     $sqlServerVersionByCategory = @{
-        Integration_SQL2016    = '21.1.18256'
-        Integration_SQL2017    = '21.1.18256'
-        Integration_SQL2019    = '21.1.18256'
-        Integration_SQL2022    = '22.2.0'
-        Integration_SQL2025    = '22.4.5.1'
-        Integration_PowerBI    = '22.2.0'
-        Integration_SQL2017_RS = '22.2.0'
-        Integration_SQL2019_RS = '22.2.0'
-        Integration_SQL2022_RS = '22.2.0'
+        Integration_SQL2016           = '21.1.18256'
+        Integration_SQL2017           = '21.1.18256'
+        Integration_SQL2019           = '21.1.18256'
+        Integration_SQL2022           = '22.2.0'
+        Integration_SQL2022_Servicing = '22.2.0'
+        Integration_SQL2025           = '22.4.5.1'
+        Integration_PowerBI           = '22.2.0'
+        Integration_SQL2017_RS        = '22.2.0'
+        Integration_SQL2019_RS        = '22.2.0'
+        Integration_SQL2022_RS        = '22.2.0'
     }
 
     $requiredVersion = $sqlServerVersionByCategory[$env:TEST_CONFIGURATION]
@@ -45,7 +46,7 @@ BeforeDiscovery {
 
     if ($env:TEST_SMO_PROVIDER -ne 'SQLPS')
     {
-        Install-SqlServerModuleForCI -Version $requiredVersion -ErrorAction 'Stop'
+        Install-CISqlServerModule -Version $requiredVersion -ErrorAction 'Stop'
     }
 }
 

@@ -5,19 +5,38 @@ BeforeDiscovery {
     $script:dscResourceFriendlyName = 'SqlServerUpdate'
 }
 
-Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'DscV3Gdr') {
+Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'DscV3Gdr') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscModuleName = 'SqlServerDsc'
         $script:dscResourceFriendlyName = 'SqlServerUpdate'
         Import-Module -Name $script:dscModuleName -ErrorAction 'Stop'
 
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:dscModuleName
+
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
+
+        # Each test checks the exit code from dsc, including expected failures.
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+
+    AfterEach {
+        # Clear the native exit code so the next test cannot inherit an expected failure.
+        $global:LASTEXITCODE = 0
     }
 
     It 'Should enforce the GDR build and export a baseline from the running instance' {
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1000.6'
+            ExpectedServicingBranch = 'Rtm'
+        }
+
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5042211' -ErrorAction 'Stop'
         Copy-Item -LiteralPath $fixture.FullName -Destination $env:SQLSERVICING_APPROVED_PATH -ErrorAction 'Stop'
@@ -51,14 +70,16 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $result.afterState.InstanceName | Should-Be $desired.InstanceName
         $result.afterState.InstalledVersion | Should-Be '16.0.1125.1'
         $result.afterState.ServicingBranch | Should-Be 'Gdr'
-        $expected = @{
-            ExpectedVersion   = '16.0.1125.1'
-            ExpectedKB        = 'KB5042211'
-            ExpectedBranch    = 'Gdr'
-            RemainingCoverage = 'DSC v3 repeat enforcement and exports'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1125.1'
+            ExpectedKB              = 'KB5042211'
+            ExpectedServicingBranch = 'Gdr'
         }
 
-        Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $rawResult = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
         $LASTEXITCODE | Should-Be 0
@@ -69,7 +90,8 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         $LASTEXITCODE | Should-Be 0
         $result = $rawResult | ConvertFrom-Json -ErrorAction 'Stop'
         $result.afterState.InstalledVersion | Should-Be '16.0.1125.1'
-        Assert-MockSqlServerUpdate @expected -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $rawResult = dsc --trace-level trace resource export @resourceParameters
         $LASTEXITCODE | Should-Be 0
@@ -103,40 +125,34 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_SQL2
         }
     }
 
-    It 'Should export no baseline for an instance that is absent' {
-        $filter = @{ InstanceName = 'DSC_NOT_PRESENT' }
-        $export = Invoke-MockDscResourceExport -ResourceName $resourceName -Filter $filter -ErrorAction 'Stop'
+    It 'Should report an export failure for an absent instance' {
+        $filterJson = @{ InstanceName = 'DSC_NOT_PRESENT' } | ConvertTo-Json -Compress
+        $output = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        $dscExitCode = $LASTEXITCODE
+        $diagnostics = $output | Where-Object -FilterScript { $_ -is [System.Management.Automation.ErrorRecord] }
+        $traceText = $diagnostics -join [System.Environment]::NewLine
+        Write-Verbose -Message $traceText -Verbose
 
-        if ($export.IsIncompleteGet)
+        # The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).
+        # After the fix, require exit code 0 and an empty resources array.
+        $dscExitCode | Should-Be 2
+        $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*Incomplete GET for resource'
+
+        $standardOutput = $output | Where-Object -FilterScript { $_ -is [System.String] }
+
+        if ($standardOutput)
         {
-            Set-ItResult -Skipped -Because 'The PowerShell adapter fails on empty exports (https://github.com/PowerShell/DSC/issues/1954).'
+            $document = $standardOutput | ConvertFrom-Json -ErrorAction 'Stop'
+            ($document.resources -is [System.Array] -and $document.resources.Count -eq 0) | Should-BeFalse
         }
-
-        $export.ExitCode | Should-Be 0
-        $document = $export.StandardOutput | ConvertFrom-Json -ErrorAction 'Stop'
-        ($document.resources -is [System.Array]) | Should-BeTrue
-        $document.resources.Count | Should-Be 0
     }
 
     It 'Should reject a blank instance filter' {
         $filterJson = @{ InstanceName = ' ' } | ConvertTo-Json -Compress
-        $previousNativeExitCode = $global:LASTEXITCODE
-        $previousNativePreference = $PSNativeCommandUseErrorActionPreference
-        $PSNativeCommandUseErrorActionPreference = $false
-
-        try
-        {
-            $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
-            ($LASTEXITCODE -eq 0) | Should-BeFalse
-            $traceText = $diagnostics -join [System.Environment]::NewLine
-            Write-Verbose -Message $traceText -Verbose
-            $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*InstanceName'
-        }
-        finally
-        {
-            $PSNativeCommandUseErrorActionPreference = $previousNativePreference
-            # Keep the expected failure from becoming the CI task's exit code.
-            $global:LASTEXITCODE = $previousNativeExitCode
-        }
+        $diagnostics = $filterJson | dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+        ($LASTEXITCODE -eq 0) | Should-BeFalse
+        $traceText = $diagnostics -join [System.Environment]::NewLine
+        Write-Verbose -Message $traceText -Verbose
+        $traceText | Should-MatchString '(?m)^(?=.*"level"\s*:\s*"ERROR").*InstanceName'
     }
 }

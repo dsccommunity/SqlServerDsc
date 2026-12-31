@@ -84,12 +84,18 @@ must run without an earlier scenario.
 
 ## Verify test selection and results
 
-For CI runs, follow the integration job's configuration to the script or
-settings that select its _Pester_ tests. For automatic discovery, match
-each new file's path and name to the discovery rules. For an explicit
-file list, add each missing path after the tests it depends on. Check
-that the job's path and tag filters select every intended case.
+Trace the CI job to the [project test runner][runner]. Flag any helper
+or pipeline step that replaces it. Check that the job supplies the
+environment and test selection, and that the tests establish and verify
+the scenario state.
+
+For automatic discovery, check each new file's path and name against
+the discovery rules. For an explicit file list, add each missing path
+after the tests it depends on. Check that the job's path and tag filters
+select every intended case.
 
 When results are available, check which cases ran, failed or were skipped
 and whether cleanup succeeded. Report missing coverage and any results
 you could not verify.
+
+[runner]: ../pester-tests/SKILL.md#use-the-project-test-runner

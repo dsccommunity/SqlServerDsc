@@ -6,8 +6,6 @@
 
 return
 
-Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1"
-
 $script:moduleName = 'SqlServerDsc'
 $script:dscResourceName = 'DSC_SqlAGDatabase'
 
@@ -30,9 +28,6 @@ function Invoke-TestSetup
 
     # Loading mocked classes
     Add-Type -Path "$PSScriptRoot/../Stubs/SMO.cs"
-
-    # Load the default SQL Module stub
-    Import-SQLModuleStub
 }
 
 function Invoke-TestCleanup

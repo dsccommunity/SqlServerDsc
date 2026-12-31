@@ -2,10 +2,15 @@
 param ()
 
 Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
+    BeforeAll {
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    }
+
     Context 'When converting DatabasePermission objects' {
         Context 'When converting a single permission Grant state' {
             It 'Should return a DatabasePermissionSet with correct permissions set' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'Grant'
                         Permission = @('Connect', 'Select')
@@ -26,7 +31,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When converting multiple permissions' {
             It 'Should return a DatabasePermissionSet with all specified permissions set' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'Grant'
                         Permission = @('Connect', 'Select', 'Update', 'Insert')
@@ -48,7 +53,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When converting permission with GrantWithGrant state' {
             It 'Should return a DatabasePermissionSet with correct permissions set regardless of state' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'GrantWithGrant'
                         Permission = @('Alter', 'CreateTable')
@@ -68,7 +73,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When converting permission with Deny state' {
             It 'Should return a DatabasePermissionSet with correct permissions set regardless of state' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'Deny'
                         Permission = @('Delete', 'Execute')
@@ -88,7 +93,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When using pipeline input' {
             It 'Should accept DatabasePermission objects from the pipeline' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'Grant'
                         Permission = @('Connect', 'ViewDefinition')
@@ -107,7 +112,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When processing multiple DatabasePermission objects through pipeline' {
             It 'Should process each permission object and combine them into single DatabasePermissionSet object' {
-                $databasePermissions = & (Get-Module -Name $script:moduleName) {
+                $databasePermissions = InModuleScope -ScriptBlock {
                     @(
                         [DatabasePermission] @{
                             State      = 'Grant'
@@ -137,7 +142,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         # Context 'When converting with empty permission array' {
         #     It 'Should return a DatabasePermissionSet with no permissions set' {
-        #         $databasePermission = & (Get-Module -Name $script:moduleName) {
+        #         $databasePermission = InModuleScope -ScriptBlock {
         #             [DatabasePermission] @{
         #                 State      = 'Grant'
         #                 Permission = @()
@@ -164,7 +169,7 @@ Describe 'ConvertFrom-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'I
 
         Context 'When verifying SMO object compatibility' {
             It 'Should return a DatabasePermissionSet that can be used with SMO database operations' {
-                $databasePermission = & (Get-Module -Name $script:moduleName) {
+                $databasePermission = InModuleScope -ScriptBlock {
                     [DatabasePermission] @{
                         State      = 'Grant'
                         Permission = @('Connect', 'Select')

@@ -11,8 +11,6 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-
     $script:dscResourceFriendlyName = 'SqlRSSetup'
 
     . $initializeResourceTest
@@ -24,13 +22,13 @@ BeforeAll {
         $previousProgressPreference = $ProgressPreference
         $ProgressPreference = 'SilentlyContinue'
 
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2017')
+        if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2017')
         {
             $script:mockSourceMediaDisplayName = 'Microsoft SQL Server Reporting Services (October 2017)'
             $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/E/6/4/E6477A2A-9B58-40F7-8AD6-62BB8491EA78/SQLServerReportingServices.exe'
         }
 
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2019')
+        if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2019')
         {
             <#
                 The version below is what the MS download page said, but the .exe is
@@ -40,7 +38,7 @@ BeforeAll {
             $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/1/a/a/1aaa9177-3578-4931-b8f3-373b24f63342/SQLServerReportingServices.exe'
         }
 
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_SQL2022')
+        if ($env:TEST_CONFIGURATION -eq 'Integration_SQL2022')
         {
             <#
                 The version below is what the MS download page said, but the .exe is
@@ -50,7 +48,7 @@ BeforeAll {
             $script:mockSourceMediaUrl = 'https://download.microsoft.com/download/8/3/2/832616ff-af64-42b5-a0b1-5eb07f71dec9/SQLServerReportingServices.exe'
         }
 
-        if (Test-ContinuousIntegrationTaskCategory -Category 'Integration_PowerBI')
+        if ($env:TEST_CONFIGURATION -eq 'Integration_PowerBI')
         {
             # https://sqlserverbuilds.blogspot.com/2021/04/power-bi-report-server-versions.html
             $script:mockSourceMediaDisplayName = 'Power BI Report Server 15.0.1117.98 - 2025-01-22'
@@ -84,8 +82,6 @@ BeforeAll {
 
 AfterAll {
     . $restoreResourceTest
-
-    Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
 }
 
 <#

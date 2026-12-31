@@ -636,35 +636,30 @@ Describe 'Set-TargetResource - SQL Agent readiness' {
         }
 
         Mock -CommandName New-ReplicationServer -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) { $script:mockAgentReplication }
+            InModuleScope -ScriptBlock { $script:mockAgentReplication }
         }
 
         Mock -CommandName Wait-SqlReplicationAgent -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) {
-                param
-                (
-                    $Target
-                )
-
-                $script:mockAgentEvents.Add('wait:' + $Target)
-            } $ServerConnection.ServerInstance
+            InModuleScope -Parameters @{ MockTarget = $ServerConnection.ServerInstance } -ScriptBlock {
+                $script:mockAgentEvents.Add('wait:' + $MockTarget)
+            }
         }
 
         Mock -CommandName New-DistributionDatabase -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) { $script:mockAgentEvents.Add('database') }
+            InModuleScope -ScriptBlock { $script:mockAgentEvents.Add('database') }
             [PSCustomObject] @{}
         }
 
         Mock -CommandName Install-LocalDistributor -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) { $script:mockAgentEvents.Add('install-local') }
+            InModuleScope -ScriptBlock { $script:mockAgentEvents.Add('install-local') }
         }
 
         Mock -CommandName Register-DistributorPublisher -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) { $script:mockAgentEvents.Add('register') }
+            InModuleScope -ScriptBlock { $script:mockAgentEvents.Add('register') }
         }
 
         Mock -CommandName Install-RemoteDistributor -MockWith {
-            & (Get-Module -Name DSC_SqlReplication) { $script:mockAgentEvents.Add('install-remote') }
+            InModuleScope -ScriptBlock { $script:mockAgentEvents.Add('install-remote') }
         }
 
         Mock -CommandName Uninstall-Distributor

@@ -360,15 +360,12 @@ Suite | Coverage and expected builds after RTM
 `DscV3Gdr` | Package file and instance resources through DSC v3. GDR (KB5042211, `16.0.1125.1`).
 <!-- markdownlint-enable MD013 -->
 
-Use **ListTests** to see the run order for a suite from the repository root.
-
-```powershell
-Import-Module -Name ./tests/TestHelpers/CommonTestHelper.psm1
-Invoke-CISqlServerServicing -Suite CommandsCu -ListTests
-```
-
-Each file runs with the Pester tag `Integration_SQL2022` and publishes its
-own NUnit results. The stage requires a passing test in every selected file.
+The `Test_Servicing` job in [`azure-pipelines.yml`](../../../azure-pipelines.yml)
+lists the files in run order for each value of `SERVICING_SUITE`. Each job
+calls `./build.ps1 -Tasks test` once with the `Integration_SQL2022_Servicing`
+tag. This tag selects the media download and mount tests in `Prerequisites`
+and the RTM installation in `Install-SqlDscServer`. The job publishes the
+NUnit results for the full run.
 
 If a suite fails after the RTM installation, check the build artifacts for
 `SqlSetupLogs_<suite>_<attempt>`. The job collects the `Summary.txt`,
@@ -383,9 +380,10 @@ the expected build and the Microsoft signature. The fixture cache
 (`SQLSERVICING_FIXTURE_PATH`) is separate from the approval directory
 (`SQLSERVICING_APPROVED_PATH`). Add a file to the approval directory only
 when the scenario approves that build. The instance resource tests use
-**SuppressReboot**. The suite stops if a patch reports a reboot or the
-agent already needs one. A blocked suite reports which tests still need
-verification.
+**SuppressReboot**. If Windows requires a restart or the running build
+differs from the expected build, the affected test fails. _Pester_ continues
+with the remaining tests. Check the first failure if later tests depend
+on the same instance.
 
 Run the integration tests only in Windows CI.
 
@@ -447,6 +445,7 @@ environment variable to select the required version of
 `Integration_SQL2017` | SQL Server 2017 | `21.1.18256`
 `Integration_SQL2019` | SQL Server 2019 | `21.1.18256`
 `Integration_SQL2022` | SQL Server 2022 | `22.2.0`
+`Integration_SQL2022_Servicing` | SQL Server 2022 servicing | `22.2.0`
 `Integration_PowerBI` | Power BI | `22.2.0`
 `Integration_SQL2017_RS` | SQL Server 2017 Reporting Services | `22.2.0`
 `Integration_SQL2019_RS` | SQL Server 2019 Reporting Services | `22.2.0`

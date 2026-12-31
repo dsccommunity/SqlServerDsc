@@ -11,6 +11,9 @@ param ()
 
 Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
     BeforeAll {
+        $mockStubPath = "$PSScriptRoot/../../Stubs/SqlServerStub.psm1"
+        $script:mockSqlStubModule = Import-Module -Name $mockStubPath -Global -PassThru -DisableNameChecking -ErrorAction 'Stop'
+
         $invokeScriptFileParameters = @{
             ServerInstance = Get-ComputerName
             InputFile      = 'set.sql'
@@ -103,9 +106,6 @@ Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
 
     Context 'Invoke-SqlScript is called with credentials' {
         BeforeAll {
-            # Import PowerShell module SqlServer stub cmdlets.
-            Import-SQLModuleStub
-
             $mockPasswordPlain = 'password'
             $mockUsername = 'User'
 
@@ -116,11 +116,6 @@ Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
             Mock -CommandName Invoke-SqlCmd -ParameterFilter {
                 $Username -eq $mockUsername -and $Password -eq $mockPasswordPlain
             }
-        }
-
-        AfterAll {
-            # Remove PowerShell module SqlServer stub cmdlets.
-            Remove-SqlModuleStub
         }
 
         It 'Should call Invoke-SqlCmd with correct File ParameterSet parameters' {
@@ -143,16 +138,6 @@ Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
     }
 
     Context 'Invoke-SqlScript fails to execute the SQL scripts' {
-        BeforeAll {
-            # Import PowerShell module SqlServer stub cmdlets.
-            Import-SqlModuleStub
-        }
-
-        AfterAll {
-            # Remove PowerShell module SqlServer stub cmdlets.
-            Remove-SqlModuleStub
-        }
-
         BeforeEach {
             $errorMessage = 'Failed to run SQL Script'
 
@@ -173,16 +158,8 @@ Describe 'SqlServerDsc.Common\Invoke-SqlScript' -Tag 'InvokeSqlScript' {
 
     Context 'Invoke-SqlScript is called with parameter Encrypt' {
         BeforeAll {
-            # Import PowerShell module SqlServer stub cmdlets.
-            Import-SQLModuleStub
-
             Mock -CommandName Import-SqlDscPreferredModule
             Mock -CommandName Invoke-SqlCmd
-        }
-
-        AfterAll {
-            # Remove PowerShell module SqlServer stub cmdlets.
-            Remove-SqlModuleStub
         }
 
         Context 'When using SqlServer module v22.x' {

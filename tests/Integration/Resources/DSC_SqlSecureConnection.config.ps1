@@ -23,7 +23,7 @@ else
                 ServerName      = $env:COMPUTERNAME
                 InstanceName    = 'DSCSQLTEST'
 
-                Thumbprint      = $env:SqlCertificateThumbprint
+                Thumbprint      = $script:sqlCertificate.Thumbprint
 
                 CertificateFile = $env:DscPublicCertificatePath
             }

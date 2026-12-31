@@ -3563,22 +3563,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             }
         }
 
-        <#
-            Needed a way to see into the Set-method for the arguments the Set-method
-            is building and sending to 'setup.exe', and fail the test if the arguments
-            is different from the expected arguments. Solved this by dynamically set
-            the expected arguments before each It-block. If the arguments differs the
-            mock of Start-SqlSetupProcess throws an error message, similar to what
-            Pester would have reported (expected -> but was).
-        #>
-        $mockStartSqlSetupProcessExpectedArgument = @{}
-
-        $mockStartSqlSetupProcess = {
-            Test-SetupArgument -Argument $ArgumentList -ExpectedArgument $mockStartSqlSetupProcessExpectedArgument
-
-            return 0
-        }
-
         $mockGetSqlMajorVersion = {
             return @{ ProductVersion = "$MockSqlMajorVersion.0.0.0" }
         }
@@ -3591,7 +3575,32 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
         # Mocking SharedDirectory and SharedWowDirectory (when not previously installed)
         Mock -CommandName Get-ItemProperty
 
-        Mock -CommandName Start-SqlSetupProcess -MockWith $mockStartSqlSetupProcess
+        Mock -CommandName Start-SqlSetupProcess -MockWith {
+            # Split only at the start of a setup switch. /ENU has no value.
+            foreach ($mockArgument in ($ArgumentList -split '(?:^| )/'))
+            {
+                if (-not $mockArgument)
+                {
+                    continue
+                }
+
+                $mockName, $mockValue = $mockArgument -split '=', 2
+                if ($mockName -in 'FailoverClusterDisks', 'FailoverClusterIPAddresses')
+                {
+                    $mockValue = $mockValue -replace '" "', '; ' -replace '"', ''
+                }
+                elseif ($mockName -ne 'SkipRules')
+                {
+                    # SkipRules retains the quotes around each rule.
+                    $mockValue = $mockValue -replace '" "', ' ' -replace '"', ''
+                }
+
+                $mockSetupArguments.Add($mockName, [System.String] $mockValue)
+            }
+
+            return 0
+        }
+
         Mock -CommandName Test-TargetResource -MockWith {
             return $true
         }
@@ -3606,6 +3615,10 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 RunAsUser = 'COMPANY\sqladmin'
             }
         }
+    }
+
+    BeforeEach {
+        $mockSetupArguments = @{}
     }
 
     Context 'When setup action is Upgrade and parameter SqlVersion is passed' {
@@ -3628,6 +3641,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage ($mockErrorMessage.Exception.Message + '*')
             }
+
+            Should-NotInvoke -CommandName Start-SqlSetupProcess
         }
     }
 
@@ -3677,7 +3692,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         }
                     }
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -3707,21 +3722,21 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     if ($MockSqlMajorVersion -in ('13'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS'
-                        $mockStartSqlSetupProcessExpectedArgument.RSInstallMode = 'DefaultNativeMode'
-                        $mockStartSqlSetupProcessExpectedArgument.RsSvcStartupType = 'Automatic'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS'
+                        $mockExpectedSetupArguments.RSInstallMode = 'DefaultNativeMode'
+                        $mockExpectedSetupArguments.RsSvcStartupType = 'Automatic'
                     }
                     elseif ($MockSqlMajorVersion -in ('14', '15'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,CONN,BC,SDK,MDS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,CONN,BC,SDK,MDS'
                     }
                     elseif ($MockSqlMajorVersion -in ('16'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,MDS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,MDS'
                     }
                     else
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
                     }
                 }
 
@@ -3786,6 +3801,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 1
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
 
@@ -3797,7 +3814,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         }
                     }
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -3828,6 +3845,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
 
@@ -3839,7 +3858,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         }
                     }
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -3869,6 +3888,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
 
@@ -3882,7 +3903,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     Mock -CommandName Invoke-InstallationMediaCopy -MockWith $mockNewTemporaryFolder
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -3914,6 +3935,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
 
@@ -3927,7 +3950,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     Mock -CommandName Invoke-InstallationMediaCopy -MockWith $mockNewTemporaryFolder
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -3958,6 +3981,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Invoke-InstallationMediaCopy -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
         }
@@ -3971,7 +3996,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         }
                     }
 
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Quiet                        = 'True'
                         IAcceptSQLServerLicenseTerms = 'True'
                         Action                       = 'Install'
@@ -4001,21 +4026,21 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     if ($MockSqlMajorVersion -in ('13'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS'
-                        $mockStartSqlSetupProcessExpectedArgument.RSInstallMode = 'DefaultNativeMode'
-                        $mockStartSqlSetupProcessExpectedArgument.RsSvcStartupType = 'Automatic'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS'
+                        $mockExpectedSetupArguments.RSInstallMode = 'DefaultNativeMode'
+                        $mockExpectedSetupArguments.RsSvcStartupType = 'Automatic'
                     }
                     elseif ($MockSqlMajorVersion -in ('14', '15'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,CONN,BC,SDK,MDS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,CONN,BC,SDK,MDS'
                     }
                     elseif ($MockSqlMajorVersion -in ('16'))
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,MDS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,AS,IS,BOL,MDS'
                     }
                     else
                     {
-                        $mockStartSqlSetupProcessExpectedArgument.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
+                        $mockExpectedSetupArguments.Features = 'SQLENGINE,REPLICATION,DQ,DQC,FULLTEXT,RS,AS,IS,BOL,CONN,BC,SDK,MDS,SSMS,ADV_SSMS'
                     }
                 }
 
@@ -4082,6 +4107,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Import-SqlDscPreferredModule -Exactly -Scope It -Times 0
+
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
         }
@@ -4098,7 +4125,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4128,6 +4155,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4143,7 +4172,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4174,6 +4203,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4189,7 +4220,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4219,6 +4250,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4234,7 +4267,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4264,6 +4297,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4279,7 +4314,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4309,6 +4344,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4324,7 +4361,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4358,6 +4395,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 }
 
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
     }
@@ -4453,8 +4492,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     Features = ''
                 }
             }
-
-            $mockStartSqlSetupProcessExpectedArgument = @{}
         }
 
         It 'Should throw when feature parameter contains ''SSMS'' when installing SQL Server 2016, 2017 or 2019' {
@@ -4470,6 +4507,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw "*'SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
+
+            Should-NotInvoke -CommandName Start-SqlSetupProcess
         }
 
         It 'Should throw when feature parameter contains ''ADV_SSMS'' when installing SQL Server 2016, 2017 or 2019' {
@@ -4485,6 +4524,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage "*'ADV_SSMS' is not a valid value for setting 'FEATURES'.  Refer to SQL Help for more information."
             }
+
+            Should-NotInvoke -CommandName Start-SqlSetupProcess
         }
     }
 
@@ -4510,7 +4551,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
         Context 'When feature is SSMS' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4536,12 +4577,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
         Context 'When feature is ADV_SSMS' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Quiet                        = 'True'
                     IAcceptSQLServerLicenseTerms = 'True'
                     Action                       = 'Install'
@@ -4567,6 +4610,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Should-Invoke -CommandName Get-PSDrive -Exactly -Scope It -Times 1
                 Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Scope It -Times 1
                 Should-Invoke -CommandName Test-TargetResource -Exactly -Scope It -Times 1
+
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
     }
@@ -4600,7 +4645,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 return $true
             }
 
-            $mockStartSqlSetupProcessExpectedArgument = @{
+            $mockExpectedSetupArguments = @{
                 IAcceptSQLServerLicenseTerms = 'True'
                 Quiet                        = 'True'
                 Action                       = 'AddNode'
@@ -4635,6 +4680,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = Set-TargetResource @mockSetTargetResourceParameters
             }
+
+            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
         }
     }
 
@@ -4696,7 +4744,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 return $true
             }
 
-            $mockStartSqlSetupProcessExpectedArgument = @{
+            $mockExpectedSetupArguments = @{
                 Action                       = 'InstallFailoverCluster'
                 FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
                 FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -4744,11 +4792,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = Set-TargetResource @mockSetTargetResourceParameters
             }
+
+            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
         }
 
         Context 'when only InstallSQLDataDir is assigned a path' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'InstallFailoverCluster'
                     FailoverClusterDisks         = 'SysData'
                     FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -4786,12 +4837,15 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
         Context 'When three variables are assigned the same drive, but different paths' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'InstallFailoverCluster'
                     FailoverClusterDisks         = 'SysData'
                     FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -4833,14 +4887,13 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
         Context 'When one or more paths are not resolved to clustered storage' {
-            BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-            }
-
             It 'Should throw an error' {
 
                 InModuleScope -ScriptBlock {
@@ -4872,12 +4925,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                         Set-TargetResource @mockSetTargetResourceParameters
                     } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
         Context 'When no network is specified in parameter FailoverClusterIPAddress' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'InstallFailoverCluster'
                     FailoverClusterIPAddresses   = 'DEFAULT'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
@@ -4924,6 +4979,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -4937,8 +4995,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Mock -CommandName Test-IPAddress -MockWith {
                     return $false
                 }
-
-                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error when an invalid IP Address is specified' {
@@ -4969,6 +5025,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
@@ -4985,8 +5043,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.0.100'
                 }
-
-                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error ' {
@@ -5017,6 +5073,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
@@ -5058,7 +5116,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 )
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     FailoverClusterIPAddresses   = 'IPv4;10.0.0.10;SiteA_Prod;255.255.255.0; IPv4;10.0.10.100;SiteB_Prod;255.255.255.0'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
                     InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
@@ -5106,6 +5164,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -5164,7 +5225,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     $ClassName -eq 'MSCluster_ClusterSharedVolumeToResource'
                 }
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'InstallFailoverCluster'
                     FailoverClusterDisks         = 'Cluster Virtual Disk (SQL Backup Disk); Cluster Virtual Disk (SQL Data Disk); Cluster Virtual Disk (SQL Log Disk); Cluster Virtual Disk (SQL System Data Disk); Cluster Virtual Disk (SQL TempDBData Disk); Cluster Virtual Disk (SQL TempDBLog Disk)'
                     FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -5212,11 +5273,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
 
             Context 'When Cluster Shared volumes are the same for one or more parameters' {
                 BeforeAll {
-                    $mockStartSqlSetupProcessExpectedArgument = @{
+                    $mockExpectedSetupArguments = @{
                         Action                       = 'InstallFailoverCluster'
                         FailoverClusterDisks         = 'Cluster Virtual Disk (SQL Backup Disk); Cluster Virtual Disk (SQL Data Disk)'
                         FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -5264,6 +5328,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                         $null = Set-TargetResource @mockSetTargetResourceParameters
                     }
+
+                    Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                    Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
                 }
             }
         }
@@ -5303,7 +5370,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 ($Namespace -eq 'root/MSCluster') -and ($ClassName -eq 'MSCluster_Network') -and ($Filter -eq 'Role >= 2')
             }
 
-            $mockStartSqlSetupProcessExpectedArgument = @{
+            $mockExpectedSetupArguments = @{
                 Action                       = 'PrepareFailoverCluster'
                 IAcceptSQLServerLicenseTerms = 'True'
                 Quiet                        = 'True'
@@ -5351,6 +5418,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
             Should-Invoke -CommandName Get-CimInstance -Exactly -ParameterFilter {
                 ($Namespace -eq 'root/MSCluster') -and ($ClassName -eq 'MSCluster_Network') -and ($Filter -eq 'Role >= 2')
             } -Scope It -Times 0
+
+            Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
         }
     }
 
@@ -5412,7 +5481,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 return $true
             }
 
-            $mockStartSqlSetupProcessExpectedArgument = @{
+            $mockExpectedSetupArguments = @{
                 Action                       = 'CompleteFailoverCluster'
                 FailoverClusterDisks         = 'Backup; SysData; TempDbData; TempDbLogs; UserData; UserLogs'
                 FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -5460,11 +5529,14 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                 $null = Set-TargetResource @mockSetTargetResourceParameters
             }
+
+            Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+            Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
         }
 
         Context 'When only InstallSQLDataDir is assigned a path' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'CompleteFailoverCluster'
                     FailoverClusterDisks         = 'SysData'
                     FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -5502,12 +5574,15 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
         Context 'When three variables are assigned the same drive, but different paths' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'CompleteFailoverCluster'
                     FailoverClusterDisks         = 'SysData'
                     FailoverClusterIPAddresses   = 'IPV4;10.0.0.10;SiteA_Prod;255.255.255.0'
@@ -5549,14 +5624,13 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
         Context 'When one or more paths are not resolved to clustered storage' {
-            BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{}
-            }
-
             It 'Should throw an error' {
 
                 InModuleScope -ScriptBlock {
@@ -5586,13 +5660,15 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified paths to valid cluster storage. Drives mapped: Backup; SysData; TempDbData; TempDbLogs; UserLogs.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
 
         Context 'When no network is specified in parameter FailoverClusterIPAddress' {
             BeforeAll {
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     Action                       = 'CompleteFailoverCluster'
                     FailoverClusterIPAddresses   = 'DEFAULT'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
@@ -5639,6 +5715,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
 
@@ -5652,8 +5731,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 Mock -CommandName Test-IPAddress -MockWith {
                     return $false
                 }
-
-                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error when an invalid IP Address is specified' {
@@ -5684,6 +5761,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
@@ -5700,8 +5779,6 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                 } -ParameterFilter {
                     $IPAddress -eq '10.0.0.100'
                 }
-
-                $mockStartSqlSetupProcessExpectedArgument = @{}
             }
 
             It 'Should throw an error ' {
@@ -5732,6 +5809,8 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = { Set-TargetResource @mockSetTargetResourceParameters } | Should-Throw -ExceptionMessage '*Unable to map the specified IP Address(es) to valid cluster networks.'
                 }
+
+                Should-NotInvoke -CommandName Start-SqlSetupProcess
             }
         }
 
@@ -5773,7 +5852,7 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
                     }
                 )
 
-                $mockStartSqlSetupProcessExpectedArgument = @{
+                $mockExpectedSetupArguments = @{
                     FailoverClusterIPAddresses   = 'IPv4;10.0.0.10;SiteA_Prod;255.255.255.0; IPv4;10.0.10.100;SiteB_Prod;255.255.255.0'
                     FailoverClusterNetworkName   = 'TestDefaultCluster'
                     InstallSQLDataDir            = $mockDynamicSqlDataDirectoryPath
@@ -5832,6 +5911,9 @@ Describe 'SqlSetup\Set-TargetResource' -Tag 'Set' {
 
                     $null = Set-TargetResource @mockSetTargetResourceParameters
                 }
+
+                Should-Invoke -CommandName Start-SqlSetupProcess -Exactly -Times 1 -Scope It
+                Should-BeEquivalent -Actual $mockSetupArguments -Expected $mockExpectedSetupArguments
             }
         }
     }

@@ -3,8 +3,8 @@
         Imports SqlServerDsc.Common for its public command tests.
 
     .DESCRIPTION
-        Finds the submodule in the built SqlServerDsc module. Tests that
-        import a SQL module stub must remove it in their own AfterAll block.
+        Finds the submodule in the built SqlServerDsc module. The unit
+        test setup removes the SQL command stub after each file.
 
     .EXAMPLE
         Invoke-Pester -Path 'tests/Unit/SqlServerDsc.Common/Public'
