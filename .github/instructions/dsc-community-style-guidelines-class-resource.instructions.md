@@ -41,13 +41,9 @@ Support export when the resource can meaningfully enumerate the objects
 it manages. Use the `create-dsc-resource` skill when adding or changing
 export behavior.
 
-Export a configuration that users can apply without reconstructing keys
-or managed settings. Preserve a login name when it is a required key for
-the managed object.
-
-In exported configurations, leave authentication usernames, credentials
-and passwords empty, including inherited properties. Users supply these
-inputs separately.
+**Never export credentials, sign-in names or passwords.** Leave these
+properties empty, including inherited properties. Keep secrets out of
+diagnostics and error messages.
 
 ## When an object or prerequisite is missing
 
