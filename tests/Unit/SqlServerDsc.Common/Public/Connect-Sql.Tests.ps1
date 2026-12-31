@@ -35,6 +35,7 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
                 Add-Member -MemberType NoteProperty -Name EncryptConnection -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name ApplicationName -Value 'SqlServerDsc' -PassThru |
                 Add-Member -MemberType NoteProperty -Name DatabaseName -Value '' -PassThru |
+                Add-Member -MemberType NoteProperty -Name NonPooledConnection -Value $false -PassThru |
                 Add-Member -MemberType ScriptMethod -Name Disconnect -Value {
                     return $true
                 } -PassThru |
@@ -127,12 +128,12 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServer'
-            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServerWithCredential'
-            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [<CommonParameters>]'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -150,12 +151,12 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServer'
-            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServerWithCredential'
-            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [<CommonParameters>]'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -279,6 +280,18 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
             $databaseEngineServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop'
 
             $databaseEngineServerObject.ConnectionContext.DatabaseName | Should-BeString 'master'
+        }
+
+        It 'Should bypass the connection pool only when NonPooled is specified' {
+            $mockParameters = @{
+                ServerName      = $mockExpectedDatabaseEngineServer
+                SetupCredential = $mockSqlCredential
+                LoginType       = 'SqlLogin'
+                ErrorAction     = 'Stop'
+            }
+
+            (Connect-SQL @mockParameters).ConnectionContext.NonPooledConnection | Should-BeFalse
+            (Connect-SQL @mockParameters -NonPooled).ConnectionContext.NonPooledConnection | Should-BeTrue
         }
     }
 

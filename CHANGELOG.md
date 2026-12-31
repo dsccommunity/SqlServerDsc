@@ -201,7 +201,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
   - Added the optional parameter `DatabaseName` to `Connect-Sql` in the module
-    SqlServerDsc.Common to choose the database the connection opens.
+    SqlServerDsc.Common to choose the database the connection opens, and
+    the switch `NonPooled` to bypass the connection pool.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
   - Integration tests now share the _DscResource.Test_ import during
     discovery. Command tests require `TEST_CONFIGURATION` to select and
@@ -231,8 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - _SqlLogin_
   - With `Login`, **Test** retries specific database failures on `master`.
-    After error 18456, it stops if `CONNECT SQL` access is missing or the
-    access check fails, and warns if it cannot confirm access. Set
+    After error 18456, it stops if `CONNECT SQL` access or `CONNECT` on the
+    endpoint is missing or the access check fails, and warns if it cannot
+    confirm access. The sign-in does not use the connection pool. Set
     **SuppressPasswordResetWarning** to `true` to silence this warning.
     **Set** keeps its reset behavior.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))

@@ -41,17 +41,26 @@ retry fails for an unknown reason, **Test** stops.
 
 For error 18456, **Test** checks the authentication mode, login status
 and default database. For an enabled login, it checks effective
-`CONNECT SQL` access if the configuration account can impersonate the
-login. This check includes server roles. Without impersonation, a direct
-deny can still confirm missing access for a login outside `sysadmin`.
-You do not need to grant impersonation. If **Test** confirms missing
+`CONNECT SQL` access and `CONNECT` on the endpoint if the configuration
+account can impersonate the login. This check includes server roles.
+Without impersonation, a direct deny of `CONNECT SQL` can still confirm
+missing access for a login outside `sysadmin`. You do not need to grant
+impersonation. If **Test** confirms missing
 access, it stops even if the password is wrong. Restore access or use
 `PasswordHash`.
+
+The endpoint is the one that the configuration account's own connection
+uses, for example `TSQL Default TCP`. If you create a second T-SQL
+endpoint, SQL Server removes the `CONNECT` permission of `public` on the
+default endpoint. Then grant `CONNECT` on the endpoint to the logins
+that use it.
 
 The access check runs in `master`. If the check itself fails, for example
 because the query times out or `master` denies the login, **Test** stops
 with an error. **SuppressPasswordResetWarning** does not silence this
-error. Correct the failure and apply the configuration again.
+error. Correct the failure and apply the configuration again. If `master`
+denies the login, `Login` cannot validate or repair its password. Restore
+access to `master` or use `PasswordHash`.
 
 If **Test** cannot determine access and finds no other cause, it returns
 `false` and warns that **Set** can reset a correct password. To silence

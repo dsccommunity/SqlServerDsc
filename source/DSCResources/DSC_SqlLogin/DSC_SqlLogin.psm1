@@ -112,7 +112,7 @@ function Get-TargetResource
         Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
 
     .PARAMETER SuppressPasswordResetWarning
-        Silence only the Login warning for unknown CONNECT SQL access. This does not change Set.
+        Silence only the Login warning for unknown CONNECT SQL or endpoint access. This does not change Set.
 
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins. Does not update pre-existing SQL Logins.
@@ -495,7 +495,7 @@ function Set-TargetResource
         Select Login to check the credential by connecting, or PasswordHash to compare it on the server.
 
     .PARAMETER SuppressPasswordResetWarning
-        Silence only the Login warning for unknown CONNECT SQL access. This does not change Set.
+        Silence only the Login warning for unknown CONNECT SQL or endpoint access. This does not change Set.
 
     .PARAMETER LoginMustChangePassword
         Specifies if the login is required to have its password change on the next login. Only applies to SQL Logins.
@@ -984,7 +984,7 @@ FROM sys.sql_logins WHERE name = @login;
     .PARAMETER Disabled
         Desired disabled state.
     .PARAMETER SuppressPasswordResetWarning
-        Silence the warning if the administrative account cannot confirm CONNECT SQL access.
+        Silence the warning if the administrative account cannot confirm CONNECT SQL or endpoint access.
     .PARAMETER ServerObject
         Administrative SMO connection from Set.
     .EXAMPLE
@@ -1073,6 +1073,8 @@ function Test-SqlLoginCredential
     $parameters = $target.Clone()
     $parameters.SetupCredential = [PSCredential]::new($Name, $Credential.Password)
     $parameters.LoginType = 'SqlLogin'
+    # The connection pool can repeat an earlier failure after its cause is corrected.
+    $parameters.NonPooled = $true
 
     foreach ($database in @('Default', 'master'))
     {
@@ -1141,7 +1143,20 @@ function Test-SqlLoginCredential
 
                 $login = $ServerObject.Logins[$Name]
 
-                if (-not $login -or $ServerObject.LoginMode -eq 'Integrated' -or $login.IsLocked)
+                <#
+                    LoginMode is the configured mode, which can differ from the
+                    running mode until SQL Server restarts.
+                #>
+                try
+                {
+                    $windowsOnly = $ServerObject.ConnectionContext.ExecuteScalar("SELECT CONVERT(int, SERVERPROPERTY('IsIntegratedSecurityOnly'));")
+                }
+                catch
+                {
+                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+                }
+
+                if (-not $login -or $windowsOnly -ne 0 -or $login.IsLocked)
                 {
                     New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
                 }
@@ -1166,9 +1181,21 @@ function Test-SqlLoginCredential
                         EXECUTE AS returns error 15406 if the account cannot
                         impersonate the login. Only this error leaves the access
                         unknown. Any other error stops the check.
+
+                        The sign-in also needs CONNECT on the endpoint. This
+                        connection uses the same server name as the sign-in, so it
+                        uses the same endpoint. An account can always see its own
+                        session. If the endpoint is not visible, access is unknown.
+
+                        Result: -1 is unknown, 0 is no CONNECT SQL, 1 is access and
+                        2 is no CONNECT on the endpoint.
                     #>
                     $permissionQuery = @"
-DECLARE @access int = -1, @impersonating bit = 0;
+DECLARE @access int = -1, @impersonating bit = 0, @endpoint nvarchar(258);
+SELECT @endpoint = QUOTENAME(e.name)
+FROM sys.dm_exec_sessions AS s
+INNER JOIN sys.endpoints AS e ON e.endpoint_id = s.endpoint_id
+WHERE s.session_id = @@SPID;
 BEGIN TRY
     EXECUTE AS LOGIN = N'$loginLiteral';
     SET @impersonating = 1;
@@ -1179,6 +1206,11 @@ END CATCH;
 IF @impersonating = 1
 BEGIN
     SET @access = HAS_PERMS_BY_NAME(NULL, NULL, 'CONNECT SQL');
+    IF @access = 1
+        SET @access = CASE
+            WHEN @endpoint IS NULL THEN -1
+            ELSE CASE HAS_PERMS_BY_NAME(@endpoint, 'ENDPOINT', 'CONNECT') WHEN 1 THEN 1 WHEN 0 THEN 2 END
+        END;
     REVERT;
 END;
 SELECT @access;
@@ -1218,7 +1250,7 @@ SELECT @access;
                     }
 
                     # HAS_PERMS_BY_NAME returns NULL if it fails.
-                    if ($access -notin @(-1, 0, 1))
+                    if ($access -notin @(-1, 0, 1, 2))
                     {
                         New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f 'HAS_PERMS_BY_NAME')
                     }
@@ -1226,6 +1258,11 @@ SELECT @access;
                     if ($access -eq 0)
                     {
                         New-InvalidOperationException -Message $script:localizedData.ConnectSql_Denied
+                    }
+
+                    if ($access -eq 2)
+                    {
+                        New-InvalidOperationException -Message $script:localizedData.ConnectEndpoint_Denied
                     }
 
                     if ($access -ne 1 -and -not $SuppressPasswordResetWarning)

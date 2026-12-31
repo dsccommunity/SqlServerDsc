@@ -704,7 +704,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                             $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
                             $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
                             $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
-                            return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin } }
+                            $mockConnection = [PSCustomObject] @{}
+                            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return 0 }
+                            return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin }; ConnectionContext = $mockConnection }
                         }
 
                         $mockLoginFailedException = New-Object System.Exception 'Login failed'
@@ -753,7 +755,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                             $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
                             $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
                             $mockConnection = [PSCustomObject] @{}
-                            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return 1 }
+                            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return [System.Int32] ($args[0] -notmatch 'IsIntegratedSecurityOnly') }
                             return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin }; ConnectionContext = $mockConnection }
                         }
 
@@ -1545,6 +1547,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Mock -CommandName Connect-SQL -MockWith $mockConnectSQL
+                    Mock -CommandName New-SQLServerLogin
                 }
 
                 It 'Should not throw and call the correct mocks' {
@@ -1563,6 +1566,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     }
 
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
+                    Should-NotInvoke -CommandName New-SQLServerLogin -Scope It
                 }
             }
 
@@ -2401,6 +2405,8 @@ Describe 'SqlLogin\CONNECT SQL permission' {
         $mockCases = @(
             @{ Access = 0; Suppress = $false; Warn = $false }
             @{ Access = 0; Suppress = $true; Warn = $false }
+            @{ Access = 2; Suppress = $false; Warn = $false }
+            @{ Access = 2; Suppress = $true; Warn = $false }
             @{ Access = 1; Suppress = $false; Warn = $false }
             @{ Access = -1; Suppress = $false; Warn = $true }
             @{ Access = -1; Suppress = $true; Warn = $false }
@@ -2419,7 +2425,14 @@ Describe 'SqlLogin\CONNECT SQL permission' {
                     $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $false
                     $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
                     $mockConnection = [PSCustomObject] @{ Access = $Access }
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return $this.Access }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                        if ($args[0] -match 'IsIntegratedSecurityOnly')
+                        {
+                            return 0
+                        }
+
+                        return $this.Access
+                    }
                     return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
                 }
 
@@ -2449,6 +2462,11 @@ Describe 'SqlLogin\CONNECT SQL permission' {
                 {
                     $null = { Test-TargetResource @Arguments } |
                         Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectSql_Denied + '*')
+                }
+                elseif ($Access -eq 2)
+                {
+                    $null = { Test-TargetResource @Arguments } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_Denied)
                 }
                 else
                 {
@@ -2491,6 +2509,11 @@ Describe 'SqlLogin\CONNECT SQL check query' {
         $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
             param ($Query)
 
+            if ($Query -match 'IsIntegratedSecurityOnly')
+            {
+                return 0
+            }
+
             $this.Query = $Query
 
             return 1
@@ -2525,6 +2548,22 @@ Describe 'SqlLogin\CONNECT SQL check query' {
 
         $mockCatch | Should-BeString 'IF ERROR_NUMBER() <> 15406 THROW;'
     }
+
+    It 'Should read the endpoint of its own connection before it impersonates the login' {
+        $mockLookup, $mockImpersonation = $mockConnection.Query -split 'EXECUTE AS LOGIN', 2
+
+        $mockLookup | Should-MatchString 'SELECT @endpoint = QUOTENAME\(e\.name\)'
+        $mockLookup | Should-MatchString 'e\.endpoint_id = s\.endpoint_id'
+        $mockLookup | Should-MatchString 's\.session_id = @@SPID'
+        $mockImpersonation | Should-MatchString "HAS_PERMS_BY_NAME\(@endpoint, 'ENDPOINT', 'CONNECT'\) WHEN 1 THEN 1 WHEN 0 THEN 2 END"
+        $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN -1'
+    }
+
+    It 'Should not use the connection pool to sign in as the login' {
+        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+            $LoginType -eq 'SqlLogin' -and $NonPooled
+        } -Exactly -Times 1 -Scope It
+    }
 }
 
 Describe 'SqlLogin\CONNECT SQL direct deny' {
@@ -2550,7 +2589,14 @@ Describe 'SqlLogin\CONNECT SQL direct deny' {
                     $mockLogin | Add-Member -NotePropertyName MockRole -NotePropertyValue $Role
                     $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value { return $this.MockRole }
                     $mockConnection = [PSCustomObject] @{}
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return -1 }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                        if ($args[0] -match 'IsIntegratedSecurityOnly')
+                        {
+                            return 0
+                        }
+
+                        return -1
+                    }
                     return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
                 }
 
@@ -2635,6 +2681,11 @@ Describe 'SqlLogin\CONNECT SQL check failure' {
 
             $mockConnection = [PSCustomObject] @{ Step = $Step; Reverts = 0 }
             $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                if ($args[0] -match 'IsIntegratedSecurityOnly')
+                {
+                    return 0
+                }
+
                 switch ($this.Step)
                 {
                     'Roles' { return -1 }
@@ -2899,7 +2950,13 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         }
     }
 
-    Context 'When the server accepts Windows authentication only' {
+    Context 'When <Cause> prevents the sign-in' -ForEach @(
+        # LoginMode is the configured mode. It can differ until SQL Server restarts.
+        @{ Cause = 'Windows-only authentication until a restart'; WindowsOnly = 1; Locked = $false; Status = 'Normal' }
+        @{ Cause = 'an unknown authentication mode'; WindowsOnly = [System.DBNull]::Value; Locked = $false; Status = 'Normal' }
+        @{ Cause = 'a locked login'; WindowsOnly = 0; Locked = $true; Status = 'Normal' }
+        @{ Cause = 'an offline default database'; WindowsOnly = 0; Locked = $false; Status = 'Offline' }
+    ) {
         BeforeAll {
             Mock -CommandName Connect-SQL -MockWith {
                 $mockFailure = [System.Exception]::new('Login failed')
@@ -2909,11 +2966,28 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         }
 
         It 'Should stop on ambiguous login failure without retrying' {
-            InModuleScope -ScriptBlock {
+            InModuleScope -Parameters $_ -ScriptBlock {
                 Set-StrictMode -Version 1.0
                 $mockParameters = $mockValidation.Clone()
                 $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-                $mockParameters.ServerObject = @{ LoginMode = 'Integrated'; Logins = @{ SqlLogin1 = $mockLogin } }
+                $mockLogin.DefaultDatabase = 'Database1'
+                $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $Locked
+                $mockConnection = [PSCustomObject] @{ WindowsOnly = $WindowsOnly }
+                $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                    # Only the access check runs after the authentication mode is known.
+                    if ($args[0] -match 'IsIntegratedSecurityOnly')
+                    {
+                        return $this.WindowsOnly
+                    }
+
+                    return 1
+                }
+                $mockParameters.ServerObject = @{
+                    LoginMode         = 'Mixed'
+                    Logins            = @{ SqlLogin1 = $mockLogin }
+                    Databases         = @{ Database1 = @{ Status = $Status } }
+                    ConnectionContext = $mockConnection
+                }
 
                 { Test-SqlLoginCredential @mockParameters -Method Login } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)

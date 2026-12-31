@@ -34,6 +34,11 @@
         Specifies the database to connect to (the Initial Catalog of the
         connection). If not specified, the login's default database is used.
 
+    .PARAMETER NonPooled
+        Specifies that the connection must not come from the connection pool.
+        After a failed connection, the pool repeats the same error for a few
+        seconds. Use this to get the current result.
+
     .EXAMPLE
         Connect-Sql
 
@@ -99,7 +104,11 @@ function Connect-Sql
         [Parameter()]
         [ValidateNotNullOrEmpty()]
         [System.String]
-        $DatabaseName
+        $DatabaseName,
+
+        [Parameter()]
+        [System.Management.Automation.SwitchParameter]
+        $NonPooled
     )
 
     Import-SqlDscPreferredModule
@@ -146,6 +155,11 @@ function Connect-Sql
     if ($Encrypt.IsPresent)
     {
         $sqlConnectionContext.EncryptConnection = $true
+    }
+
+    if ($NonPooled.IsPresent)
+    {
+        $sqlConnectionContext.NonPooledConnection = $true
     }
 
     if ($PSBoundParameters.ContainsKey('DatabaseName'))
