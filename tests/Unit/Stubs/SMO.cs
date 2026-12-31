@@ -569,9 +569,14 @@ namespace Microsoft.SqlServer.Management.Smo
         public string ProductUpdateLevel;
         public int VersionMajor;
 
-        public Server(){}
+        public Server()
+        {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".");
+        }
+
         public Server(string name)
         {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(name);
             this.Name = name;
         }
 
@@ -718,7 +723,7 @@ namespace Microsoft.SqlServer.Management.Smo
             server.JobServer.Operators.Parent = server.JobServer;
 
             server.Configuration = Microsoft.SqlServer.Management.Smo.Configuration.CreateTypeInstance();
-            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection
+            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".")
             {
                 MockMail = server.Mail
             };

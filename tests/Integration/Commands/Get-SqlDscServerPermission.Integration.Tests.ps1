@@ -57,7 +57,24 @@ Describe 'Get-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
                         {
                             try
                             {
+                                $principalName = $principal.Name
                                 $principal.Drop()
+
+                                if ($principal -is [Microsoft.SqlServer.Management.Smo.ServerRole])
+                                {
+                                    $principalCollection = $script:serverObject.Roles
+                                }
+                                else
+                                {
+                                    $principalCollection = $script:serverObject.Logins
+                                }
+
+                                $principalCollection.Refresh()
+
+                                if ($null -ne $principalCollection.get_Item($principalName))
+                                {
+                                    throw "The permission test principal '$principalName' still exists after cleanup."
+                                }
                             }
                             catch
                             {

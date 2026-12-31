@@ -159,6 +159,22 @@ function Get-SqlDscServerPermission
     {
         if ($PSCmdlet.ParameterSetName -eq 'AllPrincipals')
         {
+            # SMO accepts an empty instance address and can resolve it to the local server.
+            $serverInstance = $ServerObject.ConnectionContext.ServerInstance
+
+            if ([System.String]::IsNullOrWhiteSpace($serverInstance))
+            {
+                $errorMessage = $script:localizedData.Get_ServerPermission_BlankServerInstance
+                $errorRecordParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'ServerObject' -PassThru
+                    ErrorId       = 'GSDSP0002'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $ServerObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorRecordParameters))
+            }
+
             try
             {
                 return $ServerObject.EnumServerPermissions()
