@@ -146,8 +146,8 @@ Describe 'SqlRSSetup' {
                 $mockProperty = [SqlRSSetup].GetProperty('Edition')
                 $mockProperty.PropertyType | Should-Be ([System.String])
                 $mockValidation = [System.Attribute]::GetCustomAttribute($mockProperty, [ValidateSet])
-                $mockValidation.ValidValues | Should-BeCollection -IgnoreOrder -Expected (
-                    [System.Enum]::GetNames([ReportServerEdition])
+                $mockValidation.ValidValues | Should-BeCollection -IgnoreOrder -Expected @(
+                    'Developer', 'Evaluation', 'ExpressAdvanced'
                 )
             }
         }

@@ -95,8 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **InstanceName** or supply **MediaPath** for all results. Before setup,
     review the license terms because **AcceptLicensingTerms** is `true`.
     Check each installer path and replace any **ProductKey** placeholder
-    or remove **ProductKey** and set **Edition** instead.
-    An unset **Edition** now returns `$null` instead of `0` from `Get()`
+    or remove **ProductKey** and set **Edition** instead
     ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
@@ -589,6 +588,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - _SqlRS_
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
+- _SqlRSSetup_
+  - Replaced the internal `ReportServerEdition` enum with a string and
+    `ValidateSet` because _Windows PowerShell DSC_ cannot import resources
+    with nullable enum properties. **Edition** accepts the same three names.
+    When the edition is unset, `Get()` now returns `$null` instead of `0`
+    ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - _SqlScript_
   - Added integration test configuration that creates script files and executes
     the resource in a single configuration using `DependsOn`.

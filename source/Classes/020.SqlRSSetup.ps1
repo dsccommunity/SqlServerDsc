@@ -397,7 +397,10 @@ class SqlRSSetup : ResourceBase
             return $null
         }
 
-        if ($mapping.Edition -in [System.Enum]::GetNames([ReportServerEdition]))
+        $editionProperty = $this.GetType().GetProperty('Edition')
+        $editionValidation = [System.Attribute]::GetCustomAttribute($editionProperty, [ValidateSet])
+
+        if ($mapping.Edition -in $editionValidation.ValidValues)
         {
             return $mapping.Edition
         }
