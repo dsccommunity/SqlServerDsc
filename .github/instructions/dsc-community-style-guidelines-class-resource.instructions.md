@@ -50,9 +50,9 @@ Export a configuration that users can apply without reconstructing keys
 or managed settings. Preserve a login name when it is a required key for
 the managed object.
 
-Leave authentication usernames, credentials and passwords empty, including
-inherited properties. Users supply these inputs separately. Keep login
-names and secrets out of diagnostics and error messages.
+In exported configurations, leave authentication usernames, credentials
+and passwords empty, including inherited properties. Users supply these
+inputs separately.
 
 ## When an object or prerequisite is missing
 
