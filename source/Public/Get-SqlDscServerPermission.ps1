@@ -12,10 +12,12 @@
     .PARAMETER ServerObject
         Specifies the SQL Server connection object. This parameter accepts
         pipeline input. Omit Name to read permissions for all visible principals.
+        When you omit Name, the connection object must have a nonblank server
+        instance address.
 
     .PARAMETER Name
         Specifies the name of the SQL Server login or server role for which
-        the permissions are returned.
+        the permissions are returned. Specify ServerObject with Name.
 
     .PARAMETER PrincipalType
         Specifies the principal types to check. Valid values are 'Login'
@@ -87,6 +89,13 @@
         Get-SqlDscServerPermission -ServerObject $serverInstance -Name 'MyRole' -PrincipalType 'Role'
 
         Get the permissions for the server role 'MyRole', only checking if it exists as a role.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        $principalTypes = @('Login', 'Role')
+        Get-SqlDscServerPermission -ServerObject $serverInstance -Name 'MyPrincipal' -PrincipalType $principalTypes
+
+        Get the permissions for 'MyPrincipal'. Check both logins and server roles.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
