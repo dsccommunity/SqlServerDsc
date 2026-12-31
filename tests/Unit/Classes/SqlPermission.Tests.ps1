@@ -495,16 +495,17 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
             }
         }
 
-        It 'Should report the unsupported permission without disclosing the grantee' {
+        It 'Should identify the instance and unsupported permission before conversion' {
             InModuleScope -ScriptBlock {
                 $mockFilter = [SqlPermission] @{ InstanceName = 'Reporting' }
+                $mockContext = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
+                    'SqlPermission', $mockFilter.ServerName, $mockFilter.InstanceName
+                )
                 $mockMessage = $mockFilter.localizedData.Export_UnsupportedServerPermission -f 'UnsupportedPermission'
 
                 Set-StrictMode -Version 1.0
-                $mockError = { [SqlPermission]::Export($mockFilter) } |
-                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
-
-                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
+                $null = { [SqlPermission]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockContext*$mockMessage*"
             }
 
             Should-NotInvoke -CommandName ConvertTo-SqlDscServerPermission
@@ -559,26 +560,26 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
             }
         }
 
-        It 'Should report a sanitized error instead of returning an empty configuration' {
+        It 'Should report the instance and the cause of the export failure' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $mockFilter = [SqlPermission] @{
                     InstanceName = $MockTarget
                     Name         = 'PrivateLogin'
                 }
-                $mockMessage = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
+                $mockContext = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
                     'SqlPermission', $mockFilter.ServerName, $MockTarget
                 )
 
-                if ($MockTarget -eq 'ConflictingStates')
+                $mockMessage = switch ($MockTarget)
                 {
-                    $mockMessage = $mockFilter.localizedData.Export_ConflictingServerPermission -f 'ViewServerState'
+                    'LookupFailure' { 'Cannot find PrivateLogin because of a connection error.' }
+                    'ConversionFailure' { 'UnexpectedState' }
+                    'ConflictingStates' { $mockFilter.localizedData.Export_ConflictingServerPermission -f 'ViewServerState' }
                 }
 
                 Set-StrictMode -Version 1.0
-                $mockError = { [SqlPermission]::Export($mockFilter) } |
-                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
-
-                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
+                $null = { [SqlPermission]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockContext*$mockMessage*"
             }
         }
     }
@@ -616,7 +617,7 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
             }
         }
 
-        It 'Should stop without returning assignments from the first instance or disclosing the read error' {
+        It 'Should report the enumeration error without returning assignments from the first instance' {
             InModuleScope -ScriptBlock {
                 $mockResource = [SqlPermission]::new()
                 $mockMessage = $mockResource.localizedData.SqlResourceBase_ExportFailed -f @(
@@ -625,12 +626,11 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
                 $mockResults = [System.Collections.Generic.List[System.Object]]::new()
 
                 Set-StrictMode -Version 1.0
-                $mockError = {
+                $null = {
                     [SqlPermission]::Export() | ForEach-Object -Process { $mockResults.Add($_) }
-                } | Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+                } | Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*Cannot read permissions for PrivateLogin.*"
 
                 $mockResults | Should-BeCollection -Count 0
-                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
             }
 
             Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
