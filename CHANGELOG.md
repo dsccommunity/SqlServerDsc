@@ -331,6 +331,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
     **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlPermission_
+  - If SQL Server cannot read the login or server role, Get, Test, and Set
+    report the failure before reading or changing permissions.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - SqlServerDsc
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
@@ -479,6 +483,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     missing database from a read failure. The error IDs stay the same.
     Use `-Verbose` to see if the database is missing.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscLogin`
+  - Report read errors separately from a missing login. If a read fails,
+    the command stops and keeps the original error.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
+- `Get-SqlDscRole`
+  - Report read errors separately from a missing server role. If a read
+    fails, the command stops and keeps the original error.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - `Get-SqlDscRSConfiguration`
   - Read the version from the registry. The command can now read
     `MSReportServer_ConfigurationSetting` even if the query for

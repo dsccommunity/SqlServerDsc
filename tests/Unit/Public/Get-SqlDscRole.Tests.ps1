@@ -2,15 +2,50 @@
 param ()
 
 Describe 'Get-SqlDscRole' -Tag 'Public' {
-    Context 'When the principal collection is unavailable' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Roles = $null
-        }
+    Context 'When the Roles collection cannot be read' {
+        It 'Should stop and preserve the collection error' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.MockRolesException = [System.InvalidOperationException]::new('Collection read failed')
 
-        It 'Should propagate the lookup error' {
-            $null = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscRole'
+            $mockError = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockServer.MockRolesException
+        }
+    }
+
+    Context 'When the Roles collection cannot look up a name' {
+        It 'Should stop and preserve the lookup error' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockLookupException = [System.InvalidOperationException]::new('Named lookup failed')
+            $mockServer.Roles = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new($mockLookupException)
+
+            $mockError = { Get-SqlDscRole -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockLookupException
+        }
+    }
+
+    Context 'When a pipeline contains servers with different collations' {
+        It 'Should match the name only on the case-insensitive server' {
+            $mockSensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockInsensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSensitiveServer.Roles = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+            $mockInsensitiveServer.Roles = [System.Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $mockSensitiveServer.Roles['Sales'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockSensitiveServer, 'Sales')
+            $mockExpectedPrincipal = [Microsoft.SqlServer.Management.Smo.ServerRole]::new($mockInsensitiveServer, 'Sales')
+            $mockInsensitiveServer.Roles['Sales'] = $mockExpectedPrincipal
+
+            $mockResult = @(
+                @($mockSensitiveServer, $mockInsensitiveServer) |
+                    Get-SqlDscRole -Name 'sales' -ErrorAction 'SilentlyContinue' -ErrorVariable mockLookupErrors
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockExpectedPrincipal
+            $mockLookupErrors.Count | Should-Be 1
+            $mockLookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDR0001,Get-SqlDscRole'
         }
     }
 

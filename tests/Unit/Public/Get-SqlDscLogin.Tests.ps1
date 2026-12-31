@@ -2,15 +2,50 @@
 param ()
 
 Describe 'Get-SqlDscLogin' -Tag 'Public' {
-    Context 'When the principal collection is unavailable' {
-        BeforeAll {
-            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
-            $mockServer.Logins = $null
-        }
+    Context 'When the Logins collection cannot be read' {
+        It 'Should stop and preserve the collection error' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServer.MockLoginsException = [System.InvalidOperationException]::new('Collection read failed')
 
-        It 'Should propagate the lookup error' {
-            $null = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' } |
-                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'NullArray,Get-SqlDscLogin'
+            $mockError = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockServer.MockLoginsException
+        }
+    }
+
+    Context 'When the Logins collection cannot look up a name' {
+        It 'Should stop and preserve the lookup error' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockLookupException = [System.InvalidOperationException]::new('Named lookup failed')
+            $mockServer.Logins = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new($mockLookupException)
+
+            $mockError = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockLookupException
+        }
+    }
+
+    Context 'When a pipeline contains servers with different collations' {
+        It 'Should match the name only on the case-insensitive server' {
+            $mockSensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockInsensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSensitiveServer.Logins = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+            $mockInsensitiveServer.Logins = [System.Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $mockSensitiveServer.Logins['Sales'] = [Microsoft.SqlServer.Management.Smo.Login]::new($mockSensitiveServer, 'Sales')
+            $mockExpectedPrincipal = [Microsoft.SqlServer.Management.Smo.Login]::new($mockInsensitiveServer, 'Sales')
+            $mockInsensitiveServer.Logins['Sales'] = $mockExpectedPrincipal
+
+            $mockResult = @(
+                @($mockSensitiveServer, $mockInsensitiveServer) |
+                    Get-SqlDscLogin -Name 'sales' -ErrorAction 'SilentlyContinue' -ErrorVariable mockLookupErrors
+            )
+
+            $mockResult.Count | Should-Be 1
+            $mockResult[0] | Should-BeSame $mockExpectedPrincipal
+            $mockLookupErrors.Count | Should-Be 1
+            $mockLookupErrors[0].FullyQualifiedErrorId | Should-Be 'GSDL0001,Get-SqlDscLogin'
         }
     }
 
