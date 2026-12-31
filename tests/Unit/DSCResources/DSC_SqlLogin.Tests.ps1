@@ -705,6 +705,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                             $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
                             $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
                             $mockConnection = [PSCustomObject] @{}
+                            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
                             $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return 0 }
                             return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin }; ConnectionContext = $mockConnection }
                         }
@@ -755,6 +756,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                             $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
                             $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
                             $mockConnection = [PSCustomObject] @{}
+                            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
                             $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value { return [System.Int32] ($args[0] -notmatch 'IsIntegratedSecurityOnly') }
                             return @{ LoginMode = 'Mixed'; Logins = @{ Login1 = $mockLogin }; ConnectionContext = $mockConnection }
                         }
@@ -2427,6 +2429,7 @@ Describe 'SqlLogin\CONNECT SQL permission' {
                     $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $false
                     $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
                     $mockConnection = [PSCustomObject] @{ Access = $Access }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
                     $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
                         if ($args[0] -match 'IsIntegratedSecurityOnly')
                         {
@@ -2512,7 +2515,8 @@ Describe 'SqlLogin\CONNECT SQL check query' {
         $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
         $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
         $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
-        $mockConnection = [PSCustomObject] @{ Query = $null }
+        $mockConnection = [PSCustomObject] @{ Query = $null; Disconnects = 0 }
+        $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
         $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
             param ($Query)
 
@@ -2566,6 +2570,13 @@ Describe 'SqlLogin\CONNECT SQL check query' {
         $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN 3'
     }
 
+    It 'Should check access in a session of its own and close it' {
+        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+            $LoginType -ne 'SqlLogin' -and $NonPooled
+        } -Exactly -Times 1 -Scope It
+        $mockConnection.Disconnects | Should-Be 1
+    }
+
     It 'Should not use the connection pool to sign in as the login' {
         Should-Invoke -CommandName Connect-SQL -ParameterFilter {
             $LoginType -eq 'SqlLogin' -and $NonPooled
@@ -2596,6 +2607,7 @@ Describe 'SqlLogin\CONNECT SQL direct deny' {
                     $mockLogin | Add-Member -NotePropertyName MockRole -NotePropertyValue $Role
                     $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value { return $this.MockRole }
                     $mockConnection = [PSCustomObject] @{}
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
                     $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
                         if ($args[0] -match 'IsIntegratedSecurityOnly')
                         {
@@ -2686,7 +2698,8 @@ Describe 'SqlLogin\CONNECT SQL check failure' {
                 throw [System.TimeoutException]::new('private details')
             }
 
-            $mockConnection = [PSCustomObject] @{ Step = $Step; Reverts = 0 }
+            $mockConnection = [PSCustomObject] @{ Step = $Step; Reverts = 0; Disconnects = 0 }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
             $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
                 if ($args[0] -match 'IsIntegratedSecurityOnly')
                 {
@@ -2736,6 +2749,7 @@ Describe 'SqlLogin\CONNECT SQL check failure' {
             }
 
             $mockConnection.Reverts | Should-Be $Reverts
+            $mockConnection.Disconnects | Should-Be 1
             Should-NotInvoke -CommandName Write-Warning
         }
 

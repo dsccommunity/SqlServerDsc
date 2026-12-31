@@ -1075,6 +1075,7 @@ function Test-SqlLoginCredential
     $parameters.LoginType = 'SqlLogin'
     # The connection pool can repeat an earlier failure after its cause is corrected.
     $parameters.NonPooled = $true
+    $closeServerObject = $false
 
     foreach ($database in @('Default', 'master'))
     {
@@ -1131,9 +1132,11 @@ function Test-SqlLoginCredential
                         <#
                             The access check impersonates the login, which must be able
                             to use the current database. Every login can use master by
-                            default.
+                            default. EXECUTE AS and REVERT must run in the same session,
+                            which the connection pool does not guarantee.
                         #>
-                        $ServerObject = Connect-SQL @target -DatabaseName 'master'
+                        $ServerObject = Connect-SQL @target -DatabaseName 'master' -NonPooled
+                        $closeServerObject = $true
                     }
                     catch
                     {
@@ -1282,6 +1285,13 @@ SELECT @access;
             }
 
             New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+        }
+        finally
+        {
+            if ($closeServerObject)
+            {
+                $ServerObject.ConnectionContext.Disconnect()
+            }
         }
     }
 }
