@@ -139,11 +139,10 @@ changes, follow `ConvertFrom-CompareResult` in `Set()`.
 
 ## Implement DSC v3 export
 
-Export a configuration that users can apply without reconstructing keys or
-managed settings. For each instance, the keys must identify the original
-object. With the required connection and sensitive inputs supplied
-separately, `Test()` must return `$true` on the unchanged target. Applying
-the configuration again must preserve the managed state.
+Export a configuration that users can apply without reconstructing keys
+or managed settings. Each instance must identify the original object.
+Applying the configuration to the unchanged target must preserve the
+managed state. Document any inputs that users must supply separately.
 
 Check whether public commands can list every managed object and read its
 settings. One settings object per target also qualifies. Extend or add
@@ -170,9 +169,8 @@ it as shown in the template.
    is a required key for the managed object. Leave connection-only inputs,
    authentication usernames, credentials and passwords empty. Check
    constructor defaults, strings and nested objects for secrets.
-1. Document the scope, show a filtered example and list the inputs users
-   must supply separately. Where possible, verify that different connections
-   to the same object return the same settings.
+1. Document the scope and show a filtered example. Where possible, verify
+   that different connections to the same object return the same settings.
    Call the skill tool with `dscv3-integration-tests` to verify that the
    resource accepts the serialized export as desired state.
 

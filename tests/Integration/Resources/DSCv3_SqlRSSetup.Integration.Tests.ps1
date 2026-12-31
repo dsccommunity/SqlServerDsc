@@ -11,6 +11,12 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         $script:dscResourceFriendlyName = 'SqlRSSetup'
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
+        $tempFolder = Get-TemporaryFolder
+        $installers = @{
+            SSRS  = Join-Path -Path $tempFolder -ChildPath 'SQLServerReportingServices.exe'
+            PBIRS = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
+        }
+
         $PSNativeCommandUseErrorActionPreference = $false
         $dscVersion = dsc --version
 
@@ -72,7 +78,6 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         }
 
         BeforeAll {
-            $tempFolder = Get-TemporaryFolder
             $folders = @{
                 SSRS  = Join-Path -Path $env:ProgramFiles -ChildPath 'SSRS'
                 PBIRS = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
@@ -81,7 +86,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
                 InstanceName         = 'PBIRS'
                 AcceptLicensingTerms = $true
                 Action               = 'Install'
-                MediaPath            = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
+                MediaPath            = $installers.PBIRS
                 InstallFolder        = $folders.PBIRS
                 Edition              = 'Developer'
                 SuppressRestart      = $true
@@ -186,6 +191,26 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
 
                 $unexpected = $settings.PSObject.Properties.Name | Where-Object -FilterScript { $_ -notin $allowed }
                 ($null -eq $unexpected) | Should-BeTrue
+
+                $testSettings = $settings.PSObject.Copy()
+                $testSettings.mediaPath = $installers[$settings.instanceName]
+
+                if ($writesNulls)
+                {
+                    foreach ($property in $settings.PSObject.Properties)
+                    {
+                        if ($null -eq $property.Value)
+                        {
+                            $testSettings.PSObject.Properties.Remove($property.Name)
+                        }
+                    }
+                }
+
+                $testJson = $testSettings | ConvertTo-Json -Compress
+                $testOutput = $testJson | dsc resource test @resourceParameters --file - 2>$null
+                $LASTEXITCODE | Should-Be 0
+                $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
+                $result.inDesiredState | Should-BeTrue
             }
         }
 
@@ -268,6 +293,26 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
 
             $unexpected = $settings.PSObject.Properties.Name -match 'credential|login|userName|password'
             $unexpected.Count | Should-Be 0
+
+            $testSettings = $settings.PSObject.Copy()
+            $testSettings.mediaPath = $installers[$settings.instanceName]
+
+            if ($writesNulls)
+            {
+                foreach ($property in $settings.PSObject.Properties)
+                {
+                    if ($null -eq $property.Value)
+                    {
+                        $testSettings.PSObject.Properties.Remove($property.Name)
+                    }
+                }
+            }
+
+            $testJson = $testSettings | ConvertTo-Json -Compress
+            $testOutput = $testJson | dsc resource test @resourceParameters --file - 2>$null
+            $LASTEXITCODE | Should-Be 0
+            $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.inDesiredState | Should-BeTrue
         }
     }
 }

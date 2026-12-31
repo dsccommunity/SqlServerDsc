@@ -78,9 +78,12 @@ in `capabilities`. Run them while the test objects exist.
 1. For each filtered and unfiltered export, run `dsc resource test` on
    each test object in the result. Copy its exported `properties`. Keep
    the keys and managed settings unchanged. Add only the required
-   connection or sensitive inputs. Pass the copy through standard input
-   with `--file -`. On the unchanged target, check for exit code `0` and
-   assert that `$result.inDesiredState` is `$true`.
+   connection or sensitive inputs. If `Test()` validates a setup-only
+   input, you can replace its placeholder in the copy with a valid value.
+   For example, if `Test()` checks that an installer exists, supply the
+   path to that installer on the target node. Pass the copy through
+   standard input with `--file -`. On the unchanged target, check for exit
+   code `0` and assert that `$result.inDesiredState` is `$true`.
 1. For a blank key or unsupported filter, check for a nonzero exit code
    and the expected validation error. An unrelated failure must fail the test.
 1. Cover multiple matches, no matches and failed reads in unit tests.
