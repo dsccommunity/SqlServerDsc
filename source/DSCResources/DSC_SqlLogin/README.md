@@ -108,9 +108,9 @@ the password before it disables the login.
 
 The methods differ for a login that is already disabled.
 
-- With `Login`, _SQL Server_ returns 18470 for a correct password, even if
+* With `Login`, _SQL Server_ returns 18470 for a correct password, even if
   the password must be changed. The resource accepts the password.
-- With `PasswordHash`, the resource reads the expiration and change flags.
+* With `PasswordHash`, the resource reads the expiration and change flags.
   It stops if **Disabled** is `true`. Otherwise, it resets the password.
 
 If neither flag is set, `PasswordHash` preserves a matching password
