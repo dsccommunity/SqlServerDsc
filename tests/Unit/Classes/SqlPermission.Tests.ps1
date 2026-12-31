@@ -40,6 +40,71 @@ BeforeDiscovery {
         @{ PermissionProperty = 'PermissionToInclude' }
         @{ PermissionProperty = 'PermissionToExclude' }
     )
+
+    $mockPermissionExportLookupCases = @(
+        @{
+            MockScenario = 'the instance matches names without case sensitivity'
+            MockInstance = 'Insensitive'
+            MockName     = 'reportreader'
+            MockExpected = @('ReportReader')
+        }
+        @{
+            MockScenario = 'the instance compares names case-sensitively'
+            MockInstance = 'Sensitive'
+            MockName     = 'reportreader'
+            MockExpected = @()
+        }
+        @{
+            MockScenario = 'the exact name matches on a case-sensitive instance'
+            MockInstance = 'Sensitive'
+            MockName     = 'ReportReader'
+            MockExpected = @('ReportReader')
+        }
+        @{
+            MockScenario = 'the named login has no assignments'
+            MockInstance = 'Sensitive'
+            MockName     = 'EmptyLogin'
+            MockExpected = @()
+        }
+    )
+
+    $mockPermissionExportRejectedFilters = @(
+        @{
+            MockProperty = 'Name'
+            MockValue    = ' '
+            MockErrorKey = 'SqlResourceBase_BlankExportFilter'
+        }
+        @{
+            MockProperty = 'InstanceName'
+            MockValue    = ''
+            MockErrorKey = 'SqlResourceBase_BlankExportFilter'
+        }
+        @{
+            MockProperty = 'ServerName'
+            MockValue    = ' '
+            MockErrorKey = 'SqlResourceBase_BlankExportFilter'
+        }
+        @{
+            MockProperty = 'PermissionToInclude'
+            MockValue    = @()
+            MockErrorKey = 'SqlResourceBase_UnsupportedExportFilter'
+        }
+    )
+
+    $mockPermissionExportReadFailures = @(
+        @{
+            MockFailure = 'login lookup'
+            MockTarget  = 'LookupFailure'
+        }
+        @{
+            MockFailure = 'permission conversion'
+            MockTarget  = 'ConversionFailure'
+        }
+        @{
+            MockFailure = 'permission validation for conflicting states'
+            MockTarget  = 'ConflictingStates'
+        }
+    )
 }
 
 BeforeAll {
@@ -102,6 +167,464 @@ Describe 'SqlPermission' {
 
                 $mockInstance = [SqlPermission]::new()
                 $mockInstance.GetType().Name | Should-Be 'SqlPermission'
+            }
+        }
+    }
+}
+
+Describe 'SqlPermission\Export()' -Tag 'Export' {
+    Context 'When a local login has an explicit grant' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                [PSCustomObject] @{ InstanceName = 'Reporting' }
+            }
+
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockServer.Logins['ReportReader'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'ReportReader'
+                )
+                $mockServer.MockEnumAllServerPermissionsResult = @(
+                    [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'ReportReader'
+                        PermissionState = 'Grant'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                    }
+                )
+
+                return $mockServer
+            }
+        }
+
+        It 'Should export the managed login key and the explicit grant as an included permission' {
+            InModuleScope -ScriptBlock {
+                $mockServerName = Get-ComputerName -ErrorAction 'Stop'
+                Set-StrictMode -Version 1.0
+                $mockExport = [SqlPermission]::Export()
+
+                $mockExport | Should-BeCollection -Count 1
+                $mockExport[0].ServerName | Should-Be $mockServerName
+                $mockExport[0].InstanceName | Should-Be 'Reporting'
+                $mockExport[0].Name | Should-BeString 'ReportReader' -CaseSensitive
+                $mockExport[0].PermissionToInclude | Should-BeCollection -Count 1
+                $mockExport[0].PermissionToInclude[0].State | Should-Be 'Grant'
+                $mockExport[0].PermissionToInclude[0].Permission | Should-BeCollection -Expected @('ViewServerState')
+                $mockExport[0].Permission | Should-BeNull
+                $mockExport[0].PermissionToExclude | Should-BeNull
+            }
+        }
+    }
+
+    Context 'When explicit assignments span several principals and instances' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                [PSCustomObject] @{ InstanceName = 'First' }
+                [PSCustomObject] @{ InstanceName = 'Second' }
+            }
+
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockServer.Logins = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
+                $mockServer.Logins['ReportReader'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'ReportReader'
+                )
+
+                if ($InstanceName -eq 'First')
+                {
+                    $mockServer.Logins['reportreader'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                        $mockServer, 'reportreader'
+                    )
+                    $mockServer.Roles['public'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new(
+                        $mockServer, 'public'
+                    )
+                    $mockServer.Roles['Keys'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new(
+                        $mockServer, 'Keys'
+                    )
+
+                    $mockGrant = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'ReportReader'
+                        PermissionState = 'Grant'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ConnectSql = $true }
+                    }
+
+                    $mockServer.MockEnumAllServerPermissionsResult = @(
+                        $mockGrant
+                        $mockGrant
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'ReportReader'
+                            PermissionState = 'Grant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ AlterAnyAvailabilityGroup = $true }
+                        }
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'ReportReader'
+                            PermissionState = 'GrantWithGrant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                        }
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'ReportReader'
+                            PermissionState = 'Deny'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ AlterAnyEndpoint = $true }
+                        }
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'public'
+                            GranteeType     = 'ServerRole'
+                            PermissionState = 'Grant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ CreateEndpoint = $true }
+                        }
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'Keys'
+                            GranteeType     = 'ServerRole'
+                            PermissionState = 'Grant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ CreateEndpoint = $true }
+                        }
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'reportreader'
+                            PermissionState = 'Grant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ControlServer = $true }
+                        }
+                    )
+                }
+                else
+                {
+                    $mockServer.MockEnumAllServerPermissionsResult = @(
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'ReportReader'
+                            PermissionState = 'Deny'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ControlServer = $true }
+                        }
+                    )
+                }
+
+                return $mockServer
+            }
+
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should keep grantees, instances and states separate without duplicate assignments or writes' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockExport = [SqlPermission]::Export()
+
+                $mockSummary = foreach ($mockEntry in $mockExport)
+                {
+                    foreach ($mockGroup in $mockEntry.PermissionToInclude)
+                    {
+                        foreach ($mockPermission in $mockGroup.Permission)
+                        {
+                            "$($mockEntry.InstanceName)/$($mockEntry.Name)/$($mockGroup.State)/$mockPermission"
+                        }
+                    }
+                }
+
+                $mockExport | Should-BeCollection -Count 5
+                $mockSummary | Should-BeCollection -IgnoreOrder -Expected @(
+                    'First/ReportReader/Grant/ConnectSql'
+                    'First/ReportReader/Grant/AlterAnyAvailabilityGroup'
+                    'First/ReportReader/GrantWithGrant/ViewServerState'
+                    'First/ReportReader/Deny/AlterAnyEndpoint'
+                    'First/public/Grant/CreateEndpoint'
+                    'First/Keys/Grant/CreateEndpoint'
+                    'First/reportreader/Grant/ControlServer'
+                    'Second/ReportReader/Deny/ControlServer'
+                )
+                $mockExport.PermissionToInclude | Should-BeCollection -Count 7
+            }
+
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should apply a name-only filter to each local instance' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlPermission] @{ Name = 'ReportReader' }
+
+                Set-StrictMode -Version 1.0
+                $mockExport = [SqlPermission]::Export($mockFilter)
+
+                $mockExport | Should-BeCollection -Count 2
+                $mockExport.InstanceName | Should-BeCollection -Expected @('First', 'Second') -IgnoreOrder
+                $mockExport.Name | Should-All -FilterScript { $_ -ceq 'ReportReader' }
+            }
+        }
+    }
+
+    Context 'When <MockScenario>' -ForEach $mockPermissionExportLookupCases {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockComparer = if ($InstanceName -eq 'Sensitive')
+                {
+                    [System.StringComparer]::Ordinal
+                }
+                else
+                {
+                    [System.StringComparer]::OrdinalIgnoreCase
+                }
+
+                $mockServer.Logins = [System.Collections.Hashtable]::new($mockComparer)
+                $mockServer.Roles = [System.Collections.Hashtable]::new($mockComparer)
+                $mockServer.Logins['ReportReader'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'ReportReader'
+                )
+                $mockServer.Logins['EmptyLogin'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'EmptyLogin'
+                )
+                $mockServer.Roles['ReportReader'] = [Microsoft.SqlServer.Management.Smo.ServerRole]::new(
+                    $mockServer, 'ReportReader'
+                )
+                $mockServer.MockEnumAllServerPermissionsResult = @(
+                    [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'ReportReader'
+                        PermissionState = 'Grant'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                    }
+                    [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'ReportReader'
+                        GranteeType     = 'ServerRole'
+                        PermissionState = 'Deny'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                    }
+                )
+
+                return $mockServer
+            }
+        }
+
+        It 'Should use the instance lookup rules and give the login precedence over a server role' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockFilter = [SqlPermission] @{
+                    ServerName   = 'sql.example.org'
+                    InstanceName = $MockInstance
+                    Name         = $MockName
+                    Protocol     = 'tcp'
+                    Port         = 51433
+                    Credential   = [PSCredential]::new('PrivateAccount', [System.Security.SecureString]::new())
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockExport = [SqlPermission]::Export($mockFilter)
+
+                $mockExport | Should-BeCollection -Count $MockExpected.Count
+
+                foreach ($mockEntry in $mockExport)
+                {
+                    $mockEntry.Name | Should-BeString 'ReportReader' -CaseSensitive
+                    $mockEntry.ServerName | Should-Be 'sql.example.org'
+                    $mockEntry.InstanceName | Should-Be $MockInstance
+                    $mockEntry.PermissionToInclude | Should-BeCollection -Count 1
+                    $mockEntry.PermissionToInclude[0].State | Should-Be 'Grant'
+                    $mockEntry.PermissionToInclude[0].Permission | Should-BeCollection -Expected @('ViewServerState')
+                    ($null -eq $mockEntry.Credential) | Should-BeTrue
+                    $mockEntry.Port | Should-BeNull
+                    ([System.String]::IsNullOrEmpty($mockEntry.Protocol)) | Should-BeTrue
+                }
+            }
+
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Port -eq 51433 -and $Protocol -eq 'tcp' -and $Credential.UserName -eq 'PrivateAccount'
+            }
+        }
+    }
+
+    Context 'When the server returns no assignments' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                return [Microsoft.SqlServer.Management.Smo.Server]::new()
+            }
+        }
+
+        It 'Should return an empty array' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlPermission] @{ InstanceName = 'Reporting' }
+
+                Set-StrictMode -Version 1.0
+                $mockExport = [SqlPermission]::Export($mockFilter)
+
+                Should-HaveType -Actual $mockExport -Expected ([SqlPermission[]])
+                $mockExport | Should-BeCollection -Count 0
+            }
+        }
+    }
+
+    Context 'When the filter supplies an invalid value for <MockProperty>' -ForEach $mockPermissionExportRejectedFilters {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance
+            Mock -CommandName Connect-SqlDscDatabaseEngine
+        }
+
+        It 'Should reject the filter before discovery' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockFilter = [SqlPermission]::new()
+                $mockFilter.$MockProperty = $MockValue
+                $mockMessage = $mockFilter.localizedData[$MockErrorKey] -f $MockProperty, 'SqlPermission'
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlPermission]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+            Should-NotInvoke -CommandName Connect-SqlDscDatabaseEngine
+        }
+    }
+
+    Context 'When SMO returns a permission that this resource cannot represent' {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockServer.Logins['PrivateLogin'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'PrivateLogin'
+                )
+                $mockServer.MockEnumAllServerPermissionsResult = @(
+                    [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'PrivateLogin'
+                        PermissionState = 'Grant'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ UnsupportedPermission = $true }
+                    }
+                )
+
+                return $mockServer
+            }
+        }
+
+        It 'Should report the unsupported permission without disclosing the grantee' {
+            InModuleScope -ScriptBlock {
+                $mockFilter = [SqlPermission] @{ InstanceName = 'Reporting' }
+                $mockMessage = $mockFilter.localizedData.Export_UnsupportedServerPermission -f 'UnsupportedPermission'
+
+                Set-StrictMode -Version 1.0
+                $mockError = { [SqlPermission]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+
+                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When <MockFailure> fails' -ForEach $mockPermissionExportReadFailures {
+        BeforeAll {
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                $mockServer.Logins['PrivateLogin'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer, 'PrivateLogin'
+                )
+
+                $mockState = 'UnexpectedState'
+                if ($InstanceName -eq 'ConflictingStates')
+                {
+                    $mockState = 'Grant'
+                }
+
+                $mockServer.MockEnumAllServerPermissionsResult = @(
+                    [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                        Grantee         = 'PrivateLogin'
+                        PermissionState = $mockState
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                    }
+                )
+
+                if ($InstanceName -eq 'ConflictingStates')
+                {
+                    $mockServer.MockEnumAllServerPermissionsResult += @(
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'PrivateLogin'
+                            PermissionState = 'Deny'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                        }
+                    )
+                }
+
+                if ($InstanceName -eq 'LookupFailure')
+                {
+                    $mockServer.Logins = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
+                        [System.InvalidOperationException]::new('Cannot find PrivateLogin because of a connection error.')
+                    )
+                }
+
+                return $mockServer
+            }
+        }
+
+        It 'Should report a sanitized error instead of returning an empty configuration' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockFilter = [SqlPermission] @{
+                    InstanceName = $MockTarget
+                    Name         = 'PrivateLogin'
+                }
+                $mockMessage = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
+                    'SqlPermission', $mockFilter.ServerName, $MockTarget
+                )
+
+                if ($MockTarget -eq 'ConflictingStates')
+                {
+                    $mockMessage = $mockFilter.localizedData.Export_ConflictingServerPermission -f 'ViewServerState'
+                }
+
+                Set-StrictMode -Version 1.0
+                $mockError = { [SqlPermission]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+
+                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
+            }
+        }
+    }
+
+    Context 'When enumeration fails on the second instance' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                [PSCustomObject] @{ InstanceName = 'First' }
+                [PSCustomObject] @{ InstanceName = 'Second' }
+            }
+
+            Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
+                $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+                if ($InstanceName -eq 'First')
+                {
+                    $mockServer.Logins['ReportReader'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                        $mockServer, 'ReportReader'
+                    )
+                    $mockServer.MockEnumAllServerPermissionsResult = @(
+                        [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                            Grantee         = 'ReportReader'
+                            PermissionState = 'Grant'
+                            PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                        }
+                    )
+                }
+                else
+                {
+                    $mockServer.MockEnumAllServerPermissionsException = [System.InvalidOperationException]::new(
+                        'Cannot read permissions for PrivateLogin.'
+                    )
+                }
+
+                return $mockServer
+            }
+        }
+
+        It 'Should stop without returning assignments from the first instance or disclosing the read error' {
+            InModuleScope -ScriptBlock {
+                $mockResource = [SqlPermission]::new()
+                $mockMessage = $mockResource.localizedData.SqlResourceBase_ExportFailed -f @(
+                    'SqlPermission', $mockResource.ServerName, 'Second'
+                )
+                $mockResults = [System.Collections.Generic.List[System.Object]]::new()
+
+                Set-StrictMode -Version 1.0
+                $mockError = {
+                    [SqlPermission]::Export() | ForEach-Object -Process { $mockResults.Add($_) }
+                } | Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+
+                $mockResults | Should-BeCollection -Count 0
+                $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
+            }
+
+            Should-Invoke -CommandName Connect-SqlDscDatabaseEngine -Exactly -Times 1 -Scope It -ParameterFilter {
+                $InstanceName -eq 'First'
             }
         }
     }
