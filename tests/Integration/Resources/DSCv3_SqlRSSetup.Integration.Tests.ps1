@@ -97,8 +97,10 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         }
 
         It 'Should report that PBIRS is absent' {
-            $outputJson = $desiredJson | dsc resource get @resourceParameters --file -
+            $outputJson = $desiredJson |
+                dsc --trace-level trace resource get --resource $resourceName --output-format pretty-json --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             # Some adapters return the requested key even if the resource returns a null key.
             ($result.actualState.instanceName -in @($null, '', 'PBIRS')) | Should-BeTrue
@@ -108,30 +110,34 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         }
 
         It 'Should report that installation is necessary' {
-            $outputJson = $desiredJson | dsc resource test @resourceParameters --file -
+            $outputJson = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeFalse
         }
 
         It 'Should install PBIRS in the requested folder' {
-            $outputJson = $desiredJson | dsc resource set @resourceParameters --file -
+            $outputJson = $desiredJson | dsc --trace-level trace resource set @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.afterState.instanceName | Should-Be 'PBIRS'
             $result.afterState.installFolder | Should-Be $folders.PBIRS
         }
 
         It 'Should report compliance after installation' {
-            $outputJson = $desiredJson | dsc resource test @resourceParameters --file -
+            $outputJson = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeTrue
         }
 
         It 'Should return the installed PBIRS instance' {
-            $outputJson = $desiredJson | dsc resource get @resourceParameters --file -
+            $outputJson = $desiredJson | dsc --trace-level trace resource get @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.actualState.instanceName | Should-Be 'PBIRS'
             $result.actualState.installFolder | Should-Be $folders.PBIRS
@@ -142,7 +148,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
 
             if ($null -eq $Filter)
             {
-                $outputJson = dsc resource export @resourceParameters 2>$null
+                $outputJson = dsc --trace-level trace resource export @resourceParameters
             }
             else
             {
@@ -153,10 +159,11 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
                 }
 
                 $filterJson = $Filter | ConvertTo-Json -Compress
-                $outputJson = $filterJson | dsc resource export @resourceParameters --file - 2>$null
+                $outputJson = $filterJson | dsc --trace-level trace resource export @resourceParameters --file -
             }
 
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $document.resources.Count | Should-Be $Names.Count
 
@@ -207,8 +214,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
                 }
 
                 $testJson = $testSettings | ConvertTo-Json -Compress
-                $testOutput = $testJson | dsc resource test @resourceParameters --file - 2>$null
+                $testOutput = $testJson | dsc --trace-level trace resource test @resourceParameters --file -
                 $LASTEXITCODE | Should-Be 0
+                Write-Verbose -Message ($testOutput -join [System.Environment]::NewLine) -Verbose
                 $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
                 $result.inDesiredState | Should-BeTrue
             }
@@ -235,13 +243,16 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         }
 
         It 'Should reject <Scenario> with the resource validation error' -ForEach $invalidFilters {
-            $diagnostics = $Json | dsc resource export @resourceParameters --file - 2>&1
+            $diagnostics = $Json |
+                dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
             $exitCode = $LASTEXITCODE
             # Do not let an expected nonzero exit code fail the pipeline task.
             $global:LASTEXITCODE = 0
 
+            $traceText = $diagnostics -join [System.Environment]::NewLine
+            Write-Verbose -Message $traceText -Verbose
             ($exitCode -ne 0) | Should-BeTrue
-            (($diagnostics -join ' ') -match $ErrorId) | Should-BeTrue
+            $traceText | Should-MatchString ('(?m)^(?=.*"level"\s*:\s*"ERROR").*' + $ErrorId)
         }
     }
 
@@ -271,8 +282,10 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         }
 
         It 'Should export SSRS with a product key placeholder and no edition' {
-            $outputJson = '{"instanceName":"SSRS"}' | dsc resource export @resourceParameters --file - 2>$null
+            $outputJson = '{"instanceName":"SSRS"}' |
+                dsc --trace-level trace resource export @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
             $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $document.resources.Count | Should-Be 1
             $document.resources[0].type | Should-Be $resourceName
@@ -309,8 +322,9 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
             }
 
             $testJson = $testSettings | ConvertTo-Json -Compress
-            $testOutput = $testJson | dsc resource test @resourceParameters --file - 2>$null
+            $testOutput = $testJson | dsc --trace-level trace resource test @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($testOutput -join [System.Environment]::NewLine) -Verbose
             $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeTrue
         }

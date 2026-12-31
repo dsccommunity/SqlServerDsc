@@ -17,7 +17,7 @@ Local Configuration Manager (LCM) test separate from the DSC v3 test.
 
 ## Adapt the template
 
-Replace `ExampleModule` and `ExampleResource` in the header and CLI calls.
+Replace `ExampleModule` and `ExampleResource` in the header.
 Set the resource friendly name in `BeforeDiscovery` for the `Describe` name
 and in `BeforeAll` for the test run.
 
@@ -42,8 +42,10 @@ Use the resource definition to identify the purpose of each input.
   and omits each requested removal. Compare the entire list only when the
   configuration specifies the entire list.
 
-Keep each CLI call, exit-code check, verbose result, and assertions in
-the same `It`. Log only the result fields that are safe to display.
+Use `dsc --trace-level trace resource` for each operation unless the test
+checks another trace level. Keep each CLI call, exit-code check, verbose
+result and assertions in the same `It`. Follow the credential guidance in
+`pester-integration-tests` for both traces and results.
 
 | Operation | Assertion |
 | --- | --- |

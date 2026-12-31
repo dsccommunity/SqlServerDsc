@@ -114,6 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified when a DSC v3 export must keep a login name as a resource
     key. The integration test template now uses `dsc resource test` to
     check that filtered and unfiltered exports match the unchanged target.
+    The DSC v3 tests and template now use `--trace-level trace` by default.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
     Added guidance on formatting comment-based help, verifying external
