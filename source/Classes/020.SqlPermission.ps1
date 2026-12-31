@@ -57,6 +57,11 @@
         or deny each listed assignment. Supply any required **Credential**,
         **Protocol**, and **Port** separately.
 
+        Before reuse, omit unset properties that the adapter exports as
+        null, such as **Protocol**. Keep the resource keys and configured
+        settings. Turn off trace logging when you supply sensitive inputs.
+        The PowerShell adapter can log the input JSON at trace level.
+
         The exported **PermissionToInclude** lists only the populated
         permission states. Applying it can change a conflicting state for a
         listed permission. Unrelated permissions keep their current state.
