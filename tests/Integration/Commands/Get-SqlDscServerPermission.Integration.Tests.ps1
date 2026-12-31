@@ -87,7 +87,15 @@ Describe 'Get-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
 
                                 if ($null -ne $principal)
                                 {
-                                    $principal.Drop()
+                                    try
+                                    {
+                                        $principal.Drop()
+                                    }
+                                    catch
+                                    {
+                                        $_.Exception
+                                    }
+
                                     $principalCollection.Refresh()
 
                                     if ($null -ne $principalCollection.get_Item($testPrincipal.Name))

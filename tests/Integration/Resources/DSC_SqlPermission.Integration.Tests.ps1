@@ -146,7 +146,15 @@ Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
 
                         if ($null -ne $role)
                         {
-                            Remove-SqlDscRole -RoleObject $role -Force -ErrorAction 'Stop'
+                            try
+                            {
+                                Remove-SqlDscRole -RoleObject $role -Force -ErrorAction 'Stop'
+                            }
+                            catch
+                            {
+                                $_.Exception
+                            }
+
                             $serverObject.Roles.Refresh()
 
                             if ($serverObject.Roles.Contains($roleName))
