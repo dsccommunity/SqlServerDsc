@@ -153,19 +153,13 @@ class SqlResourceBase : ResourceBase
                     $this.NewExportInstance($properties)
                 }
             }
-            catch [SqlResourceExportException]
-            {
-                # The resource supplied a localized message without confidential details.
-                throw
-            }
             catch
             {
-                # Do not include the original error. SQL Server can include the login name.
                 $message = $this.localizedData.SqlResourceBase_ExportFailed -f @(
                     $this.GetType().Name, $target.ServerName, $target.InstanceName
                 )
 
-                New-InvalidOperationException -Message $message
+                New-InvalidOperationException -Message $message -ErrorRecord $_
             }
         }
 

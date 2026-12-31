@@ -315,8 +315,7 @@ class SqlPermission : SqlResourceBase
                 continue
             }
 
-            # Validate SMO permission names before conversion so the error
-            # can identify the unsupported permission without the grantee.
+            # Identify unsupported SMO permission names before conversion.
             foreach ($principalAssignment in $principalAssignments)
             {
                 $permissionType = $principalAssignment.PermissionType
@@ -332,7 +331,7 @@ class SqlPermission : SqlResourceBase
                         $permissionProperty.get_Value())
                     {
                         $message = $this.localizedData.Export_UnsupportedServerPermission -f $permissionProperty.Name
-                        throw [SqlResourceExportException]::new($message)
+                        New-InvalidOperationException -Message $message
                     }
                 }
             }
@@ -350,7 +349,7 @@ class SqlPermission : SqlResourceBase
                         if (-not $seenPermissions.Add($permissionName))
                         {
                             $message = $this.localizedData.Export_ConflictingServerPermission -f $permissionName
-                            throw [SqlResourceExportException]::new($message)
+                            New-InvalidOperationException -Message $message
                         }
                     }
 
@@ -373,7 +372,7 @@ class SqlPermission : SqlResourceBase
     hidden [System.Collections.Hashtable] FindExportPrincipal([System.Object] $server, [System.String] $principalName)
     {
         # Invoke both accessors explicitly to preserve the instance collation
-        # and propagate lookup failures. The export path never logs the name.
+        # and propagate lookup failures.
         $logins = $server.get_Logins()
         $login = $logins.get_Item($principalName)
 
