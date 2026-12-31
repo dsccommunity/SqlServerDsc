@@ -26,7 +26,7 @@ Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
     Context 'When a server role requires the CreateLogin permission' {
         BeforeAll {
             $serverObject = $null
-            $roleObject = $null
+            $roleName = $null
 
             Import-Module -Name 'SqlServerDsc' -ErrorAction 'Stop'
 
@@ -55,8 +55,16 @@ Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
                 return
             }
 
-            $roleName = 'DscCreateLogin_{0}' -f [System.Guid]::NewGuid().ToString('N')
-            $roleObject = New-SqlDscRole -ServerObject $serverObject -Name $roleName -Force -ErrorAction 'Stop'
+            $newRoleName = 'DscCreateLogin_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            $serverObject.Roles.Refresh()
+
+            if ($serverObject.Roles.Contains($newRoleName))
+            {
+                throw "The test server role '$newRoleName' already exists."
+            }
+
+            $roleName = $newRoleName
+            $null = New-SqlDscRole -ServerObject $serverObject -Name $roleName -Force -ErrorAction 'Stop'
 
             $permissionParameters = @{
                 ClientOnly  = $true
@@ -128,25 +136,50 @@ Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
         }
 
         AfterAll {
-            try
-            {
-                if ($roleObject)
+            $cleanupErrors = @(
+                if ($roleName)
                 {
-                    Remove-SqlDscRole -RoleObject $roleObject -Force -ErrorAction 'Stop'
-                    $serverObject.Roles.Refresh()
-
-                    if ($serverObject.Roles.Contains($roleName))
+                    try
                     {
-                        throw "The test server role '$roleName' still exists after cleanup."
+                        $serverObject.Roles.Refresh()
+                        $role = $serverObject.Roles.get_Item($roleName)
+
+                        if ($null -ne $role)
+                        {
+                            Remove-SqlDscRole -RoleObject $role -Force -ErrorAction 'Stop'
+                            $serverObject.Roles.Refresh()
+
+                            if ($serverObject.Roles.Contains($roleName))
+                            {
+                                throw "The test server role '$roleName' still exists after cleanup."
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        $_.Exception
                     }
                 }
-            }
-            finally
-            {
+
                 if ($serverObject)
                 {
-                    Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                    try
+                    {
+                        Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                    }
+                    catch
+                    {
+                        $_.Exception
+                    }
                 }
+            )
+
+            if ($cleanupErrors.Count -gt 0)
+            {
+                throw [System.AggregateException]::new(
+                    'Could not clean up the CreateLogin permission test.',
+                    [System.Exception[]] $cleanupErrors
+                )
             }
         }
     }
