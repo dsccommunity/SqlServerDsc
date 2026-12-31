@@ -110,7 +110,9 @@ if the lookup confirms that the object is missing.
 
 ## Output streams
 
-- Never output sensitive data/secrets
+- In public commands, omit secrets and other sensitive data from messages
+  passed to `Write-Debug`, `Write-Verbose`, `Write-Information` and
+  `Write-Warning`.
 - Use `Write-Debug` for: Internal diagnostics; Variable values/traces; Developer-focused details
 - Use `Write-Verbose` for: High-level execution flow only; User-actionable information
 - Use `Write-Information` for: User-facing status updates; Important operational messages; Non-error state changes
