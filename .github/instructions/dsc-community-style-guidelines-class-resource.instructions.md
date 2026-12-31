@@ -20,8 +20,13 @@ Follow the [resource documentation guidelines][help] for class help.
   load `$this.localizedData`. For a subclass, check its constructor first.
 - Append properties that DSC cannot enforce to
   `$this.ExcludeDscProperties` with `+=`. Keep the inherited exclusions.
-- For value-type properties, use `[Nullable[{FullTypeName}]]`, for example
-  `[Nullable[System.Int32]]`. This preserves an explicit `0` or `$false`.
+- For optional value types other than enums, use a nullable type such
+  as `[Nullable[System.Int32]]` to preserve an explicit `0` or `$false`.
+- Declare enum properties with the enum type directly.
+  _Windows PowerShell DSC_ cannot import a resource with a nullable enum.
+  For [optional enums][enum], check how the base class handles zero.
+
+[enum]: ../../.agents/skills/create-dsc-resource/SKILL.md#optional-enums
 
 ## Method responsibilities
 

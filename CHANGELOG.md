@@ -117,6 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     key. The integration test template now uses `dsc resource test` to
     check that filtered and unfiltered exports match the unchanged target.
     The DSC v3 tests and template now use `--trace-level trace` by default.
+  - Updated the resource skill to check how each class and adapter
+    handles zero-valued enums.
+    The module QA tests now flag nullable enum properties that prevent
+    _Windows PowerShell DSC_ from importing a resource.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
     Added guidance on formatting comment-based help, verifying external

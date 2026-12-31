@@ -137,6 +137,32 @@ changes, follow `ConvertFrom-CompareResult` in `Set()`.
   prompts. After creation or replacement, apply any requested settings
   that the operation reset, even if they matched before the change.
 
+### Optional enums
+
+Trace how the resource and its base classes collect desired values and
+build command parameters. Check overrides and the dependency versions
+the project uses. Inspect each call to `Get-DscProperty`, including any
+in `GetDesiredState()` and `Modify()`.
+
+**IgnoreZeroEnumValue** drops every zero-valued enum property selected
+by the call, including inherited properties. Before using the switch,
+check the numeric values of every enum the call selects. For each enum
+that can start at `1` without breaking existing numeric mappings, verify
+that its first configurable member is explicitly assigned `1`.
+
+- Any enum can reserve `0` for an unmanaged property, regardless of the
+  member's name. Verify that it causes no drift and that the resource
+  omits the corresponding command parameter.
+- If any enum needs `0` as a valid setting, preserve it and filter by
+  property instead of using the switch for the whole call. Verify that
+  the resource enforces the setting.
+- If both cases occur in one call, test both properties set to `0`
+  together and verify that only the unmanaged one is omitted.
+
+For export, inspect how the target adapter serializes the value. Document
+what it means for that property and test the exported properties on the
+unchanged target with `dsc resource test`.
+
 ## Implement DSC v3 export
 
 Export a configuration that users can apply without reconstructing keys
