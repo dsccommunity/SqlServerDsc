@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     incomplete or unverifiable databases are preserved rather than recreated.
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
+- _SqlRSSetup_
+  - Use DSC v3 to export local _SQL Server Reporting Services_ and _Power BI_
+    _Report Server_ installations without installation media. Filter by
+    **InstanceName** or supply **MediaPath** for all results. Before setup,
+    review the license terms because **AcceptLicensingTerms** is `true`.
+    Check each installer path and replace any **ProductKey** placeholder
+    or remove **ProductKey** and set **Edition** instead
+    ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
     It explains how to name resources after the state they manage and

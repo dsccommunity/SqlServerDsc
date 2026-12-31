@@ -32,4 +32,6 @@ ConvertFrom-StringData @'
     CannotDetermineEdition = Could not determine the edition for the installed instance '{0}'. Run the command `Get-SqlDscRSSetupConfiguration -InstanceName '{0}'` to get the configuration for the instance and verify that it returns a valid edition. (SRSS0021)
     NotDesiredEdition = The edition '{0}' is not the desired for the instance '{1}'. Desired edition in executable: '{2}'. (SRSS0022)
     CannotDetermineMediaVersion = Could not determine the product version of the installer at '{0}'. (SRSS0023)
+    ExportFailed = Could not export the local report server installations. (SRSS0024)
+    UnsupportedExportFilter = You cannot use '{0}' for export. Specify only InstanceName or MediaPath, or both. (SRSS0025)
 '@
