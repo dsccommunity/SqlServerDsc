@@ -28,6 +28,44 @@
         * The target SQL Server instance and the installed SQL Server Management
           Objects (SMO) version must support each configured server permission.
 
+        ## Export explicit server permissions with Microsoft DSC
+
+        Export reads explicit server permissions that the connection account
+        can see. Each exported resource identifies a login or server role with
+        at least one visible assignment. The export can include built-in
+        principals that have explicit assignments. It does not expand role
+        membership or effective access. The [server permission catalog][catalog]
+        omits the built-in permissions of fixed server roles.
+
+        Without a filter, export checks installed local Database Engine
+        instances. Use **ServerName** and **InstanceName** to select a remote
+        instance. To select a principal, supply **Name**. SQL Server compares
+        the name with the instance collation. A login takes precedence over
+        a server role that matches the same name.
+
+        ```powershell
+        @{
+            ServerName   = 'SqlHost'
+            InstanceName = 'Reporting'
+            Name         = 'ReportReaders'
+        } | ConvertTo-Json -Compress |
+            dsc resource export --resource SqlServerDsc/SqlPermission --file - --output-format json
+        ```
+
+        The principal must already exist on the target instance when you apply
+        the exported configuration. Use an account with permission to grant
+        or deny each listed assignment. Supply any required **Credential**,
+        **Protocol**, and **Port** separately.
+
+        The exported **PermissionToInclude** lists only the populated
+        permission states. Applying it can change a conflicting state for a
+        listed permission. Unrelated permissions keep their current state.
+        For exclusive enforcement, replace **PermissionToInclude** with
+        **Permission**, supply all three states, and review which permissions
+        DSC will revoke.
+
+        [catalog]: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-permissions-transact-sql
+
         ## Known issues
 
         All issues are not listed here, see [here for all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlPermission).
@@ -187,6 +225,172 @@ class SqlPermission : SqlResourceBase
         $this.ExcludeDscProperties += @(
             'Name'
         )
+    }
+
+    static [SqlPermission[]] Export()
+    {
+        return [SqlPermission]::new().ExportInstances($null)
+    }
+
+    static [SqlPermission[]] Export([SqlPermission] $filteringInstance)
+    {
+        return [SqlPermission]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
+    {
+        $filterPrincipal = $null
+
+        if ($this.Name)
+        {
+            $filterPrincipal = $this.FindExportPrincipal($server, $this.Name)
+
+            if ($null -eq $filterPrincipal)
+            {
+                return @()
+            }
+        }
+
+        $assignments = Get-SqlDscServerPermission -ServerObject $server -ErrorAction 'Stop'
+        $grantees = [System.Collections.Generic.Dictionary[System.String, System.Collections.Generic.List[System.Object]]]::new(
+            [System.StringComparer]::Ordinal
+        )
+
+        foreach ($assignment in $assignments)
+        {
+            $grantee = $assignment.Grantee
+
+            # SQL Server supplies the stored names. Keep different spellings
+            # separate because a case-sensitive server can have both names.
+            if ($null -ne $filterPrincipal -and -not [System.StringComparer]::Ordinal.Equals($filterPrincipal.Name, $grantee))
+            {
+                continue
+            }
+
+            if (-not $grantees.ContainsKey($grantee))
+            {
+                $grantees[$grantee] = [System.Collections.Generic.List[System.Object]]::new()
+            }
+
+            $grantees[$grantee].Add($assignment)
+        }
+
+        # A principal can be named Keys. Use the actual dictionary accessor.
+        $items = foreach ($grantee in $grantees.get_Keys())
+        {
+            $principal = $filterPrincipal
+
+            if ($null -eq $principal)
+            {
+                $principal = $this.FindExportPrincipal($server, $grantee)
+
+                if ($null -eq $principal)
+                {
+                    continue
+                }
+            }
+
+            # A role with a colliding name cannot be managed by SqlPermission
+            # because Get, Test, and Set resolve the login first.
+            $principalAssignments = $grantees[$grantee].Where({
+                ($_.GranteeType -eq 'ServerRole') -eq $principal.IsServerRole
+            })
+
+            if ($principalAssignments.Count -eq 0)
+            {
+                continue
+            }
+
+            try
+            {
+                $permissionGroups = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $principalAssignments -ErrorAction 'Stop'
+            }
+            catch
+            {
+                # Only expose an unsupported permission's name from SMO's
+                # Boolean permission properties. The base class handles other failures.
+                $supportedNames = [System.Enum]::GetNames([SqlServerPermission])
+
+                foreach ($principalAssignment in $principalAssignments)
+                {
+                    if ($null -eq $principalAssignment.PermissionType)
+                    {
+                        continue
+                    }
+
+                    foreach ($permissionProperty in $principalAssignment.PermissionType.PSObject.Properties)
+                    {
+                        if ($permissionProperty.TypeNameOfValue -eq 'System.Boolean' -and
+                            $permissionProperty.Name -notin $supportedNames -and $permissionProperty.get_Value())
+                        {
+                            $message = $this.localizedData.Export_UnsupportedServerPermission -f $permissionProperty.Name
+                            throw [SqlResourceExportException]::new($message)
+                        }
+                    }
+                }
+
+                throw $_
+            }
+
+            $seenPermissions = [System.Collections.Generic.HashSet[System.String]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $included = foreach ($group in $permissionGroups)
+            {
+                if ($group.Permission.Count -gt 0)
+                {
+                    $group.Permission = @($group.Permission | Select-Object -Unique)
+
+                    foreach ($permissionName in $group.Permission)
+                    {
+                        if (-not $seenPermissions.Add($permissionName))
+                        {
+                            $message = $this.localizedData.Export_ConflictingServerPermission -f $permissionName
+                            throw [SqlResourceExportException]::new($message)
+                        }
+                    }
+
+                    $group
+                }
+            }
+
+            if ($included)
+            {
+                @{
+                    Name                = $principal.Name
+                    PermissionToInclude = @($included)
+                }
+            }
+        }
+
+        return @($items)
+    }
+
+    hidden [System.Collections.Hashtable] FindExportPrincipal([System.Object] $server, [System.String] $principalName)
+    {
+        # Invoke both accessors explicitly to preserve the instance collation
+        # and propagate lookup failures. The export path never logs the name.
+        $logins = $server.get_Logins()
+        $login = $logins.get_Item($principalName)
+
+        if ($null -ne $login)
+        {
+            return @{
+                Name         = $login.Name
+                IsServerRole = $false
+            }
+        }
+
+        $roles = $server.get_Roles()
+        $role = $roles.get_Item($principalName)
+
+        if ($null -ne $role)
+        {
+            return @{
+                Name         = $role.Name
+                IsServerRole = $true
+            }
+        }
+
+        return $null
     }
 
     [SqlPermission] Get()

@@ -21,4 +21,6 @@ ConvertFrom-StringData @'
     DuplicatePermissionBetweenState = One or more permission state specifies the same permission. It is only allowed to specify a specific permission in one permission state. (SP0010)
     MustHaveMinimumOnePermissionInState = At least one state does not specify a permission in the property '{0}'. (SP0011)
     Get_CurrentState_PrincipalMissing = Cannot check permissions because instance '{1}' has no login or server role named '{0}'. The resource is not in the desired state. (SP0012)
+    Export_UnsupportedServerPermission = Cannot export server permission '{0}' because SqlPermission does not support it. (SP0013)
+    Export_ConflictingServerPermission = Cannot export server permission '{0}' in more than one state. (SP0014)
 '@
