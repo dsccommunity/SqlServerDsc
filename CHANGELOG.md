@@ -95,7 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **InstanceName** or supply **MediaPath** for all results. Before setup,
     review the license terms because **AcceptLicensingTerms** is `true`.
     Check each installer path and replace any **ProductKey** placeholder
-    or remove **ProductKey** and set **Edition** instead
+    or remove **ProductKey** and set **Edition** instead.
+    An unset **Edition** now returns `$null` instead of `0` from `Get()`
     ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.

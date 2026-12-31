@@ -217,9 +217,11 @@ class SqlRSSetup : ResourceBase
     [Nullable[System.Boolean]]
     $EditionUpgrade
 
+    # Windows PowerShell DSC rejects nullable enums. An unset string stays null on export.
     [DscProperty()]
-    [Nullable[ReportServerEdition]]
-    $Edition = [ReportServerEdition]::new()
+    [ValidateSet('Developer', 'Evaluation', 'ExpressAdvanced')]
+    [System.String]
+    $Edition
 
     [DscProperty()]
     [System.String]
@@ -339,8 +341,6 @@ class SqlRSSetup : ResourceBase
                     Action               = 'Install'
                     AcceptLicensingTerms = $true
                     MediaPath            = $installer
-                    # Suppress the zero enum value returned by Get().
-                    Edition              = $null
                 }
 
                 $exportEdition = $this.GetExportEdition($installation.InstanceName)

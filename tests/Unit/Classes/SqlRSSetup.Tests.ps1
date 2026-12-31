@@ -138,6 +138,19 @@ Describe 'SqlRSSetup' {
                 $instance.GetType().Name | Should-Be 'SqlRSSetup'
             }
         }
+
+        It 'Should expose Edition as a string with the supported editions for Windows PowerShell DSC' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockProperty = [SqlRSSetup].GetProperty('Edition')
+                $mockProperty.PropertyType | Should-Be ([System.String])
+                $mockValidation = [System.Attribute]::GetCustomAttribute($mockProperty, [ValidateSet])
+                $mockValidation.ValidValues | Should-BeCollection -IgnoreOrder -Expected (
+                    [System.Enum]::GetNames([ReportServerEdition])
+                )
+            }
+        }
     }
 }
 
@@ -465,8 +478,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should-Be 0
+                    $currentState.Edition | Should-BeNull
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
@@ -524,8 +536,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should-Be 0
+                    $currentState.Edition | Should-BeNull
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
