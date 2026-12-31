@@ -226,6 +226,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Get-SqlDscRSWebPortalApplicationName`
   - Pass a known **Version** directly or pipe the result of
     `Get-SqlDscRSVersion` to this command.
+- `Get-SqlDscServerPermission`
+  - Supply only **ServerObject** to list explicit server permissions for all
+    logins and server roles visible to the connected account
+    ([issue #2658](https://github.com/dsccommunity/SqlServerDsc/issues/2658)).
 - `Get-SqlDscServerUpdatePackage`
   - Check the build and KB number of an update package without running it.
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
