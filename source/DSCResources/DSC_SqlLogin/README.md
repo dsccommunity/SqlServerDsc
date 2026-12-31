@@ -61,8 +61,9 @@ The access check runs in `master`. If the check itself fails, for example
 because the query times out or `master` denies the login, **Test** stops
 with an error. **SuppressPasswordResetWarning** does not silence this
 error. Correct the failure and apply the configuration again. If `master`
-denies the login, `Login` cannot validate or repair its password. Restore
-access to `master` or use `PasswordHash`.
+denies the login and the configuration account can impersonate it, **Test**
+stops even if the password is wrong. Restore access to `master` or use
+`PasswordHash`.
 
 If **Test** cannot determine access and finds no other cause, it returns
 `false` and warns that **Set** can reset a correct password. To silence

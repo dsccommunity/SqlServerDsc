@@ -828,6 +828,72 @@ function Get-SqlFailureSummary
 
 <#
     .SYNOPSIS
+        Creates the error record for a password check that must stop.
+    .DESCRIPTION
+        Adds the error ID and the login name that identify the failed check.
+    .PARAMETER Message
+        Localized message.
+    .PARAMETER ErrorId
+        Unique ID of the error.
+    .PARAMETER Name
+        SQL login name.
+    .PARAMETER ErrorRecord
+        Error that caused the failure.
+    .EXAMPLE
+        Get-SqlLoginErrorRecord -Message $message -ErrorId 'TSLC0001' -Name $name
+    .INPUTS
+        None.
+    .OUTPUTS
+        `System.Management.Automation.ErrorRecord` - Record to stop the caller with.
+#>
+function Get-SqlLoginErrorRecord
+{
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.ErrorRecord])]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $Message,
+
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $ErrorId,
+
+        [Parameter(Mandatory = $true)]
+        [System.String]
+        $Name,
+
+        [Parameter()]
+        [System.Management.Automation.ErrorRecord]
+        $ErrorRecord
+    )
+
+    $exceptionParameters = @{
+        Message = $Message
+    }
+
+    if ($ErrorRecord)
+    {
+        $exceptionParameters.ErrorRecord = $ErrorRecord
+    }
+
+    # The text includes the cause because DSC reports only the message.
+    $invalidOperation = New-InvalidOperationException @exceptionParameters -PassThru
+    $exceptionParameters.Message = $invalidOperation.ToString()
+
+    $errorParameters = @{
+        Exception     = New-Exception @exceptionParameters
+        ErrorCategory = 'InvalidOperation'
+        ErrorId       = $ErrorId
+        TargetObject  = $Name
+    }
+
+    return New-ErrorRecord @errorParameters
+}
+
+<#
+    .SYNOPSIS
         Compares a SQL login password on the target instance.
     .DESCRIPTION
         Uses the administrative connection. Only the comparison result and
@@ -1076,6 +1142,7 @@ function Test-SqlLoginCredential
     # The connection pool can repeat an earlier failure after its cause is corrected.
     $parameters.NonPooled = $true
     $closeServerObject = $false
+    $errorRecord = $null
 
     foreach ($database in @('Default', 'master'))
     {
@@ -1144,34 +1211,40 @@ function Test-SqlLoginCredential
                     }
                 }
 
-                $login = $ServerObject.Logins[$Name]
-
                 <#
                     LoginMode is the configured mode, which can differ from the
                     running mode until SQL Server restarts.
                 #>
                 try
                 {
+                    $login = $ServerObject.Logins[$Name]
+                    $isLocked = $login.IsLocked
+                    $databaseUnavailable = $false
+
+                    if ($login.DefaultDatabase)
+                    {
+                        $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
+                        $databaseUnavailable = $defaultDatabase -and $defaultDatabase.Status -ne 'Normal'
+                    }
+
                     $windowsOnly = $ServerObject.ConnectionContext.ExecuteScalar("SELECT CONVERT(int, SERVERPROPERTY('IsIntegratedSecurityOnly'));")
                 }
                 catch
                 {
-                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError -ErrorRecord $_
+                    $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0007' -Name $Name -ErrorRecord $_
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if (-not $login -or $windowsOnly -ne 0 -or $login.IsLocked)
+                if (-not $login -or $windowsOnly -ne 0 -or $isLocked)
                 {
-                    New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
+                    $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0008' -Name $Name
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
-                if ($login.DefaultDatabase)
+                if ($databaseUnavailable)
                 {
-                    $defaultDatabase = $ServerObject.Databases[$login.DefaultDatabase]
-
-                    if ($defaultDatabase -and $defaultDatabase.Status -ne 'Normal')
-                    {
-                        New-InvalidOperationException -Message $script:localizedData.PasswordValidationError
-                    }
+                    $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0009' -Name $Name
+                    $PSCmdlet.ThrowTerminatingError($errorRecord)
                 }
 
                 # Disabled logins return 18470 for a correct password, even with a deny.
@@ -1247,31 +1320,37 @@ SELECT @access;
                         {
                             $revertFailure = Get-SqlFailureSummary -ErrorRecord $_
 
-                            New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckAndRevertFailed -f $checkFailure, $revertFailure)
+                            $errorRecord = Get-SqlLoginErrorRecord -Message ($script:localizedData.ConnectSql_CheckAndRevertFailed -f $checkFailure, $revertFailure) -ErrorId 'TSLC0010' -Name $Name
+                            $PSCmdlet.ThrowTerminatingError($errorRecord)
                         }
 
-                        New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f $checkFailure)
+                        $errorRecord = Get-SqlLoginErrorRecord -Message ($script:localizedData.ConnectSql_CheckFailed -f $checkFailure) -ErrorId 'TSLC0011' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
                     # HAS_PERMS_BY_NAME returns NULL if it fails.
                     if ($access -notin @(-1, 0, 1, 2, 3))
                     {
-                        New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f 'HAS_PERMS_BY_NAME')
+                        $errorRecord = Get-SqlLoginErrorRecord -Message ($script:localizedData.ConnectSql_CheckFailed -f 'HAS_PERMS_BY_NAME') -ErrorId 'TSLC0012' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
                     if ($access -eq 0)
                     {
-                        New-InvalidOperationException -Message $script:localizedData.ConnectSql_Denied
+                        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.ConnectSql_Denied -ErrorId 'TSLC0013' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
                     if ($access -eq 2)
                     {
-                        New-InvalidOperationException -Message $script:localizedData.ConnectEndpoint_Denied
+                        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.ConnectEndpoint_Denied -ErrorId 'TSLC0014' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
                     if ($access -eq 3)
                     {
-                        New-InvalidOperationException -Message $script:localizedData.ConnectEndpoint_NotVisible
+                        $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.ConnectEndpoint_NotVisible -ErrorId 'TSLC0015' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
                     }
 
                     if ($access -ne 1 -and -not $SuppressPasswordResetWarning)
@@ -1290,7 +1369,24 @@ SELECT @access;
         {
             if ($closeServerObject)
             {
-                $ServerObject.ConnectionContext.Disconnect()
+                try
+                {
+                    $ServerObject.ConnectionContext.Disconnect()
+                }
+                catch
+                {
+                    $disconnectSummary = Get-SqlFailureSummary -ErrorRecord $_
+                    $disconnectMessage = $script:localizedData.ConnectSql_DisconnectFailed -f $disconnectSummary
+
+                    if (-not $errorRecord)
+                    {
+                        $errorRecord = Get-SqlLoginErrorRecord -Message $disconnectMessage -ErrorId 'TSLC0017' -Name $Name
+                        $PSCmdlet.ThrowTerminatingError($errorRecord)
+                    }
+
+                    # The check already failed. Keep that error and add this one to it.
+                    $errorRecord.ErrorDetails = [System.Management.Automation.ErrorDetails]::new("$($errorRecord.Exception.Message) $disconnectMessage")
+                }
             }
         }
     }

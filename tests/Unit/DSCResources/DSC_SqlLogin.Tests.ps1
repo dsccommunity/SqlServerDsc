@@ -1319,6 +1319,65 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
             $mockConnection.Disconnects | Should-Be 1
         }
 
+        It 'Should stop with a clear error if the login cannot be read' {
+            $mockServer.Remove('Logins')
+            $mockServer | Add-Member -MemberType ScriptProperty -Name Logins -Force -Value {
+                throw [System.TimeoutException]::new('The query timed out')
+            }
+
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                $mockExpectedMessage = $script:localizedData.PasswordValidationError
+
+                Set-StrictMode -Version 1.0
+                $null = { Test-TargetResource @mockParameters } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*: $mockExpectedMessage*"
+            }
+
+            $mockConnection.Disconnects | Should-Be 1
+        }
+
+        It 'Should stop if the connection of the access check cannot close' {
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Force -Value {
+                throw [System.TimeoutException]::new('private details')
+            }
+
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                $mockExpectedMessage = $script:localizedData.ConnectSql_DisconnectFailed -f 'TimeoutException'
+
+                Set-StrictMode -Version 1.0
+                $null = { Test-TargetResource @mockParameters } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*: $mockExpectedMessage"
+            }
+        }
+
+        It 'Should report the access failure and the connection that cannot close' {
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Force -Value {
+                if ($args[0] -match 'IsIntegratedSecurityOnly')
+                {
+                    return 0
+                }
+
+                return 2
+            }
+
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Force -Value {
+                throw [System.TimeoutException]::new('private details')
+            }
+
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                $mockDenied = $script:localizedData.ConnectEndpoint_Denied
+                $mockDisconnectFailed = $script:localizedData.ConnectSql_DisconnectFailed -f 'TimeoutException'
+
+                Set-StrictMode -Version 1.0
+                $mockErrorRecord = { Test-TargetResource @mockParameters } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*: $mockDenied"
+
+                $mockErrorRecord.FullyQualifiedErrorId | Should-BeLikeString 'TSLC0014*'
+                $mockErrorRecord.TargetObject | Should-Be 'SqlLogin1'
+                $mockErrorRecord.ErrorDetails.Message | Should-BeLikeString "*: $mockDenied $mockDisconnectFailed"
+            }
+        }
+
         It 'Should not use the connection pool to sign in as the login' {
             InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0
