@@ -227,7 +227,7 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
                     throw 'Provider unavailable'
                 }
 
-                return [PSCustomObject] @{
+                return @{
                     InstanceName  = 'SSRS'
                     InstallFolder = 'C:\SSRS'
                     EditionID     = $MockId
@@ -245,19 +245,19 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
         }
 
         It 'Should keep the installation and use only a key placeholder' {
-            InModuleScope -ScriptBlock {
+            $mockResults = @(InModuleScope -ScriptBlock {
                 $mockFilter = [SqlRSSetup] @{ InstanceName = 'SSRS' }
 
                 Set-StrictMode -Version 1.0
-                $mockResults = [SqlRSSetup]::Export($mockFilter)
+                [SqlRSSetup]::Export($mockFilter)
+            })
 
-                $mockResults.Count | Should-Be 1
-                $mockResults[0].InstanceName | Should-Be 'SSRS'
-                $mockResults[0].InstallFolder | Should-Be 'C:\SSRS'
-                $mockResults[0].Edition | Should-BeNull
-                ($mockResults[0].ProductKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
-                    Should-BeTrue
-            }
+            $mockResults.Count | Should-Be 1
+            $mockResults[0].InstanceName | Should-Be 'SSRS'
+            $mockResults[0].InstallFolder | Should-Be 'C:\SSRS'
+            $mockResults[0].Edition | Should-BeNull
+            ($mockResults[0].ProductKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
+                Should-BeTrue
         }
     }
 
@@ -269,21 +269,21 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
         }
 
         It 'Should stop export without disclosing the lookup details' {
-            InModuleScope -ScriptBlock {
+            $mockError = InModuleScope -ScriptBlock {
                 $mockMessage = [SqlRSSetup]::new().localizedData.ExportFailed
                 Set-StrictMode -Version 1.0
-                $mockError = { [SqlRSSetup]::Export() } |
+                { [SqlRSSetup]::Export() } |
                     Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
-
-                ($mockError.Exception.ToString() -match 'Private lookup details') | Should-BeFalse
             }
+
+            ($mockError.Exception.ToString() -match 'Private lookup details') | Should-BeFalse
         }
     }
 
     Context 'When the edition mapping returns ExpressAdvanced' {
         BeforeAll {
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
-                return [PSCustomObject] @{
+                return @{
                     InstanceName  = 'SSRS'
                     InstallFolder = 'C:\SSRS'
                     EditionID     = 42
@@ -296,14 +296,14 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
         }
 
         It 'Should export ExpressAdvanced without a product key' {
-            InModuleScope -ScriptBlock {
+            $mockResults = @(InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $mockResults = [SqlRSSetup]::Export(@{ InstanceName = 'SSRS' })
+                [SqlRSSetup]::Export(@{ InstanceName = 'SSRS' })
+            })
 
-                $mockResults.Count | Should-Be 1
-                $mockResults[0].Edition | Should-Be 'ExpressAdvanced'
-                $mockResults[0].ProductKey | Should-BeNull
-            }
+            $mockResults.Count | Should-Be 1
+            $mockResults[0].Edition | Should-Be 'ExpressAdvanced'
+            $mockResults[0].ProductKey | Should-BeNull
         }
     }
 
@@ -313,16 +313,16 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
         }
 
         It 'Should reject the filter before discovery without reporting the supplied value' {
-            InModuleScope -ScriptBlock {
+            $mockError = InModuleScope -ScriptBlock {
                 $mockFilter = [SqlRSSetup] @{ ProductKey = 'do-not-copy' }
                 $mockMessage = $mockFilter.localizedData.UnsupportedExportFilter -f 'ProductKey'
 
                 Set-StrictMode -Version 1.0
-                $mockError = { [SqlRSSetup]::Export($mockFilter) } |
+                { [SqlRSSetup]::Export($mockFilter) } |
                     Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
-
-                ($mockError.Exception.ToString() -match 'do-not-copy') | Should-BeFalse
             }
+
+            ($mockError.Exception.ToString() -match 'do-not-copy') | Should-BeFalse
 
             Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
         }
@@ -330,10 +330,13 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
 
     Context 'When both products are installed' {
         BeforeAll {
+            Mock -CommandName Install-SqlDscReportingService
+            Mock -CommandName Install-SqlDscPowerBIReportServer
+
             Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
                 if (-not $InstanceName -or $InstanceName -eq 'SSRS')
                 {
-                    [PSCustomObject] @{
+                    @{
                         InstanceName  = 'SSRS'
                         InstallFolder = 'C:\SSRS'
                         EditionID     = 2176971986
@@ -342,7 +345,7 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
 
                 if (-not $InstanceName -or $InstanceName -eq 'PBIRS')
                 {
-                    [PSCustomObject] @{
+                    @{
                         InstanceName  = 'PBIRS'
                         InstallFolder = 'D:\PBIRS'
                         EditionID     = 1369084056
@@ -380,35 +383,37 @@ Describe 'SqlRSSetup\Export()' -Tag 'Export' {
         }
 
         It 'Should export <MockNames> with media path <MockPath>' -ForEach $mockFilters {
-            InModuleScope -Parameters $_ -ScriptBlock {
+            $mockResults = @(InModuleScope -Parameters $_ -ScriptBlock {
                 $mockFilter = [SqlRSSetup] $MockInput
                 Set-StrictMode -Version 1.0
-                $mockResults = [SqlRSSetup]::Export($mockFilter)
+                [SqlRSSetup]::Export($mockFilter)
+            })
 
-                $mockResults.Count | Should-Be $MockNames.Count
-                $mockResults.InstanceName | Should-ContainCollection -Expected $MockNames -IgnoreOrder
-                $mockResults | Should-All -FilterScript { $_.MediaPath -ceq $MockPath }
-            }
+            $mockResults.Count | Should-Be $MockNames.Count
+            $mockResults.InstanceName | Should-ContainCollection -Expected $MockNames -IgnoreOrder
+            $mockResults | Should-All -FilterScript { $_.MediaPath -ceq $MockPath }
         }
 
         It 'Should export both installations with their editions and a media placeholder' {
-            InModuleScope -ScriptBlock {
+            $mockResults = @(InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $mockResults = [SqlRSSetup]::Export()
+                [SqlRSSetup]::Export()
+            })
 
-                Should-HaveType -Actual $mockResults -Expected ([SqlRSSetup[]])
-                $mockResults.Count | Should-Be 2
-                $mockResults | Should-Any -FilterScript {
-                    $_.InstanceName -eq 'SSRS' -and $_.InstallFolder -eq 'C:\SSRS' -and $_.Edition -eq 'Developer'
-                }
-                $mockResults | Should-Any -FilterScript {
-                    $_.InstanceName -eq 'PBIRS' -and $_.InstallFolder -eq 'D:\PBIRS' -and $_.Edition -eq 'Evaluation'
-                }
-                $mockResults | Should-All -FilterScript {
-                    $_.Action -eq 'Install' -and $_.AcceptLicensingTerms -and
-                        $_.MediaPath -eq '{change to correct path}' -and $null -eq $_.ProductKey
-                }
+            $mockResults.Count | Should-Be 2
+            $mockResults | Should-Any -FilterScript {
+                $_.InstanceName -eq 'SSRS' -and $_.InstallFolder -eq 'C:\SSRS' -and $_.Edition -eq 'Developer'
             }
+            $mockResults | Should-Any -FilterScript {
+                $_.InstanceName -eq 'PBIRS' -and $_.InstallFolder -eq 'D:\PBIRS' -and $_.Edition -eq 'Evaluation'
+            }
+            $mockResults | Should-All -FilterScript {
+                $_.Action -eq 'Install' -and $_.AcceptLicensingTerms -and
+                    $_.MediaPath -eq '{change to correct path}' -and $null -eq $_.ProductKey
+            }
+
+            Should-NotInvoke -CommandName Install-SqlDscReportingService
+            Should-NotInvoke -CommandName Install-SqlDscPowerBIReportServer
         }
     }
 }

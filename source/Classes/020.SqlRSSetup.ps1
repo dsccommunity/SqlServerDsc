@@ -70,6 +70,12 @@
 
         ## Known issues
 
+        - The _PowerShell_ adapter in _DSC_ `3.4.0-preview.5` writes unused
+          properties as `null`. Remove these properties before you apply the
+          configuration. In particular, keep only one of **Edition** and
+          **ProductKey**. The resource uses the default **Timeout** of
+          `7200` seconds for each exported installation.
+
         * When using action 'Uninstall', the same version of the executable as the
           version of the installed product must be used. If not, sometimes the uninstall
           is successful (because the executable returns exit code 0) but the instance
@@ -273,7 +279,7 @@ class SqlRSSetup : ResourceBase
 
     hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
     {
-        $names = @('SSRS', 'PBIRS')
+        $instanceNames = @('SSRS', 'PBIRS')
         $installer = '{change to correct path}'
 
         if ($null -ne $filteringInstance)
@@ -294,13 +300,13 @@ class SqlRSSetup : ResourceBase
 
             if ($null -ne $filteringInstance.InstanceName)
             {
-                if ($filteringInstance.InstanceName -notin $names)
+                if ($filteringInstance.InstanceName -notin $instanceNames)
                 {
                     $message = $this.localizedData.InstanceName_Invalid -f $filteringInstance.InstanceName
                     New-ArgumentException -ArgumentName 'InstanceName' -Message $message
                 }
 
-                $names = @($filteringInstance.InstanceName)
+                $instanceNames = @($filteringInstance.InstanceName)
             }
 
             if ($null -ne $filteringInstance.MediaPath)
@@ -309,11 +315,18 @@ class SqlRSSetup : ResourceBase
             }
         }
 
+        $results = @()
+
         try
         {
-            $results = foreach ($name in $names)
+            $results = foreach ($instanceNameToExport in $instanceNames)
             {
-                $installation = Get-SqlDscRSSetupConfiguration -InstanceName $name -Property 'InstanceName', 'InstallFolder' -ErrorAction 'Stop'
+                $lookup = @{
+                    InstanceName = $instanceNameToExport
+                    Property     = @('InstanceName', 'InstallFolder')
+                    ErrorAction  = 'Stop'
+                }
+                $installation = Get-SqlDscRSSetupConfiguration @lookup
 
                 if ($null -eq $installation)
                 {
@@ -330,42 +343,66 @@ class SqlRSSetup : ResourceBase
                     Edition              = $null
                 }
 
-                try
+                $exportEdition = $this.GetExportEdition($installation.InstanceName)
+
+                if ($exportEdition)
                 {
-                    $details = Get-SqlDscRSSetupConfiguration -InstanceName $name -Property 'EditionID' -ErrorAction 'Stop'
-
-                    if (-not [System.String]::IsNullOrWhiteSpace($details.EditionID))
-                    {
-                        $mapping = ConvertTo-SqlDscEditionName -Id $details.EditionID -ErrorAction 'Stop'
-
-                        if ($mapping.Edition -in [System.Enum]::GetNames([ReportServerEdition]))
-                        {
-                            $properties.Edition = $mapping.Edition
-                        }
-                    }
+                    $properties.Edition = $exportEdition
                 }
-                catch
-                {
-                    # Edition metadata is optional. The registry already confirmed the installation.
-                    $properties.Edition = $null
-                }
-
-                if ($null -eq $properties.Edition)
+                else
                 {
                     $properties.ProductKey = '{change to correct product key, or remove parameter and set edition instead}'
                 }
 
                 $this.NewExportInstance($properties)
             }
-
-            return @($results)
         }
         catch
         {
             # The helper includes the original exception text, which can contain sensitive data.
             New-InvalidOperationException -Message $this.localizedData.ExportFailed
-            return @()
         }
+
+        return @($results)
+    }
+
+    hidden [System.String] GetExportEdition([System.String] $installedName)
+    {
+        $details = $null
+        $mapping = $null
+
+        # The registry already confirmed the installation. Only edition metadata is optional.
+        try
+        {
+            $details = Get-SqlDscRSSetupConfiguration -InstanceName $installedName -Property 'EditionID' -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # The report server provider can be unavailable.
+            return $null
+        }
+
+        if ([System.String]::IsNullOrWhiteSpace($details.EditionID))
+        {
+            return $null
+        }
+
+        try
+        {
+            $mapping = ConvertTo-SqlDscEditionName -Id $details.EditionID -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # An unreadable edition ID also requires the product key placeholder.
+            return $null
+        }
+
+        if ($mapping.Edition -in [System.Enum]::GetNames([ReportServerEdition]))
+        {
+            return $mapping.Edition
+        }
+
+        return $null
     }
 
     [SqlRSSetup] Get()

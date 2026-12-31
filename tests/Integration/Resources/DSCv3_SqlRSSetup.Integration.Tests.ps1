@@ -12,6 +12,15 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
         $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
         $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
         $PSNativeCommandUseErrorActionPreference = $false
+        $dscVersion = dsc --version
+
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw 'Cannot determine the DSC version.'
+        }
+
+        # PowerShell/DSC#1775 omits unset optional properties after preview.5.
+        $writesNulls = $dscVersion -match '\b3\.4\.0-preview\.5\b'
     }
 
     It 'Should advertise export and preserve the required setup properties' {
@@ -22,7 +31,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
 
         $manifest.type | Should-Be $resourceName
         ($manifest.capabilities -contains 'export') | Should-BeTrue
-        $manifest.schema.required | Should-ContainCollection -IgnoreOrder -Expected @(
+        $manifest.schema.required | Should-BeCollection -IgnoreOrder -Expected @(
             'instanceName', 'action', 'acceptLicensingTerms', 'mediaPath'
         )
     }
@@ -86,7 +95,11 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
             $outputJson = $desiredJson | dsc resource get @resourceParameters --file -
             $LASTEXITCODE | Should-Be 0
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            # Some adapters return the requested key even if the resource returns a null key.
+            ($result.actualState.instanceName -in @($null, '', 'PBIRS')) | Should-BeTrue
             ([System.String]::IsNullOrEmpty($result.actualState.installFolder)) | Should-BeTrue
+            $installed = Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $installed | Should-BeNull
         }
 
         It 'Should report that installation is necessary' {
@@ -109,6 +122,14 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
             $LASTEXITCODE | Should-Be 0
             $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeTrue
+        }
+
+        It 'Should return the installed PBIRS instance' {
+            $outputJson = $desiredJson | dsc resource get @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.actualState.instanceName | Should-Be 'PBIRS'
+            $result.actualState.installFolder | Should-Be $folders.PBIRS
         }
 
         It 'Should export the expected installations <Scenario>' -ForEach $exportCases {
@@ -149,20 +170,104 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_Powe
                 ($settings.mediaPath -ceq $expectedPath) | Should-BeTrue
                 $settings.edition | Should-Be 'Developer'
 
-                # Only setup settings may appear. This also excludes keys, credentials and sign-in names.
+                # Only preview.5 can include the unused setup properties, and only as null.
                 $allowed = @('instanceName', 'installFolder', 'action', 'acceptLicensingTerms', 'mediaPath', 'edition', 'timeout')
+
+                if ($writesNulls)
+                {
+                    $unused = @('productKey', 'editionUpgrade', 'logPath', 'suppressRestart', 'forceRestart', 'versionUpgrade')
+                    foreach ($property in $unused)
+                    {
+                        ($null -eq $settings.$property) | Should-BeTrue
+                    }
+
+                    $allowed += $unused
+                }
+
                 $unexpected = $settings.PSObject.Properties.Name | Where-Object -FilterScript { $_ -notin $allowed }
                 ($null -eq $unexpected) | Should-BeTrue
             }
         }
 
-        It 'Should reject an unsupported instance name with the resource validation error' {
-            $diagnostics = '{"instanceName":"Invalid"}' | dsc resource export @resourceParameters --file - 2>&1
+        BeforeDiscovery {
+            $invalidFilters = @(
+                @{
+                    Scenario = 'an unsupported instance name'
+                    Json     = '{"instanceName":"Invalid"}'
+                    ErrorId  = 'SRSS0019'
+                }
+                @{
+                    Scenario = 'a blank instance name'
+                    Json     = '{"instanceName":" "}'
+                    ErrorId  = 'SRSS0019'
+                }
+                @{
+                    Scenario = 'an unsupported setup property'
+                    Json     = '{"action":"Install"}'
+                    ErrorId  = 'SRSS0025'
+                }
+            )
+        }
+
+        It 'Should reject <Scenario> with the resource validation error' -ForEach $invalidFilters {
+            $diagnostics = $Json | dsc resource export @resourceParameters --file - 2>&1
             $exitCode = $LASTEXITCODE
+            # Do not let an expected nonzero exit code fail the pipeline task.
             $global:LASTEXITCODE = 0
 
             ($exitCode -ne 0) | Should-BeTrue
-            (($diagnostics -join ' ') -match 'SRSS0019') | Should-BeTrue
+            (($diagnostics -join ' ') -match $ErrorId) | Should-BeTrue
+        }
+    }
+
+    Context 'When the installed SSRS version is unavailable to the edition provider' {
+        BeforeAll {
+            # The prerequisite installs SSRS on the disposable worker and stops its service.
+            # Hide only the version used to locate WMI. Keep the installation registered.
+            $versionPath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\SSRS\MSSQLServer\CurrentVersion'
+            $versionHidden = $false
+            $savedName = 'SqlRSSetupTest-' + [System.Guid]::NewGuid().ToString()
+            $originalVersion = Get-ItemPropertyValue -LiteralPath $versionPath -Name 'CurrentVersion' -ErrorAction 'Stop'
+            Rename-ItemProperty -LiteralPath $versionPath -Name 'CurrentVersion' -NewName $savedName -ErrorAction 'Stop'
+            $versionHidden = $true
+        }
+
+        AfterAll {
+            if ($versionHidden)
+            {
+                Rename-ItemProperty -LiteralPath $versionPath -Name $savedName -NewName 'CurrentVersion' -ErrorAction 'Stop'
+                $restored = Get-ItemPropertyValue -LiteralPath $versionPath -Name 'CurrentVersion' -ErrorAction 'Stop'
+
+                if ($restored -ne $originalVersion)
+                {
+                    throw 'Could not restore the SSRS version.'
+                }
+            }
+        }
+
+        It 'Should export SSRS with a product key placeholder and no edition' {
+            $outputJson = '{"instanceName":"SSRS"}' | dsc resource export @resourceParameters --file - 2>$null
+            $LASTEXITCODE | Should-Be 0
+            $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $document.resources.Count | Should-Be 1
+            $document.resources[0].type | Should-Be $resourceName
+            $settings = $document.resources[0].properties
+            $settings.instanceName | Should-Be 'SSRS'
+            $settings.installFolder | Should-Be (Join-Path -Path $env:ProgramFiles -ChildPath 'SSRS')
+            $settings.action | Should-Be 'Install'
+            $settings.acceptLicensingTerms | Should-BeTrue
+            $settings.mediaPath | Should-Be '{change to correct path}'
+            ($settings.productKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
+                Should-BeTrue
+            ($null -eq $settings.edition) | Should-BeTrue
+
+            if (-not $writesNulls)
+            {
+                ($settings.PSObject.Properties.Name -contains 'edition') | Should-BeFalse
+            }
+
+            $unexpected = $settings.PSObject.Properties.Name -match 'credential|login|userName|password'
+            $unexpected.Count | Should-Be 0
         }
     }
 }

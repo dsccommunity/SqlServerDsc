@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     incomplete or unverifiable databases are preserved rather than recreated.
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
+- SqlRS
+  - Added parameter `StatementTimeout` to configure the SQL connection and query
+    timeout used when creating the Reporting Services databases.
+    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 - _SqlRSSetup_
   - Use DSC v3 to export local _SQL Server Reporting Services_ and _Power BI_
     _Report Server_ installations without installation media. Filter by
@@ -171,10 +175,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     cluster resource, without an instance name, and does not connect when the
     configured network name does not match it.
     ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
-- SqlRS
-  - Added parameter `StatementTimeout` to configure the SQL connection and query
-    timeout used when creating the Reporting Services databases.
-    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 - `Assert-SqlDscDatabaseEngineBuild`
   - After an update, verify the exact running version and optionally the
     KB and servicing branch. A mismatch stops the pipeline.
