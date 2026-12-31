@@ -1406,9 +1406,18 @@ Describe 'SqlPermission\Set()' -Tag 'Set' {
                     Name         = 'ReportReaders'
                     InstanceName = 'NamedInstance'
                     Permission   = @(
-                        [ServerPermission] @{ State = 'Grant'; Permission = @('ConnectSql') }
-                        [ServerPermission] @{ State = 'GrantWithGrant'; Permission = @() }
-                        [ServerPermission] @{ State = 'Deny'; Permission = @('ViewAnyErrorLog') }
+                        [ServerPermission] @{
+                            State      = 'Grant'
+                            Permission = @('ConnectSql')
+                        }
+                        [ServerPermission] @{
+                            State      = 'GrantWithGrant'
+                            Permission = @()
+                        }
+                        [ServerPermission] @{
+                            State      = 'Deny'
+                            Permission = @('ViewAnyErrorLog')
+                        }
                     )
                 }
                 $mockResource.SqlServerObject = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()

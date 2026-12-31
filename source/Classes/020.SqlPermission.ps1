@@ -73,12 +73,14 @@
         or denied the permission.
 
     .PARAMETER Permission
-        An array of server permissions to enforce. Any permission that is not
-        part of the desired state will be revoked.
+        Set the complete list of server permissions for the principal. The
+        resource revokes permissions outside this list. Omit
+        **PermissionToInclude** and **PermissionToExclude** when you set
+        **Permission**. If you omit **Permission**, set one or both of
+        **PermissionToInclude** and **PermissionToExclude**.
 
-        Must provide all permission states (`Grant`, `Deny`, `GrantWithGrant`) with
-        at least an empty string array for the advanced type `ServerPermission`'s
-        property `Permission`.
+        Specify one entry for each state (`Grant`, `Deny`, `GrantWithGrant`).
+        Use an empty permission array for a state that must have no permissions.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.
@@ -87,11 +89,14 @@
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
 
     .PARAMETER PermissionToInclude
-        An array of server permissions to include to the current state. The
-        current state will not be affected unless the current state contradict the
-        desired state. For example if the desired state specifies a deny permissions
-        but in the current state that permission is granted, that permission will
-        be changed to be denied.
+        Set the permissions to grant or deny on the principal. The resource
+        changes a conflicting state for a listed permission. Omit **Permission**
+        when you set **PermissionToInclude**. You can also set
+        **PermissionToExclude** to revoke selected permissions. If you omit
+        **PermissionToInclude**, set **Permission** or **PermissionToExclude**.
+
+        Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
+        Specify at least one permission for each listed state.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.
@@ -100,7 +105,13 @@
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
 
     .PARAMETER PermissionToExclude
-        An array of server permissions to exclude (revoke) from the current state.
+        Set the permissions to revoke from the principal. Omit **Permission**
+        when you set **PermissionToExclude**. You can also set
+        **PermissionToInclude** to grant or deny selected permissions. If you
+        omit **PermissionToExclude**, set **Permission** or **PermissionToInclude**.
+
+        Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
+        Specify at least one permission for each listed state.
 
         Use names from the `SqlServerPermission` enum. Choose permissions that
         the target SQL Server instance and installed SMO version support.

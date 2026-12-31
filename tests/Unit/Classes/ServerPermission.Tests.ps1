@@ -45,10 +45,9 @@ Describe 'ServerPermission' -Tag 'ServerPermission' {
     Context 'When setting server permission names' {
         It 'Should accept every name in the SqlServerPermission enum' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $mockPermissionNames = [System.Enum]::GetNames([SqlServerPermission])
 
+                Set-StrictMode -Version 1.0
                 $mockResult = [ServerPermission] @{
                     State      = 'Grant'
                     Permission = $mockPermissionNames
@@ -67,10 +66,9 @@ Describe 'ServerPermission' -Tag 'ServerPermission' {
 
         It 'Should reject an unknown server permission name' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $mockPermission = [ServerPermission] @{ State = 'Grant' }
 
+                Set-StrictMode -Version 1.0
                 $null = { $mockPermission.Permission = 'UnknownPermission' } |
                     Should-Throw -FullyQualifiedErrorId 'ExceptionWhenSetting' -AllowNonTerminatingError
             }
@@ -78,10 +76,9 @@ Describe 'ServerPermission' -Tag 'ServerPermission' {
 
         It 'Should reject an invalid permission state' {
             InModuleScope -ScriptBlock {
-                Set-StrictMode -Version 1.0
-
                 $mockPermission = [ServerPermission] @{ Permission = @('CreateLogin') }
 
+                Set-StrictMode -Version 1.0
                 $null = { $mockPermission.State = 'Revoke' } |
                     Should-Throw -FullyQualifiedErrorId 'ExceptionWhenSetting' -AllowNonTerminatingError
             }
