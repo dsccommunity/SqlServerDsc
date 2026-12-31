@@ -63,11 +63,24 @@
         The PowerShell adapter can log the input JSON at trace level.
 
         The exported **PermissionToInclude** lists only the populated
-        permission states. Applying it can change a conflicting state for a
-        listed permission. Unrelated permissions keep their current state.
-        For exclusive enforcement, replace **PermissionToInclude** with
-        **Permission**, supply all three states, and review which permissions
-        DSC will revoke.
+        permission states. Applying it can change the state of a listed
+        permission. Unlisted permissions keep their current state.
+
+        If you export a permission as `Grant` and the principal later receives
+        `GrantWithGrant`, reapplying the export leaves the grant option in
+        place. The principal can still grant the permission to others, and
+        `Test()` continues to report drift.
+
+        To remove the grant option, replace **PermissionToInclude** with
+        **Permission** and specify the complete list of permissions to keep.
+        Put the permission under `Grant`. Include all three states (`Grant`,
+        `GrantWithGrant`, and `Deny`), with an empty array for each unused state.
+
+        > [!CAUTION]
+        > Review the complete list before you apply it. **Permission** revokes
+        > unlisted permissions. When DSC revokes a `GrantWithGrant` permission,
+        > SQL Server uses `CASCADE` and can remove grants and denies that the
+        > principal issued to other principals.
 
         [catalog]: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-permissions-transact-sql
 
@@ -140,9 +153,12 @@
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
 
     .PARAMETER PermissionToInclude
-        Set the permissions to grant or deny on the principal. The resource
-        changes a conflicting state for a listed permission. Omit **Permission**
-        when you set **PermissionToInclude**. You can also set
+        Set the permissions to grant or deny on the principal. A listed
+        `Grant` does not remove an existing grant option (`GrantWithGrant`).
+        To remove it, use **Permission** with the complete list of permissions
+        to keep. Review the effects of `CASCADE` before you apply the list.
+
+        Omit **Permission** when you set **PermissionToInclude**. You can set
         **PermissionToExclude** to revoke selected permissions. If you omit
         **PermissionToInclude**, set **Permission** or **PermissionToExclude**.
 
