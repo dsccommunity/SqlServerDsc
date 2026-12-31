@@ -1196,7 +1196,7 @@ function Test-SqlLoginCredential
 
             if ($numbers.Count -ne 1)
             {
-                $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0004' -Name $Name
+                $errorRecord = Get-SqlLoginErrorRecord -Message $script:localizedData.PasswordValidationError -ErrorId 'TSLC0004' -Name $Name -ErrorRecord $_
                 $PSCmdlet.ThrowTerminatingError($errorRecord)
             }
 

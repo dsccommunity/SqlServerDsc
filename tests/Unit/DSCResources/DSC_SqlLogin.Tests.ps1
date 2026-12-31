@@ -1116,7 +1116,7 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 Set-StrictMode -Version 1.0
                 $null = { Test-TargetResource @mockParameters } |
-                    Should-Throw -AllowNonTerminatingError -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*')
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*Login failed*')
             }
 
             Should-NotInvoke -CommandName Update-SQLServerLogin
