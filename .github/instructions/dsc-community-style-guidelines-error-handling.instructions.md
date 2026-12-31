@@ -59,6 +59,12 @@ A typed `catch` can match the underlying exception. If a caller relies on a
 specific exception type, reproduce the failure and verify that the caller's
 typed `catch` handles it.
 
+## Error messages
+
+When you build an error message, omit passwords and other values the
+code knows are secret. Do not scan error text for secrets or add filters
+to mask them.
+
 ## Public commands and private functions
 
 The _current function_ is the advanced function you are writing or reviewing.
