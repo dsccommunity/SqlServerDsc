@@ -53,7 +53,9 @@ The endpoint is the one that the configuration account's own connection
 uses, for example `TSQL Default TCP`. If you create a second T-SQL
 endpoint, SQL Server removes the `CONNECT` permission of `public` on the
 default endpoint. Then grant `CONNECT` on the endpoint to the logins
-that use it.
+that use it. If the configuration account cannot see the endpoint,
+**Test** stops. This occurs if the account is denied `VIEW DEFINITION`
+on the endpoint.
 
 The access check runs in `master`. If the check itself fails, for example
 because the query times out or `master` denies the login, **Test** stops

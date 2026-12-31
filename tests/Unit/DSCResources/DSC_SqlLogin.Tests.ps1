@@ -2407,6 +2407,8 @@ Describe 'SqlLogin\CONNECT SQL permission' {
             @{ Access = 0; Suppress = $true; Warn = $false }
             @{ Access = 2; Suppress = $false; Warn = $false }
             @{ Access = 2; Suppress = $true; Warn = $false }
+            @{ Access = 3; Suppress = $false; Warn = $false }
+            @{ Access = 3; Suppress = $true; Warn = $false }
             @{ Access = 1; Suppress = $false; Warn = $false }
             @{ Access = -1; Suppress = $false; Warn = $true }
             @{ Access = -1; Suppress = $true; Warn = $false }
@@ -2467,6 +2469,11 @@ Describe 'SqlLogin\CONNECT SQL permission' {
                 {
                     $null = { Test-TargetResource @Arguments } |
                         Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_Denied)
+                }
+                elseif ($Access -eq 3)
+                {
+                    $null = { Test-TargetResource @Arguments } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_NotVisible)
                 }
                 else
                 {
@@ -2556,7 +2563,7 @@ Describe 'SqlLogin\CONNECT SQL check query' {
         $mockLookup | Should-MatchString 'e\.endpoint_id = s\.endpoint_id'
         $mockLookup | Should-MatchString 's\.session_id = @@SPID'
         $mockImpersonation | Should-MatchString "HAS_PERMS_BY_NAME\(@endpoint, 'ENDPOINT', 'CONNECT'\) WHEN 1 THEN 1 WHEN 0 THEN 2 END"
-        $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN -1'
+        $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN 3'
     }
 
     It 'Should not use the connection pool to sign in as the login' {

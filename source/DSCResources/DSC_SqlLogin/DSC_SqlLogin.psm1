@@ -1185,10 +1185,11 @@ function Test-SqlLoginCredential
                         The sign-in also needs CONNECT on the endpoint. This
                         connection uses the same server name as the sign-in, so it
                         uses the same endpoint. An account can always see its own
-                        session. If the endpoint is not visible, access is unknown.
+                        session, but it can be denied the view of the endpoint.
 
-                        Result: -1 is unknown, 0 is no CONNECT SQL, 1 is access and
-                        2 is no CONNECT on the endpoint.
+                        Result: -1 is unknown, 0 is no CONNECT SQL, 1 is access,
+                        2 is no CONNECT on the endpoint and 3 is an endpoint that
+                        the account cannot see.
                     #>
                     $permissionQuery = @"
 DECLARE @access int = -1, @impersonating bit = 0, @endpoint nvarchar(258);
@@ -1208,7 +1209,7 @@ BEGIN
     SET @access = HAS_PERMS_BY_NAME(NULL, NULL, 'CONNECT SQL');
     IF @access = 1
         SET @access = CASE
-            WHEN @endpoint IS NULL THEN -1
+            WHEN @endpoint IS NULL THEN 3
             ELSE CASE HAS_PERMS_BY_NAME(@endpoint, 'ENDPOINT', 'CONNECT') WHEN 1 THEN 1 WHEN 0 THEN 2 END
         END;
     REVERT;
@@ -1250,7 +1251,7 @@ SELECT @access;
                     }
 
                     # HAS_PERMS_BY_NAME returns NULL if it fails.
-                    if ($access -notin @(-1, 0, 1, 2))
+                    if ($access -notin @(-1, 0, 1, 2, 3))
                     {
                         New-InvalidOperationException -Message ($script:localizedData.ConnectSql_CheckFailed -f 'HAS_PERMS_BY_NAME')
                     }
@@ -1263,6 +1264,11 @@ SELECT @access;
                     if ($access -eq 2)
                     {
                         New-InvalidOperationException -Message $script:localizedData.ConnectEndpoint_Denied
+                    }
+
+                    if ($access -eq 3)
+                    {
+                        New-InvalidOperationException -Message $script:localizedData.ConnectEndpoint_NotVisible
                     }
 
                     if ($access -ne 1 -and -not $SuppressPasswordResetWarning)
