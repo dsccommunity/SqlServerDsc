@@ -520,17 +520,16 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should return $true' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
                         $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
-                        $result = Test-TargetResource @mockTestTargetResourceParameters
+                        Set-StrictMode -Version 1.0
+                        $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should-BeTrue
+                        $mockResult | Should-BeTrue
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -555,9 +554,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                     $mockTestTargetResourceParameters.Name = 'Windows\Login1'
 
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+                    $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should-BeFalse
+                    $mockResult | Should-BeFalse
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -580,9 +579,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.Ensure = 'Absent'
                     $mockTestTargetResourceParameters.Name = 'Windows\Login1'
 
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+                    $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should-BeFalse
+                    $mockResult | Should-BeFalse
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -635,9 +634,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.Name = 'Login1'
                     $mockTestTargetResourceParameters.$MockPropertyName = $MockPropertyValue
 
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+                    $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should-BeFalse
+                    $mockResult | Should-BeFalse
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -684,9 +683,9 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                     $mockTestTargetResourceParameters.LoginType = 'SqlLogin'
                     $mockTestTargetResourceParameters.$MockPropertyName = $MockPropertyValue
 
-                    $result = Test-TargetResource @mockTestTargetResourceParameters
+                    $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                    $result | Should-BeFalse
+                    $mockResult | Should-BeFalse
                 }
 
                 Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -853,8 +852,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should return $false' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -862,9 +859,10 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Disabled = $false
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
-                        $result = Test-TargetResource @mockTestTargetResourceParameters
+                        Set-StrictMode -Version 1.0
+                        $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should-BeFalse
+                        $mockResult | Should-BeFalse
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -891,8 +889,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should return $false' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -900,9 +896,10 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
                         $mockTestTargetResourceParameters.Disabled = $false
                         $mockTestTargetResourceParameters.LoginCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList @($mockTestTargetResourceParameters.Name, $mockPassword)
 
-                        $result = Test-TargetResource @mockTestTargetResourceParameters
+                        Set-StrictMode -Version 1.0
+                        $mockResult = Test-TargetResource @mockTestTargetResourceParameters
 
-                        $result | Should-BeFalse
+                        $mockResult | Should-BeFalse
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -929,8 +926,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should throw the correct error' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -940,7 +935,8 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                        Set-StrictMode -Version 1.0
+                        $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -967,8 +963,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should throw the correct error' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -978,7 +972,8 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                        Set-StrictMode -Version 1.0
+                        $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -1005,8 +1000,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should throw the correct error' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -1016,7 +1009,8 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                        Set-StrictMode -Version 1.0
+                        $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
@@ -1040,8 +1034,6 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                 It 'Should throw the correct error' {
                     InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
                         $mockPassword = ConvertTo-SecureString -String 'P@ssw0rd-12P@ssw0rd-12' -AsPlainText -Force
 
                         $mockTestTargetResourceParameters.Name = 'Login1'
@@ -1051,12 +1043,500 @@ Describe 'SqlLogin\Test-TargetResource' -Tag 'Test' {
 
                         $mockErrorMessage = $script:localizedData.PasswordValidationError
 
-                        { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
+                        Set-StrictMode -Version 1.0
+                        $null = { Test-TargetResource @mockTestTargetResourceParameters } | Should-Throw -ExceptionMessage ('*' + $mockErrorMessage + '*')
                     }
 
                     Should-Invoke -CommandName Get-TargetResource -Exactly -Scope It -Times 1
                 }
             }
+        }
+    }
+
+    BeforeDiscovery {
+        $mockLoginFailureCases = foreach ($mockNumber in @(976, 4060, 4064, 18486, 17892, 50000))
+        {
+            foreach ($mockOrder in @(@(18456, $mockNumber), @($mockNumber, 18456)))
+            {
+                @{
+                    MockFirst  = $mockOrder[0]
+                    MockSecond = $mockOrder[1]
+                    MockRetry  = $mockNumber -in @(976, 4060, 4064)
+                }
+            }
+        }
+    }
+
+    Context 'When SQL Server reports <MockFirst> and <MockSecond>' -ForEach $mockLoginFailureCases {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+            Mock -CommandName Update-SQLServerLogin
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+                    $mockLogin.LoginType = 'SqlLogin'
+                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+                    $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
+                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
+                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $mockFirst
+                $mockFailure | Add-Member -NotePropertyName Errors -NotePropertyValue @(
+                    @{ Number = $mockFirst }
+                    @{ Number = $mockSecond }
+                )
+                throw [System.InvalidOperationException]::new('Connection failed', $mockFailure)
+            }
+        }
+
+        It 'Should stop without changing policy or resetting the password' {
+            InModuleScope -ScriptBlock {
+                $mockParameters = @{
+                    Name            = 'SqlLogin1'
+                    LoginType       = 'SqlLogin'
+                    InstanceName    = 'MSSQLSERVER'
+                    ServerName      = 'localhost'
+                    LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Test-TargetResource @mockParameters } |
+                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*')
+            }
+
+            Should-NotInvoke -CommandName Update-SQLServerLogin
+
+            if ($mockRetry)
+            {
+                Should-Invoke -CommandName Connect-SQL -ParameterFilter { $DatabaseName -eq 'master' } -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $mockAccessCases = @(
+            @{ MockAccess = 0; MockSuppress = $false; MockWarn = $false }
+            @{ MockAccess = 0; MockSuppress = $true; MockWarn = $false }
+            @{ MockAccess = 2; MockSuppress = $false; MockWarn = $false }
+            @{ MockAccess = 2; MockSuppress = $true; MockWarn = $false }
+            @{ MockAccess = 3; MockSuppress = $false; MockWarn = $false }
+            @{ MockAccess = 3; MockSuppress = $true; MockWarn = $false }
+            @{ MockAccess = 1; MockSuppress = $false; MockWarn = $false }
+            @{ MockAccess = -1; MockSuppress = $false; MockWarn = $true }
+            @{ MockAccess = -1; MockSuppress = $true; MockWarn = $false }
+        )
+    }
+
+    Context 'When effective access is <MockAccess> and warning suppression is <MockSuppress>' -ForEach $mockAccessCases {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+            Mock -CommandName Write-Warning
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+                    $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $false
+                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
+                    $mockConnection = [PSCustomObject] @{ Access = $mockAccess }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                        if ($args[0] -match 'IsIntegratedSecurityOnly')
+                        {
+                            return 0
+                        }
+
+                        return $this.Access
+                    }
+                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+                throw $mockFailure
+            }
+        }
+
+        It 'Should stop only for confirmed missing permission and warn only for uncertain access by default' {
+            $mockParameters = @{
+                Name            = 'SqlLogin1'
+                LoginType       = 'SqlLogin'
+                InstanceName    = 'MSSQLSERVER'
+                ServerName      = 'localhost'
+                LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+            }
+
+            if ($mockSuppress)
+            {
+                $mockParameters.SuppressPasswordResetWarning = $true
+            }
+
+            InModuleScope -Parameters @{ mockAccess = $mockAccess; mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                if ($mockAccess -eq 0)
+                {
+                    $null = { Test-TargetResource @mockParameters } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectSql_Denied + '*')
+                }
+                elseif ($mockAccess -eq 2)
+                {
+                    $null = { Test-TargetResource @mockParameters } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_Denied)
+                }
+                elseif ($mockAccess -eq 3)
+                {
+                    $null = { Test-TargetResource @mockParameters } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_NotVisible)
+                }
+                else
+                {
+                    $mockResult = Test-TargetResource @mockParameters
+
+                    $mockResult | Should-BeFalse
+                }
+            }
+
+            if ($mockWarn)
+            {
+                Should-Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName Write-Warning
+            }
+        }
+    }
+
+    Context 'When the sign-in fails with error 18456 and the access is checked' {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
+            $mockConnection = [PSCustomObject] @{ Query = $null; Disconnects = 0 }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                param ($Query)
+
+                if ($Query -match 'IsIntegratedSecurityOnly')
+                {
+                    return 0
+                }
+
+                $this.Query = $Query
+
+                return 1
+            }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
+
+            $mockParameters = @{
+                Name            = 'SqlLogin1'
+                LoginType       = 'SqlLogin'
+                InstanceName    = 'MSSQLSERVER'
+                ServerName      = 'localhost'
+                LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+            }
+        }
+
+        It 'Should check access in master and not in the default database of the account' {
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Test-TargetResource @mockParameters
+
+                $mockResult | Should-BeFalse
+            }
+
+            Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                $LoginType -ne 'SqlLogin'
+            } -Exactly -Times 1 -Scope It
+            Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                $LoginType -ne 'SqlLogin' -and $DatabaseName -eq 'master'
+            } -Exactly -Times 1 -Scope It
+        }
+
+        It 'Should treat only error 15406 as unknown access' {
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Test-TargetResource @mockParameters
+
+                $mockResult | Should-BeFalse
+            }
+
+            $mockCatch = [regex]::Match($mockConnection.Query, '(?s)BEGIN CATCH(.*)END CATCH').Groups[1].Value.Trim()
+
+            $mockCatch | Should-BeString 'IF ERROR_NUMBER() <> 15406 THROW;'
+        }
+
+        It 'Should read the endpoint of its own connection before it impersonates the login' {
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Test-TargetResource @mockParameters
+
+                $mockResult | Should-BeFalse
+            }
+
+            $mockLookup, $mockImpersonation = $mockConnection.Query -split 'EXECUTE AS LOGIN', 2
+
+            $mockLookup | Should-MatchString 'SELECT @endpoint = QUOTENAME\(e\.name\)'
+            $mockLookup | Should-MatchString 'e\.endpoint_id = s\.endpoint_id'
+            $mockLookup | Should-MatchString 's\.session_id = @@SPID'
+            $mockImpersonation | Should-MatchString "HAS_PERMS_BY_NAME\(@endpoint, 'ENDPOINT', 'CONNECT'\) WHEN 1 THEN 1 WHEN 0 THEN 2 END"
+            $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN 3'
+        }
+
+        It 'Should check access in a session of its own and close it' {
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Test-TargetResource @mockParameters
+
+                $mockResult | Should-BeFalse
+            }
+
+            Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                $LoginType -ne 'SqlLogin' -and $NonPooled
+            } -Exactly -Times 1 -Scope It
+            $mockConnection.Disconnects | Should-Be 1
+        }
+
+        It 'Should not use the connection pool to sign in as the login' {
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResult = Test-TargetResource @mockParameters
+
+                $mockResult | Should-BeFalse
+            }
+
+            Should-Invoke -CommandName Connect-SQL -ParameterFilter {
+                $LoginType -eq 'SqlLogin' -and $NonPooled
+            } -Exactly -Times 1 -Scope It
+        }
+    }
+
+    BeforeDiscovery {
+        $mockDirectDenyCases = @(
+            @{ MockRole = 'public'; MockSuppress = $false; MockDenied = $true; MockWarn = $false }
+            @{ MockRole = 'public'; MockSuppress = $true; MockDenied = $true; MockWarn = $false }
+            @{ MockRole = 'sysadmin'; MockSuppress = $false; MockDenied = $false; MockWarn = $true }
+            @{ MockRole = 'sysadmin'; MockSuppress = $true; MockDenied = $false; MockWarn = $false }
+        )
+    }
+
+    Context 'When the account cannot impersonate a denied member of <MockRole> and warning suppression is <MockSuppress>' -ForEach $mockDirectDenyCases {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+            Mock -CommandName Write-Warning
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $true
+                    $mockLogin | Add-Member -NotePropertyName MockRole -NotePropertyValue $mockRole
+                    $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value { return $this.MockRole }
+                    $mockConnection = [PSCustomObject] @{}
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
+                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                        if ($args[0] -match 'IsIntegratedSecurityOnly')
+                        {
+                            return 0
+                        }
+
+                        return -1
+                    }
+                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+                throw $mockFailure
+            }
+        }
+
+        It 'Should stop only for a login outside sysadmin' {
+            $mockParameters = @{
+                Name                         = 'SqlLogin1'
+                LoginType                    = 'SqlLogin'
+                InstanceName                 = 'MSSQLSERVER'
+                ServerName                   = 'localhost'
+                LoginCredential              = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                SuppressPasswordResetWarning = $mockSuppress
+            }
+
+            InModuleScope -Parameters @{ mockDenied = $mockDenied; mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                if ($mockDenied)
+                {
+                    $null = { Test-TargetResource @mockParameters } |
+                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectSql_Denied)
+                }
+                else
+                {
+                    $mockResult = Test-TargetResource @mockParameters
+
+                    $mockResult | Should-BeFalse
+                }
+            }
+
+            if ($mockWarn)
+            {
+                Should-Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It
+            }
+            else
+            {
+                Should-NotInvoke -CommandName Write-Warning
+            }
+        }
+    }
+
+    BeforeDiscovery {
+        $mockCheckFailureCases = foreach ($mockSuppress in @($false, $true))
+        {
+            @{ MockFailure = 'the query times out'; MockStep = 'Query'; MockDetail = 'TimeoutException'; MockReverts = 1; MockSuppress = $mockSuppress }
+            @{ MockFailure = 'the role lookup fails'; MockStep = 'Roles'; MockDetail = 'TimeoutException'; MockReverts = 1; MockSuppress = $mockSuppress }
+            @{ MockFailure = 'the server returns no result'; MockStep = 'Null'; MockDetail = 'HAS_PERMS_BY_NAME'; MockReverts = 0; MockSuppress = $mockSuppress }
+            @{ MockFailure = 'the query and REVERT both fail'; MockStep = 'Revert'; MockDetail = 'TimeoutException'; MockReverts = 1; MockSuppress = $mockSuppress }
+        }
+    }
+
+    Context 'When <MockFailure> for a directly denied login and warning suppression is <MockSuppress>' -ForEach $mockCheckFailureCases {
+        BeforeAll {
+            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
+            Mock -CommandName Write-Warning
+            Mock -CommandName Update-SQLServerLogin
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin.LoginType = 'SqlLogin'
+            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $true
+            $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value {
+                throw [System.TimeoutException]::new('private details')
+            }
+
+            $mockConnection = [PSCustomObject] @{ Step = $mockStep; Reverts = 0; Disconnects = 0 }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
+                if ($args[0] -match 'IsIntegratedSecurityOnly')
+                {
+                    return 0
+                }
+
+                switch ($this.Step)
+                {
+                    'Roles' { return -1 }
+                    'Null' { return [System.DBNull]::Value }
+                    default { throw [System.TimeoutException]::new('private details') }
+                }
+            }
+            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteNonQuery -Value {
+                $this.Reverts++
+
+                if ($this.Step -eq 'Revert')
+                {
+                    throw [System.InvalidOperationException]::new('private details')
+                }
+            }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
+
+            $mockParameters = @{
+                Name                         = 'SqlLogin1'
+                LoginType                    = 'SqlLogin'
+                InstanceName                 = 'MSSQLSERVER'
+                ServerName                   = 'localhost'
+                LoginCredential              = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                SuppressPasswordResetWarning = $mockSuppress
+            }
+        }
+
+        It 'Should stop without driver details, restore the connection and give no warning' {
+            InModuleScope -Parameters @{ mockStep = $mockStep; mockDetail = $mockDetail; mockParameters = $mockParameters } -ScriptBlock {
+                $mockExpectedMessage = if ($mockStep -eq 'Revert')
+                {
+                    $script:localizedData.ConnectSql_CheckAndRevertFailed -f $mockDetail, 'InvalidOperationException'
+                }
+                else
+                {
+                    $script:localizedData.ConnectSql_CheckFailed -f $mockDetail
+                }
+
+                Set-StrictMode -Version 1.0
+                $null = { Test-TargetResource @mockParameters } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
+            }
+
+            $mockConnection.Reverts | Should-Be $mockReverts
+            $mockConnection.Disconnects | Should-Be 1
+            Should-NotInvoke -CommandName Write-Warning
+        }
+
+        It 'Should not reach Set if the caller continues after errors' {
+            # Pester runs each test inside try. A separate pipeline has no enclosing try.
+            $mockPipeline = [System.Management.Automation.PowerShell]::Create('CurrentRunspace')
+
+            try
+            {
+                $null = $mockPipeline.AddScript({
+                        param ($mockModule, $mockParameters)
+
+                        & $mockModule {
+                            param ($mockParameters)
+
+                            $ErrorActionPreference = 'Continue'
+
+                            if (-not (Test-TargetResource @mockParameters))
+                            {
+                                Set-TargetResource @mockParameters
+                            }
+
+                            'The caller continued.'
+                        } $mockParameters
+                    }).AddArgument($script:resourceModule).AddArgument($mockParameters)
+
+                $mockOutput = $mockPipeline.Invoke()
+                $mockErrors = @($mockPipeline.Streams.Error)
+            }
+            finally
+            {
+                $mockPipeline.Dispose()
+            }
+
+            $mockOutput | Should-BeString 'The caller continued.'
+            $mockErrors.Count | Should-Be 1
+            Should-NotInvoke -CommandName Update-SQLServerLogin
+            Should-NotInvoke -CommandName Set-SQLServerLoginPassword
         }
     }
 }
@@ -2024,50 +2504,7 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     Mock -CommandName Set-SQLServerLoginPassword
                 }
 
-                It 'Should update the policy and set the password without a sign-in' {
-                    Mock -CommandName Update-SQLServerLogin
-
-                    InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
-                        $mockSetTargetResourceParameters.Name = 'SqlLogin1'
-                        $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
-                        $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
-                        $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
-
-                        Set-TargetResource @mockSetTargetResourceParameters
-                    }
-
-                    Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
-                    Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
-                    Should-NotInvoke -CommandName Connect-SQL -ParameterFilter { $LoginType -eq 'SqlLogin' }
-                }
-
-                It 'Should stop before changing policy if comparison is unavailable' {
-                    Mock -CommandName Get-SqlLoginPasswordState
-                    Mock -CommandName Update-SQLServerLogin
-
-                    InModuleScope -ScriptBlock {
-                        Set-StrictMode -Version 1.0
-
-                        $mockSetTargetResourceParameters.Name = 'SqlLogin1'
-                        $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
-                        $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
-                        $mockSetTargetResourceParameters.PasswordValidationMethod = 'PasswordHash'
-                        $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
-
-                        { Set-TargetResource @mockSetTargetResourceParameters } |
-                            Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordHash_Unavailable)
-                    }
-
-                    Should-NotInvoke -CommandName Update-SQLServerLogin -Scope It
-                    Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
-                    Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-                }
-
                 It 'Should not throw and call the correct mocks' {
-                    Mock -CommandName Test-SqlLoginCredential -MockWith { return $false }
-
                     InModuleScope -ScriptBlock {
                         Set-StrictMode -Version 1.0
 
@@ -2083,12 +2520,259 @@ Describe 'SqlLogin\Set-TargetResource' -Tag 'Set' {
                     Should-Invoke -CommandName Connect-SQL -Exactly -Scope It -Times 1
                     Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Scope It -Times 1
                 }
+
+                Context 'When the password validation method is Login' {
+                    BeforeAll {
+                        Mock -CommandName Update-SQLServerLogin
+                    }
+
+                    It 'Should update the policy and set the password without a sign-in' {
+                        InModuleScope -ScriptBlock {
+                            $mockSetTargetResourceParameters.Name = 'SqlLogin1'
+                            $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
+                            $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
+                            $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+
+                            Set-StrictMode -Version 1.0
+                            $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
+                        }
+
+                        Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
+                        Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
+                        Should-NotInvoke -CommandName Connect-SQL -ParameterFilter { $LoginType -eq 'SqlLogin' }
+                    }
+                }
+
+                Context 'When the password does not match the hash' {
+                    BeforeAll {
+                        Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 0 }
+                    }
+
+                    It 'Should compare once and set the password' {
+                        InModuleScope -ScriptBlock {
+                            $mockSetTargetResourceParameters.Name = 'SqlLogin1'
+                            $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
+                            $mockSetTargetResourceParameters.PasswordValidationMethod = 'PasswordHash'
+                            $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+
+                            Set-StrictMode -Version 1.0
+                            $null = Set-TargetResource @mockSetTargetResourceParameters -ErrorAction 'Stop'
+                        }
+
+                        Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+                        Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
+                    }
+                }
+
+                Context 'When the password cannot be compared with the hash' {
+                    BeforeAll {
+                        Mock -CommandName Get-SqlLoginPasswordState
+                        Mock -CommandName Update-SQLServerLogin
+                    }
+
+                    It 'Should stop before changing the policy' {
+                        InModuleScope -ScriptBlock {
+                            $mockSetTargetResourceParameters.Name = 'SqlLogin1'
+                            $mockSetTargetResourceParameters.LoginType = 'SqlLogin'
+                            $mockSetTargetResourceParameters.LoginPasswordPolicyEnforced = $true
+                            $mockSetTargetResourceParameters.PasswordValidationMethod = 'PasswordHash'
+                            $mockSetTargetResourceParameters.LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
+
+                            Set-StrictMode -Version 1.0
+                            $null = { Set-TargetResource @mockSetTargetResourceParameters } |
+                                Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordHash_Unavailable)
+                        }
+
+                        Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+                        Should-NotInvoke -CommandName Update-SQLServerLogin
+                        Should-NotInvoke -CommandName Set-SQLServerLoginPassword
+                        Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
+                    }
+                }
             }
+        }
+    }
+
+    Context 'When validation returns no result and the caller continues after errors' {
+        BeforeAll {
+            Mock -CommandName Test-SqlLoginCredential
+            Mock -CommandName Update-SQLServerLogin
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Connect-SQL -MockWith {
+                $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+                $mockLogin.LoginType = 'SqlLogin'
+                return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+            }
+        }
+
+        It 'Should stop before changing policy or resetting the password' {
+            $mockParameters = @{
+                Name                        = 'SqlLogin1'
+                LoginType                   = 'SqlLogin'
+                InstanceName                = 'MSSQLSERVER'
+                ServerName                  = 'localhost'
+                LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                LoginPasswordPolicyEnforced = $true
+                PasswordValidationMethod    = 'PasswordHash'
+            }
+
+            <#
+                Pester runs each test inside try, which would hide a failure to
+                stop. A separate pipeline has no enclosing try.
+            #>
+            $mockPipeline = [System.Management.Automation.PowerShell]::Create('CurrentRunspace')
+
+            try
+            {
+                $null = $mockPipeline.AddScript({
+                        param ($mockModule, $mockParameters)
+
+                        & $mockModule {
+                            param ($mockParameters)
+
+                            $ErrorActionPreference = 'Continue'
+                            Set-TargetResource @mockParameters
+                            'The caller continued.'
+                        } $mockParameters
+                    }).AddArgument($script:resourceModule).AddArgument($mockParameters)
+
+                $mockOutput = $mockPipeline.Invoke()
+                $mockErrors = @($mockPipeline.Streams.Error)
+            }
+            finally
+            {
+                $mockPipeline.Dispose()
+            }
+
+            $mockOutput | Should-BeString 'The caller continued.'
+            $mockErrors.Count | Should-Be 1
+            Should-Invoke -CommandName Test-SqlLoginCredential -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Update-SQLServerLogin -Scope It
+            Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
+        }
+    }
+
+    BeforeDiscovery {
+        $mockDisabledLoginCases = foreach ($mockAccess in @(
+                @{ MockPermission = 'granted'; MockHasAccess = $true; MockDenyWindowsLogin = $false }
+                @{ MockPermission = 'denied'; MockHasAccess = $true; MockDenyWindowsLogin = $true }
+                @{ MockPermission = 'revoked'; MockHasAccess = $false; MockDenyWindowsLogin = $false }
+            ))
+        {
+            foreach ($mockDisabled in @($true, $false))
+            {
+                $mockAccess + @{ MockDisabled = $mockDisabled; MockPassword = 'right'; MockErrorNumber = 18470; MockResets = 1 }
+                $mockAccess + @{ MockDisabled = $mockDisabled; MockPassword = 'wrong'; MockErrorNumber = 18456; MockResets = 1 }
+            }
+        }
+    }
+
+    Context 'When the password is <MockPassword>, CONNECT SQL is <MockPermission> and Disabled is <MockDisabled>' -ForEach $mockDisabledLoginCases {
+        BeforeAll {
+            Mock -CommandName Update-SQLServerLogin
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $mockErrorNumber
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin.LoginType = 'SqlLogin'
+            $mockLogin.IsDisabled = $true
+            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
+            $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $mockHasAccess
+            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $mockDenyWindowsLogin
+            $mockLogin | Add-Member -MemberType ScriptMethod -Name Enable -Force -Value { $this.IsDisabled = $false }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+        }
+
+        It 'Should update the policy and reset the password <MockResets> times' {
+            $mockParameters = @{
+                Name                        = 'SqlLogin1'
+                LoginType                   = 'SqlLogin'
+                InstanceName                = 'MSSQLSERVER'
+                ServerName                  = 'localhost'
+                Disabled                    = $mockDisabled
+                LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                LoginPasswordPolicyEnforced = $true
+            }
+
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = Set-TargetResource @mockParameters -ErrorAction 'Stop'
+            }
+
+            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times $mockResets -Scope It
+            Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
+            $mockLogin.IsDisabled | Should-Be $mockDisabled
+        }
+    }
+
+    BeforeDiscovery {
+        $mockRequiredResetCases = @(
+            @{ MockMethod = 'Login'; MockReason = 'expired'; MockErrorNumber = 18487 }
+            @{ MockMethod = 'Login'; MockReason = 'must be changed'; MockErrorNumber = 18488 }
+            @{ MockMethod = 'PasswordHash'; MockReason = 'expired or must be changed'; MockErrorNumber = 0 }
+        )
+    }
+
+    Context 'When <MockMethod> finds a password that is <MockReason> and the login should be disabled' -ForEach $mockRequiredResetCases {
+        BeforeAll {
+            Mock -CommandName Set-SQLServerLoginPassword
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
+            Mock -CommandName Connect-SQL -MockWith {
+                if ($LoginType -ne 'SqlLogin')
+                {
+                    return $mockServer
+                }
+
+                $mockFailure = [System.Exception]::new('Login failed')
+                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $mockErrorNumber
+                throw $mockFailure
+            }
+        }
+
+        BeforeEach {
+            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
+            $mockLogin.LoginType = 'SqlLogin'
+            $mockLogin | Add-Member -MemberType ScriptMethod -Name Disable -Force -Value { $this.IsDisabled = $true }
+            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
+        }
+
+        It 'Should reset the password and disable the login' {
+            $mockParameters = @{
+                Name                     = 'SqlLogin1'
+                LoginType                = 'SqlLogin'
+                InstanceName             = 'MSSQLSERVER'
+                ServerName               = 'localhost'
+                Disabled                 = $true
+                LoginCredential          = [PSCredential]::new('SqlLogin1', [securestring]::new())
+                PasswordValidationMethod = $mockMethod
+            }
+
+            InModuleScope -Parameters @{ mockParameters = $mockParameters } -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = Set-TargetResource @mockParameters -ErrorAction 'Stop'
+            }
+
+            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
+            $mockLogin.IsDisabled | Should-BeTrue
         }
     }
 }
 
-Describe 'SqlLogin\PasswordHash' {
+Describe 'SqlLogin\<MockOperation>' -ForEach @(
+    @{ MockOperation = 'Test-TargetResource' }
+    @{ MockOperation = 'Set-TargetResource' }
+) {
     BeforeAll {
         Mock -CommandName Get-TargetResource -MockWith {
             return @{ Ensure = 'Present'; LoginType = 'SqlLogin' }
@@ -2147,27 +2831,29 @@ Describe 'SqlLogin\PasswordHash' {
         }
     }
 
-    Context 'When <Operation> compares a password' -ForEach @(
-        @{ Operation = 'Test-TargetResource' }
-        @{ Operation = 'Set-TargetResource' }
-    ) {
-        It 'Should stop before changing the login if validation returns no result' {
+    Context 'When the password validation returns no result' {
+        BeforeAll {
             Mock -CommandName Test-SqlLoginCredential
+        }
 
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+        It 'Should stop before changing the login' {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $null = { & $Operation @Arguments } |
+                $null = { & $mockOperation @mockParameters } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
             }
 
             Should-NotInvoke -CommandName Update-SQLServerLogin
+            Should-Invoke -CommandName Test-SqlLoginCredential -Exactly -Times 1 -Scope It
             Should-NotInvoke -CommandName Set-SQLServerLoginPassword
         }
+    }
 
+    Context 'When comparing the password with the hash' {
         It 'Should request encryption and compare on the encrypted connection' {
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $null = & $Operation @Arguments
+                $null = & $mockOperation @mockParameters
             }
 
             $mockCommand.Executed | Should-BeTrue
@@ -2175,16 +2861,16 @@ Describe 'SqlLogin\PasswordHash' {
             Should-NotInvoke -CommandName Set-SQLServerLoginPassword
         }
 
-        It 'Should refuse <Setting> before creating the command or changing the login' -ForEach @(
-            @{ Setting = 'Encrypt=False' }
-            @{ Setting = 'Encrypt=Optional' }
-            @{ Setting = 'Data Source=localhost' }
+        It 'Should refuse <MockSetting> before creating the command or changing the login' -ForEach @(
+            @{ MockSetting = 'Encrypt=False' }
+            @{ MockSetting = 'Encrypt=Optional' }
+            @{ MockSetting = 'Data Source=localhost' }
         ) {
-            $mockConnection.ConnectionString = $Setting
+            $mockConnection.ConnectionString = $mockSetting
 
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                $null = { & $Operation @Arguments } |
+                $null = { & $mockOperation @mockParameters } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordHash_Unavailable)
             }
 
@@ -2195,20 +2881,17 @@ Describe 'SqlLogin\PasswordHash' {
         }
     }
 
-    Context 'When only the cleanup fails after <Operation> compares a password' -ForEach @(
-        @{ Operation = 'Test-TargetResource' }
-        @{ Operation = 'Set-TargetResource' }
-    ) {
+    Context 'When only the cleanup fails after the comparison' {
         It 'Should still close its own connection and stop without driver details' {
             $mockCommand | Add-Member -MemberType ScriptMethod -Name Dispose -Force -Value {
                 throw [System.TimeoutException]::new('private details')
             }
 
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 $mockExpectedMessage = $script:localizedData.PasswordHash_CleanupFailed -f 'TimeoutException'
 
                 Set-StrictMode -Version 1.0
-                $null = { & $Operation @Arguments } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
+                $null = { & $mockOperation @mockParameters } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
             }
 
             $mockConnection.Closed | Should-BeTrue
@@ -2218,20 +2901,17 @@ Describe 'SqlLogin\PasswordHash' {
         }
     }
 
-    Context 'When only the query fails after <Operation> opens a connection' -ForEach @(
-        @{ Operation = 'Test-TargetResource' }
-        @{ Operation = 'Set-TargetResource' }
-    ) {
+    Context 'When only the query fails' {
         It 'Should close its own connection and stop without driver details' {
             $mockCommand | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Force -Value {
                 throw [System.TimeoutException]::new('private details')
             }
 
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 $mockExpectedMessage = $script:localizedData.PasswordHash_Unavailable
 
                 Set-StrictMode -Version 1.0
-                $null = { & $Operation @Arguments } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
+                $null = { & $mockOperation @mockParameters } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
             }
 
             $mockConnection.Closed | Should-BeTrue
@@ -2241,10 +2921,7 @@ Describe 'SqlLogin\PasswordHash' {
         }
     }
 
-    Context 'When the query and the cleanup both fail during <Operation>' -ForEach @(
-        @{ Operation = 'Test-TargetResource' }
-        @{ Operation = 'Set-TargetResource' }
-    ) {
+    Context 'When the query and the cleanup both fail' {
         It 'Should describe both failures without driver details and leave the login unchanged' {
             $mockCommand | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Force -Value {
                 $mockInnerException = [System.ComponentModel.Win32Exception]::new('private details')
@@ -2256,658 +2933,16 @@ Describe 'SqlLogin\PasswordHash' {
                 throw [System.TimeoutException]::new('private details')
             }
 
-            InModuleScope -Parameters @{ Operation = $Operation; Arguments = $mockParameters } -ScriptBlock {
+            InModuleScope -Parameters @{ mockOperation = $mockOperation; mockParameters = $mockParameters } -ScriptBlock {
                 $mockExpectedMessage = $script:localizedData.PasswordHash_QueryAndCleanupFailed -f 'InvalidOperationException -2', 'TimeoutException'
 
                 Set-StrictMode -Version 1.0
-                $null = { & $Operation @Arguments } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
+                $null = { & $mockOperation @mockParameters } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
             }
 
             $mockCommand.Parameters.Count | Should-Be 0
             Should-NotInvoke -CommandName Update-SQLServerLogin
             Should-NotInvoke -CommandName Set-SQLServerLoginPassword
-        }
-    }
-}
-
-Describe 'SqlLogin\Test-TargetResource login failures' {
-    BeforeDiscovery {
-        $mockCases = foreach ($number in @(976, 4060, 4064, 18486, 17892, 50000))
-        {
-            foreach ($order in @(@(18456, $number), @($number, 18456)))
-            {
-                @{
-                    First  = $order[0]
-                    Second = $order[1]
-                    Retry  = $number -in @(976, 4060, 4064)
-                }
-            }
-        }
-    }
-
-    Context 'When SQL Server reports <First> and <Second>' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
-            Mock -CommandName Update-SQLServerLogin
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-                    $mockLogin.LoginType = 'SqlLogin'
-                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-                    $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $true
-                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
-                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $First
-                $mockFailure | Add-Member -NotePropertyName Errors -NotePropertyValue @(
-                    @{ Number = $First }
-                    @{ Number = $Second }
-                )
-                throw [System.InvalidOperationException]::new('Connection failed', $mockFailure)
-            }
-        }
-
-        It 'Should stop without changing policy or resetting the password' {
-            InModuleScope -ScriptBlock {
-                $mockParameters = @{
-                    Name                        = 'SqlLogin1'
-                    LoginType                   = 'SqlLogin'
-                    InstanceName                = 'MSSQLSERVER'
-                    ServerName                  = 'localhost'
-                    LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
-
-                }
-
-                Set-StrictMode -Version 1.0
-                $null = { Test-TargetResource @mockParameters } |
-                    Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*')
-            }
-
-
-            Should-NotInvoke -CommandName Update-SQLServerLogin
-
-            if ($Retry)
-            {
-                Should-Invoke -CommandName Connect-SQL -ParameterFilter { $DatabaseName -eq 'master' } -Exactly -Times 1 -Scope It
-            }
-            else
-            {
-                Should-Invoke -CommandName Connect-SQL -Exactly -Times 1 -Scope It
-            }
-        }
-    }
-}
-
-Describe 'SqlLogin\Set-TargetResource error preference' {
-    BeforeAll {
-        Mock -CommandName Test-SqlLoginCredential
-        Mock -CommandName Update-SQLServerLogin
-        Mock -CommandName Set-SQLServerLoginPassword
-        Mock -CommandName Connect-SQL -MockWith {
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-            $mockLogin.LoginType = 'SqlLogin'
-            return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
-        }
-    }
-
-    Context 'When validation returns no result and the caller continues after errors' {
-        It 'Should stop before changing policy or resetting the password' {
-            $mockParameters = @{
-                Name                        = 'SqlLogin1'
-                LoginType                   = 'SqlLogin'
-                InstanceName                = 'MSSQLSERVER'
-                ServerName                  = 'localhost'
-                LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
-                LoginPasswordPolicyEnforced = $true
-                PasswordValidationMethod    = 'PasswordHash'
-            }
-
-            <#
-                Pester runs each test inside try, which would hide a failure to
-                stop. A separate pipeline has no enclosing try.
-            #>
-            $mockPipeline = [System.Management.Automation.PowerShell]::Create('CurrentRunspace')
-
-            try
-            {
-                $null = $mockPipeline.AddScript({
-                        param ($Module, $Arguments)
-
-                        & $Module {
-                            param ($Arguments)
-
-                            $ErrorActionPreference = 'Continue'
-                            Set-TargetResource @Arguments
-                            'The caller continued.'
-                        } $Arguments
-                    }).AddArgument($script:resourceModule).AddArgument($mockParameters)
-
-                $mockOutput = $mockPipeline.Invoke()
-                $mockErrors = @($mockPipeline.Streams.Error)
-            }
-            finally
-            {
-                $mockPipeline.Dispose()
-            }
-
-            $mockOutput | Should-BeString 'The caller continued.'
-            $mockErrors.Count | Should-Be 1
-            Should-Invoke -CommandName Test-SqlLoginCredential -Exactly -Times 1 -Scope It
-            Should-NotInvoke -CommandName Update-SQLServerLogin -Scope It
-            Should-NotInvoke -CommandName Set-SQLServerLoginPassword -Scope It
-        }
-    }
-}
-
-Describe 'SqlLogin\CONNECT SQL permission' {
-    BeforeDiscovery {
-        $mockCases = @(
-            @{ Access = 0; Suppress = $false; Warn = $false }
-            @{ Access = 0; Suppress = $true; Warn = $false }
-            @{ Access = 2; Suppress = $false; Warn = $false }
-            @{ Access = 2; Suppress = $true; Warn = $false }
-            @{ Access = 3; Suppress = $false; Warn = $false }
-            @{ Access = 3; Suppress = $true; Warn = $false }
-            @{ Access = 1; Suppress = $false; Warn = $false }
-            @{ Access = -1; Suppress = $false; Warn = $true }
-            @{ Access = -1; Suppress = $true; Warn = $false }
-        )
-    }
-
-    Context 'When effective access is <Access> and warning suppression is <Suppress>' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
-            Mock -CommandName Write-Warning
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-                    $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $false
-                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
-                    $mockConnection = [PSCustomObject] @{ Access = $Access }
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
-                        if ($args[0] -match 'IsIntegratedSecurityOnly')
-                        {
-                            return 0
-                        }
-
-                        return $this.Access
-                    }
-                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
-                throw $mockFailure
-            }
-        }
-
-        It 'Should stop only for confirmed missing permission and warn only for uncertain access by default' {
-            $mockParameters = @{
-                Name            = 'SqlLogin1'
-                LoginType       = 'SqlLogin'
-                InstanceName    = 'MSSQLSERVER'
-                ServerName      = 'localhost'
-                LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
-            }
-
-            if ($Suppress)
-            {
-                $mockParameters.SuppressPasswordResetWarning = $true
-            }
-
-            InModuleScope -Parameters @{ Access = $Access; Arguments = $mockParameters } -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                if ($Access -eq 0)
-                {
-                    $null = { Test-TargetResource @Arguments } |
-                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectSql_Denied + '*')
-                }
-                elseif ($Access -eq 2)
-                {
-                    $null = { Test-TargetResource @Arguments } |
-                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_Denied)
-                }
-                elseif ($Access -eq 3)
-                {
-                    $null = { Test-TargetResource @Arguments } |
-                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectEndpoint_NotVisible)
-                }
-                else
-                {
-                    Test-TargetResource @Arguments | Should-BeFalse
-                }
-            }
-
-            if ($Warn)
-            {
-                Should-Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It
-            }
-            else
-            {
-                Should-NotInvoke -CommandName Write-Warning
-            }
-        }
-    }
-}
-
-Describe 'SqlLogin\CONNECT SQL check query' {
-    BeforeAll {
-        Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
-        Mock -CommandName Connect-SQL -MockWith {
-            if ($LoginType -ne 'SqlLogin')
-            {
-                return $mockServer
-            }
-
-            $mockFailure = [System.Exception]::new('Login failed')
-            $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
-            throw $mockFailure
-        }
-    }
-
-    BeforeEach {
-        $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-        $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-        $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $false
-        $mockConnection = [PSCustomObject] @{ Query = $null; Disconnects = 0 }
-        $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
-        $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
-            param ($Query)
-
-            if ($Query -match 'IsIntegratedSecurityOnly')
-            {
-                return 0
-            }
-
-            $this.Query = $Query
-
-            return 1
-        }
-        $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
-
-        $mockParameters = @{
-            Name            = 'SqlLogin1'
-            LoginType       = 'SqlLogin'
-            InstanceName    = 'MSSQLSERVER'
-            ServerName      = 'localhost'
-            LoginCredential = [PSCredential]::new('SqlLogin1', [securestring]::new())
-        }
-
-        InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
-            Set-StrictMode -Version 1.0
-            Test-TargetResource @Arguments | Should-BeFalse
-        }
-    }
-
-    It 'Should check access in master and not in the default database of the account' {
-        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
-            $LoginType -ne 'SqlLogin'
-        } -Exactly -Times 1 -Scope It
-        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
-            $LoginType -ne 'SqlLogin' -and $DatabaseName -eq 'master'
-        } -Exactly -Times 1 -Scope It
-    }
-
-    It 'Should treat only error 15406 as unknown access' {
-        $mockCatch = [regex]::Match($mockConnection.Query, '(?s)BEGIN CATCH(.*)END CATCH').Groups[1].Value.Trim()
-
-        $mockCatch | Should-BeString 'IF ERROR_NUMBER() <> 15406 THROW;'
-    }
-
-    It 'Should read the endpoint of its own connection before it impersonates the login' {
-        $mockLookup, $mockImpersonation = $mockConnection.Query -split 'EXECUTE AS LOGIN', 2
-
-        $mockLookup | Should-MatchString 'SELECT @endpoint = QUOTENAME\(e\.name\)'
-        $mockLookup | Should-MatchString 'e\.endpoint_id = s\.endpoint_id'
-        $mockLookup | Should-MatchString 's\.session_id = @@SPID'
-        $mockImpersonation | Should-MatchString "HAS_PERMS_BY_NAME\(@endpoint, 'ENDPOINT', 'CONNECT'\) WHEN 1 THEN 1 WHEN 0 THEN 2 END"
-        $mockImpersonation | Should-MatchString 'WHEN @endpoint IS NULL THEN 3'
-    }
-
-    It 'Should check access in a session of its own and close it' {
-        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
-            $LoginType -ne 'SqlLogin' -and $NonPooled
-        } -Exactly -Times 1 -Scope It
-        $mockConnection.Disconnects | Should-Be 1
-    }
-
-    It 'Should not use the connection pool to sign in as the login' {
-        Should-Invoke -CommandName Connect-SQL -ParameterFilter {
-            $LoginType -eq 'SqlLogin' -and $NonPooled
-        } -Exactly -Times 1 -Scope It
-    }
-}
-
-Describe 'SqlLogin\CONNECT SQL direct deny' {
-    BeforeDiscovery {
-        $mockCases = @(
-            @{ Role = 'public'; Suppress = $false; Denied = $true; Warn = $false }
-            @{ Role = 'public'; Suppress = $true; Denied = $true; Warn = $false }
-            @{ Role = 'sysadmin'; Suppress = $false; Denied = $false; Warn = $true }
-            @{ Role = 'sysadmin'; Suppress = $true; Denied = $false; Warn = $false }
-        )
-    }
-
-    Context 'When the account cannot impersonate a denied member of <Role> and warning suppression is <Suppress>' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
-            Mock -CommandName Write-Warning
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-                    $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-                    $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $true
-                    $mockLogin | Add-Member -NotePropertyName MockRole -NotePropertyValue $Role
-                    $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value { return $this.MockRole }
-                    $mockConnection = [PSCustomObject] @{}
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { return }
-                    $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
-                        if ($args[0] -match 'IsIntegratedSecurityOnly')
-                        {
-                            return 0
-                        }
-
-                        return -1
-                    }
-                    return @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
-                throw $mockFailure
-            }
-        }
-
-        It 'Should stop only for a login outside sysadmin' {
-            $mockParameters = @{
-                Name                         = 'SqlLogin1'
-                LoginType                    = 'SqlLogin'
-                InstanceName                 = 'MSSQLSERVER'
-                ServerName                   = 'localhost'
-                LoginCredential              = [PSCredential]::new('SqlLogin1', [securestring]::new())
-                SuppressPasswordResetWarning = $Suppress
-            }
-
-            InModuleScope -Parameters @{ Denied = $Denied; Arguments = $mockParameters } -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                if ($Denied)
-                {
-                    $null = { Test-TargetResource @Arguments } |
-                        Should-Throw -ExceptionMessage ('*' + $script:localizedData.ConnectSql_Denied)
-                }
-                else
-                {
-                    Test-TargetResource @Arguments | Should-BeFalse
-                }
-            }
-
-            if ($Warn)
-            {
-                Should-Invoke -CommandName Write-Warning -Exactly -Times 1 -Scope It
-            }
-            else
-            {
-                Should-NotInvoke -CommandName Write-Warning
-            }
-        }
-    }
-}
-
-Describe 'SqlLogin\CONNECT SQL check failure' {
-    BeforeDiscovery {
-        $mockCases = foreach ($suppress in @($false, $true))
-        {
-            @{ Failure = 'the query times out'; Step = 'Query'; Detail = 'TimeoutException'; Reverts = 1; Suppress = $suppress }
-            @{ Failure = 'the role lookup fails'; Step = 'Roles'; Detail = 'TimeoutException'; Reverts = 1; Suppress = $suppress }
-            @{ Failure = 'the server returns no result'; Step = 'Null'; Detail = 'HAS_PERMS_BY_NAME'; Reverts = 0; Suppress = $suppress }
-            @{ Failure = 'the query and REVERT both fail'; Step = 'Revert'; Detail = 'TimeoutException'; Reverts = 1; Suppress = $suppress }
-        }
-    }
-
-    Context 'When <Failure> for a directly denied login and warning suppression is <Suppress>' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Get-TargetResource -MockWith { return @{ Ensure = 'Present'; LoginType = 'SqlLogin' } }
-            Mock -CommandName Write-Warning
-            Mock -CommandName Update-SQLServerLogin
-            Mock -CommandName Set-SQLServerLoginPassword
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    return $mockServer
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue 18456
-                throw $mockFailure
-            }
-        }
-
-        BeforeEach {
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-            $mockLogin.LoginType = 'SqlLogin'
-            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $true
-            $mockLogin | Add-Member -MemberType ScriptMethod -Name ListMembers -Force -Value {
-                throw [System.TimeoutException]::new('private details')
-            }
-
-            $mockConnection = [PSCustomObject] @{ Step = $Step; Reverts = 0; Disconnects = 0 }
-            $mockConnection | Add-Member -MemberType ScriptMethod -Name Disconnect -Value { $this.Disconnects++ }
-            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
-                if ($args[0] -match 'IsIntegratedSecurityOnly')
-                {
-                    return 0
-                }
-
-                switch ($this.Step)
-                {
-                    'Roles' { return -1 }
-                    'Null' { return [System.DBNull]::Value }
-                    default { throw [System.TimeoutException]::new('private details') }
-                }
-            }
-            $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteNonQuery -Value {
-                $this.Reverts++
-
-                if ($this.Step -eq 'Revert')
-                {
-                    throw [System.InvalidOperationException]::new('private details')
-                }
-            }
-            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin }; ConnectionContext = $mockConnection }
-
-            $mockParameters = @{
-                Name                         = 'SqlLogin1'
-                LoginType                    = 'SqlLogin'
-                InstanceName                 = 'MSSQLSERVER'
-                ServerName                   = 'localhost'
-                LoginCredential              = [PSCredential]::new('SqlLogin1', [securestring]::new())
-                SuppressPasswordResetWarning = $Suppress
-            }
-        }
-
-        It 'Should stop without driver details, restore the connection and give no warning' {
-            InModuleScope -Parameters @{ Step = $Step; Detail = $Detail; Arguments = $mockParameters } -ScriptBlock {
-                $mockExpectedMessage = if ($Step -eq 'Revert')
-                {
-                    $script:localizedData.ConnectSql_CheckAndRevertFailed -f $Detail, 'InvalidOperationException'
-                }
-                else
-                {
-                    $script:localizedData.ConnectSql_CheckFailed -f $Detail
-                }
-
-                Set-StrictMode -Version 1.0
-                $null = { Test-TargetResource @Arguments } | Should-Throw -ExceptionMessage "*: $mockExpectedMessage"
-            }
-
-            $mockConnection.Reverts | Should-Be $Reverts
-            $mockConnection.Disconnects | Should-Be 1
-            Should-NotInvoke -CommandName Write-Warning
-        }
-
-        It 'Should not reach Set if the caller continues after errors' {
-            # Pester runs each test inside try. A separate pipeline has no enclosing try.
-            $mockPipeline = [System.Management.Automation.PowerShell]::Create('CurrentRunspace')
-
-            try
-            {
-                $null = $mockPipeline.AddScript({
-                        param ($Module, $Arguments)
-
-                        & $Module {
-                            param ($Arguments)
-
-                            $ErrorActionPreference = 'Continue'
-
-                            if (-not (Test-TargetResource @Arguments))
-                            {
-                                Set-TargetResource @Arguments
-                            }
-
-                            'The caller continued.'
-                        } $Arguments
-                    }).AddArgument($script:resourceModule).AddArgument($mockParameters)
-
-                $mockOutput = $mockPipeline.Invoke()
-                $mockErrors = @($mockPipeline.Streams.Error)
-            }
-            finally
-            {
-                $mockPipeline.Dispose()
-            }
-
-            $mockOutput | Should-BeString 'The caller continued.'
-            $mockErrors.Count | Should-Be 1
-            Should-NotInvoke -CommandName Update-SQLServerLogin
-            Should-NotInvoke -CommandName Set-SQLServerLoginPassword
-        }
-    }
-}
-
-Describe 'SqlLogin\Set-TargetResource disabled login' {
-    BeforeDiscovery {
-        $mockCases = foreach ($access in @(
-                @{ Permission = 'granted'; HasAccess = $true; DenyWindowsLogin = $false }
-                @{ Permission = 'denied'; HasAccess = $true; DenyWindowsLogin = $true }
-                @{ Permission = 'revoked'; HasAccess = $false; DenyWindowsLogin = $false }
-            ))
-        {
-            foreach ($disabled in @($true, $false))
-            {
-                $access + @{ Disabled = $disabled; Password = 'right'; ErrorNumber = 18470; Resets = 1 }
-                $access + @{ Disabled = $disabled; Password = 'wrong'; ErrorNumber = 18456; Resets = 1 }
-            }
-        }
-    }
-
-    Context 'When the password is <Password>, CONNECT SQL is <Permission> and Disabled is <Disabled>' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Update-SQLServerLogin
-            Mock -CommandName Set-SQLServerLoginPassword
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    return $mockServer
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $ErrorNumber
-                throw $mockFailure
-            }
-        }
-
-        BeforeEach {
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-            $mockLogin.LoginType = 'SqlLogin'
-            $mockLogin.IsDisabled = $true
-            $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $false
-            $mockLogin | Add-Member -NotePropertyName HasAccess -NotePropertyValue $HasAccess
-            $mockLogin | Add-Member -NotePropertyName DenyWindowsLogin -NotePropertyValue $DenyWindowsLogin
-            $mockLogin | Add-Member -MemberType ScriptMethod -Name Enable -Force -Value { $this.IsDisabled = $false }
-            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
-        }
-
-        It 'Should update the policy and reset the password <Resets> times' {
-            $mockParameters = @{
-                Name                        = 'SqlLogin1'
-                LoginType                   = 'SqlLogin'
-                InstanceName                = 'MSSQLSERVER'
-                ServerName                  = 'localhost'
-                Disabled                    = $Disabled
-                LoginCredential             = [PSCredential]::new('SqlLogin1', [securestring]::new())
-                LoginPasswordPolicyEnforced = $true
-            }
-
-            InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Set-TargetResource @Arguments -ErrorAction 'Stop'
-            }
-
-            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times $Resets -Scope It
-            Should-Invoke -CommandName Update-SQLServerLogin -Exactly -Times 1 -Scope It
-            $mockLogin.IsDisabled | Should-Be $Disabled
-        }
-    }
-}
-
-Describe 'SqlLogin\Set-TargetResource required password reset' {
-    BeforeDiscovery {
-        $mockCases = @(
-            @{ Method = 'Login'; Reason = 'expired'; ErrorNumber = 18487 }
-            @{ Method = 'Login'; Reason = 'must be changed'; ErrorNumber = 18488 }
-            @{ Method = 'PasswordHash'; Reason = 'expired or must be changed'; ErrorNumber = 0 }
-        )
-    }
-
-    Context 'When <Method> finds a password that is <Reason> and the login should be disabled' -ForEach $mockCases {
-        BeforeAll {
-            Mock -CommandName Set-SQLServerLoginPassword
-            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
-            Mock -CommandName Connect-SQL -MockWith {
-                if ($LoginType -ne 'SqlLogin')
-                {
-                    return $mockServer
-                }
-
-                $mockFailure = [System.Exception]::new('Login failed')
-                $mockFailure | Add-Member -NotePropertyName Number -NotePropertyValue $ErrorNumber
-                throw $mockFailure
-            }
-        }
-
-        BeforeEach {
-            $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
-            $mockLogin.LoginType = 'SqlLogin'
-            $mockLogin | Add-Member -MemberType ScriptMethod -Name Disable -Force -Value { $this.IsDisabled = $true }
-            $mockServer = @{ LoginMode = 'Mixed'; Logins = @{ SqlLogin1 = $mockLogin } }
-        }
-
-        It 'Should reset the password and disable the login' {
-            $mockParameters = @{
-                Name                     = 'SqlLogin1'
-                LoginType                = 'SqlLogin'
-                InstanceName             = 'MSSQLSERVER'
-                ServerName               = 'localhost'
-                Disabled                 = $true
-                LoginCredential          = [PSCredential]::new('SqlLogin1', [securestring]::new())
-                PasswordValidationMethod = $Method
-            }
-
-            InModuleScope -Parameters @{ Arguments = $mockParameters } -ScriptBlock {
-                Set-StrictMode -Version 1.0
-                $null = Set-TargetResource @Arguments -ErrorAction 'Stop'
-            }
-
-            Should-Invoke -CommandName Set-SQLServerLoginPassword -Exactly -Times 1 -Scope It
-            $mockLogin.IsDisabled | Should-BeTrue
         }
     }
 }
@@ -2940,7 +2975,9 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         It 'Should connect to master once after the default fails' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                Test-SqlLoginCredential @mockValidation -Method Login | Should-BeTrue
+                $mockResult = Test-SqlLoginCredential @mockValidation -Method Login
+
+                $mockResult | Should-BeTrue
             }
 
             Should-Invoke -CommandName Connect-SQL -Exactly -Times 2 -Scope It
@@ -2963,7 +3000,7 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         It 'Should stop after the fallback without reporting password drift' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                { Test-SqlLoginCredential @mockValidation -Method Login } |
+                $null = { Test-SqlLoginCredential @mockValidation -Method Login } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError + '*')
             }
 
@@ -2971,12 +3008,12 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         }
     }
 
-    Context 'When <Cause> prevents the sign-in' -ForEach @(
+    Context 'When <MockCause> prevents the sign-in' -ForEach @(
         # LoginMode is the configured mode. It can differ until SQL Server restarts.
-        @{ Cause = 'Windows-only authentication until a restart'; WindowsOnly = 1; Locked = $false; Status = 'Normal' }
-        @{ Cause = 'an unknown authentication mode'; WindowsOnly = [System.DBNull]::Value; Locked = $false; Status = 'Normal' }
-        @{ Cause = 'a locked login'; WindowsOnly = 0; Locked = $true; Status = 'Normal' }
-        @{ Cause = 'an offline default database'; WindowsOnly = 0; Locked = $false; Status = 'Offline' }
+        @{ MockCause = 'Windows-only authentication until a restart'; MockWindowsOnly = 1; MockLocked = $false; MockStatus = 'Normal' }
+        @{ MockCause = 'an unknown authentication mode'; MockWindowsOnly = [System.DBNull]::Value; MockLocked = $false; MockStatus = 'Normal' }
+        @{ MockCause = 'a locked login'; MockWindowsOnly = 0; MockLocked = $true; MockStatus = 'Normal' }
+        @{ MockCause = 'an offline default database'; MockWindowsOnly = 0; MockLocked = $false; MockStatus = 'Offline' }
     ) {
         BeforeAll {
             Mock -CommandName Connect-SQL -MockWith {
@@ -2988,12 +3025,11 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
 
         It 'Should stop on ambiguous login failure without retrying' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                Set-StrictMode -Version 1.0
                 $mockParameters = $mockValidation.Clone()
                 $mockLogin = [Microsoft.SqlServer.Management.Smo.Login]::new($null, 'SqlLogin1')
                 $mockLogin.DefaultDatabase = 'Database1'
-                $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $Locked
-                $mockConnection = [PSCustomObject] @{ WindowsOnly = $WindowsOnly }
+                $mockLogin | Add-Member -NotePropertyName IsLocked -NotePropertyValue $mockLocked
+                $mockConnection = [PSCustomObject] @{ WindowsOnly = $mockWindowsOnly }
                 $mockConnection | Add-Member -MemberType ScriptMethod -Name ExecuteScalar -Value {
                     # Only the access check runs after the authentication mode is known.
                     if ($args[0] -match 'IsIntegratedSecurityOnly')
@@ -3006,11 +3042,12 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
                 $mockParameters.ServerObject = @{
                     LoginMode         = 'Mixed'
                     Logins            = @{ SqlLogin1 = $mockLogin }
-                    Databases         = @{ Database1 = @{ Status = $Status } }
+                    Databases         = @{ Database1 = @{ Status = $mockStatus } }
                     ConnectionContext = $mockConnection
                 }
 
-                { Test-SqlLoginCredential @mockParameters -Method Login } |
+                Set-StrictMode -Version 1.0
+                $null = { Test-SqlLoginCredential @mockParameters -Method Login } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
             }
 
@@ -3018,42 +3055,71 @@ Describe 'SqlLogin\Test-SqlLoginCredential' {
         }
     }
 
-    Context 'When the password comparison uses the server' {
+    Context 'When the password matches the hash' {
         BeforeAll {
             Mock -CommandName Connect-SQL
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 1 }
         }
 
-        It 'Should accept a match without a login attempt' {
-            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 1 }
-
+        It 'Should accept it without a login attempt' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true | Should-BeTrue
+                $mockResult = Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true
+
+                $mockResult | Should-BeTrue
             }
 
-            Should-NotInvoke -CommandName Connect-SQL -Scope It
+            Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Connect-SQL
+        }
+    }
+
+    Context 'When the password does not match the hash' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 0 }
         }
 
         It 'Should report a mismatch' {
-            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 0 }
-
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                Test-SqlLoginCredential @mockValidation -Method PasswordHash | Should-BeFalse
+                $mockResult = Test-SqlLoginCredential @mockValidation -Method PasswordHash
+
+                $mockResult | Should-BeFalse
             }
 
-            Should-NotInvoke -CommandName Connect-SQL -Scope It
+            Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Connect-SQL
+        }
+    }
+
+    Context 'When the password matches the hash but is expired or must be changed' {
+        BeforeAll {
+            Mock -CommandName Connect-SQL
+            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
         }
 
-        It 'Should reset expired or must-change passwords only for an enabled login' {
-            Mock -CommandName Get-SqlLoginPasswordState -MockWith { return 2 }
-
+        It 'Should reset the password of an enabled login' {
             InModuleScope -ScriptBlock {
                 Set-StrictMode -Version 1.0
-                Test-SqlLoginCredential @mockValidation -Method PasswordHash | Should-BeFalse
-                { Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true } |
+                $mockResult = Test-SqlLoginCredential @mockValidation -Method PasswordHash
+
+                $mockResult | Should-BeFalse
+            }
+
+            Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Connect-SQL
+        }
+
+        It 'Should stop if the login should be disabled' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $null = { Test-SqlLoginCredential @mockValidation -Method PasswordHash -Disabled $true } |
                     Should-Throw -ExceptionMessage ('*' + $script:localizedData.PasswordValidationError)
             }
+
+            Should-Invoke -CommandName Get-SqlLoginPasswordState -Exactly -Times 1 -Scope It
+            Should-NotInvoke -CommandName Connect-SQL
         }
     }
 }
