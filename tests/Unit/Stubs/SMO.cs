@@ -433,6 +433,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionSet PermissionType;
         public string PermissionState;
+        public string Grantee;
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.DatabasePermissionSet
@@ -606,6 +607,23 @@ namespace Microsoft.SqlServer.Management.Smo
         }
 
         public void Refresh() {}
+
+        public int MockEnumAllServerPermissionsCallCount;
+        public Exception MockEnumAllServerPermissionsException;
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] MockEnumAllServerPermissionsResult =
+            new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
+
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions()
+        {
+            this.MockEnumAllServerPermissionsCallCount++;
+
+            if (this.MockEnumAllServerPermissionsException != null)
+            {
+                throw this.MockEnumAllServerPermissionsException;
+            }
+
+            return this.MockEnumAllServerPermissionsResult;
+        }
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal )
         {
