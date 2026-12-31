@@ -11,12 +11,26 @@ BeforeDiscovery {
     $mockPrincipalLookupFailures = @(
         @{
             MockCollection            = 'Logins'
+            MockFailurePoint          = 'collection getter'
             MockFailureProperty       = 'MockLoginsException'
             MockExpectedRoleReadCount = 0
         }
         @{
             MockCollection            = 'Roles'
+            MockFailurePoint          = 'collection getter'
             MockFailureProperty       = 'MockRolesException'
+            MockExpectedRoleReadCount = 1
+        }
+        @{
+            MockCollection            = 'Logins'
+            MockFailurePoint          = 'named indexer'
+            MockFailureProperty       = $null
+            MockExpectedRoleReadCount = 0
+        }
+        @{
+            MockCollection            = 'Roles'
+            MockFailurePoint          = 'named indexer'
+            MockFailureProperty       = $null
             MockExpectedRoleReadCount = 1
         }
     )
@@ -94,7 +108,7 @@ Describe 'SqlPermission' {
 }
 
 Describe 'SqlPermission\Get()' -Tag 'Get' {
-    Context 'When SQL Server cannot read the <MockCollection> collection' -ForEach $mockPrincipalLookupFailures {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
         BeforeAll {
             & $initializePermissionResource
             Mock -CommandName Get-SqlDscServerPermission
@@ -104,7 +118,19 @@ Describe 'SqlPermission\Get()' -Tag 'Get' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $mockResource = $script:mockPermissionResource
                 $mockServer = $mockResource.SqlServerObject
-                $mockServer.$MockFailureProperty = [System.InvalidOperationException]::new('Collection read failed')
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
+                        $mockLookupException
+                    )
+                }
+
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
                     $mockResource.Name, $mockResource.InstanceName
 
@@ -1098,7 +1124,7 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlPermission\Set()' -Tag 'Set' {
-    Context 'When SQL Server cannot read the <MockCollection> collection' -ForEach $mockPrincipalLookupFailures {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
         BeforeAll {
             & $initializePermissionResource -PermissionProperty PermissionToInclude
             Mock -CommandName Get-SqlDscServerPermission
@@ -1111,7 +1137,19 @@ Describe 'SqlPermission\Set()' -Tag 'Set' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $mockResource = $script:mockPermissionResource
                 $mockServer = $mockResource.SqlServerObject
-                $mockServer.$MockFailureProperty = [System.InvalidOperationException]::new('Collection read failed')
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
+                        $mockLookupException
+                    )
+                }
+
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
                     $mockResource.Name, $mockResource.InstanceName
 
@@ -1361,7 +1399,7 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
         }
     }
 
-    Context 'When SQL Server cannot read the <MockCollection> collection' -ForEach $mockPrincipalLookupFailures {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
         BeforeAll {
             & $initializePermissionResource
             Mock -CommandName Get-SqlDscServerPermission
@@ -1371,7 +1409,19 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
             InModuleScope -Parameters $_ -ScriptBlock {
                 $mockResource = $script:mockPermissionResource
                 $mockServer = $mockResource.SqlServerObject
-                $mockServer.$MockFailureProperty = [System.InvalidOperationException]::new('Collection read failed')
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockServer.$MockCollection = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new(
+                        $mockLookupException
+                    )
+                }
+
                 $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
                     $mockResource.Name, $mockResource.InstanceName
 
