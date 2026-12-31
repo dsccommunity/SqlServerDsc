@@ -108,11 +108,14 @@
 
     .PARAMETER Name
         Set the required key to the name of the login or server role that
-        DSC manages. For export, omit **Name** to include all matching
-        principals or supply it to select one principal per instance. SQL
-        Server compares the name with the instance collation. A matching
-        login takes precedence over a server role. Export keeps the stored
-        spelling of the managed name.
+        DSC manages. For export, omit **Name** to include all logins and
+        server roles with visible explicit server permissions. Supply
+        **Name** to select one principal per instance. Export returns no
+        resource for an instance if the selected principal does not exist
+        or has no visible explicit server permissions. SQL Server compares
+        the name with the instance collation. A matching login takes
+        precedence over a server role. Export keeps the stored spelling
+        of the managed name.
 
     .PARAMETER Permission
         Set the complete list of server permissions for the principal. The
