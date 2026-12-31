@@ -479,25 +479,6 @@ namespace Microsoft.SqlServer.Management.Smo
         public string ObjectName;
     }
 
-    public class PrincipalLookupCollection : Hashtable
-    {
-        private readonly Exception lookupException;
-
-        public PrincipalLookupCollection(Exception lookupException)
-        {
-            this.lookupException = lookupException;
-        }
-
-        public override object this[object name]
-        {
-            get
-            {
-                throw this.lookupException;
-            }
-            set { base[name] = value; }
-        }
-    }
-
     // TypeName: Microsoft.SqlServer.Management.Smo.Server
     // BaseType: Microsoft.SqlServer.Management.Smo.SqlSmoObject
     // Used by:

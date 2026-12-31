@@ -18,7 +18,8 @@ Describe 'Get-SqlDscLogin' -Tag 'Public' {
         It 'Should stop and preserve the lookup error' {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockLookupException = [System.InvalidOperationException]::new('Named lookup failed')
-            $mockServer.Logins = [Microsoft.SqlServer.Management.Smo.PrincipalLookupCollection]::new($mockLookupException)
+            $mockLookupMethod = { throw $mockLookupException }.GetNewClosure()
+            Add-Member -InputObject $mockServer.Logins -MemberType ScriptMethod -Name get_Item -Value $mockLookupMethod -Force
 
             $mockError = { Get-SqlDscLogin -ServerObject $mockServer -Name 'Sales' -ErrorAction 'SilentlyContinue' } |
                 Should-Throw -AllowNonTerminatingError
