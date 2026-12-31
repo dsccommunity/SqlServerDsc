@@ -81,6 +81,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Set()` checks that SMO can represent all changes before changing any
     permissions.
     ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118)).
+  - Export the visible explicit server permissions of logins and server roles
+    with Microsoft DSC. The export uses **PermissionToInclude** so applying it
+    retains unrelated assignments
+    ([issue #2630](https://github.com/dsccommunity/SqlServerDsc/issues/2630)).
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))

@@ -153,6 +153,11 @@ class SqlResourceBase : ResourceBase
                     $this.NewExportInstance($properties)
                 }
             }
+            catch [SqlResourceExportException]
+            {
+                # The resource supplied a localized message without confidential details.
+                throw
+            }
             catch
             {
                 # Do not include the original error. SQL Server can include the login name.
