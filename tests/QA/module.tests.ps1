@@ -18,9 +18,9 @@ BeforeDiscovery {
 
     Remove-Module -Name $script:moduleName -Force -ErrorAction SilentlyContinue
 
-    $mut = Get-Module -Name $script:moduleName -ListAvailable |
+    Get-Module -Name $script:moduleName -ListAvailable |
         Select-Object -First 1 |
-            Import-Module -Force -ErrorAction 'Stop' -PassThru
+            Import-Module -Force -ErrorAction 'Stop'
 }
 
 BeforeAll {
@@ -103,8 +103,12 @@ Describe 'General module control' -Tags 'FunctionalQuality' {
 }
 
 BeforeDiscovery {
-    # Must use the imported module to build test cases.
-    $allModuleFunctions = & $mut { Get-Command -Module $args[0] -CommandType Function } $script:moduleName
+    # Include private functions in the test cases.
+    $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+    $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    $allModuleFunctions = InModuleScope -Parameters @{ ProjectName = $script:moduleName } -ScriptBlock {
+        Get-Command -Module $ProjectName -CommandType Function
+    }
 
     # Build test cases.
     $testCasesAllModuleFunction = foreach ($function in $allModuleFunctions)

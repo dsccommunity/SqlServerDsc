@@ -32,31 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - If a DSC v3 export finds no packages or instances, the _PowerShell_
     adapter can report `Incomplete GET`
     ([PowerShell/DSC #1954](https://github.com/PowerShell/DSC/issues/1954)).
-- PowerShell commands for managing _SQL Server_ updates
-  ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
-  - Check the installed build and servicing branch with
-    `Get-SqlDscDatabaseEngineBuild` before you choose an update.
-  - After an update, use `Assert-SqlDscDatabaseEngineBuild` to verify the
-    exact running version and optionally the KB and servicing branch.
-    A mismatch stops the pipeline.
-  - Find updates in a local folder or search Microsoft's list of builds
-    with `Find-SqlDscServerUpdatePackage`.
-  - Download and verify an update by KB number or URL with
-    `Save-SqlDscServerUpdatePackage`.
-    If a KB matches several files, use **Url** to select one, even if the
-    download paths differ only by case.
-  - Inspect a package with `Get-SqlDscServerUpdatePackage` to see its
-    build and KB number without running it.
-  - Use `Test-SqlDscServerUpdatePackage` to verify the Microsoft signature
-    and confirm that the file matches the update you approved.
-  - Run `Test-SqlDscServerUpdate -Detailed` before a maintenance window
-    to see whether an instance needs an update and why.
-  - Install a specific package on a local instance with
-    `Install-SqlDscServerUpdatePackage`.
-  - Let `Update-SqlDscServerPatchLevel` select and install the latest
-    approved update that matches your servicing policy and version limits.
-  - Withdraw a package with `Remove-SqlDscServerUpdatePackageFile`.
-    Instances that already have the update keep it.
 - _SqlServerDsc_
   - Add CI jobs to check Database Engine commands and DSC resources with
     the _SQLPS_ module that SQL Server 2019, 2022 and 2025 install
@@ -79,25 +54,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     which defaults change during migration and how to remove a configuration.
   - Use the new `*-SqlDscMail*` and `*-SqlDscAgentMail` commands to configure
     mail. Enable SMTP encryption and choose anonymous, Windows or Basic
-    authentication. Use `Set-SqlDscMailServer` to rotate a password. The
-    integration tests check authenticated delivery before and after a port
-    change on separate accounts with a local _Mailpit_ server.
-    `Get-SqlDscMailProfileAccount` can list all links or filter by profile,
-    account or both. Enable `Agent XPs` before you change the mail settings
-    for _SQL Server Agent_. Each DSC v3 Database Mail test suite starts
-    the default instance, checks both connections before export and stops
-    the default instance after the tests.
+    authentication. The integration tests check authenticated delivery before
+    and after a port change on separate accounts with a local _Mailpit_ server.
+    Enable `Agent XPs` before you change the mail settings for
+    _SQL Server Agent_. Each DSC v3 Database Mail test suite starts the
+    default instance, checks both connections before export and stops the
+    default instance after the tests.
     ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
 - _SqlAuditSpecification_
   - Create, update or remove a server audit specification. Use **ActionGroups**
     for the complete list or **ActionGroupsInclude** and **ActionGroupsExclude**
     to change selected groups.
   - Manage specifications with the `*-SqlDscAuditSpecification` commands.
-    Use `Enable-SqlDscAuditSpecification` and `Disable-SqlDscAuditSpecification`
-    to change only the enabled state. If an update or removal fails or you
-    cancel it, the command tries to restore the previous settings and
-    reports recovery failures. The command help explains how overlapping
-    changes can affect event collection.
+    If an update or removal fails or you cancel it, the command tries
+    to restore the previous settings and reports recovery failures.
+    The command help explains how overlapping changes can affect event
+    collection.
     ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
 - _SqlDatabase_
   - Set **Refresh** to `$true` to refresh cached database information before
@@ -107,36 +79,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SQL Server_ instance uses a case-sensitive collation, match the case of
     **Name** to the existing database name. A case mismatch can cause the
     resource to create a second database when **Ensure** is `Present`.
-- `Get-SqlDscRSVersion`
-  - Use **InstanceName** or **InstanceId** to read the report server version
-    from the registry. Use **AllowMissing** if the version is optional.
-  - Use **SetupConfiguration** to pass setup properties. This parameter
-    replaces **Configuration**.
-- `Get-SqlDscRSLogPath`
-  - Use **Configuration** for a report server CIM instance. Use
-    **SetupConfiguration** to reuse **ErrorDumpDirectory** from setup.
-- `Get-SqlDscRSWebPortalApplicationName`
-  - Pass a known **Version** directly or pipe the result of
-    `Get-SqlDscRSVersion` to this command.
-- `Get-SqlDscRSSetupConfiguration`
-  - Use **Property** to return one or more setup properties without reading
-    unrelated settings.
-    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
-  - Use **RegistryOnly** to read the installation settings without querying
-    the report server WMI provider. The command returns `$null` for
-    `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Set-SqlDscDatabaseDefaultFileGroup`
-  - Set the default filegroup for row data or FILESTREAM data in a database.
-    ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
-  - Check the filegroup flags after confirmation so that a change from
-    another connection during the prompt does not cause a skipped write.
-- `Set-SqlDscDatabaseDefaultFullTextCatalog`
-  - Set the default full-text catalog for a database.
-    ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
-  - The command refreshes the catalog flags after confirmation and after
-    a change, even without `-Refresh`. If the refresh fails after a successful
-    write, the command reports `SSDDF0006`.
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -190,6 +132,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to preserve the type of collection inputs.
   - Added the `pester-tests` and `pester-integration-tests` skills for
     shared _Pester_ guidance and tests that use real dependencies.
+  - Updated the _Pester_ guidance to keep tests self-contained and use the
+    project test runner. Before proposing or keeping a test helper, agents
+    check the module and its dependencies for a public command that performs
+    the same operation. Agents must explain how each proposed test helper
+    improves readability and get user approval before creating it. Each
+    helper's `.NOTES` must explain what the call makes easier to read.
   - Clarified that `.build/README.md` covers only scripts in `.build/` and
     specified when agents should update it.
   - Added guidance for writing documentation in ASD-STE100 Simplified
@@ -227,6 +175,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added parameter `StatementTimeout` to configure the SQL connection and query
     timeout used when creating the Reporting Services databases.
     ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
+- `Assert-SqlDscDatabaseEngineBuild`
+  - After an update, verify the exact running version and optionally the
+    KB and servicing branch. A mismatch stops the pipeline.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Disable-SqlDscAuditSpecification`
+  - Disable a server audit specification without changing other settings.
+    ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
+- `Enable-SqlDscAuditSpecification`
+  - Enable a server audit specification without changing other settings.
+    ([issue #2601](https://github.com/dsccommunity/SqlServerDsc/issues/2601))
+- `Find-SqlDscServerUpdatePackage`
+  - Find updates in a local folder or search Microsoft's list of builds.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Get-SqlDscDatabaseEngineBuild`
+  - Check the installed build and servicing branch before you choose an
+    update.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Get-SqlDscMailProfileAccount`
+  - List all links between mail profiles and accounts or filter by profile,
+    account or both.
+    ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
+- `Get-SqlDscRSLogPath`
+  - Use **Configuration** for a report server CIM instance. Use
+    **SetupConfiguration** to reuse **ErrorDumpDirectory** from setup.
+- `Get-SqlDscRSSetupConfiguration`
+  - Use **Property** to return one or more setup properties without reading
+    unrelated settings.
+    ([issue #2575](https://github.com/dsccommunity/SqlServerDsc/issues/2575))
+  - Use **RegistryOnly** to read the installation settings without querying
+    the report server WMI provider. The command returns `$null` for
+    `EditionID`, `EditionName`, and `IsSharePointIntegrated` in this mode.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscRSVersion`
+  - Use **InstanceName** or **InstanceId** to read the report server version
+    from the registry. Use **AllowMissing** if the version is optional.
+  - Use **SetupConfiguration** to pass setup properties. This parameter
+    replaces **Configuration**.
+- `Get-SqlDscRSWebPortalApplicationName`
+  - Pass a known **Version** directly or pipe the result of
+    `Get-SqlDscRSVersion` to this command.
+- `Get-SqlDscServerUpdatePackage`
+  - Check the build and KB number of an update package without running it.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Install-SqlDscServerUpdatePackage`
+  - Install a specific update package on a local instance.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Remove-SqlDscServerUpdatePackageFile`
+  - Withdraw an update package from a folder. Instances that already have
+    the update keep it.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Save-SqlDscServerUpdatePackage`
+  - Download and verify an update by KB number or URL. If a KB matches
+    several files, use **Url** to select one, even if the download paths
+    differ only by case.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Set-SqlDscDatabaseDefaultFileGroup`
+  - Set the default filegroup for row data or FILESTREAM data in a database.
+    ([issue #2328](https://github.com/dsccommunity/SqlServerDsc/issues/2328))
+  - Check the filegroup flags after confirmation so that a change from
+    another connection during the prompt does not cause a skipped write.
+- `Set-SqlDscDatabaseDefaultFullTextCatalog`
+  - Set the default full-text catalog for a database.
+    ([issue #2330](https://github.com/dsccommunity/SqlServerDsc/issues/2330))
+  - The command refreshes the catalog flags after confirmation and after
+    a change, even without `-Refresh`. If the refresh fails after a successful
+    write, the command reports `SSDDF0006`.
+- `Set-SqlDscMailServer`
+  - Rotate the SMTP password for a _Database Mail_ account.
+    ([issue #1215](https://github.com/dsccommunity/SqlServerDsc/issues/1215))
+- `Test-SqlDscServerUpdate`
+  - Use `-Detailed` before a maintenance window to see if an instance needs
+    an update and why.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Test-SqlDscServerUpdatePackage`
+  - Verify the Microsoft signature and confirm that the file matches the
+    update you approved.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Update-SqlDscServerPatchLevel`
+  - Select and install the latest approved update that matches your
+    servicing policy and version limits.
+    ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
 
 ### Fixed
 
@@ -243,18 +272,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returns when the node is in the desired state.
 - The _SqlDatabaseMailAccount_ unit tests now verify that the resource rejects
   invalid SMTP credential settings before it connects to _SQL Server_.
-- `Set-SqlDscRSServiceAccount`
-  - If the service fails to restart, the command reports that the account
-    changed and returns no configuration, even with **PassThru**.
-    Errors during the account change omit the supplied credentials.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Save-SqlDscSqlServerMediaFile`
-  - When you download an executable, the command saves the extracted ISO
-    only if the download succeeds and extraction produces exactly one ISO.
-    It removes temporary files even on failure.
-    With **SkipExecution**, executable downloads use `media.exe` by default.
-    If you specify **FileName**, the command sets the extension to `.exe`.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - _SqlAgentAlert_ and _SQL Server Agent_ alert commands
   - **Check alert names before you apply existing configurations.** If
     `msdb` uses a case-sensitive collation, match the case of **Name** in
@@ -262,35 +279,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Previously, a search for `MyAlert` could also return `myalert`. The
     resource and commands now follow the collation of `msdb`. We consider
     this a non-breaking bug fix.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Test-SqlDscServerPermission`
-  - If the command fails to read or convert permissions, it reports an error
-    and returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Test-SqlDscDatabaseProperty`
-  - Report a terminating error if `Remove-CommonParameter` fails while
-    preparing the list of database properties to compare.
-- `New-SqlDscLogin`
-  - Stop before creation if the login lookup fails. Report `NSDL0001`
-    only if the login already exists.
-- `New-SqlDscDatabase` and `Set-SqlDscDatabaseProperty`
-  - Report a failed collation lookup separately from an unsupported collation.
-- `New-SqlDscAgentOperator`
-  - Stop before creation if the operator lookup fails. Report `NSAO0001`
-    only if the operator already exists.
-- `Backup-SqlDscRSEncryptionKey`
-  - Release the password buffer after the key export. Allow new backup files
-    on network shares and remove the temporary drive if the write fails.
-- `Assert-SqlDscLogin`
-  - Report the original lookup error if the login check fails. Report
-    `ASDL0001` only if the check confirms that the login is missing.
-- `Get-SqlDscRSSetupConfiguration`
-  - Allow missing registry keys and values across Reporting Services versions.
-    Report read failures and skip the affected instance.
-- `Get-SqlDscRSConfiguration`
-  - Read the version from the registry. The command can now read
-    `MSReportServer_ConfigurationSetting` even if the query for
-    `MSReportServer_Instance` would fail.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlRSSetup
   - The resource now reads the installation and product version from the
@@ -302,16 +290,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Pass the pending setup action to `Modify()` for an installed instance.
     This prevents an empty comparison result from causing an error during
     uninstall, repair, or upgrade.
-- `Get-SqlDscDatabase`
-  - **Refresh** now updates filegroup and full-text catalog properties for
-    each accessible database in the result. This includes changes to the
-    default filegroup or full-text catalog made through another connection.
-    If the catalog refresh fails, the command warns and returns the database.
-- Set-SqlDscStartupParameter
-  - Restore the missing null terminator if a trace flag update leaves the
-    startup log file argument unchanged except for its terminator. This
-    prevents extra characters in **LogFilePath** on subsequent reads.
-    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
 - DSC_SqlRS
   - If the registry has no entry for the Report Server instance or its
     `CurrentVersion` value is missing, `Get` reports `IsInitialized = $false`
@@ -369,13 +347,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
     **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-- `Test-SqlDscIsDatabasePrincipal` and `Get-SqlDscDatabasePermission`
-  - Both commands now use `SqlDatabaseNotFoundException` to distinguish a
-    missing database from a read failure. The error IDs stay the same.
-    With `-Verbose`, both commands report a missing database.
-    `Test-SqlDscIsDatabasePrincipal` also reports when no user or role
-    matches the search.
-    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 - SqlServerDsc
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
@@ -393,8 +364,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     a preference error in _Windows PowerShell 5.1_.
     _SqlAudit_ omits the creation-only **LogType** parameter during updates.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
-  - `Test-SqlDscRSAccessible` reports unexpected check failures and returns
-    `$false` by default. **Detailed** continues to return site records.
   - Unit and integration tests now discard unused `Should-Throw` results.
     This keeps the error records out of the test results so that export
     does not try to access resources after cleanup.
@@ -464,9 +433,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed `Test-TargetResource` to return `$false` (instead of throwing) when
     the SQL script file is missing, enabling `DependsOn` scenarios where the file
     is created at runtime.
-- SqlDatabase
-  - Fixed logic in `Set-SqlDscDatabaseProperty` so pipeline input is properly
-    handled in the cmdlet's `Process` block. ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
 - SqlRole
   - Fix if statements checking the parameters are present. ([issue #1702](https://github.com/dsccommunity/SqlServerDsc/issues/1702))
 - SqlSetup
@@ -513,14 +479,95 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Fixed `Get-TargetResource` to return the port as `0` instead of throwing
     when SMO returns `-1` as the port number of the listener, so the resource
     can set the port again ([issue #1360](https://github.com/dsccommunity/SqlServerDsc/issues/1360)).
+- `Assert-SqlDscLogin`
+  - Report the original lookup error if the login check fails. Report
+    `ASDL0001` only if the check confirms that the login is missing.
+- `Backup-SqlDscRSEncryptionKey`
+  - Release the password buffer after the key export. Allow new backup files
+    on network shares and remove the temporary drive if the write fails.
+- `Get-SqlDscDatabase`
+  - **Refresh** now updates filegroup and full-text catalog properties for
+    each accessible database in the result. This includes changes to the
+    default filegroup or full-text catalog made through another connection.
+    If the catalog refresh fails, the command warns and returns the database.
+- `Get-SqlDscDatabasePermission`
+  - The command now uses `SqlDatabaseNotFoundException` to distinguish a
+    missing database from a read failure. The error IDs stay the same.
+    Use `-Verbose` to see if the database is missing.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscRSConfiguration`
+  - Read the version from the registry. The command can now read
+    `MSReportServer_ConfigurationSetting` even if the query for
+    `MSReportServer_Instance` would fail.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscRSSetupConfiguration`
+  - Allow missing registry keys and values across Reporting Services versions.
+    Report read failures and skip the affected instance.
+- `New-SqlDscAgentOperator`
+  - Stop before creation if the operator lookup fails. Report `NSAO0001`
+    only if the operator already exists.
+- `New-SqlDscDatabase`
+  - The command now distinguishes a failed collation lookup from an
+    unsupported collation.
+- `New-SqlDscLogin`
+  - Stop before creation if the login lookup fails. Report `NSDL0001`
+    only if the login already exists.
+- `Save-SqlDscSqlServerMediaFile`
+  - When you download an executable, the command saves the extracted ISO
+    only if the download succeeds and extraction produces exactly one ISO.
+    It removes temporary files even on failure.
+    With **SkipExecution**, executable downloads use `media.exe` by default.
+    If you specify **FileName**, the command sets the extension to `.exe`.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Set-SqlDscDatabaseProperty`
+  - The command now distinguishes a failed collation lookup from an
+    unsupported collation.
+  - The command now handles pipeline input correctly.
+    ([issue #2456](https://github.com/dsccommunity/SqlServerDsc/issues/2456))
+- `Set-SqlDscRSServiceAccount`
+  - If the service fails to restart, the command reports that the account
+    changed and returns no configuration, even with **PassThru**.
+    Errors during the account change omit the supplied credentials.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Set-SqlDscStartupParameter`
+  - Restore the missing null terminator if a trace flag update leaves the
+    startup log file argument unchanged except for its terminator. This
+    prevents extra characters in **LogFilePath** on subsequent reads.
+    ([issue #2531](https://github.com/dsccommunity/SqlServerDsc/issues/2531))
+- `Test-SqlDscDatabaseProperty`
+  - Report a terminating error if `Remove-CommonParameter` fails while
+    preparing the list of database properties to compare.
+- `Test-SqlDscIsDatabasePrincipal`
+  - The command now uses `SqlDatabaseNotFoundException` to distinguish a
+    missing database from a read failure. The error IDs stay the same.
+    Use `-Verbose` to see if the database is missing or if no user or role
+    matches the search.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Test-SqlDscRSAccessible`
+  - The command reports unexpected check failures and returns `$false`
+    by default. **Detailed** continues to return site records.
+- `Test-SqlDscServerPermission`
+  - If the command fails to read or convert permissions, it reports an error
+    and returns `$false` by default. Use `-ErrorAction Stop` to catch the error.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 
 ### Changed
 
-- Moved the SQL Server update test helpers and CI commands to
-  `tests/TestHelpers/CommonTestHelper.psm1`.
+- The _SQL Server_ servicing jobs now use the standard `build.ps1` test
+  task and run the remaining tests after a failure.
+- Kept SQL Server update fixtures, CI agent preparation and log collection
+  in `tests/TestHelpers/CommonTestHelper.psm1`. Moved scenario setup and
+  assertions into the tests that use them. Documented why each remaining
+  helper belongs in the module.
 - _Database Mail_ resources now use _DscResource.Base_ to create each
   exported instance and check its required properties and credential types.
-- SqlReplication
+- _SqlAudit_
+  - Clarified how to choose an audit destination, enable auditing, manage
+    files, and replace an audit. Updated the property help and examples.
+- _SqlLogin_
+  - Added the **Sid** parameter to set the SID of a new login.
+    ([issue #1470](https://github.com/dsccommunity/SqlServerDsc/issues/1470))
+- _SqlReplication_
   - Updated unit test names and formatting. Tests now specify the script
     scope for shared test parameters. Each `Should-Invoke` assertion
     now checks the exact call count for the current test. Remote setup tests
@@ -542,14 +589,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     SQL Agent readiness scenarios have separate `Context` blocks with
     `BeforeAll` mocks for local timeouts and remote access failures. Tests
     restore the previous value of `SqlServerDscCI` during cleanup.
-- SqlAudit
-  - Clarified how to choose an audit destination, enable auditing, manage
-    files, and replace an audit. Updated the property help and examples.
-- SqlRS
+- _SqlRS_
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
-- SqlServerDsc
+- _SqlScript_
+  - Added integration test configuration that creates script files and executes
+    the resource in a single configuration using `DependsOn`.
+- _SqlServerDsc_
+  - Clarified which contributor guidelines apply to public commands,
+    private functions or both.
+  - Updated tests and contributor instructions to use `InModuleScope` for
+    access to module internals.
+  - Removed the sentence limit for `.NOTES` in the help for public commands
+    and private functions.
   - Clarified how to write changelog entries for production changes and chores.
+  - Updated the changelog guidelines to list resources and public commands
+    separately in alphabetical order within each change type.
   - Clarified how to group unit tests by method for all PowerShell classes,
     including class-based DSC resources.
   - Setup, connection, and trace flag commands now preserve the caller's
@@ -560,17 +615,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added tests for creation, removal, and failed lookups through the
     `Get()`, `Test()`, and `Set()` methods of _SqlAgentAlert_, _SqlAudit_,
     _SqlDatabase_, and _SqlRSSetup_.
-    Expanded error handling tests and verified that
-    `Test-SqlDscIsSupportedFeature` returns one Boolean per piped feature.
+    Expanded error handling tests.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
   - Updated `CONTRIBUTING.md` to show how public commands, private functions,
     and DSC classes handle errors. The examples show when to skip a pipeline
     item, stop a command, or handle a failed prerequisite in the caller.
     ([issue #2045](https://github.com/dsccommunity/SqlServerDsc/issues/2045))
   - Moved discovery of _DscResource.Test_ to `tests/Pester.BeforeContainer.ps1`.
-    Unit tests now share SMO stub types during discovery and import
-    _CommonTestHelper_ before each file runs. Test folders that use one
-    module set the default module for _Pester_ commands.
+    Unit tests now share SMO stub types during discovery. Only unit tests
+    that create update fixtures import _CommonTestHelper_. Test folders that
+    use one module set the default module for _Pester_ commands.
     MOF resource unit tests now run from `tests/Unit/DSCResources`.
     Each resource test file uses `Get-Module` to locate the built resource,
     imports it, and sets the _Pester_ defaults in `BeforeAll`.
@@ -597,11 +651,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     checks in _VS Code_ and `markdownlint-cli2`.
   - Added Windows user credential format guidance to the credential overview
     documentation. ([issue #1768](https://github.com/dsccommunity/SqlServerDsc/issues/1768))
-- SqlScript
-  - Added integration test configuration that creates script files and executes
-    the resource in a single configuration using `DependsOn`.
-- SqlLogin
-  - Added parameter `Sid` to allow setting the sid of the new login. ([issue #1470](https://github.com/dsccommunity/SqlServerDsc/issues/1470))
+- _SqlServerUpdate_
+  - The integration test now calls `dsc resource export` directly to test
+    the known adapter failure for an instance that does not exist.
+- _SqlServerUpdatePackageFile_
+  - The integration tests now call `dsc resource export` directly to test
+    the known adapter failure for a missing directory filter or an empty
+    directory.
+- `Test-SqlDscIsSupportedFeature`
+  - Tests now verify that the command returns one Boolean per feature
+    received through the pipeline.
+    ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
 
 ## [17.5.1] - 2026-02-05
 

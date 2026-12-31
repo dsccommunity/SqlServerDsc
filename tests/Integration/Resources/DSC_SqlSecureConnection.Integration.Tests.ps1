@@ -11,27 +11,55 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath '..\..\TestHelpers\CommonTestHelper.psm1')
-
     $script:dscResourceFriendlyName = 'SqlSecureConnection'
 
-    <#
-        This will create a new self signed certificate an write the path to the new
-        certificate in the environment variable 'SqlPrivateCertificatePath', and its
-        thumbprint to the environment variable 'SqlCertificateThumbprint'
-    #>
-    $null = New-SQLSelfSignedCertificate -Verbose
-    $mockSqlPrivateKeyPassword = ConvertTo-SecureString -String '1234' -AsPlainText -Force
-    Import-PfxCertificate -FilePath $env:SqlPrivateCertificatePath -Password $mockSqlPrivateKeyPassword -Exportable -CertStoreLocation 'Cert:\LocalMachine\Root'
-    Import-PfxCertificate -FilePath $env:SqlPrivateCertificatePath -Password $mockSqlPrivateKeyPassword -Exportable -CertStoreLocation 'Cert:\LocalMachine\My'
+    $script:sqlCertificate = $null
+    $script:trustedCertificate = $null
+    Import-Module -Name 'PSPKI' -ErrorAction 'Stop'
+
+    $computerName = Get-ComputerName
+    $certificateParameters = @{
+        Subject                = "CN=$computerName"
+        EnhancedKeyUsage       = 'Server Authentication'
+        KeyUsage               = 'KeyEncipherment, DataEncipherment'
+        SubjectAlternativeName = @("dns:$computerName", 'dns:localhost')
+        FriendlyName           = 'Sql Encryption certificate'
+        StoreLocation          = 'LocalMachine'
+        KeyLength              = 2048
+        ProviderName           = 'Microsoft Enhanced Cryptographic Provider v1.0'
+        AlgorithmName          = 'RSA'
+        SignatureAlgorithm     = 'SHA256'
+        ErrorAction            = 'Stop'
+    }
+
+    # Keep the private key in the machine's personal store and trust only the public certificate.
+    $script:sqlCertificate = New-SelfSignedCertificateEx @certificateParameters
+    $publicCertificatePath = Join-Path -Path $TestDrive -ChildPath 'SqlPublicKey.cer'
+    $null = Export-Certificate -Cert $script:sqlCertificate -FilePath $publicCertificatePath -ErrorAction 'Stop'
+    $script:trustedCertificate = Import-Certificate -FilePath $publicCertificatePath -CertStoreLocation 'Cert:\LocalMachine\Root' -ErrorAction 'Stop'
 
     . $initializeResourceTest
 }
 
 AfterAll {
-    . $restoreResourceTest
+    try
+    {
+        . $restoreResourceTest
+    }
+    finally
+    {
+        if ($script:trustedCertificate)
+        {
+            $trustedPath = 'Cert:\LocalMachine\Root\{0}' -f $script:trustedCertificate.Thumbprint
+            Remove-Item -LiteralPath $trustedPath -ErrorAction 'Continue'
+        }
 
-    Get-Module -Name 'CommonTestHelper' -All | Remove-Module -Force
+        if ($script:sqlCertificate)
+        {
+            $privateKeyPath = 'Cert:\LocalMachine\My\{0}' -f $script:sqlCertificate.Thumbprint
+            Remove-Item -LiteralPath $privateKeyPath -DeleteKey -ErrorAction 'Continue'
+        }
+    }
 }
 
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
@@ -81,7 +109,7 @@ Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 
                 -and $_.ResourceId -eq $resourceId
             }
 
-            $resourceCurrentState.Thumbprint | Should-Be $env:SqlCertificateThumbprint
+            $resourceCurrentState.Thumbprint | Should-Be $script:sqlCertificate.Thumbprint
             $resourceCurrentState.ForceEncryption | Should-BeTrue
             $resourceCurrentState.ServerName | Should-Be 'localhost'
         }

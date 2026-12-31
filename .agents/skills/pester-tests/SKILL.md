@@ -1,8 +1,9 @@
 ---
 name: pester-tests
 description: >-
-  Write or review Pester 6 helpers, shared setup in Pester.BeforeContainer.ps1,
-  discovery, data-driven cases, assertions and cleanup.
+  Write or review self-contained Pester 6 tests, shared setup in
+  Pester.BeforeContainer.ps1, discovery, data-driven cases, assertions,
+  cleanup and CI test execution.
 ---
 
 # Pester tests
@@ -13,16 +14,23 @@ current behavior, coverage and dependencies. Existing tests can contain
 errors. Never infer test rules or expected behavior from them. Derive
 expected behavior from the requirements and acceptance criteria.
 
-Check which version of _Pester_ the project loads, how it selects tests
-and which commands it allows. Use built-in _Pester_ features for discovery,
-setup, execution, assertions and cleanup. Add custom logic only for behavior
-that _Pester_ does not provide.
+## Use the project test runner
+
+Identify the project's test command for the suite and environment. Check
+which version of _Pester_ it loads and how it selects tests. Pass paths,
+tags and other supported options directly to that command. Leave discovery,
+execution, failure handling and result files to the runner.
+
+Never build a separate runner or bootstrap script, even for one suite.
+For example, if the runner continues after a failure, keep that behavior.
+Do not loop over files to stop at the first failure. Report any requirement
+that the project runner cannot meet.
 
 ## Select safe tests before each run
 
 Use the project's execution rules to determine which tests are safe in
-the current environment. When verifying shared setup or helpers locally,
-select only checks that leave the host and remote machines unchanged.
+the current environment. For local verification, select only checks that
+leave the host and remote machines unchanged.
 
 Before any baseline or verification run, check what the command runs,
 including setup and teardown. Select safe test files explicitly if the
@@ -31,28 +39,39 @@ use static analysis and report what you skipped and why.
 
 ## Test readability
 
-Write tests that a contributor can understand and use as examples. Keep
-the prerequisites, inputs, action, expected result and cleanup for each
-scenario in the test file. Repeat code across files and contexts when it
-helps the reader follow a scenario. This includes complete `It` blocks.
-
-When you write or review a test, check whether a reader can tell what the
-test creates, changes, verifies and removes from the file alone. Accept
-duplication that makes this clear. Keep scenario setup in the test file
-even when several files create the same objects.
-
 Prioritize readability over the Don't Repeat Yourself (DRY) principle.
-Repeat code, including entire `It` blocks, when that makes each scenario
-easier to understand on its own. Keep the inputs, the call, and the
-expected result together so the reader can see what differs between cases.
+Write test logic inline. Use built-in _Pester_ features, inherited setup
+and existing commands. Keep each scenario self-contained.
+
+Write tests that contributors can use as examples. Keep scenario setup
+and cleanup in each test file, even when several files create the same
+objects. Repeat code across contexts or files, including complete `It`
+blocks, when that makes each scenario easier to follow on its own.
+
+When you write or review a test, check each scenario using only the test
+file. Can you identify its prerequisites and tell what it creates, changes,
+verifies and removes? Accept duplication that makes this clear.
 
 - Put test cases inside `Describe` blocks. Give each independent scenario
   its own `Context`. Set up its prerequisites in `BeforeAll` or `BeforeEach`
   so it can run without an earlier `It` block. Keep dependent steps in order
   when the scenario covers a sequence of state changes.
-- Call the operation and check its result in the same `It` block. Put
-  assertions only in `It` blocks. Supply all mandatory parameters to
-  prevent prompts.
+- Call the operation under test directly in `It`. Keep the inputs, call
+  and expected result together so readers can see what differs between
+  cases. Handle the result and check it in the same block. Put assertions
+  only in `It` blocks. Supply all mandatory parameters to prevent prompts.
+
+Propose a local or shared test helper only if it makes each affected
+scenario easier to follow. **Repetition alone is insufficient.** Keep
+the code inline if it is as clear or clearer, regardless of how many
+files repeat it.
+
+For each new test helper, [show the user the proposal][approval] and wait
+for explicit approval before creating it. After approval, or when working
+on an existing helper, follow the [implementation guidance][implementation].
+
+[approval]: references/test-helpers.md#propose-a-new-test-helper
+[implementation]: references/test-helpers.md#implement-or-review-a-test-helper
 
 ### Output from `It` blocks
 
@@ -67,43 +86,13 @@ resources the test has already released.
   record, assign the entire assertion pipeline to `$null`, as in
   `$null = { Get-Something } | Should-Throw`.
 
-## Test helpers
-
-When creating or reviewing a helper, ask whether users would perform the
-same task interactively in production. If so, look for a public command
-that performs it and call it from the tests. If the command is missing,
-create it during implementation or report it during review.
-
-Reserve helpers for test-specific work, such as creating synthetic test
-data. Before creating a helper, search existing test files for similar code.
-Check whether those tests need the same operation as the test you are
-writing, even if they implement it differently.
-
-Prefix the noun of each file-local or shared test helper with `Mock`,
-as in `New-MockObjectData`. This prefix identifies a helper even
-when it does not call the _Pester_ `Mock` command. Reserve the `CI` noun
-prefix for commands that prepare agents, run suites or collect CI logs.
-
-If only one test file needs a helper, define it inside that file, even
-when several tests in the file use it.
-
-Before creating a shared test helper, identify at least two distinct test
-files that need the same operation now. The current file and one existing
-file can meet this requirement. Extract only the implementation details
-they share and call the helper from both files. Keep the scenario inputs,
-action, expected results and assertions visible in each test file.
-
-Test helpers run unattended in tests and CI. Omit `SupportsShouldProcess`,
-`ConfirmImpact`, `ShouldProcess()`, `ShouldContinue()` and any **Force**
-switch used only to bypass prompts. This applies to helpers defined in a
-test file or a shared module. Pass **Force** or `-Confirm:$false` to the
-commands they call when needed to prevent prompts.
-
 ## Shared setup
 
 Read each applicable `Pester.BeforeContainer.ps1` from the project root
-down to the test file's folder. Account for the imports, defaults and
-cleanup that the test inherits.
+down to the test file's folder. Use the imports, defaults and cleanup
+the test inherits. Add only missing steps in the narrowest applicable
+_Pester_ block. Keep the normal module load and session unless the
+behavior under test requires a separate session.
 
 - During discovery, _Pester_ loads the shared scripts and runs their
   `BeforeDiscovery` blocks in that order, then runs the test file's
@@ -126,9 +115,7 @@ infrastructure such as imports, stub types and _Pester_ defaults.
    to all unit tests.
 1. If only some files need the step, repeat it in those test files.
 
-Apply the [test helper criteria](#test-helpers) before sharing the
-implementation of a step. Share module defaults only when all affected
-files use the same module.
+Share module defaults only when all affected files use the same module.
 
 Keep file-specific data, mocks, and cleanup in the test file. For example,
 each MOF resource test imports its own resource and sets its module defaults.

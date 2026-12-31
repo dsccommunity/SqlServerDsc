@@ -50,14 +50,19 @@ create the object between calls.
   stop before you make changes.
 
 ## Error Handling for MOF-based resources
+
 - Use `try/catch` blocks to handle exceptions
-- Do not use `throw` for terminating errors, use `New-*Exception` commands (never for functions):
+- For private functions, follow the [module error handling rules][errors].
+- In `*-TargetResource` functions, use one of these `New-*Exception` commands
+  for terminating errors.
   - [`New‑InvalidDataException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidDataException)
   - [`New-ArgumentException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91ArgumentException)
   - [`New-InvalidOperationException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidOperationException)
   - [`New-ObjectNotFoundException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91ObjectNotFoundException)
   - [`New-InvalidResultException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91InvalidResultException)
   - [`New-NotImplementedException`](https://github.com/dsccommunity/DscResource.Common/wiki/New%E2%80%91NotImplementedException)
+
+[errors]: ./dsc-community-style-guidelines-error-handling.instructions.md#public-commands-and-private-functions
 
 ## MOF Resource Localization
 

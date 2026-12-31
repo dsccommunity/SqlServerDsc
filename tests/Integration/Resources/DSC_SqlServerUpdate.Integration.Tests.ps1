@@ -6,12 +6,16 @@ BeforeDiscovery {
     $script:dscResourceName = "DSC_$($script:dscResourceFriendlyName)"
 }
 
-Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Skip:($env:SQLSERVICING_SUITE -ne 'LcmGdr') {
+Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022_Servicing' -Skip:($env:SERVICING_SUITE -ne 'LcmGdr') {
     BeforeAll {
         Import-Module -Name "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1" -ErrorAction 'Stop'
         $script:dscResourceFriendlyName = 'SqlServerUpdate'
 
         . $initializeResourceTest
+        Import-Module -Name $script:moduleName -ErrorAction 'Stop'
+
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
     }
 
     AfterAll {
@@ -19,7 +23,15 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
     }
 
     It 'Should enforce the approved GDR and remain compliant on a second application' {
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1000.6' -ExpectedBranch 'Rtm' -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1000.6'
+            ExpectedServicingBranch = 'Rtm'
+        }
+
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $fixture = Save-MockSqlServerUpdatePackage -KB 'KB5042211' -ErrorAction 'Stop'
         Copy-Item -LiteralPath $fixture.FullName -Destination $env:SQLSERVICING_APPROVED_PATH -ErrorAction 'Stop'
@@ -52,7 +64,16 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         }
 
         $null = Start-DscConfiguration @startParameters
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -RemainingCoverage 'LCM state and repeated enforcement' -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+
+        $expectedBuild = @{
+            InstanceName            = $env:SQLSERVICING_INSTANCE
+            ExpectedVersion         = '16.0.1125.1'
+            ExpectedKB              = 'KB5042211'
+            ExpectedServicingBranch = 'Gdr'
+        }
+
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
 
         $result = Get-DscConfiguration -ErrorAction 'Stop' |
             Where-Object -FilterScript { $_.ResourceId -eq '[SqlServerUpdate]ApprovedUpdate' }
@@ -62,7 +83,8 @@ Describe "$($script:dscResourceName)_Integration" -Tag 'Integration_SQL2022' -Sk
         Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
 
         $null = Start-DscConfiguration @startParameters
-        Assert-MockSqlServerUpdate -ExpectedVersion '16.0.1125.1' -ExpectedKB 'KB5042211' -ExpectedBranch 'Gdr' -ErrorAction 'Stop'
+        InModuleScope -ScriptBlock { Test-PendingRestart -ErrorAction 'Stop' } | Should-BeFalse
+        Assert-SqlDscDatabaseEngineBuild @expectedBuild -ErrorAction 'Stop'
         Test-DscConfiguration -ErrorAction 'Stop' | Should-Be 'True'
     }
 }

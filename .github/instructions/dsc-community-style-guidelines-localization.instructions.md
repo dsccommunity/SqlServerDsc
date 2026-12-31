@@ -16,7 +16,7 @@ applyTo: "source/*.ps1,source/{Classes,Enum,Modules,Private,Public}/**/*.ps1"
 
 ## String Files
 
-- Commands/functions: `source/en-US/{MyModuleName}.strings.psd1`
+- Module functions: `source/en-US/{MyModuleName}.strings.psd1`
 - Class resources: `source/en-US/{ResourceClassName}.strings.psd1`
 
 ## Key Naming Patterns

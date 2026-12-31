@@ -1,7 +1,7 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Suppressing this rule because Script Analyzer does not understand Pester syntax.')]
 param ()
 
-Describe 'Assert-SqlDscDatabaseEngineBuild' -Tag 'Integration_SQL2022' -Skip:(-not $env:SQLSERVICING_INSTANCE) {
+Describe 'Assert-SqlDscDatabaseEngineBuild' -Tag 'Integration_SQL2022_Servicing' -Skip:(-not $env:SQLSERVICING_INSTANCE) {
     Context 'When the isolated instance runs SQL Server 2022 RTM' {
         It 'Should accept the exact running build and branch without returning output' {
             $expected = @{

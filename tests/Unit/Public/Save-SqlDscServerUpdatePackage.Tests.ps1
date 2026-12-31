@@ -1,6 +1,18 @@
 [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param ()
 
+BeforeAll {
+    $mockHelperPath = "$PSScriptRoot/../../TestHelpers/CommonTestHelper.psm1"
+    $script:mockTestHelper = Import-Module -Name $mockHelperPath -PassThru -ErrorAction 'Stop'
+}
+
+AfterAll {
+    if ($script:mockTestHelper)
+    {
+        Remove-Module -ModuleInfo $script:mockTestHelper -Force
+    }
+}
+
 Describe 'Save-SqlDscServerUpdatePackage' {
 
     It 'Should have two parameter sets' {

@@ -257,9 +257,9 @@ tests stay in `tests/Unit/Classes`.
 #### Using SMO stub classes
 
 The [unit test setup][unit-setup] loads the [SMO stub types][smo] during
-discovery and imports _CommonTestHelper_ before each test file runs.
-SMO types stay in the PowerShell session. If you change `SMO.cs`, start
-a new session before you run the tests.
+discovery. Only unit tests that create synthetic update packages or build
+workbooks import _CommonTestHelper_. SMO types stay in the PowerShell
+session. If you change `SMO.cs`, start a new session before you run the tests.
 
 #### Using stub modules
 

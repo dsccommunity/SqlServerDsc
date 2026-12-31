@@ -26,7 +26,8 @@ BeforeAll {
     $null = Import-Module -Name 'SqlServerDsc' -PassThru -ErrorAction 'Stop'
     $ErrorActionPreference = $previousErrorActionPreference
 
-    $script:stubModuleName = Import-SqlModuleStub -PassThru
+    $mockStubPath = "$PSScriptRoot/../Stubs/SqlServerStub.psm1"
+    $script:mockSqlStubModule = Import-Module -Name $mockStubPath -Global -PassThru -DisableNameChecking -ErrorAction 'Stop'
 }
 
 AfterAll {

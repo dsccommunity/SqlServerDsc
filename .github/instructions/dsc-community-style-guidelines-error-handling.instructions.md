@@ -1,5 +1,5 @@
 ---
-description: Error handling in PowerShell commands, functions, and classes.
+description: Error handling in PowerShell functions and classes.
 applyTo: "source/**/*.ps1,source/*.psm1,source/Modules/**/*.psm1"
 ---
 
@@ -32,7 +32,8 @@ and for .NET method calls that can fail.
   before starting dependent work.
 
 After a failed call, skip all dependent work. Return no result for the
-failed operation except [when a test command fails](#when-a-test-command-fails).
+failed operation except when a
+[`Test-*` function fails](#when-a-test-function-fails).
 
 ### Native executables
 
@@ -48,7 +49,7 @@ failed operation except [when a test command fails](#when-a-test-command-fails).
 
 ## Check the error contract
 
-For commands, functions, and class methods, check the available help and how
+For functions and class methods, check the available help and how
 callers use the exception type, `FullyQualifiedErrorId`, category, and target
 object. Preserve the details callers rely on without changing which work
 stops after a failure.
@@ -128,14 +129,14 @@ Use `return` without a value to exit without emitting a result. Use
 `return $null` only when the caller expects an explicit null item in
 the pipeline.
 
-### When a test command fails
+### When a test function fails
 
-If an unexpected error prevents a `Test-*` command from completing a check,
+If an unexpected error prevents a `Test-*` function from completing a check,
 call `$PSCmdlet.WriteError($_)` in `catch`, then `return $false`.
 
 If the caller must distinguish a failed check from a negative result, call
-the command with `-ErrorAction 'Stop'` in `try`. The error transfers control
-to the caller's `catch` before the command can return `$false`.
+the function with `-ErrorAction 'Stop'` in `try`. The error transfers control
+to the caller's `catch` before the function can return `$false`.
 
 ### Create an error record
 

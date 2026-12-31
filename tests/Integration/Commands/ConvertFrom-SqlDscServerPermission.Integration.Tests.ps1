@@ -6,10 +6,14 @@ param ()
 # with SQL Server, it tests the command's functionality with real ServerPermission objects
 # rather than requiring SQL Server connectivity.
 Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
+    BeforeAll {
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    }
+
     Context 'When converting ServerPermission objects in integration environment' {
         It 'Should convert single permission correctly' {
-            # Use the module scope to create ServerPermission object properly
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'Grant'
                     Permission = @('ConnectSql')
@@ -25,7 +29,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
         }
 
         It 'Should convert multiple permissions correctly' {
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'Grant'
                     Permission = @('ConnectSql', 'ViewServerState', 'AlterAnyLogin')
@@ -43,7 +47,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
         }
 
         It 'Should convert permission using pipeline input' {
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'Grant'
                     Permission = @('ViewAnyDatabase', 'CreateAnyDatabase')
@@ -61,7 +65,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
 
         It 'Should convert permissions correctly regardless of state' {
             # Test with GrantWithGrant state
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'GrantWithGrant'
                     Permission = @('AlterSettings', 'CreateEndpoint')
@@ -78,7 +82,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
         }
 
         It 'Should handle empty permission array correctly' {
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'Grant'
                     Permission = @()
@@ -94,7 +98,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
         }
 
         It 'Should convert multiple ServerPermission objects through pipeline into single combined set' {
-            $serverPermissions = & (Get-Module -Name $script:moduleName) {
+            $serverPermissions = InModuleScope -ScriptBlock {
                 @(
                     [ServerPermission] @{
                         State = 'Grant'
@@ -121,7 +125,7 @@ Describe 'ConvertFrom-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Int
 
         It 'Should create compatible ServerPermissionSet for SQL Server permission operations' {
             # Test with realistic permissions commonly used in SQL Server administration
-            $serverPermission = & (Get-Module -Name $script:moduleName) {
+            $serverPermission = InModuleScope -ScriptBlock {
                 [ServerPermission] @{
                     State = 'Grant'
                     Permission = @('ConnectSql', 'ViewServerState', 'CreateAnyDatabase', 'AlterAnyLogin')

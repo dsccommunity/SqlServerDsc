@@ -132,7 +132,12 @@ Describe 'Prerequisites' {
             $mediaFile.Name | Should-Be 'media.iso'
         }
 
-        It 'Should download SQL Server 2022 media' -Tag @('Integration_SQL2022', 'Integration_PowerBI', 'Integration_SQL2022_RS') {
+        It 'Should download SQL Server 2022 media' -Tag @(
+            'Integration_SQL2022'
+            'Integration_SQL2022_Servicing'
+            'Integration_PowerBI'
+            'Integration_SQL2022_RS'
+        ) {
             $url = 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
 
             $script:mediaFile = Save-SqlDscSqlServerMediaFile -Url $url -DestinationPath $env:TEMP -Force -Quiet -ErrorAction 'Stop'
@@ -149,9 +154,26 @@ Describe 'Prerequisites' {
         }
     }
 
-    Context 'Mount SQL Server media' -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025', 'Integration_PowerBI', 'Integration_SQL2017_RS', 'Integration_SQL2019_RS', 'Integration_SQL2022_RS') {
+    Context 'When mounting SQL Server media' -Tag @(
+        'Integration_SQL2016'
+        'Integration_SQL2017'
+        'Integration_SQL2019'
+        'Integration_SQL2022'
+        'Integration_SQL2022_Servicing'
+        'Integration_SQL2025'
+        'Integration_PowerBI'
+        'Integration_SQL2017_RS'
+        'Integration_SQL2019_RS'
+        'Integration_SQL2022_RS'
+    ) {
         It 'Should mount the media to a drive letter' {
             Write-Verbose -Message ('Mounting SQL Server media "{0}" ({1} bytes).' -f $script:mediaFile.Name, $script:mediaFile.Length) -Verbose
+
+            if ($env:SERVICING_SUITE)
+            {
+                # The servicing installation releases the ISO before it downloads updates.
+                $env:IsoImagePath = $script:mediaFile.FullName
+            }
 
             $mountedImage = Mount-DiskImage -ImagePath $script:mediaFile
 
@@ -168,7 +190,7 @@ Describe 'Prerequisites' {
                 Write-Verbose -Message ('Mount-DiskImage returned an unexpected type: {0}.' -f $mountedImage.GetType().FullName) -Verbose
             }
 
-            $mountedImage | Should-HaveType 'Microsoft.Management.Infrastructure.CimInstance'
+            Should-HaveType -Actual $mountedImage -Expected ([Microsoft.Management.Infrastructure.CimInstance])
 
             # Attachment can complete before volume discovery and setup media access.
             $mediaVolume = Wait-SqlIntegrationMediaVolume -DiskImage $mountedImage -Verbose
