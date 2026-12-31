@@ -139,8 +139,16 @@ changes, follow `ConvertFrom-CompareResult` in `Set()`.
 
 ## Implement DSC v3 export
 
-Check whether a public read command can list the managed objects. One
-settings object per target also qualifies. If you omit export, explain why.
+Export a configuration that users can apply without reconstructing keys or
+managed settings. For each instance, the keys must identify the original
+object. With the required connection and sensitive inputs supplied
+separately, `Test()` must return `$true` on the unchanged target. Applying
+the configuration again must preserve the managed state.
+
+Check whether public commands can list every managed object and read its
+settings. One settings object per target also qualifies. Extend or add
+public commands if necessary. Identify any remaining limits before you
+implement export. If you omit export, explain why.
 
 Declare both static `Export()` overloads from the template on the resource
 itself. The manifest generator checks methods declared on that class.
@@ -153,19 +161,20 @@ it as shown in the template.
    on a new filter instance. Omitted keys must allow partial matches.
    Apply each supplied key using the product's lookup rules. Return an
    empty array for no matches. Stop on a failed read.
-1. Build a fresh instance per match. Pass all exportable keys, including
-   inherited keys, and mandatory settings to `NewExportInstance()`. It
+1. Build a fresh instance per match. Pass all keys, including inherited
+   keys, and mandatory settings to `NewExportInstance()`. It
    defaults **Ensure** to `Present`. If the base class lacks this helper,
    construct the resource from the same explicit list of safe properties.
    Preserve `$false` and `0`.
-1. Read managed settings from the target. Leave connection-only inputs
-   empty. Never return credentials, sign-in names or passwords. Check
+1. Read managed settings from the target. Preserve a login name when it
+   is a required key for the managed object. Leave connection-only inputs,
+   authentication usernames, credentials and passwords empty. Check
    constructor defaults, strings and nested objects for secrets.
-1. Document the scope, show a filtered example and list the credentials
-   users must supply before applying an export. Where possible, verify that
-   different connections to the same object return the same settings.
-   Call the skill tool with `dscv3-integration-tests` to check the serialized
-   output.
+1. Document the scope, show a filtered example and list the inputs users
+   must supply separately. Where possible, verify that different connections
+   to the same object return the same settings.
+   Call the skill tool with `dscv3-integration-tests` to verify that the
+   resource accepts the serialized export as desired state.
 
 ## Document a feature that uses several resources
 

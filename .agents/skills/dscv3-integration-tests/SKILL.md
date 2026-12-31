@@ -71,13 +71,18 @@ in `capabilities`. Run them while the test objects exist.
    `resources[].type` and `resources[].properties`. Verify that the full
    result includes each expected object and the filter excludes unrelated
    objects. Check keys and actual settings independently of result order.
+1. In both exports, check each instance's `properties`. Verify that
+   connection-only inputs, authentication usernames, credentials and
+   passwords are empty. If a login name is a required key, verify that
+   it identifies the managed object.
+1. For each filtered and unfiltered export, run `dsc resource test` on
+   each test object in the result. Copy its exported `properties`. Keep
+   the keys and managed settings unchanged. Add only the required
+   connection or sensitive inputs. Pass the copy through standard input
+   with `--file -`. On the unchanged target, check for exit code `0` and
+   assert that `$result.inDesiredState` is `$true`.
 1. For a blank key or unsupported filter, check for a nonzero exit code
    and the expected validation error. An unrelated failure must fail the test.
-1. **Never print the input, raw export, credentials, login names or
-   passwords.** Verify that credential and login properties are empty on
-   every result. Assert a Boolean so a failure cannot print a secret.
-1. If the resource has properties used only to establish a connection,
-   verify that they are empty in both filtered and unfiltered exports.
 1. Cover multiple matches, no matches and failed reads in unit tests.
    Some PowerShell adapter versions fail on empty output. Report this
    separately and keep the CLI exit-code check.

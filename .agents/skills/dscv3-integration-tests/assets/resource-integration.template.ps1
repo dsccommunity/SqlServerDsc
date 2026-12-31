@@ -126,7 +126,7 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
         # Keep these tests for resources that advertise export.
         if ($Scenario -eq 'Create')
         {
-            It 'Should include the created item in the full export' {
+            It 'Should include the created item in the full export and accept its properties as desired state' {
                 $outputJson = dsc resource export --resource ExampleModule/ExampleResource --output-format json
                 $dscExitCode = $LASTEXITCODE
 
@@ -141,15 +141,31 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
                 })
 
                 $exported.Count | Should-Be 1
-                $exported[0].properties.Mode | Should-Be $desired.Mode
+                $exported[0].type | Should-Be 'ExampleModule/ExampleResource'
+                $settings = $exported[0].properties
+                $settings.Mode | Should-Be $desired.Mode
+
                 foreach ($entry in $document.resources)
                 {
-                    # Check all credential and login properties declared by the resource.
+                    # Check connection and authentication inputs separately from managed keys.
                     ($null -eq $entry.properties.Credential) | Should-BeTrue
                 }
+
+                $exportedJson = $settings | ConvertTo-Json -Depth 100 -Compress
+                $testOutput = $exportedJson |
+                    dsc resource test --resource ExampleModule/ExampleResource --output-format json --file -
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC test failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
+                $result.inDesiredState | Should-BeTrue
             }
 
-            It 'Should export only the selected item' {
+            It 'Should export only the selected item and accept its properties as desired state' {
                 $filter = @{ name = $desired.Name } | ConvertTo-Json -Compress
                 $outputJson = $filter | dsc resource export --resource ExampleModule/ExampleResource --output-format json --file -
                 $dscExitCode = $LASTEXITCODE
@@ -166,6 +182,19 @@ Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('{IntegrationTa
                 $settings.Name | Should-Be $desired.Name
                 $settings.Mode | Should-Be $desired.Mode
                 ($null -eq $settings.Credential) | Should-BeTrue
+
+                $exportedJson = $settings | ConvertTo-Json -Depth 100 -Compress
+                $testOutput = $exportedJson |
+                    dsc resource test --resource ExampleModule/ExampleResource --output-format json --file -
+                $dscExitCode = $LASTEXITCODE
+
+                if ($dscExitCode -ne 0)
+                {
+                    throw ('DSC test failed with exit code {0}.' -f $dscExitCode)
+                }
+
+                $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
+                $result.inDesiredState | Should-BeTrue
             }
         }
 
