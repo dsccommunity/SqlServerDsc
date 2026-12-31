@@ -148,9 +148,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     requirements so other projects can reuse them.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
-  - Added the optional parameter `DatabaseName` to `Connect-Sql` in the module
-    SqlServerDsc.Common to choose the database the connection opens, and
-    the switch `NonPooled` to bypass the connection pool.
+  - Added the optional parameter **DatabaseName** to `Connect-Sql` in the
+    module _SqlServerDsc.Common_ to choose the database the connection opens,
+    and the switch **NonPooled** to bypass the connection pool.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
   - Integration tests now share the _DscResource.Test_ import during
     discovery. Command tests require `TEST_CONFIGURATION` to select and

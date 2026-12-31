@@ -51,7 +51,7 @@ access, it stops even if the password is wrong. Restore access or use
 
 The endpoint is the one that the configuration account's own connection
 uses, for example `TSQL Default TCP`. If you create a second T-SQL
-endpoint, SQL Server removes the `CONNECT` permission of `public` on the
+endpoint, _SQL Server_ removes the `CONNECT` permission of `public` on the
 default endpoint. Then grant `CONNECT` on the endpoint to the logins
 that use it. If the configuration account cannot see the endpoint,
 **Test** stops. This occurs if the account is denied `VIEW DEFINITION`
@@ -70,6 +70,13 @@ only this warning, set **SuppressPasswordResetWarning** to `true`. With
 `Login`, **Set** always sets the supplied password on an existing SQL
 login, even for a policy change. **Set** does not sign in as that login.
 
+With `Login`, **Test** can also mistake a correct password for a wrong one
+while a command such as `ALTER DATABASE ... SET OFFLINE` waits for other
+users to disconnect from the default database. Until the command finishes,
+_SQL Server_ can return error 18456 for a correct password. **Test** does
+not detect this. It returns `false`, even without a warning, and **Set**
+resets the password. Use `PasswordHash` to avoid this.
+
 Use `PasswordHash` for reliable comparison. With this method, **Set**
 checks the password before it changes the login. It preserves a matching
 password unless it has expired or must change.
@@ -77,7 +84,7 @@ password unless it has expired or must change.
 ### Compare on the server
 
 With **PasswordValidationMethod** set to `PasswordHash`, the configuration
-account uses `PWDCOMPARE` on SQL Server. The resource does not sign in as
+account uses `PWDCOMPARE` on _SQL Server_. The resource does not sign in as
 the target login. Before the resource sends the password, it checks that
 the configuration account's connection requires encryption.
 Configure a server certificate that the target node trusts. Use a server
@@ -85,7 +92,7 @@ name that matches the certificate.
 
 The account needs access to the login's password hash in
 `sys.sql_logins` and its expiration and change flags from `LOGINPROPERTY`.
-These permissions expose sensitive metadata. On SQL Server 2022 and later
+These permissions expose sensitive metadata. On _SQL Server 2022_ and later
 check `VIEW ANY CRYPTOGRAPHICALLY SECURED DEFINITION`. Earlier versions
 can require `CONTROL SERVER`. Use `Login` if you cannot grant this access.
 If comparison is unavailable or the resource cannot release the connection,
@@ -100,7 +107,7 @@ the password before it disables the login.
 
 The methods differ for a login that is already disabled.
 
-- With `Login`, SQL Server returns 18470 for a correct password, even if
+- With `Login`, _SQL Server_ returns 18470 for a correct password, even if
   the password must be changed. The resource accepts the password.
 - With `PasswordHash`, the resource reads the expiration and change flags.
   It stops if **Disabled** is `true`. Otherwise, it resets the password.

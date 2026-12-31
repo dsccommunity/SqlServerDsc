@@ -785,7 +785,7 @@ function Get-SqlErrorNumber
         $failure = $failure.InnerException
     }
 
-    return [int[]] @($numbers)
+    return [System.Int32[]] @($numbers)
 }
 
 <#
@@ -1091,13 +1091,13 @@ function Test-SqlLoginCredential
         }
         catch
         {
-            $numbers = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-SqlErrorNumber -ErrorRecord $_))
+            $numbers = [System.Collections.Generic.HashSet[int]]::new([System.Int32[]] @(Get-SqlErrorNumber -ErrorRecord $_))
 
             # Only database errors, possibly accompanied by 18456, justify a retry.
-            $databaseErrors = [int[]] @(976, 4060, 4064)
+            $databaseErrors = [System.Int32[]] @(976, 4060, 4064)
 
             if ($database -eq 'Default' -and $numbers.Overlaps($databaseErrors) -and
-                $numbers.IsSubsetOf([int[]] ($databaseErrors + 18456)))
+                $numbers.IsSubsetOf([System.Int32[]] ($databaseErrors + 18456)))
             {
                 continue
             }
