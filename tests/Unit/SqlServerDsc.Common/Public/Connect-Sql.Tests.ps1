@@ -293,7 +293,7 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
                     DatabaseName    = 'master'
                 }
 
-                $null = { Connect-SQL @mockParameters } | Should-Throw -ExceptionMessage '*Cannot set initial catalog*'
+                $null = { Connect-SQL @mockParameters } | Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Cannot set initial catalog*'
 
                 Should-NotInvoke -CommandName New-Object -ParameterFilter $mockNewObject_MicrosoftDatabaseEngine_ParameterFilter
             }
