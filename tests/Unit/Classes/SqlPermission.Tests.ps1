@@ -474,6 +474,10 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
 
     Context 'When SMO returns a permission that this resource cannot represent' {
         BeforeAll {
+            Mock -CommandName ConvertTo-SqlDscServerPermission -MockWith {
+                throw 'An unsupported assignment reached conversion.'
+            }
+
             Mock -CommandName Connect-SqlDscDatabaseEngine -MockWith {
                 $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
                 $mockServer.Logins['PrivateLogin'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
@@ -502,6 +506,8 @@ Describe 'SqlPermission\Export()' -Tag 'Export' {
 
                 $mockError.Exception.ToString().Contains('PrivateLogin') | Should-BeFalse
             }
+
+            Should-NotInvoke -CommandName ConvertTo-SqlDscServerPermission
         }
     }
 
