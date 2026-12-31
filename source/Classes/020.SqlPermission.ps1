@@ -25,6 +25,8 @@
         * Target machine must be running SQL Server Database Engine 2012 or later.
         * Target machine must have access to the SQLPS PowerShell module or the SqlServer
           PowerShell module.
+        * The target SQL Server instance and the installed SQL Server Management
+          Objects (SMO) version must support each configured server permission.
 
         ## Known issues
 
@@ -78,7 +80,8 @@
         at least an empty string array for the advanced type `ServerPermission`'s
         property `Permission`.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
@@ -90,7 +93,8 @@
         but in the current state that permission is granted, that permission will
         be changed to be denied.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
@@ -98,7 +102,8 @@
     .PARAMETER PermissionToExclude
         An array of server permissions to exclude (revoke) from the current state.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
@@ -113,7 +118,7 @@
                 (
                     New-CimInstance -ClientOnly -Namespace root/Microsoft/Windows/DesiredStateConfiguration -ClassName ServerPermission -Property @{
                             State = 'Grant'
-                            Permission = @('select')
+                            Permission = @('ViewAnyDefinition')
                     }
                 )
                 (
@@ -526,6 +531,22 @@ class SqlPermission : SqlResourceBase
                 property Permission regardless if they were already present or not.
             #>
             [ServerPermission[]] $permissionsToGrantOrDeny = $properties.PermissionToInclude
+        }
+
+        # Check that the installed SMO can represent every change before the first write.
+        $permissionsToConvert = $permissionsToRevoke + $permissionsToGrantOrDeny
+
+        if ($permissionsToConvert.Count -gt 0)
+        {
+            try
+            {
+                $null = $permissionsToConvert | ConvertFrom-SqlDscServerPermission -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $errorMessage = $this.localizedData.FailedToSetPermission -f $this.Name
+                New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+            }
         }
 
         # Revoke all the permissions set in $permissionsToRevoke

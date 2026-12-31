@@ -21,6 +21,103 @@ AfterAll {
     . $restoreResourceTest
 }
 
+Describe 'SqlPermission CreateLogin integration' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
+    Context 'When a server role requires the CreateLogin permission' {
+        BeforeAll {
+            Import-Module -Name 'SqlServerDsc' -ErrorAction 'Stop'
+
+            $serverName = Get-ComputerName -ErrorAction 'Stop'
+            $instanceName = $ConfigurationData.AllNodes.InstanceName
+            $password = ConvertTo-SecureString -String $ConfigurationData.AllNodes.Password -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new(
+                $ConfigurationData.AllNodes.UserName,
+                $password
+            )
+            $connectionParameters = @{
+                ServerName   = $serverName
+                InstanceName = $instanceName
+                Credential   = $credential
+                ErrorAction  = 'Stop'
+            }
+
+            $serverObject = Connect-SqlDscDatabaseEngine @connectionParameters
+            $roleName = 'DscCreateLogin_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            $roleObject = New-SqlDscRole -ServerObject $serverObject -Name $roleName -Force -ErrorAction 'Stop'
+
+            $permissionParameters = @{
+                ClientOnly  = $true
+                Namespace   = 'root/Microsoft/Windows/DesiredStateConfiguration'
+                ClassName   = 'ServerPermission'
+                ErrorAction = 'Stop'
+                Property    = @{
+                    State      = 'Grant'
+                    Permission = [System.String[]] @('CreateLogin')
+                }
+            }
+            $permission = New-CimInstance @permissionParameters
+            $resourceParameters = @{
+                ModuleName  = 'SqlServerDsc'
+                Name        = 'SqlPermission'
+                ErrorAction = 'Stop'
+                Property    = @{
+                    ServerName          = $serverName
+                    InstanceName        = $instanceName
+                    Name                = $roleName
+                    Credential          = $credential
+                    PermissionToInclude = [Microsoft.Management.Infrastructure.CimInstance[]] @($permission)
+                }
+            }
+        }
+
+        It 'Should grant CreateLogin, read the grant back and preserve it on a second Set' {
+            $serverObject.EnumServerPermissions($roleName) | Should-BeCollection -Count 0
+            $before = Invoke-DscResource @resourceParameters -Method Test
+            $before.InDesiredState | Should-BeFalse
+
+            $null = Invoke-DscResource @resourceParameters -Method Set
+
+            $assignment = $serverObject.EnumServerPermissions($roleName)
+            $assignment | Should-BeCollection -Count 1
+            $assignment.Grantee | Should-Be $roleName
+            [System.String] $assignment.PermissionState | Should-Be 'Grant'
+            $assignment.PermissionType.CreateLogin | Should-BeTrue
+
+            $currentState = Invoke-DscResource @resourceParameters -Method Get
+            $currentState.Name | Should-Be $roleName
+            $currentState.PermissionToInclude | Should-BeCollection -Count 1
+            $currentState.PermissionToInclude.State | Should-Be 'Grant'
+            $currentState.PermissionToInclude.Permission | Should-BeCollection -Expected @('CreateLogin')
+
+            $after = Invoke-DscResource @resourceParameters -Method Test
+            $after.InDesiredState | Should-BeTrue
+            $null = Invoke-DscResource @resourceParameters -Method Set
+
+            $assignment = $serverObject.EnumServerPermissions($roleName)
+            $assignment | Should-BeCollection -Count 1
+            $assignment.Grantee | Should-Be $roleName
+            [System.String] $assignment.PermissionState | Should-Be 'Grant'
+            $assignment.PermissionType.CreateLogin | Should-BeTrue
+        }
+
+        AfterAll {
+            try
+            {
+                if ($roleObject)
+                {
+                    Remove-SqlDscRole -RoleObject $roleObject -Force -ErrorAction 'Stop'
+                }
+            }
+            finally
+            {
+                if ($serverObject)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                }
+            }
+        }
+    }
+}
+
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
