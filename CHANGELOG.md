@@ -75,6 +75,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SQL Server_ instance uses a case-sensitive collation, match the case of
     **Name** to the existing database name. A case mismatch can cause the
     resource to create a second database when **Ensure** is `Present`.
+- _SqlLogin_
+  - Select **PasswordValidationMethod** `PasswordHash` to check the password
+    on the server over an encrypted connection. The default is `Login`.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - Set **SuppressPasswordResetWarning** to `true` to silence the warning
+    that **Set** can reset a correct password.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -144,6 +151,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     requirements so other projects can reuse them.
     ([issue #2517](https://github.com/dsccommunity/SqlServerDsc/issues/2517))
   - Added adapted resource manifest generation to the build pipeline.
+  - Added the optional parameter **DatabaseName** to `Connect-Sql` in the
+    module _SqlServerDsc.Common_ to choose the database the connection opens.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - Added the switch **NonPooled** to `Connect-Sql` in the module
+    _SqlServerDsc.Common_ to bypass the connection pool.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
   - Integration tests now share the _DscResource.Test_ import during
     discovery. Command tests require `TEST_CONFIGURATION` to select and
     install the _SqlServer_ version during discovery. They share the
@@ -331,6 +344,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Test()`, and `Set()` now throw an `ObjectNotFound` error for
     **Permission**, **PermissionToInclude**, and **PermissionToExclude**.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- _SqlLogin_
+  - With `Login`, **Test** could report a wrong password if the login could
+    not open its default database. It now tries `master` once.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - With `Login`, **Test** could report a wrong password if the login
+    lacked `CONNECT SQL` or `CONNECT` on the endpoint. It now stops with an
+    error if access is missing or the access check fails. It warns if it cannot
+    confirm access. **Set** keeps its reset behavior.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+  - With `Login`, **Test** could repeat an earlier sign-in failure from the
+    connection pool. The sign-in no longer uses the pool.
+    ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
 - SqlServerDsc
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next

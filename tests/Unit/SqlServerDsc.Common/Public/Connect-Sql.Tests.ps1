@@ -34,6 +34,8 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
                 Add-Member -MemberType NoteProperty -Name ConnectTimeout -Value 600 -PassThru |
                 Add-Member -MemberType NoteProperty -Name EncryptConnection -Value $false -PassThru |
                 Add-Member -MemberType NoteProperty -Name ApplicationName -Value 'SqlServerDsc' -PassThru |
+                Add-Member -MemberType NoteProperty -Name DatabaseName -Value '' -PassThru |
+                Add-Member -MemberType NoteProperty -Name NonPooledConnection -Value $false -PassThru |
                 Add-Member -MemberType ScriptMethod -Name Disconnect -Value {
                     return $true
                 } -PassThru |
@@ -126,12 +128,12 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServer'
-            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServerWithCredential'
-            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <ushort>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -149,12 +151,12 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServer'
-            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerName <string>] [-InstanceName <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
         @{
             MockCommandName        = 'Connect-Sql'
             MockParameterSetName   = 'SqlServerWithCredential'
-            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [<CommonParameters>]'
+            MockExpectedParameters = '-Credential <pscredential> [-ServerName <string>] [-InstanceName <string>] [-LoginType <string>] [-Protocol <string>] [-Port <uint16>] [-StatementTimeout <int>] [-Encrypt] [-DatabaseName <string>] [-NonPooled] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -246,6 +248,55 @@ Describe 'SqlServerDsc.Common\Connect-SQL' -Tag 'ConnectSql' {
 
             $databaseEngineServerObject.ConnectionContext.ConnectTimeout | Should-Be 30
             $databaseEngineServerObject.ConnectionContext.StatementTimeout | Should-Be 30
+        }
+
+        It 'Should leave DatabaseName unset by default' {
+            $mockServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -ErrorAction 'Stop'
+
+            $mockServerObject.ConnectionContext.DatabaseName | Should-BeFalsy
+        }
+
+        It 'Should connect to the specified database' {
+            $mockServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -DatabaseName 'master' -ErrorAction 'Stop'
+
+            $mockServerObject.ConnectionContext.DatabaseName | Should-BeString 'master'
+        }
+
+        It 'Should use the connection pool by default' {
+            $mockServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -ErrorAction 'Stop'
+
+            $mockServerObject.ConnectionContext.NonPooledConnection | Should-BeFalse
+        }
+
+        It 'Should bypass the connection pool if NonPooled is specified' {
+            $mockServerObject = Connect-SQL -ServerName $mockExpectedDatabaseEngineServer -SetupCredential $mockSqlCredential -LoginType 'SqlLogin' -NonPooled -ErrorAction 'Stop'
+
+            $mockServerObject.ConnectionContext.NonPooledConnection | Should-BeTrue
+        }
+
+        Context 'When the initial catalog cannot be set' {
+            BeforeEach {
+                Mock -CommandName New-Object -ParameterFilter $mockNewObject_MicrosoftServerConnection_ParameterFilter -MockWith {
+                    $mockContext = [Microsoft.SqlServer.Management.Common.ServerConnection]::new()
+                    $mockContext | Add-Member -MemberType ScriptProperty -Name DatabaseName -Value { return '' } -SecondValue {
+                        throw 'Cannot set initial catalog'
+                    } -Force
+                    return $mockContext
+                }
+            }
+
+            It 'Should stop before connecting' {
+                $mockParameters = @{
+                    ServerName      = $mockExpectedDatabaseEngineServer
+                    SetupCredential = $mockSqlCredential
+                    LoginType       = 'SqlLogin'
+                    DatabaseName    = 'master'
+                }
+
+                $null = { Connect-SQL @mockParameters } | Should-Throw -AllowNonTerminatingError -ExceptionMessage '*Cannot set initial catalog*'
+
+                Should-NotInvoke -CommandName New-Object -ParameterFilter $mockNewObject_MicrosoftDatabaseEngine_ParameterFilter
+            }
         }
     }
 
