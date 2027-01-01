@@ -1016,8 +1016,10 @@ stages:
   - stage: Integration_Test_Resources_SqlServer_dbatools
     displayName: 'Integration Test Resources - SQL Server (dbatools)'
     dependsOn: Integration_Test_Resources_SqlServer
+    # Disabled pending SMO provider verification. See https://github.com/dsccommunity/SqlServerDsc/issues/2668
     condition: |
       and(
+        false,
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -1548,8 +1550,10 @@ stages:
   - stage: Integration_Test_Resources_ReportingServices_dbatools
     displayName: 'Integration Test Resources - Reporting Services (dbatools)'
     dependsOn: Integration_Test_Resources_SqlServer
+    # Disabled pending SMO provider verification. See https://github.com/dsccommunity/SqlServerDsc/issues/2668
     condition: |
       and(
+        false,
         succeeded(),
         eq(lower(dependencies.Quality_Test_and_Unit_Test.outputs['Determine_DSC_Resource_Test_Requirements.determineDscResourceTests.ShouldRunDscResourceIntegrationTests']), 'true')
       )
@@ -1816,10 +1820,8 @@ stages:
     - Integration_Test_Commands_BIReportServer
     - Integration_Test_Commands_BIReportServer_Secure
     - Integration_Test_Resources_SqlServer
-    - Integration_Test_Resources_SqlServer_dbatools
     - Integration_Test_Resources_ReportingServices
     - Integration_Test_Resources_PowerBIReportServer
-    - Integration_Test_Resources_ReportingServices_dbatools
     - Integration_Test_SqlServerServicing
     condition: |
       and(

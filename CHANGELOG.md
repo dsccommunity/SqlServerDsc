@@ -580,6 +580,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Temporarily disabled the _dbatools_ integration stages for Database
+  Engine and Reporting Services while we investigate which SMO assemblies
+  the jobs load. Deployment no longer depends on these stages
+  ([issue #2668](https://github.com/dsccommunity/SqlServerDsc/issues/2668)).
 - The _SQL Server_ servicing jobs now use the standard `build.ps1` test
   task and run the remaining tests after a failure.
 - Kept SQL Server update fixtures, CI agent preparation and log collection
