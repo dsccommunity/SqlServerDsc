@@ -55,8 +55,16 @@ applyTo: "{**/*.ps1,**/*.psm1,**/*.psd1}"
 
 ### Comments
 
-- Single line: `# Comment` (capitalized, on own line)
-- Multi-line: `<# Comment #>` format (opening and closing brackets on own line), and indent text
+
+- Keep existing comments when you change code. Update any comment that
+  no longer describes the code accurately.
+- Remove a comment only when you remove the code it describes without
+  replacing it.
+- For a one-line comment, use `# Comment` on its own line. Start the text
+  with a capital letter.
+- Use a block comment for two or more lines of text, even when a single
+  sentence wraps. Put each delimiter (`<#` and `#>`) on its own line and
+  indent the text between them.
 - No commented-out code
 
 ### Comment-based help

@@ -631,6 +631,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - _SqlServerDsc_
   - Clarified which contributor guidelines apply to public commands,
     private functions or both.
+  - Clarified when agents should add, keep, update or remove _PowerShell_
+    comments and how to format comments that span multiple lines.
   - Clarified which messages public commands must keep free of sensitive data.
   - Updated tests and contributor instructions to use `InModuleScope` for
     access to module internals.
