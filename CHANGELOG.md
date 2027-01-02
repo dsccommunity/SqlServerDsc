@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SqlServerUpdatePackageFile_ to keep the file on a network share.
   - Keep a standalone instance of _SQL Server 2017_ or later on _Windows_
     at an approved patch level. Point _SqlServerUpdate_ at a specific
-    package or a folder of approved updates.
+    package or a folder of approved updates. If _SqlServerUpdate_ cannot
+    read an instance during export, it reports the instance name and the
+    original error message.
   - If a DSC v3 export finds no packages or instances, the _PowerShell_
     adapter can report `Incomplete GET`
     ([PowerShell/DSC #1954](https://github.com/PowerShell/DSC/issues/1954)).
@@ -42,8 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to manage settings separately in PowerShell DSC and DSC v3. Use
     `dsc resource export` to read all local instances or select an instance
     and filter by resource keys. Blank keys and unsupported filters stop
-    the export. Exports leave the SQL connection protocol,
-    port, credentials, sign-in names and passwords empty. The SMTP port
+    the export. If a mail resource cannot read an instance, the export
+    reports the instance name and the original error message.
+    Exports leave the SQL connection protocol, port, credentials,
+    sign-in names and passwords empty. The SMTP port
     stays in the account settings. Existing _SqlDatabaseMail_ configurations
     continue to use the MOF resource.
     The _Configure Database Mail_ wiki guide explains the resource order,
@@ -88,6 +92,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Set()` checks that SMO can represent all changes before changing any
     permissions.
     ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118)).
+  - Export the visible explicit server permissions of logins and server roles
+    with Microsoft DSC. The export uses **PermissionToInclude** so applying it
+    retains unrelated assignments. If export fails while reading or
+    validating permissions, the error identifies the instance and
+    includes the original error message
+    ([issue #2630](https://github.com/dsccommunity/SqlServerDsc/issues/2630)).
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))

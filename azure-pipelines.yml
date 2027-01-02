@@ -1390,6 +1390,7 @@ stages:
                   'tests/Integration/Resources/DSCv3_SqlDatabaseMailProfileAccount.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSCv3_SqlDatabaseMailConfiguration.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSCv3_SqlAgentMail.Integration.Tests.ps1'
+                  'tests/Integration/Resources/DSCv3_SqlPermission.Integration.Tests.ps1'
               )
             name: test
             displayName: 'Run DSCv3 SQL Server Integration Test'

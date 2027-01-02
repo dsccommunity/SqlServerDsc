@@ -412,6 +412,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool ViewServerState = false;
         public bool ControlServer = false;
         public bool CreateEndpoint = false;
+        public bool UnsupportedPermission = false;
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.ServerPermissionInfo
@@ -434,6 +435,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public Microsoft.SqlServer.Management.Smo.ServerPermissionSet PermissionType;
         public string PermissionState;
         public string Grantee;
+        public string GranteeType = "Login";
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.DatabasePermissionSet
