@@ -2,6 +2,110 @@
 param ()
 
 Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
+    Context 'When the server alone is specified' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsLogin -MockWith {
+                throw 'Server-wide enumeration must skip login lookup'
+            }
+
+            Mock -CommandName Test-SqlDscIsRole -MockWith {
+                throw 'Server-wide enumeration must skip role lookup'
+            }
+        }
+
+        It 'Should return all explicit assignments from one server-wide read' {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockServerObject.MockEnumAllServerPermissionsResult = @(
+                [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                    Grantee         = 'SalesLogin'
+                    PermissionState = 'Grant'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ConnectSql = $true }
+                }
+                [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                    Grantee         = 'ReportingRole'
+                    PermissionState = 'GrantWithGrant'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+                }
+                [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                    Grantee         = 'SalesLogin'
+                    PermissionState = 'Deny'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ AlterAnyEndpoint = $true }
+                }
+            )
+
+            $mockResult = @(Get-SqlDscServerPermission -ServerObject $mockServerObject -ErrorAction 'Stop')
+
+            Should-BeCollection -Actual $mockResult -Expected $mockServerObject.MockEnumAllServerPermissionsResult
+            $mockServerObject.MockEnumAllServerPermissionsCallCount | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsLogin
+            Should-NotInvoke -CommandName Test-SqlDscIsRole
+        }
+
+        It 'Should emit no records for a successful empty read' {
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            $mockResult = @(Get-SqlDscServerPermission -ServerObject $mockServerObject -ErrorAction 'Stop')
+
+            $mockResult | Should-BeCollection -Count 0
+            $mockServerObject.MockEnumAllServerPermissionsCallCount | Should-Be 1
+        }
+    }
+
+    Context 'When the server has no explicit instance address' {
+        It 'Should reject a blank address before reading any assignments' {
+            $mockConnection = [Microsoft.SqlServer.Management.Common.ServerConnection]::new(' ')
+            $mockServerObject = [Microsoft.SqlServer.Management.Smo.Server]::new($mockConnection)
+
+            $null = { Get-SqlDscServerPermission -ServerObject $mockServerObject } |
+                Should-Throw -AllowNonTerminatingError -FullyQualifiedErrorId 'GSDSP0002,Get-SqlDscServerPermission'
+
+            $mockServerObject.MockEnumAllServerPermissionsCallCount | Should-Be 0
+        }
+    }
+
+    Context 'When reading permissions from multiple servers in one pipeline' {
+        It 'Should return records from both servers in input order' {
+            $mockFirstServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockFirstAssignment = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                Grantee         = 'SalesLogin'
+                PermissionState = 'Grant'
+                PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+            }
+            $mockFirstServer.MockEnumAllServerPermissionsResult = @($mockFirstAssignment)
+
+            $mockSecondServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockSecondAssignment = [Microsoft.SqlServer.Management.Smo.ServerPermissionInfo] @{
+                Grantee         = 'SalesLogin'
+                PermissionState = 'Deny'
+                PermissionType  = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet] @{ ViewServerState = $true }
+            }
+            $mockSecondServer.MockEnumAllServerPermissionsResult = @($mockSecondAssignment)
+
+            $mockResult = @($mockFirstServer, $mockSecondServer) | Get-SqlDscServerPermission -ErrorAction 'Stop'
+
+            Should-BeCollection -Actual $mockResult -Expected @($mockFirstAssignment, $mockSecondAssignment)
+            $mockFirstServer.MockEnumAllServerPermissionsCallCount | Should-Be 1
+            $mockSecondServer.MockEnumAllServerPermissionsCallCount | Should-Be 1
+        }
+    }
+
+    Context 'When server-wide enumeration fails' {
+        It 'Should terminate the pipeline and preserve the original exception' {
+            $mockFailedServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockException = [System.InvalidOperationException]::new('Server permission enumeration failed.')
+            $mockFailedServer.MockEnumAllServerPermissionsException = $mockException
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            $mockError = {
+                @($mockFailedServer, $mockNextServer) | Get-SqlDscServerPermission -ErrorAction 'SilentlyContinue'
+            } | Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.InnerException | Should-Be $mockException
+            $mockFailedServer.MockEnumAllServerPermissionsCallCount | Should-Be 1
+            $mockNextServer.MockEnumAllServerPermissionsCallCount | Should-Be 0
+        }
+    }
+
     Context 'When Test-SqlDscIsLogin fails' {
         BeforeAll {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::CreateTypeInstance()
@@ -525,11 +629,16 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
     }
 
     Context 'When validating parameters' {
-        It 'Should have exactly three parameter sets' {
-            (Get-Command -Name 'Get-SqlDscServerPermission').ParameterSets.Count | Should-Be 3
+        It 'Should have exactly four parameter sets' {
+            (Get-Command -Name 'Get-SqlDscServerPermission').ParameterSets.Count | Should-Be 4
         }
 
         It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName        = 'Get-SqlDscServerPermission'
+                MockParameterSetName   = 'AllPrincipals'
+                MockExpectedParameters = '-ServerObject <Server> [<CommonParameters>]'
+            }
             @{
                 MockCommandName        = 'Get-SqlDscServerPermission'
                 MockParameterSetName   = 'ByName'
@@ -557,11 +666,16 @@ Describe 'Get-SqlDscServerPermission' -Tag 'Public' {
             $mockParameterSet.ParameterListAsString | Should-Be $MockExpectedParameters
         }
 
-        It 'Should use ByName as the default parameter set' {
-            (Get-Command -Name 'Get-SqlDscServerPermission').DefaultParameterSet | Should-Be 'ByName'
+        It 'Should use AllPrincipals as the default parameter set' {
+            (Get-Command -Name 'Get-SqlDscServerPermission').DefaultParameterSet | Should-Be 'AllPrincipals'
         }
 
         It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
+            @{
+                MockCommandName                = 'Get-SqlDscServerPermission'
+                MockParameterSetName           = 'AllPrincipals'
+                MockExpectedPipelineParameters = @('ServerObject')
+            }
             @{
                 MockCommandName                = 'Get-SqlDscServerPermission'
                 MockParameterSetName           = 'ByName'

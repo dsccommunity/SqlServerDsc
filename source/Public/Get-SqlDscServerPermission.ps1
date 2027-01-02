@@ -1,30 +1,28 @@
 <#
     .SYNOPSIS
-        Returns the current permissions for a SQL Server login or server role.
+        Returns explicit server permissions on a SQL Server instance.
 
     .DESCRIPTION
-        Returns the current permissions for a SQL Server login or server role.
-        The command can retrieve permissions for both user-defined and built-in
-        server principals including SQL Server logins and server roles.
-
-        The command supports two modes of operation:
-        1. By name: Specify ServerObject, Name, and optionally PrincipalType
-        2. By object: Pass Login or ServerRole objects via pipeline
+        Returns explicit server permissions for logins and server roles,
+        including built-in principals. Specify a server alone to read the
+        assignments for all principals visible to the caller. To read the
+        assignments for one principal, specify the server and principal name
+        or pass a Login or ServerRole object.
 
     .PARAMETER ServerObject
-        Specifies current server connection object. This parameter is used in the
-        default parameter set for backward compatibility.
+        Specifies the SQL Server connection object. This parameter accepts
+        pipeline input. Omit Name to read permissions for all visible principals.
+        When you omit Name, the connection object must have a nonblank server
+        instance address.
 
     .PARAMETER Name
         Specifies the name of the SQL Server login or server role for which
-        the permissions are returned. This parameter is used in the default
-        parameter set for backward compatibility.
+        the permissions are returned. Specify ServerObject with Name.
 
     .PARAMETER PrincipalType
-        Specifies the type(s) of principal to check. Valid values are 'Login'
-        and 'Role'. If not specified, both login and role checks will be performed.
-        If specified, only the specified type(s) will be checked. This parameter
-        is used in the default parameter set for backward compatibility.
+        Specifies the principal types to check. Valid values are 'Login'
+        and 'Role'. This parameter requires Name. If omitted, the command
+        checks both types.
 
     .PARAMETER Login
         Specifies the Login object for which the permissions are returned.
@@ -52,7 +50,21 @@
     .OUTPUTS
         `Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]`
 
-        Returns server permissions for the specified principal.
+        Returns server permission records that identify the grantee, permission
+        type, and state of each assignment.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        Get-SqlDscServerPermission -ServerObject $serverInstance
+
+        Get all explicit server permissions visible on the instance.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        $serverInstance | Get-SqlDscServerPermission
+
+        Get all visible server permission assignments from a server object
+        passed through the pipeline.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
@@ -77,6 +89,13 @@
         Get-SqlDscServerPermission -ServerObject $serverInstance -Name 'MyRole' -PrincipalType 'Role'
 
         Get the permissions for the server role 'MyRole', only checking if it exists as a role.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        $principalTypes = @('Login', 'Role')
+        Get-SqlDscServerPermission -ServerObject $serverInstance -Name 'MyPrincipal' -PrincipalType $principalTypes
+
+        Get the permissions for 'MyPrincipal'. Check both logins and server roles.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
@@ -105,14 +124,23 @@
 
         The Login or ServerRole object must come from the same SQL Server instance
         where the permissions will be retrieved.
+
+        The account that connects to SQL Server determines which assignments
+        are visible. This command does not calculate effective access from role
+        membership or implicit permissions. The sys.server_permissions catalog
+        omits the built-in permissions of fixed server roles.
+
+    .LINK
+        https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-permissions-transact-sql
 #>
 function Get-SqlDscServerPermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [CmdletBinding(DefaultParameterSetName = 'ByName')]
+    [CmdletBinding(DefaultParameterSetName = 'AllPrincipals')]
     [OutputType([Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[]])]
     param
     (
+        [Parameter(Mandatory = $true, ValueFromPipeline = $true, ParameterSetName = 'AllPrincipals')]
         [Parameter(Mandatory = $true, ValueFromPipeline = $true, ParameterSetName = 'ByName')]
         [Microsoft.SqlServer.Management.Smo.Server]
         $ServerObject,
@@ -138,6 +166,34 @@ function Get-SqlDscServerPermission
     # cSpell: ignore GSDSP
     process
     {
+        if ($PSCmdlet.ParameterSetName -eq 'AllPrincipals')
+        {
+            # SMO accepts an empty instance address and can resolve it to the local server.
+            $serverInstance = $ServerObject.ConnectionContext.ServerInstance
+
+            if ([System.String]::IsNullOrWhiteSpace($serverInstance))
+            {
+                $errorMessage = $script:localizedData.Get_ServerPermission_BlankServerInstance
+                $errorRecordParameters = @{
+                    Exception     = New-ArgumentException -Message $errorMessage -ArgumentName 'ServerObject' -PassThru
+                    ErrorId       = 'GSDSP0002'
+                    ErrorCategory = 'InvalidArgument'
+                    TargetObject  = $ServerObject
+                }
+
+                $PSCmdlet.ThrowTerminatingError((New-ErrorRecord @errorRecordParameters))
+            }
+
+            try
+            {
+                return $ServerObject.EnumServerPermissions()
+            }
+            catch
+            {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
+        }
+
         $getSqlDscServerPermissionResult = $null
 
         # Determine which parameter set we're using and set up variables accordingly
@@ -157,7 +213,7 @@ function Get-SqlDscServerPermission
         }
         else
         {
-            # ByName parameter set (default for backward compatibility)
+            # ByName parameter set
             $principalName = $Name
             $serverObject = $ServerObject
 

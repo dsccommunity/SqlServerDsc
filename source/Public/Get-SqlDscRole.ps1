@@ -64,12 +64,22 @@ function Get-SqlDscRole
 
     process
     {
+        try
+        {
+            # Invoke the getter explicitly so that a read failure reaches catch.
+            $roleCollection = $ServerObject.PSObject.Properties['Roles'].get_Value()
+        }
+        catch
+        {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
         if ($Refresh.IsPresent)
         {
             # Refresh the server object's roles collection
             try
             {
-                $ServerObject.Roles.Refresh()
+                $roleCollection.Refresh()
             }
             catch
             {
@@ -86,7 +96,8 @@ function Get-SqlDscRole
         {
             try
             {
-                $roleObject = $ServerObject.Roles[$Name]
+                # Use the SMO indexer to preserve the instance collation and lookup errors.
+                $roleObject = $roleCollection.get_Item($Name)
             }
             catch
             {
@@ -119,7 +130,7 @@ function Get-SqlDscRole
         {
             Write-Verbose -Message ($script:localizedData.Role_GetAll)
 
-            $roleObject = $ServerObject.Roles
+            $roleObject = $roleCollection
         }
 
         return [Microsoft.SqlServer.Management.Smo.ServerRole[]] $roleObject

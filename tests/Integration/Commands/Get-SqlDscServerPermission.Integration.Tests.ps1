@@ -18,6 +18,139 @@ Describe 'Get-SqlDscServerPermission' -Tag @('Integration_SQL2017', 'Integration
     }
 
     Context 'When connecting to SQL Server instance' {
+        Context 'When reading all explicit server permissions' {
+            BeforeAll {
+                $testLoginName = $null
+                $testRoleName = $null
+                $testSuffix = [System.Guid]::NewGuid().ToString('N')
+                $newLoginName = "SqlDscPermissionLogin_$testSuffix"
+                $newRoleName = "SqlDscPermissionRole_$testSuffix"
+
+                $script:serverObject.Logins.Refresh()
+                $script:serverObject.Roles.Refresh()
+
+                if ($script:serverObject.Logins.Contains($newLoginName) -or $script:serverObject.Roles.Contains($newRoleName))
+                {
+                    throw 'A temporary permission test principal already exists.'
+                }
+
+                $testLoginParameters = @{
+                    ServerObject   = $script:serverObject
+                    Name           = $newLoginName
+                    SqlLogin       = $true
+                    SecurePassword = ConvertTo-SecureString -String 'P@ssw0rd123!' -AsPlainText -Force
+                    Force          = $true
+                    ErrorAction    = 'Stop'
+                }
+
+                $testLoginName = $newLoginName
+                New-SqlDscLogin @testLoginParameters
+
+                $testRoleName = $newRoleName
+                $null = New-SqlDscRole -ServerObject $script:serverObject -Name $testRoleName -Force -ErrorAction 'Stop'
+
+                $viewServerState = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+                $viewServerState.ViewServerState = $true
+                $script:serverObject.Grant($viewServerState, $testLoginName, $true)
+
+                $alterTrace = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+                $alterTrace.AlterTrace = $true
+                $script:serverObject.Deny($alterTrace, $testLoginName)
+
+                $createEndpoint = [Microsoft.SqlServer.Management.Smo.ServerPermissionSet]::new()
+                $createEndpoint.CreateEndpoint = $true
+                $script:serverObject.Grant($createEndpoint, $testRoleName)
+            }
+
+            AfterAll {
+                $testPrincipals = @(
+                    @{
+                        Name       = $testRoleName
+                        Collection = 'Roles'
+                    }
+                    @{
+                        Name       = $testLoginName
+                        Collection = 'Logins'
+                    }
+                )
+
+                $cleanupErrors = @(
+                    foreach ($testPrincipal in $testPrincipals)
+                    {
+                        if ($testPrincipal.Name)
+                        {
+                            try
+                            {
+                                $principalCollection = $script:serverObject.($testPrincipal.Collection)
+                                $principalCollection.Refresh()
+                                $principal = $principalCollection.get_Item($testPrincipal.Name)
+
+                                if ($null -ne $principal)
+                                {
+                                    try
+                                    {
+                                        $principal.Drop()
+                                    }
+                                    catch
+                                    {
+                                        $_.Exception
+                                    }
+
+                                    $principalCollection.Refresh()
+
+                                    if ($null -ne $principalCollection.get_Item($testPrincipal.Name))
+                                    {
+                                        throw "The permission test principal '$($testPrincipal.Name)' still exists after cleanup."
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                                $_.Exception
+                            }
+                        }
+                    }
+                )
+
+                if ($cleanupErrors.Count -gt 0)
+                {
+                    throw [System.AggregateException]::new(
+                        'Could not remove permission test principals.',
+                        [System.Exception[]] $cleanupErrors
+                    )
+                }
+            }
+
+            It 'Should return login and role assignments without changing them' {
+                $beforeRead = $script:serverObject.EnumServerPermissions($testLoginName) +
+                    $script:serverObject.EnumServerPermissions($testRoleName)
+                $testGrantees = @($testLoginName, $testRoleName)
+
+                $permissions = $script:serverObject | Get-SqlDscServerPermission -ErrorAction 'Stop'
+
+                $testAssignments = $permissions | Where-Object -FilterScript { $testGrantees -ccontains $_.Grantee }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $testLoginName -and $_.PermissionState -eq 'GrantWithGrant' -and $_.PermissionType.ViewServerState
+                }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $testLoginName -and $_.PermissionState -eq 'Deny' -and $_.PermissionType.AlterTrace
+                }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $testRoleName -and $_.PermissionState -eq 'Grant' -and $_.PermissionType.CreateEndpoint
+                }
+
+                $afterRead = $script:serverObject.EnumServerPermissions($testLoginName) +
+                    $script:serverObject.EnumServerPermissions($testRoleName)
+                $assignmentProperties = @('Grantee', 'PermissionState', { $_.PermissionType.ToString() })
+
+                $testAssignments | Should-BeCollection -Count $beforeRead.Count
+                Compare-Object -ReferenceObject $beforeRead -DifferenceObject $testAssignments -Property $assignmentProperties |
+                    Should-BeNull
+                Compare-Object -ReferenceObject $beforeRead -DifferenceObject $afterRead -Property $assignmentProperties |
+                    Should-BeNull
+            }
+        }
+
         Context 'When getting permissions for valid SQL logins' {
             It 'Should return permissions for sa login' {
                 $result = Get-SqlDscServerPermission -ServerObject $script:serverObject -Name 'sa'

@@ -89,7 +89,7 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
             }
         }
 
-        It 'Should stop without disclosing the login or returning a partial export' {
+        It 'Should report the failed instance and the original login error' {
             InModuleScope -ScriptBlock {
                 $mockFilter = [SqlDatabaseMailProfile]::new()
                 $mockExpected = $mockFilter.localizedData.SqlResourceBase_ExportFailed -f @(
@@ -97,10 +97,8 @@ Describe 'SqlDatabaseMailProfile\Export()' -Tag 'Export' {
                 )
 
                 Set-StrictMode -Version 1.0
-                $mockError = { [SqlDatabaseMailProfile]::Export($mockFilter) } | Should-Throw -AllowNonTerminatingError
-
-                $mockError.Exception.Message.EndsWith($mockExpected) | Should-BeTrue
-                $mockError.Exception.ToString().Contains('private-login') | Should-BeFalse
+                $null = { [SqlDatabaseMailProfile]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpected*Login failed for private-login*"
             }
         }
     }

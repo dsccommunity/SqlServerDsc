@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     _SqlServerUpdatePackageFile_ to keep the file on a network share.
   - Keep a standalone instance of _SQL Server 2017_ or later on _Windows_
     at an approved patch level. Point _SqlServerUpdate_ at a specific
-    package or a folder of approved updates.
+    package or a folder of approved updates. If _SqlServerUpdate_ cannot
+    read an instance during export, it reports the instance name and the
+    original error message.
   - If a DSC v3 export finds no packages or instances, the _PowerShell_
     adapter can report `Incomplete GET`
     ([PowerShell/DSC #1954](https://github.com/PowerShell/DSC/issues/1954)).
@@ -42,8 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to manage settings separately in PowerShell DSC and DSC v3. Use
     `dsc resource export` to read all local instances or select an instance
     and filter by resource keys. Blank keys and unsupported filters stop
-    the export. Exports leave the SQL connection protocol,
-    port, credentials, sign-in names and passwords empty. The SMTP port
+    the export. If a mail resource cannot read an instance, the export
+    reports the instance name and the original error message.
+    Exports leave the SQL connection protocol, port, credentials,
+    sign-in names and passwords empty. The SMTP port
     stays in the account settings. Existing _SqlDatabaseMail_ configurations
     continue to use the MOF resource.
     The _Configure Database Mail_ wiki guide explains the resource order,
@@ -82,6 +86,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Set **SuppressPasswordResetWarning** to `true` to silence the warning
     that **Set** can reset a correct password.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- _SqlPermission_
+  - Configure any permission defined by `SqlServerPermission` that the
+    target SQL Server instance and installed SMO version support.
+    `Set()` checks that SMO can represent all changes before changing any
+    permissions.
+    ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118)).
+  - Export the visible explicit server permissions of logins and server roles
+    with Microsoft DSC. The export uses **PermissionToInclude** so applying it
+    retains unrelated assignments. If export fails while reading or
+    validating permissions, the error identifies the instance and
+    includes the original error message
+    ([issue #2630](https://github.com/dsccommunity/SqlServerDsc/issues/2630)).
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -238,6 +254,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Get-SqlDscRSWebPortalApplicationName`
   - Pass a known **Version** directly or pipe the result of
     `Get-SqlDscRSVersion` to this command.
+- `Get-SqlDscServerPermission`
+  - Supply only **ServerObject** to list explicit server permissions for all
+    logins and server roles visible to the connected account
+    ([issue #2658](https://github.com/dsccommunity/SqlServerDsc/issues/2658)).
 - `Get-SqlDscServerUpdatePackage`
   - Check the build and KB number of an update package without running it.
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
@@ -374,6 +394,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - With `Login`, **Test** could repeat an earlier sign-in failure from the
     connection pool. The sign-in no longer uses the pool.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- _SqlPermission_
+  - If SQL Server cannot read the login or server role, Get, Test, and Set
+    report the failure before reading or changing permissions.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - SqlServerDsc
   - If a required step fails, commands skip dependent steps and omit
     incomplete or outdated results. By default, they continue with the next
@@ -522,6 +546,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     missing database from a read failure. The error IDs stay the same.
     Use `-Verbose` to see if the database is missing.
     ([issue #2556](https://github.com/dsccommunity/SqlServerDsc/issues/2556))
+- `Get-SqlDscLogin`
+  - Report read errors separately from a missing login. If a read fails,
+    the command stops and keeps the original error.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
+- `Get-SqlDscRole`
+  - Report read errors separately from a missing server role. If a read
+    fails, the command stops and keeps the original error.
+    ([issue #2561](https://github.com/dsccommunity/SqlServerDsc/issues/2561))
 - `Get-SqlDscRSConfiguration`
   - Read the version from the registry. The command can now read
     `MSReportServer_ConfigurationSetting` even if the query for
@@ -580,6 +612,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Temporarily disabled the _dbatools_ integration stages for Database
+  Engine and Reporting Services while we investigate which SMO assemblies
+  the jobs load. Deployment no longer depends on these stages
+  ([issue #2668](https://github.com/dsccommunity/SqlServerDsc/issues/2668)).
 - The _SQL Server_ servicing jobs now use the standard `build.ps1` test
   task and run the remaining tests after a failure.
 - Kept SQL Server update fixtures, CI agent preparation and log collection
@@ -634,6 +670,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clarified when agents should add, keep, update or remove _PowerShell_
     comments and how to format comments that span multiple lines.
   - Clarified which messages public commands must keep free of sensitive data.
+  - Improved cleanup of the temporary logins and roles in server permission
+    integration tests
+    ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118),
+    [issue #2658](https://github.com/dsccommunity/SqlServerDsc/issues/2658)).
   - Updated tests and contributor instructions to use `InModuleScope` for
     access to module internals.
   - Removed the sentence limit for `.NOTES` in the help for public commands

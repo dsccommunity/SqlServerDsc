@@ -412,6 +412,7 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool ViewServerState = false;
         public bool ControlServer = false;
         public bool CreateEndpoint = false;
+        public bool UnsupportedPermission = false;
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.ServerPermissionInfo
@@ -433,6 +434,8 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionSet PermissionType;
         public string PermissionState;
+        public string Grantee;
+        public string GranteeType = "Login";
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.DatabasePermissionSet
@@ -519,7 +522,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsClustered = false;
         public bool IsHadrEnabled = false;
         public bool IsMemberOfWsfcCluster = false;
-        public Hashtable Logins = new Hashtable();
+        private Hashtable logins = new Hashtable();
+        public Exception MockLoginsException;
+
+        public Hashtable Logins
+        {
+            get
+            {
+                if (this.MockLoginsException != null)
+                {
+                    throw this.MockLoginsException;
+                }
+
+                return this.logins;
+            }
+            set { this.logins = value; }
+        }
         public int MockLoginCreateCallCount;
 
         public int MockLoginDisableCallCount;
@@ -528,16 +546,39 @@ namespace Microsoft.SqlServer.Management.Smo
         public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
-        public Hashtable Roles = new Hashtable();
+        private Hashtable roles = new Hashtable();
+        public Exception MockRolesException;
+        public int MockRolesReadCount { get; private set; }
+
+        public Hashtable Roles
+        {
+            get
+            {
+                this.MockRolesReadCount++;
+
+                if (this.MockRolesException != null)
+                {
+                    throw this.MockRolesException;
+                }
+
+                return this.roles;
+            }
+            set { this.roles = value; }
+        }
         public Hashtable Version = new Hashtable();
         public string VersionString;
         public string ProductLevel;
         public string ProductUpdateLevel;
         public int VersionMajor;
 
-        public Server(){}
+        public Server()
+        {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".");
+        }
+
         public Server(string name)
         {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(name);
             this.Name = name;
         }
 
@@ -573,6 +614,23 @@ namespace Microsoft.SqlServer.Management.Smo
         }
 
         public void Refresh() {}
+
+        public int MockEnumAllServerPermissionsCallCount;
+        public Exception MockEnumAllServerPermissionsException;
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] MockEnumAllServerPermissionsResult =
+            new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
+
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions()
+        {
+            this.MockEnumAllServerPermissionsCallCount++;
+
+            if (this.MockEnumAllServerPermissionsException != null)
+            {
+                throw this.MockEnumAllServerPermissionsException;
+            }
+
+            return this.MockEnumAllServerPermissionsResult;
+        }
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal )
         {
@@ -667,7 +725,7 @@ namespace Microsoft.SqlServer.Management.Smo
             server.JobServer.Operators.Parent = server.JobServer;
 
             server.Configuration = Microsoft.SqlServer.Management.Smo.Configuration.CreateTypeInstance();
-            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection
+            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".")
             {
                 MockMail = server.Mail
             };

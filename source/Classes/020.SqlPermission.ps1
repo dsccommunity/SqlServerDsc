@@ -25,6 +25,64 @@
         * Target machine must be running SQL Server Database Engine 2012 or later.
         * Target machine must have access to the SQLPS PowerShell module or the SqlServer
           PowerShell module.
+        * The target SQL Server instance and the installed SQL Server Management
+          Objects (SMO) version must support each configured server permission.
+
+        ## Export explicit server permissions with Microsoft DSC
+
+        Export reads explicit server permissions that the connection account
+        can see. Each exported resource identifies a login or server role with
+        at least one visible assignment. The export can include built-in
+        principals that have explicit assignments. It does not expand role
+        membership or effective access. The [server permission catalog][catalog]
+        omits the built-in permissions of fixed server roles.
+
+        Without a filter, export checks installed local Database Engine
+        instances. Use **ServerName** and **InstanceName** to select a remote
+        instance. To select a principal, supply **Name**. SQL Server compares
+        the name with the instance collation. A login takes precedence over
+        a server role that matches the same name.
+
+        ```powershell
+        @{
+            ServerName   = 'SqlHost'
+            InstanceName = 'Reporting'
+            Name         = 'ReportReaders'
+        } | ConvertTo-Json -Compress |
+            dsc resource export --resource SqlServerDsc/SqlPermission --file - --output-format json
+        ```
+
+        The principal must already exist on the target instance when you apply
+        the exported configuration. Use an account with permission to grant
+        or deny each listed assignment. Supply any required **Credential**,
+        **Protocol**, and **Port** separately.
+
+        Before reuse, omit unset properties that the adapter exports as
+        null, such as **Protocol**. Keep the resource keys and configured
+        settings. Turn off trace logging when you supply sensitive inputs.
+        The PowerShell adapter can log the input JSON at trace level.
+
+        The exported **PermissionToInclude** lists only the populated
+        permission states. Applying it can change the state of a listed
+        permission. Unlisted permissions keep their current state.
+
+        If you export a permission as `Grant` and the principal later receives
+        `GrantWithGrant`, reapplying the export leaves the grant option in
+        place. The principal can still grant the permission to others, and
+        `Test()` continues to report drift.
+
+        To remove the grant option, replace **PermissionToInclude** with
+        **Permission** and specify the complete list of permissions to keep.
+        Put the permission under `Grant`. Include all three states (`Grant`,
+        `GrantWithGrant`, and `Deny`), with an empty array for each unused state.
+
+        > [!CAUTION]
+        > Review the complete list before you apply it. **Permission** revokes
+        > unlisted permissions. When DSC revokes a `GrantWithGrant` permission,
+        > SQL Server uses `CASCADE` and can remove grants and denies that the
+        > principal issued to other principals.
+
+        [catalog]: https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-permissions-transact-sql
 
         ## Known issues
 
@@ -67,38 +125,65 @@
         ```
 
     .PARAMETER Name
-        The name of the principal (login or server role) that should be granted
-        or denied the permission.
+        Set the required key to the name of the login or server role that
+        DSC manages. For export, omit **Name** to include all logins and
+        server roles with visible explicit server permissions. Supply
+        **Name** to select one principal per instance. Export returns no
+        resource for an instance if the selected principal does not exist
+        or has no visible explicit server permissions. SQL Server compares
+        the name with the instance collation. A matching login takes
+        precedence over a server role. Export keeps the stored spelling
+        of the managed name.
 
     .PARAMETER Permission
-        An array of server permissions to enforce. Any permission that is not
-        part of the desired state will be revoked.
+        Set the complete list of server permissions for the principal. The
+        resource revokes permissions outside this list. Omit
+        **PermissionToInclude** and **PermissionToExclude** when you set
+        **Permission**. If you omit **Permission**, set one or both of
+        **PermissionToInclude** and **PermissionToExclude**.
 
-        Must provide all permission states (`Grant`, `Deny`, `GrantWithGrant`) with
-        at least an empty string array for the advanced type `ServerPermission`'s
-        property `Permission`.
+        Specify one entry for each state (`Grant`, `Deny`, `GrantWithGrant`).
+        Use an empty permission array for a state that must have no permissions.
+        List each permission only once across all states in **Permission**.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
 
     .PARAMETER PermissionToInclude
-        An array of server permissions to include to the current state. The
-        current state will not be affected unless the current state contradict the
-        desired state. For example if the desired state specifies a deny permissions
-        but in the current state that permission is granted, that permission will
-        be changed to be denied.
+        Set the permissions to grant or deny on the principal. A listed
+        `Grant` does not remove an existing grant option (`GrantWithGrant`).
+        To remove it, use **Permission** with the complete list of permissions
+        to keep. Review the effects of `CASCADE` before you apply the list.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Omit **Permission** when you set **PermissionToInclude**. You can set
+        **PermissionToExclude** to revoke selected permissions. If you omit
+        **PermissionToInclude**, set **Permission** or **PermissionToExclude**.
+
+        Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
+        Specify at least one permission for each listed state.
+        List each permission only once across all states in **PermissionToInclude**.
+
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
 
     .PARAMETER PermissionToExclude
-        An array of server permissions to exclude (revoke) from the current state.
+        Set the permissions to revoke from the principal. Omit **Permission**
+        when you set **PermissionToExclude**. You can also set
+        **PermissionToInclude** to grant or deny selected permissions. If you
+        omit **PermissionToExclude**, set **Permission** or **PermissionToInclude**.
 
-        Valid permission names can be found in the article [ServerPermissionSet Class properties](https://docs.microsoft.com/en-us/dotnet/api/microsoft.sqlserver.management.smo.serverpermissionset#properties).
+        Specify each applicable state (`Grant`, `Deny`, `GrantWithGrant`) once.
+        Specify at least one permission for each listed state.
+        List each permission only once across all states in **PermissionToExclude**.
+
+        Use names from the `SqlServerPermission` enum. Choose permissions that
+        the target SQL Server instance and installed SMO version support.
 
         This is an array of CIM instances of advanced type `ServerPermission` from
         the namespace `root/Microsoft/Windows/DesiredStateConfiguration`.
@@ -113,7 +198,7 @@
                 (
                     New-CimInstance -ClientOnly -Namespace root/Microsoft/Windows/DesiredStateConfiguration -ClassName ServerPermission -Property @{
                             State = 'Grant'
-                            Permission = @('select')
+                            Permission = @('ViewAnyDefinition')
                     }
                 )
                 (
@@ -168,6 +253,165 @@ class SqlPermission : SqlResourceBase
         $this.ExcludeDscProperties += @(
             'Name'
         )
+    }
+
+    static [SqlPermission[]] Export()
+    {
+        return [SqlPermission]::new().ExportInstances($null)
+    }
+
+    static [SqlPermission[]] Export([SqlPermission] $filteringInstance)
+    {
+        return [SqlPermission]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [System.Collections.Hashtable[]] ExportFromServer([System.Object] $server)
+    {
+        $filterPrincipal = $null
+
+        if ($this.Name)
+        {
+            $filterPrincipal = $this.FindExportPrincipal($server, $this.Name)
+
+            if ($null -eq $filterPrincipal)
+            {
+                return @()
+            }
+        }
+
+        $assignments = Get-SqlDscServerPermission -ServerObject $server -ErrorAction 'Stop'
+        $grantees = [System.Collections.Generic.Dictionary[System.String, System.Collections.Generic.List[System.Object]]]::new(
+            [System.StringComparer]::Ordinal
+        )
+
+        foreach ($assignment in $assignments)
+        {
+            $grantee = $assignment.Grantee
+
+            # SQL Server supplies the stored names. Keep different spellings
+            # separate because a case-sensitive server can have both names.
+            if ($null -ne $filterPrincipal -and -not [System.StringComparer]::Ordinal.Equals($filterPrincipal.Name, $grantee))
+            {
+                continue
+            }
+
+            if (-not $grantees.ContainsKey($grantee))
+            {
+                $grantees[$grantee] = [System.Collections.Generic.List[System.Object]]::new()
+            }
+
+            $grantees[$grantee].Add($assignment)
+        }
+
+        $supportedNames = [System.Enum]::GetNames([SqlServerPermission])
+
+        # A principal can be named Keys. Use the actual dictionary accessor.
+        $items = foreach ($grantee in $grantees.get_Keys())
+        {
+            $principal = $filterPrincipal
+
+            if ($null -eq $principal)
+            {
+                $principal = $this.FindExportPrincipal($server, $grantee)
+
+                if ($null -eq $principal)
+                {
+                    continue
+                }
+            }
+
+            # A role with a colliding name cannot be managed by SqlPermission
+            # because Get, Test, and Set resolve the login first.
+            $principalAssignments = $grantees[$grantee].Where({
+                ($_.GranteeType -eq 'ServerRole') -eq $principal.IsServerRole
+            })
+
+            if ($principalAssignments.Count -eq 0)
+            {
+                continue
+            }
+
+            # Identify unsupported SMO permission names before conversion.
+            foreach ($principalAssignment in $principalAssignments)
+            {
+                $permissionType = $principalAssignment.PermissionType
+                if ($null -eq $permissionType)
+                {
+                    continue
+                }
+
+                foreach ($permissionProperty in $permissionType.PSObject.Properties)
+                {
+                    if ($permissionProperty.Name -notin $supportedNames -and
+                        $permissionProperty.TypeNameOfValue -eq 'System.Boolean' -and
+                        $permissionProperty.get_Value())
+                    {
+                        $message = $this.localizedData.Export_UnsupportedServerPermission -f $permissionProperty.Name
+                        New-InvalidOperationException -Message $message
+                    }
+                }
+            }
+
+            $permissionGroups = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $principalAssignments -ErrorAction 'Stop'
+            $seenPermissions = [System.Collections.Generic.HashSet[System.String]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $included = foreach ($group in $permissionGroups)
+            {
+                if ($group.Permission.Count -gt 0)
+                {
+                    $group.Permission = @($group.Permission | Select-Object -Unique)
+
+                    foreach ($permissionName in $group.Permission)
+                    {
+                        if (-not $seenPermissions.Add($permissionName))
+                        {
+                            $message = $this.localizedData.Export_ConflictingServerPermission -f $permissionName
+                            New-InvalidOperationException -Message $message
+                        }
+                    }
+
+                    $group
+                }
+            }
+
+            if ($included)
+            {
+                @{
+                    Name                = $principal.Name
+                    PermissionToInclude = @($included)
+                }
+            }
+        }
+
+        return @($items)
+    }
+
+    hidden [System.Collections.Hashtable] FindExportPrincipal([System.Object] $server, [System.String] $principalName)
+    {
+        # Invoke both accessors explicitly to preserve the instance collation
+        # and propagate lookup failures.
+        $logins = $server.get_Logins()
+        $login = $logins.get_Item($principalName)
+
+        if ($null -ne $login)
+        {
+            return @{
+                Name         = $login.Name
+                IsServerRole = $false
+            }
+        }
+
+        $roles = $server.get_Roles()
+        $role = $roles.get_Item($principalName)
+
+        if ($null -ne $role)
+        {
+            return @{
+                Name         = $role.Name
+                IsServerRole = $true
+            }
+        }
+
+        return $null
     }
 
     [SqlPermission] Get()
@@ -526,6 +770,22 @@ class SqlPermission : SqlResourceBase
                 property Permission regardless if they were already present or not.
             #>
             [ServerPermission[]] $permissionsToGrantOrDeny = $properties.PermissionToInclude
+        }
+
+        # Check that the installed SMO can represent every change before the first write.
+        $permissionsToConvert = $permissionsToRevoke + $permissionsToGrantOrDeny
+
+        if ($permissionsToConvert.Count -gt 0)
+        {
+            try
+            {
+                $null = $permissionsToConvert | ConvertFrom-SqlDscServerPermission -ErrorAction 'Stop'
+            }
+            catch
+            {
+                $errorMessage = $this.localizedData.FailedToSetPermission -f $this.Name
+                New-InvalidOperationException -Message $errorMessage -ErrorRecord $_
+            }
         }
 
         # Revoke all the permissions set in $permissionsToRevoke

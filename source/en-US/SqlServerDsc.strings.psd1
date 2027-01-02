@@ -98,6 +98,9 @@ ConvertFrom-StringData @'
     ## Get-SqlDscServerPermission, Set-SqlDscServerPermission
     ServerPermission_MissingPrincipal = The principal '{0}' is not a login nor role on the instance '{1}'.
 
+    ## Get-SqlDscServerPermission
+    Get_ServerPermission_BlankServerInstance = Specify a server instance address to list permissions for all principals. (GSDSP0002)
+
     ## Set-SqlDscServerPermission
     ServerPermission_Set_ShouldProcessVerboseDescription = Setting exact server permissions for the principal '{0}' on the instance '{1}'.
     ServerPermission_Set_ShouldProcessVerboseWarning = Are you sure you want to set exact server permissions for the principal '{0}'? This will revoke any permissions not specified.
