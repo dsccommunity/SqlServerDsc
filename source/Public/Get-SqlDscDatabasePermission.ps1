@@ -1,27 +1,28 @@
 <#
     .SYNOPSIS
-        Returns the current permissions for the database principal.
+        Returns explicit permissions in one SQL Server database.
 
     .DESCRIPTION
-        Returns the current permissions for the database principal.
+        Returns the explicit database-level permissions visible to the connected
+        account. Omit Name to get assignments for all visible principals, or
+        specify Name to get assignments for one principal.
 
     .PARAMETER ServerObject
-        Specifies current server connection object.
+        Specifies the SQL Server connection object. This parameter accepts
+        pipeline input.
 
     .PARAMETER DatabaseName
         Specifies the database name.
 
     .PARAMETER Name
-        Specifies the name of the database principal for which the permissions are
-        returned.
+        Specifies the name of the database principal. Omit Name to get
+        assignments for all visible principals in the selected database.
 
     .PARAMETER Refresh
-        Specifies that the database's principal collections (Users, Roles, and
-        ApplicationRoles) should be refreshed before testing if the principal exists.
-        This is helpful when principals could have been modified outside of the
-        **ServerObject**, for example through T-SQL. But on databases with a large
-        amount of principals it might be better to make sure the **ServerObject**
-        is recent enough.
+        When Name is specified, refreshes the database's Users, Roles, and
+        ApplicationRoles collections before checking if the principal exists.
+        Use Refresh if principals could have changed since ServerObject was
+        created. Refresh has no effect when Name is omitted.
 
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
@@ -31,7 +32,22 @@
     .OUTPUTS
         `Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]`
 
-        Returns an array of database permission information objects.
+        Returns permission records with the grantee, permission type, and state
+        of each assignment.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        Get-SqlDscDatabasePermission -ServerObject $serverInstance -DatabaseName 'Sales'
+
+        Get the explicit database permissions for all visible principals in
+        the Sales database.
+
+    .EXAMPLE
+        $serverInstance = Connect-SqlDscDatabaseEngine
+        $serverInstance | Get-SqlDscDatabasePermission -DatabaseName 'Sales'
+
+        Get the explicit database permissions in the Sales database over a
+        connection supplied through the pipeline.
 
     .EXAMPLE
         $serverInstance = Connect-SqlDscDatabaseEngine
@@ -48,9 +64,17 @@
 
     .NOTES
         A missing database or principal produces a non-terminating error and no
-        output. Fixed database roles such as _db_datareader_ are excluded and
-        treated as missing principals. Use -ErrorAction Stop to catch these errors.
+        output. A named lookup treats fixed database roles such as db_datareader
+        as missing principals. Use -ErrorAction Stop to catch these errors.
         Failures while reading permissions terminate the command.
+
+        Metadata visibility depends on the account that connects to SQL Server.
+        The command reads database-level assignments. It does not read object-level
+        assignments or calculate effective access from role membership or implicit
+        permissions.
+
+    .LINK
+        https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-database-permissions-transact-sql
 #>
 function Get-SqlDscDatabasePermission
 {
@@ -67,7 +91,8 @@ function Get-SqlDscDatabasePermission
         [System.String]
         $DatabaseName,
 
-        [Parameter(Mandatory = $true)]
+        [Parameter()]
+        [ValidateScript({ -not [System.String]::IsNullOrWhiteSpace($_) })]
         [System.String]
         $Name,
 
@@ -93,6 +118,18 @@ function Get-SqlDscDatabasePermission
 
         if ($sqlDatabaseObject)
         {
+            if (-not $PSBoundParameters.ContainsKey('Name'))
+            {
+                try
+                {
+                    return $sqlDatabaseObject.EnumDatabasePermissions()
+                }
+                catch
+                {
+                    $PSCmdlet.ThrowTerminatingError($_)
+                }
+            }
+
             $testSqlDscIsDatabasePrincipalParameters = @{
                 ServerObject      = $ServerObject
                 DatabaseName      = $DatabaseName

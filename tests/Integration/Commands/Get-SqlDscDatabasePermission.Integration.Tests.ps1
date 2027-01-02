@@ -38,6 +38,117 @@ Describe 'Get-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'Integrati
     }
 
     Context 'When connecting to SQL Server instance' {
+        Context 'When reading all assignments in one database' {
+            BeforeAll {
+                $selectedDatabaseName = 'SqlDscPermissionSelected_' + [System.Guid]::NewGuid().ToString('N')
+                $otherDatabaseName = 'SqlDscPermissionOther_' + [System.Guid]::NewGuid().ToString('N')
+                $selectedUserName = 'SqlDscPermissionUser_' + [System.Guid]::NewGuid().ToString('N')
+                $otherUserName = 'SqlDscOtherUser_' + [System.Guid]::NewGuid().ToString('N')
+                $testRoleName = 'SqlDscPermissionRole_' + [System.Guid]::NewGuid().ToString('N')
+
+                $null = New-SqlDscDatabase -ServerObject $script:serverObject -Name $selectedDatabaseName -Force -ErrorAction 'Stop'
+                $null = New-SqlDscDatabase -ServerObject $script:serverObject -Name $otherDatabaseName -Force -ErrorAction 'Stop'
+
+                $queryParameters = @{
+                    ServerObject = $script:serverObject
+                    Force        = $true
+                    ErrorAction  = 'Stop'
+                }
+
+                $assignmentQuery = @"
+CREATE USER [$selectedUserName] WITHOUT LOGIN;
+CREATE ROLE [$testRoleName];
+GRANT CONNECT, SELECT TO [$selectedUserName];
+GRANT VIEW DEFINITION TO [$selectedUserName] WITH GRANT OPTION;
+DENY DELETE TO [$testRoleName];
+GRANT SELECT ON SCHEMA::dbo TO [$testRoleName];
+"@
+                Invoke-SqlDscQuery @queryParameters -DatabaseName $selectedDatabaseName -Query $assignmentQuery
+
+                $otherAssignmentQuery = @"
+CREATE USER [$otherUserName] WITHOUT LOGIN;
+GRANT SELECT TO [$otherUserName];
+"@
+                Invoke-SqlDscQuery @queryParameters -DatabaseName $otherDatabaseName -Query $otherAssignmentQuery
+            }
+
+            AfterAll {
+                $cleanupErrors = @(
+                    foreach ($databaseName in @($otherDatabaseName, $selectedDatabaseName))
+                    {
+                        try
+                        {
+                            $database = $script:serverObject.Databases.get_Item($databaseName)
+
+                            if ($null -ne $database)
+                            {
+                                $null = Remove-SqlDscDatabase -DatabaseObject $database -Force -ErrorAction 'Stop'
+                            }
+                        }
+                        catch
+                        {
+                            $_.Exception
+                        }
+                    }
+                )
+
+                if ($cleanupErrors.Count -gt 0)
+                {
+                    throw [System.AggregateException]::new(
+                        'Could not remove permission test databases.',
+                        [System.Exception[]] $cleanupErrors
+                    )
+                }
+            }
+
+            It 'Should return explicit user and role assignments from only the selected database and leave both databases unchanged' {
+                $snapshotQuery = @'
+SELECT CONCAT(class, ':', major_id, ':', minor_id, ':', grantee_principal_id, ':', grantor_principal_id, ':', type, ':', state) AS Assignment
+FROM sys.database_permissions;
+'@
+
+                $beforeRead = @{}
+
+                foreach ($databaseName in @($selectedDatabaseName, $otherDatabaseName))
+                {
+                    $snapshot = Invoke-SqlDscQuery @queryParameters -DatabaseName $databaseName -Query $snapshotQuery -PassThru
+                    $beforeRead[$databaseName] = @($snapshot.Tables[0].Rows.Assignment)
+                }
+
+                $permissions = $script:serverObject | Get-SqlDscDatabasePermission -DatabaseName $selectedDatabaseName -ErrorAction 'Stop'
+                $testAssignments = @($permissions | Where-Object -FilterScript { $_.Grantee -cin @($selectedUserName, $testRoleName) })
+                $otherAssignments = @($permissions | Where-Object -FilterScript { $_.Grantee -ceq $otherUserName })
+                $namedPermissions = @(Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName $selectedDatabaseName -Name $selectedUserName -ErrorAction 'Stop')
+
+                $testAssignments | Should-BeCollection -Count 4
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $selectedUserName -and $_.PermissionState -eq 'Grant' -and $_.PermissionType.Connect
+                }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $selectedUserName -and $_.PermissionState -eq 'Grant' -and $_.PermissionType.Select
+                }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $selectedUserName -and $_.PermissionState -eq 'GrantWithGrant' -and $_.PermissionType.ViewDefinition
+                }
+                $testAssignments | Should-Any -FilterScript {
+                    $_.Grantee -ceq $testRoleName -and $_.PermissionState -eq 'Deny' -and $_.PermissionType.Delete
+                }
+                $otherAssignments | Should-BeCollection -Count 0
+
+                $userAssignments = @($testAssignments | Where-Object -FilterScript { $_.Grantee -ceq $selectedUserName })
+                $assignmentProperties = @('Grantee', 'PermissionState', { $_.PermissionType.ToString() })
+                $namedPermissions | Should-BeCollection -Count 3
+                Compare-Object -ReferenceObject $userAssignments -DifferenceObject $namedPermissions -Property $assignmentProperties |
+                    Should-BeNull
+
+                foreach ($databaseName in @($selectedDatabaseName, $otherDatabaseName))
+                {
+                    $snapshot = Invoke-SqlDscQuery @queryParameters -DatabaseName $databaseName -Query $snapshotQuery -PassThru
+                    Should-BeCollection -Actual @($snapshot.Tables[0].Rows.Assignment) -Expected $beforeRead[$databaseName] -IgnoreOrder
+                }
+            }
+        }
+
         Context 'When getting permissions for valid database principals' {
             It 'Should return permissions for dbo user in master database' {
                 $result = Get-SqlDscDatabasePermission -ServerObject $script:serverObject -DatabaseName 'master' -Name 'dbo'

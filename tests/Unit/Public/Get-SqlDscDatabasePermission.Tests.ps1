@@ -10,7 +10,7 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
         @{
             MockCommandName        = 'Get-SqlDscDatabasePermission'
             MockParameterSetName   = '__AllParameterSets'
-            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [-Name] <string> [-Refresh] [<CommonParameters>]'
+            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [[-Name] <string>] [-Refresh] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -48,6 +48,186 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
         $mockExpectedOutputTypes = @('Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]')
 
         Should-BeCollection -Actual $mockOutputTypes -Expected $mockExpectedOutputTypes -IgnoreOrder
+    }
+
+    Context 'When Name is omitted' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        BeforeEach {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockDatabase | Add-Member -NotePropertyMembers @{
+                MockAssignments      = @()
+                MockEnumerationCalls = 0
+                MockReadException    = $null
+            }
+            $mockDatabase | Add-Member -MemberType 'ScriptMethod' -Name 'EnumDatabasePermissions' -Force -Value {
+                $this.MockEnumerationCalls++
+
+                if ($args.Count -ne 0)
+                {
+                    throw 'The database-wide read must use the parameterless overload.'
+                }
+
+                if ($null -ne $this.MockReadException)
+                {
+                    throw $this.MockReadException
+                }
+
+                return $this.MockAssignments
+            }
+        }
+
+        It 'Should return all explicit assignments from one database-wide read' {
+            $mockDatabase.MockAssignments = @(
+                [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                    Grantee         = 'SalesUser'
+                    PermissionState = 'Grant'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Connect = $true }
+                }
+                [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                    Grantee         = 'ReportsRole'
+                    PermissionState = 'Deny'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Update = $true }
+                }
+                [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                    Grantee         = 'SalesUser'
+                    PermissionState = 'GrantWithGrant'
+                    PermissionType  = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Select = $true }
+                }
+            )
+
+            $mockResult = @(Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' -ErrorAction 'Stop')
+
+            Should-BeCollection -Actual $mockResult -Expected $mockDatabase.MockAssignments
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockDatabase.MockEnumerationCalls | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should use the database collection collation on each server in the pipeline' {
+            $mockAssignment = [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                Grantee         = 'SalesUser'
+                PermissionState = 'Grant'
+                PermissionType  = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Connect = $true }
+            }
+            $mockDatabase.MockAssignments = @($mockAssignment)
+            $mockWrongCase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'sales')
+            $mockWrongCase | Add-Member -MemberType 'ScriptMethod' -Name 'EnumDatabasePermissions' -Force -Value {
+                throw 'Case-sensitive lookup read the wrong database.'
+            }
+            $mockServer.Databases.Insert(0, $mockWrongCase)
+
+            $mockInsensitiveServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockInsensitiveDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockInsensitiveServer, 'SALES')
+            $mockInsensitiveDatabase | Add-Member -NotePropertyMembers @{
+                MockAssignments = @(
+                    [Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo] @{
+                        Grantee         = 'ReportsRole'
+                        PermissionState = 'Deny'
+                        PermissionType  = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Update = $true }
+                    }
+                )
+                MockEnumerationCalls = 0
+                MockReadException    = $null
+            }
+            $mockInsensitiveDatabase | Add-Member -MemberType 'ScriptMethod' -Name 'EnumDatabasePermissions' -Force -Value $mockDatabase.PSObject.Methods['EnumDatabasePermissions'].Script
+            $mockInsensitiveCollection = $mockInsensitiveServer.Databases
+            $mockInsensitiveCollection.Add($mockInsensitiveDatabase)
+            Add-Member -InputObject $mockInsensitiveCollection -NotePropertyName 'MockLookupCalls' -NotePropertyValue 0
+            Add-Member -InputObject $mockInsensitiveCollection -MemberType 'ScriptMethod' -Name 'get_Item' -Force -Value {
+                param ([System.String] $Name)
+
+                $this.MockLookupCalls++
+
+                foreach ($mockCatalog in $this)
+                {
+                    if ([System.StringComparer]::OrdinalIgnoreCase.Equals($mockCatalog.Name, $Name))
+                    {
+                        return $mockCatalog
+                    }
+                }
+            }
+
+            $mockResult = @($mockServer, $mockInsensitiveServer) | Get-SqlDscDatabasePermission -DatabaseName 'Sales' -ErrorAction 'Stop'
+
+            $mockExpected = @($mockAssignment) + $mockInsensitiveDatabase.MockAssignments
+            Should-BeCollection -Actual $mockResult -Expected $mockExpected
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockInsensitiveCollection.MockLookupCalls | Should-Be 1
+            $mockDatabase.MockEnumerationCalls | Should-Be 1
+            $mockInsensitiveDatabase.MockEnumerationCalls | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should emit no records for a successful empty read' {
+            $mockResult = @(Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' -ErrorAction 'Stop')
+
+            $mockResult | Should-BeCollection -Count 0
+            $mockDatabase.MockEnumerationCalls | Should-Be 1
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should preserve the missing database error and skip enumeration' {
+            $mockError = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Inventory' -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'GSDDP0002,Get-SqlDscDatabasePermission'
+
+            $mockError.TargetObject | Should-Be 'Inventory'
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockDatabase.MockEnumerationCalls | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should preserve the database lookup exception and skip enumeration' {
+            $mockException = [System.InvalidOperationException]::new('Database lookup failed.')
+            $mockServer.Databases.MockNamedLookupException = $mockException
+
+            $mockError = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockException
+            $mockServer.Databases.NamedLookupCalls | Should-Be 1
+            $mockDatabase.MockEnumerationCalls | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+
+        It 'Should preserve the enumeration exception and stop the pipeline' {
+            $mockException = [System.InvalidOperationException]::new('Database permission enumeration failed.')
+            $mockDatabase.MockReadException = $mockException
+            $mockNextServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+
+            $mockError = { @($mockServer, $mockNextServer) | Get-SqlDscDatabasePermission -DatabaseName 'Sales' } |
+                Should-Throw -AllowNonTerminatingError
+
+            $mockError.Exception.GetBaseException() | Should-BeSame $mockException
+            $mockDatabase.MockEnumerationCalls | Should-Be 1
+            $mockNextServer.Databases.NamedLookupCalls | Should-Be 0
+            Should-NotInvoke -CommandName Test-SqlDscIsDatabasePrincipal
+        }
+    }
+
+    Context 'When Name is explicitly invalid' {
+        BeforeDiscovery {
+            $mockInvalidNames = @(
+                @{ MockInvalidName = $null; MockScenario = 'null' }
+                @{ MockInvalidName = ''; MockScenario = 'empty' }
+                @{ MockInvalidName = ' '; MockScenario = 'blank' }
+            )
+        }
+
+        It 'Should reject a <MockScenario> name before reading the database' -ForEach $mockInvalidNames {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' -Name $MockInvalidName } |
+                Should-Throw -AllowNonTerminatingError -ExceptionType ([System.Management.Automation.ParameterBindingException])
+
+            $mockServer.Databases.NamedLookupCalls | Should-Be 0
+        }
     }
 
     Context 'When Test-SqlDscIsDatabasePrincipal fails' {
@@ -245,6 +425,9 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             $mockResult[1].PermissionState | Should-Be 'Grant'
             $mockResult[1].PermissionType.Connect | Should-BeFalse
             $mockResult[1].PermissionType.Update | Should-BeTrue
+            Should-Invoke -CommandName Test-SqlDscIsDatabasePrincipal -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -eq 'Zebes\SamusAran' -and $DatabaseName -eq 'AdventureWorks' -and $ExcludeFixedRoles -and -not $Refresh
+            }
         }
 
         Context 'When passing ServerObject over the pipeline' {
@@ -265,12 +448,9 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
 
         Context 'When using the Refresh parameter' {
             It 'Should pass the Refresh parameter to Test-SqlDscIsDatabasePrincipal' {
-                Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
-                    return $true
-                } -ParameterFilter { $Refresh -eq $true }
-
                 $mockResult = Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran' -Refresh -ErrorAction 'Stop'
 
+                $mockResult | Should-BeCollection -Count 2
                 Should-Invoke -CommandName Test-SqlDscIsDatabasePrincipal -Exactly -ParameterFilter { $Refresh -eq $true } -Scope It -Times 1
             }
         }
