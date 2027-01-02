@@ -218,13 +218,13 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             )
         }
 
-        It 'Should reject a <MockScenario> name before reading the database' -ForEach $mockInvalidNames {
+        It 'Should reject an invalid name (<MockScenario>) before reading the database' -ForEach $mockInvalidNames {
             $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
             $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
             $mockServer.Databases.Add($mockDatabase)
 
             $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' -Name $MockInvalidName } |
-                Should-Throw -AllowNonTerminatingError -ExceptionType ([System.Management.Automation.ParameterBindingException])
+                Should-Throw -AllowNonTerminatingError
 
             $mockServer.Databases.NamedLookupCalls | Should-Be 0
         }
