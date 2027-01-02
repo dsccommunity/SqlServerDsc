@@ -82,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Set **SuppressPasswordResetWarning** to `true` to silence the warning
     that **Set** can reset a correct password.
     ([issue #2509](https://github.com/dsccommunity/SqlServerDsc/issues/2509))
+- _SqlPermission_
+  - Configure any permission defined by `SqlServerPermission` that the
+    target SQL Server instance and installed SMO version support.
+    `Set()` checks that SMO can represent all changes before changing any
+    permissions.
+    ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118)).
 - DSC_SqlRS
   - Added the optional parameter `DatabaseName` to configure a custom-named or
     existing Reporting Services catalog. ([issue #2483](https://github.com/dsccommunity/SqlServerDsc/issues/2483))
@@ -574,6 +580,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Temporarily disabled the _dbatools_ integration stages for Database
+  Engine and Reporting Services while we investigate which SMO assemblies
+  the jobs load. Deployment no longer depends on these stages
+  ([issue #2668](https://github.com/dsccommunity/SqlServerDsc/issues/2668)).
 - The _SQL Server_ servicing jobs now use the standard `build.ps1` test
   task and run the remaining tests after a failure.
 - Kept SQL Server update fixtures, CI agent preparation and log collection

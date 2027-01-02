@@ -21,6 +21,137 @@ AfterAll {
     . $restoreResourceTest
 }
 
+# Use a separate Describe because CreateLogin requires SQL Server 2022 or later.
+Describe 'SqlPermission' -Tag @('Integration_SQL2022', 'Integration_SQL2025') {
+    Context 'When a server role requires the CreateLogin permission' {
+        BeforeAll {
+            $serverObject = $null
+            $roleObject = $null
+
+            Import-Module -Name 'SqlServerDsc' -ErrorAction 'Stop'
+
+            $serverName = Get-ComputerName -ErrorAction 'Stop'
+            $instanceName = $ConfigurationData.AllNodes.InstanceName
+            $password = ConvertTo-SecureString -String $ConfigurationData.AllNodes.Password -AsPlainText -Force
+            $credential = [System.Management.Automation.PSCredential]::new(
+                $ConfigurationData.AllNodes.UserName,
+                $password
+            )
+            $connectionParameters = @{
+                ServerName   = $serverName
+                InstanceName = $instanceName
+                Credential   = $credential
+                ErrorAction  = 'Stop'
+            }
+
+            $serverObject = Connect-SqlDscDatabaseEngine @connectionParameters
+
+            # SQLPS can load a version of SMO that predates CreateLogin.
+            $skipCreateLogin = $env:TEST_SMO_PROVIDER -eq 'SQLPS' -and
+                $null -eq [Microsoft.SqlServer.Management.Smo.ServerPermissionSet].GetProperty('CreateLogin')
+
+            if ($skipCreateLogin)
+            {
+                return
+            }
+
+            $roleName = 'DscCreateLogin_{0}' -f [System.Guid]::NewGuid().ToString('N')
+            $roleObject = New-SqlDscRole -ServerObject $serverObject -Name $roleName -Force -ErrorAction 'Stop'
+
+            $permissionParameters = @{
+                ClientOnly  = $true
+                Namespace   = 'root/Microsoft/Windows/DesiredStateConfiguration'
+                ClassName   = 'ServerPermission'
+                ErrorAction = 'Stop'
+                Property    = @{
+                    State      = 'Grant'
+                    Permission = [System.String[]] @('CreateLogin')
+                }
+            }
+            $permission = New-CimInstance @permissionParameters
+            $resourceParameters = @{
+                ModuleName  = 'SqlServerDsc'
+                Name        = 'SqlPermission'
+                ErrorAction = 'Stop'
+                Property    = @{
+                    ServerName          = $serverName
+                    InstanceName        = $instanceName
+                    Name                = $roleName
+                    Credential          = $credential
+                    PermissionToInclude = [Microsoft.Management.Infrastructure.CimInstance[]] @($permission)
+                }
+            }
+        }
+
+        It 'Should grant CreateLogin, read the grant back and preserve it on a second Set' {
+            if ($skipCreateLogin)
+            {
+                Set-ItResult -Skipped -Because 'The SMO version installed by SQLPS does not expose CreateLogin.'
+                return
+            }
+
+            $serverObject.EnumServerPermissions($roleName) | Should-BeCollection -Count 0
+            $before = Invoke-DscResource @resourceParameters -Method Test
+            $before.InDesiredState | Should-BeFalse
+
+            $null = Invoke-DscResource @resourceParameters -Method Set
+
+            $assignment = $serverObject.EnumServerPermissions($roleName)
+            $assignment | Should-BeCollection -Count 1
+            $assignment.Grantee | Should-Be $roleName
+            [System.String] $assignment.PermissionState | Should-Be 'Grant'
+            $assignment.PermissionType.CreateLogin | Should-BeTrue
+
+            $convertedPermission = ConvertTo-SqlDscServerPermission -ServerPermissionInfo $assignment -ErrorAction 'Stop'
+            $convertedPermission.State | Should-Be 'Grant'
+            $convertedPermission.Permission | Should-BeCollection -Expected @('CreateLogin')
+
+            $convertedSet = ConvertFrom-SqlDscServerPermission -Permission $convertedPermission -ErrorAction 'Stop'
+            $convertedSet.CreateLogin | Should-BeTrue
+            $convertedSet.ToString() | Should-Be $assignment.PermissionType.ToString()
+
+            $currentState = Invoke-DscResource @resourceParameters -Method Get
+            $currentState.Name | Should-Be $roleName
+            $grantState = $currentState.Permission.Where({ $_.State -eq 'Grant' })
+            $grantState | Should-BeCollection -Count 1
+            $grantState.Permission | Should-BeCollection -Expected @('CreateLogin')
+
+            $after = Invoke-DscResource @resourceParameters -Method Test
+            $after.InDesiredState | Should-BeTrue
+            $null = Invoke-DscResource @resourceParameters -Method Set
+
+            $assignment = $serverObject.EnumServerPermissions($roleName)
+            $assignment | Should-BeCollection -Count 1
+            $assignment.Grantee | Should-Be $roleName
+            [System.String] $assignment.PermissionState | Should-Be 'Grant'
+            $assignment.PermissionType.CreateLogin | Should-BeTrue
+        }
+
+        AfterAll {
+            try
+            {
+                if ($roleObject)
+                {
+                    Remove-SqlDscRole -RoleObject $roleObject -Force -ErrorAction 'Stop'
+                    $serverObject.Roles.Refresh()
+
+                    if ($serverObject.Roles.Contains($roleName))
+                    {
+                        throw "The test server role '$roleName' still exists after cleanup."
+                    }
+                }
+            }
+            finally
+            {
+                if ($serverObject)
+                {
+                    Disconnect-SqlDscDatabaseEngine -ServerObject $serverObject -Force -ErrorAction 'Stop'
+                }
+            }
+        }
+    }
+}
+
 Describe "$($script:dscResourceName)_Integration" -Tag @('Integration_SQL2016', 'Integration_SQL2017', 'Integration_SQL2019', 'Integration_SQL2022', 'Integration_SQL2025') {
     BeforeAll {
         $resourceId = "[$($script:dscResourceFriendlyName)]Integration_Test"
