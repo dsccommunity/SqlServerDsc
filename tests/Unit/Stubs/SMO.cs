@@ -433,6 +433,7 @@ namespace Microsoft.SqlServer.Management.Smo
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionSet PermissionType;
         public string PermissionState;
+        public string Grantee;
     }
 
     // TypeName: Microsoft.SqlServer.Management.Smo.DatabasePermissionSet
@@ -568,9 +569,14 @@ namespace Microsoft.SqlServer.Management.Smo
         public string ProductUpdateLevel;
         public int VersionMajor;
 
-        public Server(){}
+        public Server()
+        {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".");
+        }
+
         public Server(string name)
         {
+            this.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(name);
             this.Name = name;
         }
 
@@ -606,6 +612,23 @@ namespace Microsoft.SqlServer.Management.Smo
         }
 
         public void Refresh() {}
+
+        public int MockEnumAllServerPermissionsCallCount;
+        public Exception MockEnumAllServerPermissionsException;
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] MockEnumAllServerPermissionsResult =
+            new Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[0];
+
+        public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions()
+        {
+            this.MockEnumAllServerPermissionsCallCount++;
+
+            if (this.MockEnumAllServerPermissionsException != null)
+            {
+                throw this.MockEnumAllServerPermissionsException;
+            }
+
+            return this.MockEnumAllServerPermissionsResult;
+        }
 
         public Microsoft.SqlServer.Management.Smo.ServerPermissionInfo[] EnumServerPermissions( string principal )
         {
@@ -700,7 +723,7 @@ namespace Microsoft.SqlServer.Management.Smo
             server.JobServer.Operators.Parent = server.JobServer;
 
             server.Configuration = Microsoft.SqlServer.Management.Smo.Configuration.CreateTypeInstance();
-            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection
+            server.ConnectionContext = new Microsoft.SqlServer.Management.Common.ServerConnection(".")
             {
                 MockMail = server.Mail
             };
