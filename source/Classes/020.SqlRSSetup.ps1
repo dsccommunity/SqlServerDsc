@@ -32,30 +32,63 @@
 
         ## Requirements
 
-        * Target machine must be running Windows Server 2012 or later.
-        * Target machine must have access to the SQL Server Reporting Services or
-          Power BI Report Server installation media.
-        * SYSTEM account or the users passed in the credentials for the `PsDscRunAsCredential`
-          common parameter must have permissions to connect to the location
-          where the _Microsoft SQL Server Reporting Services_ or _Microsoft Power_
-          _BI Report Server_ media is placed.
-        * The parameter `AcceptLicensingTerms` must be set to `$true`.
-        * The parameter `InstanceName` can only be set to `SSRS` or `PBIRS` since there
-          is no way to change the instance name.
+        - The target node must run _Windows Server_ 2012 or later.
+        - For setup, the SYSTEM account or the account in **PsDscRunAsCredential**
+          must have access to the installer on the target node or a network share.
+        - For installation or repair, set **AcceptLicensingTerms** to `$true`.
+        - For export, the account that runs DSC must be able to read the local
+          installation registry keys. Access to the report server WMI provider
+          lets DSC identify the edition.
+
+        ## Export local installations
+
+        Use `dsc resource export` to prepare an installation configuration for
+        each local `SSRS` and `PBIRS` installation. Export reads the instance name
+        and installation folder. It does not run setup or check the media path.
+        Omit **InstanceName** to export both products. If you supply only
+        **MediaPath**, export copies that path to each result.
+
+        This PowerShell example selects _SQL Server Reporting Services_.
+
+        ```powershell
+        $filter = @{ instanceName = 'SSRS'; mediaPath = 'D:\SQLServerReportingServices.exe' }
+        $filter | ConvertTo-Json | dsc resource export --resource SqlServerDsc/SqlRSSetup --file -
+        ```
+
+        Before you apply the configuration, check each result.
+
+        - Review the license terms. Export sets **Action** to `Install` and
+          **AcceptLicensingTerms** to `true`. Apply the configuration only if
+          you accept the terms.
+        - Set **MediaPath** to the correct installer for each product. If you
+          omitted the path, replace `{change to correct path}`.
+        - Check **Edition**. Export uses `Developer`, `Evaluation` or
+          `ExpressAdvanced` if it can identify a supported edition. Otherwise,
+          it sets **Edition** to `None` and supplies a **ProductKey** placeholder.
+          Verify whether setup used a product key or a free edition. Export
+          never reads an installed product key. If you use a product key,
+          replace the placeholder and keep **Edition** set to `None`.
+          For a free edition, remove **ProductKey** and set **Edition** to
+          the edition name.
 
         ## Known issues
+
+        - The _PowerShell_ adapter in _DSC_ `3.4.0-preview.5` writes unused
+          properties as `null`. Remove these properties before you apply the
+          configuration. The resource uses the default **Timeout** of
+          `7200` seconds for each exported installation.
 
         * When using action 'Uninstall', the same version of the executable as the
           version of the installed product must be used. If not, sometimes the uninstall
           is successful (because the executable returns exit code 0) but the instance
           was not actually removed.
 
-        All issues are not listed here, see [here for all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlRSSetup).
+        All issues are not listed here, see [all open issues](https://github.com/dsccommunity/SqlServerDsc/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+SqlRSSetup).
 
     .PARAMETER InstanceName
-        Specifies the instance name for the Reporting Services instance. This
-        must be either `'SSRS'` for SQL Server Reporting Services or `'PBIRS'` for
-        Power BI Report Server.
+        Specify `SSRS` for _SQL Server Reporting Services_ or `PBIRS` for
+        _Power BI Report Server_. Setup requires this name. Omit it during
+        export to include all local installations of these products.
 
     .PARAMETER Action
         Specifies the action to take for the Reporting Services instance.
@@ -68,13 +101,14 @@
         executable normally asks for.
 
     .PARAMETER MediaPath
-        Specifies the path where to find the SQL Server installation media. On this
-        path the SQL Server setup executable must be found.
+        Specify the path to the setup executable for the selected product.
+        Setup requires this file. Export copies the path without checking it.
+        If you omit the path during export, replace the placeholder before setup.
 
     .PARAMETER ProductKey
-        Specifies the product key to use for the installation or repair, e.g.
-        '12345-12345-12345-12345-12345'. This parameter is mutually exclusive with
-        the parameter Edition.
+        Supply the product key for installation or repair. If you supply a
+        product key, omit **Edition** or set it to `None`. If you omit the
+        product key for installation, select a free **Edition**.
 
     .PARAMETER EditionUpgrade
         Upgrades the edition of the installed product. Requires that either the
@@ -82,8 +116,11 @@
         upgrade is performed.
 
     .PARAMETER Edition
-        Specifies a free custom edition to use for the installation or repair. This
-        parameter is mutually exclusive with the parameter ProductKey.
+        Select `Developer`, `Evaluation` or `ExpressAdvanced` for installation
+        or repair without a **ProductKey**. The default, `None`, leaves the
+        edition unspecified. Installation then requires a **ProductKey**.
+        An exported value of `None` means that DSC could not identify a
+        supported edition. Verify which edition or product key to use.
 
     .PARAMETER LogPath
         Specifies the file path where to write the log files, e.g. 'C:\Logs\Install.log'.
@@ -233,6 +270,137 @@ class SqlRSSetup : ResourceBase
             'ForceRestart'
             'VersionUpgrade'
         )
+    }
+
+    static [SqlRSSetup[]] Export()
+    {
+        return [SqlRSSetup]::new().ExportInstances($null)
+    }
+
+    static [SqlRSSetup[]] Export([SqlRSSetup] $filteringInstance)
+    {
+        return [SqlRSSetup]::new().ExportInstances($filteringInstance)
+    }
+
+    hidden [ResourceBase[]] ExportInstances([ResourceBase] $filteringInstance)
+    {
+        $instanceNames = @('SSRS', 'PBIRS')
+        $installer = '{change to correct path}'
+
+        if ($null -ne $filteringInstance)
+        {
+            # Compare with the new resource so constructor defaults do not count as filters.
+            foreach ($property in $this.GetType().GetProperties())
+            {
+                $propertyName = $property.Name
+
+                if ($propertyName -notin @('InstanceName', 'MediaPath') -and
+                    $property.IsDefined([DscProperty], $false) -and
+                    $filteringInstance.$propertyName -ne $this.$propertyName)
+                {
+                    $message = $this.localizedData.UnsupportedExportFilter -f $propertyName
+                    New-ArgumentException -ArgumentName $propertyName -Message $message
+                }
+            }
+
+            if ($null -ne $filteringInstance.InstanceName)
+            {
+                if ($filteringInstance.InstanceName -notin $instanceNames)
+                {
+                    $message = $this.localizedData.InstanceName_Invalid -f $filteringInstance.InstanceName
+                    New-ArgumentException -ArgumentName 'InstanceName' -Message $message
+                }
+
+                $instanceNames = @($filteringInstance.InstanceName)
+            }
+
+            if ($null -ne $filteringInstance.MediaPath)
+            {
+                $installer = $filteringInstance.MediaPath
+            }
+        }
+
+        $results = @()
+
+        try
+        {
+            $results = foreach ($instanceNameToExport in $instanceNames)
+            {
+                $lookup = @{
+                    InstanceName = $instanceNameToExport
+                    Property     = @('InstanceName', 'InstallFolder')
+                    ErrorAction  = 'Stop'
+                }
+                $installation = Get-SqlDscRSSetupConfiguration @lookup
+
+                if ($null -eq $installation)
+                {
+                    continue
+                }
+
+                $properties = @{
+                    InstanceName         = $installation.InstanceName
+                    InstallFolder        = $installation.InstallFolder
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                    MediaPath            = $installer
+                    Edition              = $this.GetExportEdition($installation.InstanceName)
+                }
+
+                if ($properties.Edition -eq [ReportServerEdition]::None)
+                {
+                    $properties.ProductKey = '{change to correct product key, or remove parameter and set edition instead}'
+                }
+
+                $this.NewExportInstance($properties)
+            }
+        }
+        catch
+        {
+            # The helper includes the original exception text, which can contain sensitive data.
+            New-InvalidOperationException -Message $this.localizedData.ExportFailed
+        }
+
+        return @($results)
+    }
+
+    hidden [ReportServerEdition] GetExportEdition([System.String] $installedName)
+    {
+        $details = $null
+        $mapping = $null
+
+        # The registry already confirmed the installation. Only edition metadata is optional.
+        try
+        {
+            $details = Get-SqlDscRSSetupConfiguration -InstanceName $installedName -Property 'EditionID' -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # The report server provider can be unavailable.
+            return [ReportServerEdition]::None
+        }
+
+        if ([System.String]::IsNullOrWhiteSpace($details.EditionID))
+        {
+            return [ReportServerEdition]::None
+        }
+
+        try
+        {
+            $mapping = ConvertTo-SqlDscEditionName -Id $details.EditionID -ErrorAction 'Stop'
+        }
+        catch
+        {
+            # An unreadable edition ID also requires the product key placeholder.
+            return [ReportServerEdition]::None
+        }
+
+        if ($mapping.Edition -in [System.Enum]::GetNames([ReportServerEdition]))
+        {
+            return $mapping.Edition
+        }
+
+        return [ReportServerEdition]::None
     }
 
     [SqlRSSetup] Get()

@@ -82,7 +82,8 @@ class ExampleItem : ResourceBase
             $items = Get-ExampleItem @lookup -ErrorAction 'Stop'
             $results = foreach ($item in $items)
             {
-                # Supply all keys and mandatory settings. Omit credentials and login names.
+                # Supply all keys and mandatory settings. Keep a login name when it is a required key.
+                # Omit connection-only inputs, authentication usernames, credentials and passwords.
                 $properties = @{
                     Name    = $item.Name
                     Enabled = $item.IsEnabled

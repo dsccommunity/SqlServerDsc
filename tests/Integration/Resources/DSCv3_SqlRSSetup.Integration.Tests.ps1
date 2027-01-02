@@ -2,157 +2,328 @@
 param ()
 
 BeforeDiscovery {
-    <#
-        Need to define that variables here to be used in the Pester Discover to
-        build the ForEach-blocks.
-    #>
     $script:dscResourceFriendlyName = 'SqlRSSetup'
 }
 
-BeforeAll {
-    # Need to define the variables here which will be used in Pester Run.
-    $script:dscModuleName = 'SqlServerDsc'
-    $script:dscResourceFriendlyName = 'SqlRSSetup'
-}
-
-Describe "$($script:dscResourceFriendlyName)_Integration" -Tag @('Integration_PowerBI') {
-    Context 'When getting the current state of the resource' {
-        BeforeAll {
-            # Get temporary folder for the test and make sure it exists, if not create it
-            $tempFolder = Get-TemporaryFolder
-            Write-Verbose -Message "Temporary folder is $tempFolder"
-            if (-not (Test-Path -Path $tempFolder))
-            {
-                Write-Verbose -Message "Temporary folder did not exist, creating temporary folder $tempFolder"
-                New-Item -Path $tempFolder -ItemType Directory -Force | Out-Null
-            }
+Describe "$($script:dscResourceFriendlyName)_Integration" -Tag 'Integration_PowerBI' {
+    BeforeAll {
+        $script:dscModuleName = 'SqlServerDsc'
+        $script:dscResourceFriendlyName = 'SqlRSSetup'
+        $resourceName = "$script:dscModuleName/$script:dscResourceFriendlyName"
+        $resourceParameters = @('--resource', $resourceName, '--output-format', 'json')
+        $tempFolder = Get-TemporaryFolder
+        $installers = @{
+            SSRS  = Join-Path -Path $tempFolder -ChildPath 'SQLServerReportingServices.exe'
+            PBIRS = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
         }
 
-        It 'Should return the expected current state' {
-            # Media file has already been saved to (Get-TemporaryFolder)\PowerBIReportServer.exe
-            $desiredParameters = @{
-                InstanceName = 'PBIRS'
-                AcceptLicensingTerms = $true
-                Action = 'Install'
-                MediaPath = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
-                InstallFolder = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
-                Edition = 'Developer'
-                SuppressRestart = $true
-                LogPath = Join-Path -Path $tempFolder -ChildPath 'PBIRS.log'
-                VersionUpgrade = $true
-            }
+        $PSNativeCommandUseErrorActionPreference = $false
+        $dscVersion = dsc --version
 
-            # Capture DSC output so it can be inspected later in the test
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource get --resource SqlServerDsc/SqlRSSetup --output-format pretty-json --file - |
-                ConvertFrom-Json -ErrorAction 'Stop'
-
-            $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
-
-            if ($dscExitCode -ne 0)
-            {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
-            }
-
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json | Out-String)" -Verbose
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw 'Cannot determine the DSC version.'
         }
+
+        # PowerShell/DSC#1775 omits unset optional properties after preview.5.
+        $writesNulls = $dscVersion -match '\b3\.4\.0-preview\.5\b'
     }
 
-    Context 'When testing the current state of the resource' {
-        BeforeAll {
-            $tempFolder = Get-TemporaryFolder
+    It 'Should advertise export and preserve the required setup properties' {
+        $module = Get-Module -Name $script:dscModuleName -ListAvailable | Select-Object -First 1
+        $manifestPath = Join-Path -Path $module.ModuleBase -ChildPath 'SqlServerDsc.SqlRSSetup.dsc.adaptedResource.json'
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction 'Stop' |
+            ConvertFrom-Json -ErrorAction 'Stop'
+
+        $manifest.type | Should-Be $resourceName
+        ($manifest.capabilities -contains 'export') | Should-BeTrue
+        $manifest.schema.properties.edition.anyOf[0].enum | Should-BeCollection -IgnoreOrder -Expected @(
+            'None', 'Developer', 'Evaluation', 'ExpressAdvanced'
+        )
+        $manifest.schema.required | Should-BeCollection -IgnoreOrder -Expected @(
+            'instanceName', 'action', 'acceptLicensingTerms', 'mediaPath'
+        )
+    }
+
+    Context 'When installing Power BI Report Server alongside Reporting Services' {
+        BeforeDiscovery {
+            $missingPath = 'C:\SqlRSSetup-MissingMedia\Setup.exe'
+            $exportCases = @(
+                @{
+                    Scenario = 'without input'
+                    Filter   = $null
+                    Names    = @('SSRS', 'PBIRS')
+                }
+                @{
+                    Scenario = 'with the SSRS filter'
+                    Filter   = @{ instanceName = 'SSRS' }
+                    Names    = @('SSRS')
+                }
+                @{
+                    Scenario = 'with the PBIRS filter'
+                    Filter   = @{ instanceName = 'PBIRS' }
+                    Names    = @('PBIRS')
+                }
+                @{
+                    Scenario = 'with only a media path'
+                    Filter   = @{ mediaPath = $missingPath }
+                    Names    = @('SSRS', 'PBIRS')
+                }
+                @{
+                    Scenario = 'with an instance name and a media path'
+                    Filter   = @{
+                        instanceName = 'PBIRS'
+                        mediaPath    = $missingPath
+                    }
+                    Names    = @('PBIRS')
+                }
+            )
         }
 
-        It 'Should return false when the resource is not in the desired state' {
-            $desiredParameters = @{
+        BeforeAll {
+            $folders = @{
+                SSRS  = Join-Path -Path $env:ProgramFiles -ChildPath 'SSRS'
+                PBIRS = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
+            }
+            $desired = @{
                 InstanceName         = 'PBIRS'
                 AcceptLicensingTerms = $true
                 Action               = 'Install'
-                MediaPath            = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
-                InstallFolder        = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
+                MediaPath            = $installers.PBIRS
+                InstallFolder        = $folders.PBIRS
                 Edition              = 'Developer'
                 SuppressRestart      = $true
                 LogPath              = Join-Path -Path $tempFolder -ChildPath 'PBIRS.log'
                 VersionUpgrade       = $true
             }
+            $desiredJson = $desired | ConvertTo-Json -Compress
+        }
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
-                ConvertFrom-Json -ErrorAction 'Stop'
+        It 'Should report that PBIRS is absent' {
+            $outputJson = $desiredJson |
+                dsc --trace-level trace resource get --resource $resourceName --output-format pretty-json --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            # Some adapters return the requested key even if the resource returns a null key.
+            ($result.actualState.instanceName -in @($null, '', 'PBIRS')) | Should-BeTrue
+            ([System.String]::IsNullOrEmpty($result.actualState.installFolder)) | Should-BeTrue
+            $installed = Get-SqlDscInstalledInstance -ServiceType 'ReportingServices' -InstanceName 'PBIRS' -ErrorAction 'Stop'
+            $installed | Should-BeNull
+        }
 
-            $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
-
-            if ($dscExitCode -ne 0)
-            {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
-            }
-
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json | Out-String)" -Verbose
-
+        It 'Should report that installation is necessary' {
+            $outputJson = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeFalse
         }
+
+        It 'Should install PBIRS in the requested folder' {
+            $outputJson = $desiredJson | dsc --trace-level trace resource set @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.afterState.instanceName | Should-Be 'PBIRS'
+            $result.afterState.installFolder | Should-Be $folders.PBIRS
+        }
+
+        It 'Should report compliance after installation' {
+            $outputJson = $desiredJson | dsc --trace-level trace resource test @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.inDesiredState | Should-BeTrue
+        }
+
+        It 'Should return the installed PBIRS instance' {
+            $outputJson = $desiredJson | dsc --trace-level trace resource get @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $result = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $result.actualState.instanceName | Should-Be 'PBIRS'
+            $result.actualState.installFolder | Should-Be $folders.PBIRS
+        }
+
+        It 'Should export the expected installations <Scenario>' -ForEach $exportCases {
+            $expectedPath = '{change to correct path}'
+
+            if ($null -eq $Filter)
+            {
+                $outputJson = dsc --trace-level trace resource export @resourceParameters
+            }
+            else
+            {
+                if ($Filter.ContainsKey('mediaPath'))
+                {
+                    $expectedPath = $Filter.mediaPath
+                    Test-Path -LiteralPath $expectedPath | Should-BeFalse
+                }
+
+                $filterJson = $Filter | ConvertTo-Json -Compress
+                $outputJson = $filterJson | dsc --trace-level trace resource export @resourceParameters --file -
+            }
+
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $document.resources.Count | Should-Be $Names.Count
+
+            foreach ($name in $Names)
+            {
+                $matchesForName = @($document.resources | Where-Object -FilterScript {
+                    $_.properties.instanceName -ceq $name
+                })
+
+                $matchesForName.Count | Should-Be 1
+                $matchesForName[0].type | Should-Be $resourceName
+                $settings = $matchesForName[0].properties
+                $settings.installFolder | Should-Be $folders[$name]
+                $settings.action | Should-Be 'Install'
+                $settings.acceptLicensingTerms | Should-BeTrue
+                ($settings.mediaPath -ceq $expectedPath) | Should-BeTrue
+                $settings.edition | Should-Be 'Developer'
+
+                # Only preview.5 can include the unused setup properties, and only as null.
+                $allowed = @('instanceName', 'installFolder', 'action', 'acceptLicensingTerms', 'mediaPath', 'edition', 'timeout')
+
+                if ($writesNulls)
+                {
+                    $unused = @('productKey', 'editionUpgrade', 'logPath', 'suppressRestart', 'forceRestart', 'versionUpgrade')
+                    foreach ($property in $unused)
+                    {
+                        ($null -eq $settings.$property) | Should-BeTrue
+                    }
+
+                    $allowed += $unused
+                }
+
+                $unexpected = $settings.PSObject.Properties.Name | Where-Object -FilterScript { $_ -notin $allowed }
+                ($null -eq $unexpected) | Should-BeTrue
+
+                $testSettings = $settings.PSObject.Copy()
+                $testSettings.mediaPath = $installers[$settings.instanceName]
+
+                if ($writesNulls)
+                {
+                    foreach ($property in $settings.PSObject.Properties)
+                    {
+                        if ($null -eq $property.Value)
+                        {
+                            $testSettings.PSObject.Properties.Remove($property.Name)
+                        }
+                    }
+                }
+
+                $testJson = $testSettings | ConvertTo-Json -Compress
+                $testOutput = $testJson | dsc --trace-level trace resource test @resourceParameters --file -
+                $LASTEXITCODE | Should-Be 0
+                Write-Verbose -Message ($testOutput -join [System.Environment]::NewLine) -Verbose
+                $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
+                $result.inDesiredState | Should-BeTrue
+            }
+        }
+
+        BeforeDiscovery {
+            $invalidFilters = @(
+                @{
+                    Scenario = 'an unsupported instance name'
+                    Json     = '{"instanceName":"Invalid"}'
+                    ErrorId  = 'SRSS0019'
+                }
+                @{
+                    Scenario = 'a blank instance name'
+                    Json     = '{"instanceName":" "}'
+                    ErrorId  = 'SRSS0019'
+                }
+                @{
+                    Scenario = 'an unsupported setup property'
+                    Json     = '{"action":"Install"}'
+                    ErrorId  = 'SRSS0025'
+                }
+            )
+        }
+
+        It 'Should reject <Scenario> with the resource validation error' -ForEach $invalidFilters {
+            $diagnostics = $Json |
+                dsc --trace-level trace --trace-format json resource export @resourceParameters --file - 2>&1
+            $exitCode = $LASTEXITCODE
+            # Do not let an expected nonzero exit code fail the pipeline task.
+            $global:LASTEXITCODE = 0
+
+            $traceText = $diagnostics -join [System.Environment]::NewLine
+            Write-Verbose -Message $traceText -Verbose
+            ($exitCode -ne 0) | Should-BeTrue
+            $traceText | Should-MatchString ('(?m)^(?=.*"level"\s*:\s*"ERROR").*' + $ErrorId)
+        }
     }
 
-    Context 'When setting the current state of the resource' {
+    Context 'When the installed SSRS version is unavailable to the edition provider' {
         BeforeAll {
-            $tempFolder = Get-TemporaryFolder
+            # The prerequisite installs SSRS on the disposable worker and stops its service.
+            # Hide only the version used to locate WMI. Keep the installation registered.
+            $versionPath = 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\SSRS\MSSQLServer\CurrentVersion'
+            $versionHidden = $false
+            $savedName = 'SqlRSSetupTest-' + [System.Guid]::NewGuid().ToString()
+            $originalVersion = Get-ItemPropertyValue -LiteralPath $versionPath -Name 'CurrentVersion' -ErrorAction 'Stop'
+            Rename-ItemProperty -LiteralPath $versionPath -Name 'CurrentVersion' -NewName $savedName -ErrorAction 'Stop'
+            $versionHidden = $true
         }
 
-        It 'Should set the resource to the desired state' {
-            $desiredParameters = @{
-                InstanceName         = 'PBIRS'
-                AcceptLicensingTerms = $true
-                Action               = 'Install'
-                MediaPath            = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
-                InstallFolder        = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
-                Edition              = 'Developer'
-                SuppressRestart      = $true
-                LogPath              = Join-Path -Path $tempFolder -ChildPath 'PBIRS.log'
-                VersionUpgrade       = $true
-            }
-
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource set --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
-                ConvertFrom-Json -ErrorAction 'Stop'
-
-            $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
-
-            if ($dscExitCode -ne 0)
+        AfterAll {
+            if ($versionHidden)
             {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
+                Rename-ItemProperty -LiteralPath $versionPath -Name $savedName -NewName 'CurrentVersion' -ErrorAction 'Stop'
+                $restored = Get-ItemPropertyValue -LiteralPath $versionPath -Name 'CurrentVersion' -ErrorAction 'Stop'
+
+                if ($restored -ne $originalVersion)
+                {
+                    throw 'Could not restore the SSRS version.'
+                }
             }
-
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json | Out-String)" -Verbose
-        }
-    }
-
-    Context 'When testing the current state of the resource after set' {
-        BeforeAll {
-            $tempFolder = Get-TemporaryFolder
         }
 
-        It 'Should return true when the resource is in the desired state' {
-            $desiredParameters = @{
-                InstanceName         = 'PBIRS'
-                AcceptLicensingTerms = $true
-                Action               = 'Install'
-                MediaPath            = Join-Path -Path $tempFolder -ChildPath 'PowerBIReportServer.exe'
-                InstallFolder        = Join-Path -Path $env:ProgramFiles -ChildPath 'Microsoft Power BI Report Server'
-                Edition              = 'Developer'
-                SuppressRestart      = $true
-                LogPath              = Join-Path -Path $tempFolder -ChildPath 'PBIRS.log'
-                VersionUpgrade       = $true
-            }
+        It 'Should export SSRS with Edition set to None and a product key placeholder' {
+            $outputJson = '{"instanceName":"SSRS"}' |
+                dsc --trace-level trace resource export @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($outputJson -join [System.Environment]::NewLine) -Verbose
+            $document = $outputJson | ConvertFrom-Json -ErrorAction 'Stop'
+            $document.resources.Count | Should-Be 1
+            $document.resources[0].type | Should-Be $resourceName
+            $settings = $document.resources[0].properties
+            $settings.instanceName | Should-Be 'SSRS'
+            $settings.installFolder | Should-Be (Join-Path -Path $env:ProgramFiles -ChildPath 'SSRS')
+            $settings.action | Should-Be 'Install'
+            $settings.acceptLicensingTerms | Should-BeTrue
+            $settings.mediaPath | Should-Be '{change to correct path}'
+            ($settings.productKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
+                Should-BeTrue
+            $settings.edition | Should-Be 'None'
 
-            $result = $desiredParameters | ConvertTo-Json -Compress | dsc --trace-level trace resource test --resource SqlServerDsc/SqlRSSetup --output-format json --file - |
-                ConvertFrom-Json -ErrorAction 'Stop'
+            $unexpected = $settings.PSObject.Properties.Name -match 'credential|login|userName|password'
+            $unexpected.Count | Should-Be 0
 
-            $dscExitCode = $LASTEXITCODE # cSpell: ignore LASTEXITCODE
+            $testSettings = $settings.PSObject.Copy()
+            $testSettings.mediaPath = $installers[$settings.instanceName]
 
-            if ($dscExitCode -ne 0)
+            if ($writesNulls)
             {
-                throw ('DSC executable failed with exit code {0}.' -f $dscExitCode)
+                foreach ($property in $settings.PSObject.Properties)
+                {
+                    if ($null -eq $property.Value)
+                    {
+                        $testSettings.PSObject.Properties.Remove($property.Name)
+                    }
+                }
             }
 
-            Write-Verbose -Message "Result:`n$($result | ConvertTo-Json | Out-String)" -Verbose
-
+            $testJson = $testSettings | ConvertTo-Json -Compress
+            $testOutput = $testJson | dsc --trace-level trace resource test @resourceParameters --file -
+            $LASTEXITCODE | Should-Be 0
+            Write-Verbose -Message ($testOutput -join [System.Environment]::NewLine) -Verbose
+            $result = $testOutput | ConvertFrom-Json -ErrorAction 'Stop'
             $result.inDesiredState | Should-BeTrue
         }
     }

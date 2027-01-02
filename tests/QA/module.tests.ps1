@@ -87,12 +87,51 @@ Describe 'Changelog Management' -Tag 'Changelog' {
 }
 
 Describe 'General module control' -Tags 'FunctionalQuality' {
+    BeforeAll {
+        $PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+        $PSDefaultParameterValues['InModuleScope:ModuleName'] = $script:moduleName
+    }
+
     It 'Should import without errors' {
         # Do not use -Force. Doing so, or unloading the module in AfterAll, causes
         # PowerShell class types to get new identities, breaking type comparisons.
         $null = Import-Module -Name $script:moduleName -ErrorAction 'Stop'
 
         Get-Module -Name $script:moduleName | Should-BeTruthy
+    }
+
+    It 'Should expose no nullable enum properties to Windows PowerShell DSC' {
+        $resourceNames = (Get-Module -Name $script:moduleName).ExportedDscResources
+        $resourceNames.Count | Should-BeGreaterThan 0
+
+        $unsupportedProperties = InModuleScope -Parameters @{ ResourceNames = $resourceNames } -ScriptBlock {
+            Set-StrictMode -Version 1.0
+
+            foreach ($resourceName in $ResourceNames)
+            {
+                $resourceType = $resourceName -as [System.Type]
+                if ($null -eq $resourceType)
+                {
+                    continue
+                }
+
+                foreach ($property in $resourceType.GetProperties())
+                {
+                    if (-not $property.IsDefined([DscProperty], $false))
+                    {
+                        continue
+                    }
+
+                    $underlyingType = [System.Nullable]::GetUnderlyingType($property.PropertyType)
+                    if ($null -ne $underlyingType -and $underlyingType.IsEnum)
+                    {
+                        '{0}.{1} uses Nullable[{2}]' -f $resourceName, $property.Name, $underlyingType.Name
+                    }
+                }
+            }
+        }
+
+        $unsupportedProperties | Should-BeNull
     }
 
     It 'Should remove without error' {

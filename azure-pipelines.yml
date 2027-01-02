@@ -1294,18 +1294,13 @@ stages:
           - pwsh: |
               # Install-DscExe installed in the path $env:LOCALAPPDATA\dsc
               $env:PATH += '{0}{1}' -f [System.IO.Path]::PathSeparator, (Join-Path -Path $env:LOCALAPPDATA -ChildPath 'dsc')
-              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag $(TEST_CONFIGURATION) -PesterPath @(
-                  # Run the integration tests in a specific group order.
-                  # Prerequisites
-                  # TODO: Move the prerequisites tests to generic folder than Commands
+              # Install SSRS before the DSC v3 test installs PBIRS and exports both products.
+              $tests = @(
                   'tests/Integration/Commands/Prerequisites.Integration.Tests.ps1'
-                  # Group 1
-                  #'tests/Integration/Resources/DSC_SqlSetup.Integration.Tests.ps1'
-                  # Group 2
+                  'tests/Integration/Commands/Install-SqlDscReportingService.Integration.Tests.ps1'
                   'tests/Integration/Resources/DSCv3_SqlRSSetup.Integration.Tests.ps1'
-                  # Group 3
-                  #'tests/Integration/Resources/DSC_SqlRS.Integration.Tests.ps1'
               )
+              ./build.ps1 -Tasks test -CodeCoverageThreshold 0 -PesterTag @('$(TEST_CONFIGURATION)', 'Integration_SQL2022_RS') -PesterPath $tests
             name: test
             displayName: 'Run Reporting Services Integration Test'
           - task: PublishTestResults@2

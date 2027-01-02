@@ -138,6 +138,293 @@ Describe 'SqlRSSetup' {
                 $instance.GetType().Name | Should-Be 'SqlRSSetup'
             }
         }
+
+        It 'Should default Edition to the zero enum value None' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+
+                $mockResource = [SqlRSSetup]::new()
+                $mockResource.Edition | Should-Be ([ReportServerEdition]::None)
+                $mockResource.Edition.value__ | Should-Be 0
+            }
+        }
+    }
+}
+
+Describe 'SqlRSSetup\Export()' -Tag 'Export' {
+    Context 'When there are no matching installations' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
+        }
+
+        It 'Should return an empty array without a filter' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResults = [SqlRSSetup]::Export()
+
+                Should-HaveType -Actual $mockResults -Expected ([SqlRSSetup[]])
+                $mockResults.Count | Should-Be 0
+            }
+        }
+
+        It 'Should return an empty array for an absent product' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResults = [SqlRSSetup]::Export(@{ InstanceName = 'SSRS' })
+
+                Should-HaveType -Actual $mockResults -Expected ([SqlRSSetup[]])
+                $mockResults.Count | Should-Be 0
+            }
+        }
+    }
+
+    Context 'When the instance name is invalid' {
+        BeforeDiscovery {
+            $mockInvalidNames = @('', ' ', 'MSSQLSERVER')
+        }
+
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
+        }
+
+        It 'Should reject "<_>" before discovery' -ForEach $mockInvalidNames {
+            InModuleScope -Parameters @{ MockName = $_ } -ScriptBlock {
+                $mockFilter = [SqlRSSetup] @{ InstanceName = $MockName }
+                $mockMessage = $mockFilter.localizedData.InstanceName_Invalid -f $MockName
+
+                Set-StrictMode -Version 1.0
+                $null = { [SqlRSSetup]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
+        }
+    }
+
+    BeforeDiscovery {
+        $mockEditionCases = @(
+            @{
+                MockReason  = 'unknown ID'
+                MockId      = 42
+                MockEdition = 'Unknown'
+            }
+            @{
+                MockReason  = 'unsupported edition'
+                MockId      = 43
+                MockEdition = 'Standard'
+            }
+            @{
+                MockReason = 'missing ID'
+                MockId     = $null
+            }
+            @{
+                MockReason        = 'unavailable provider'
+                MockProviderError = $true
+            }
+            @{
+                MockReason          = 'failed conversion'
+                MockId              = 44
+                MockConversionError = $true
+            }
+        )
+    }
+
+    Context 'When the edition cannot be used (<MockReason>)' -ForEach $mockEditionCases {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                if ('EditionID' -in $Property -and $MockProviderError)
+                {
+                    throw 'Provider unavailable'
+                }
+
+                return @{
+                    InstanceName  = 'SSRS'
+                    InstallFolder = 'C:\SSRS'
+                    EditionID     = $MockId
+                }
+            }
+
+            Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
+                if ($MockConversionError)
+                {
+                    throw 'Cannot map this ID'
+                }
+
+                return @{ Edition = $MockEdition }
+            }
+        }
+
+        It 'Should keep the installation with Edition set to None and a product key placeholder' {
+            $mockResults = @(InModuleScope -ScriptBlock {
+                $mockFilter = [SqlRSSetup] @{ InstanceName = 'SSRS' }
+
+                Set-StrictMode -Version 1.0
+                [SqlRSSetup]::Export($mockFilter)
+            })
+
+            $mockResults.Count | Should-Be 1
+            $mockResults[0].InstanceName | Should-Be 'SSRS'
+            $mockResults[0].InstallFolder | Should-Be 'C:\SSRS'
+            $mockResults[0].Edition | Should-Be 'None'
+            ($mockResults[0].ProductKey -ceq '{change to correct product key, or remove parameter and set edition instead}') |
+                Should-BeTrue
+        }
+    }
+
+    Context 'When the installation lookup fails' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                throw 'Private lookup details'
+            }
+        }
+
+        It 'Should stop export without disclosing the lookup details' {
+            $mockError = InModuleScope -ScriptBlock {
+                $mockMessage = [SqlRSSetup]::new().localizedData.ExportFailed
+                Set-StrictMode -Version 1.0
+                { [SqlRSSetup]::Export() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            ($mockError.Exception.ToString() -match 'Private lookup details') | Should-BeFalse
+        }
+    }
+
+    Context 'When the edition mapping returns ExpressAdvanced' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                return @{
+                    InstanceName  = 'SSRS'
+                    InstallFolder = 'C:\SSRS'
+                    EditionID     = 42
+                }
+            }
+
+            Mock -CommandName ConvertTo-SqlDscEditionName -MockWith {
+                return @{ Edition = 'ExpressAdvanced' }
+            }
+        }
+
+        It 'Should export ExpressAdvanced without a product key' {
+            $mockResults = @(InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                [SqlRSSetup]::Export(@{ InstanceName = 'SSRS' })
+            })
+
+            $mockResults.Count | Should-Be 1
+            $mockResults[0].Edition | Should-Be 'ExpressAdvanced'
+            $mockResults[0].ProductKey | Should-BeNull
+        }
+    }
+
+    Context 'When the filter includes a setup-only property' {
+        BeforeAll {
+            Mock -CommandName Get-SqlDscRSSetupConfiguration
+        }
+
+        It 'Should reject the filter before discovery without reporting the supplied value' {
+            $mockError = InModuleScope -ScriptBlock {
+                $mockFilter = [SqlRSSetup] @{ ProductKey = 'do-not-copy' }
+                $mockMessage = $mockFilter.localizedData.UnsupportedExportFilter -f 'ProductKey'
+
+                Set-StrictMode -Version 1.0
+                { [SqlRSSetup]::Export($mockFilter) } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            ($mockError.Exception.ToString() -match 'do-not-copy') | Should-BeFalse
+
+            Should-NotInvoke -CommandName Get-SqlDscRSSetupConfiguration
+        }
+    }
+
+    Context 'When both products are installed' {
+        BeforeAll {
+            Mock -CommandName Install-SqlDscReportingService
+            Mock -CommandName Install-SqlDscPowerBIReportServer
+
+            Mock -CommandName Get-SqlDscRSSetupConfiguration -MockWith {
+                if (-not $InstanceName -or $InstanceName -eq 'SSRS')
+                {
+                    @{
+                        InstanceName  = 'SSRS'
+                        InstallFolder = 'C:\SSRS'
+                        EditionID     = 2176971986
+                    }
+                }
+
+                if (-not $InstanceName -or $InstanceName -eq 'PBIRS')
+                {
+                    @{
+                        InstanceName  = 'PBIRS'
+                        InstallFolder = 'D:\PBIRS'
+                        EditionID     = 1369084056
+                    }
+                }
+            }
+        }
+
+        BeforeDiscovery {
+            $mockFilters = @(
+                @{
+                    MockInput = @{ InstanceName = 'SSRS' }
+                    MockNames = @('SSRS')
+                    MockPath  = '{change to correct path}'
+                }
+                @{
+                    MockInput = @{ InstanceName = 'PBIRS' }
+                    MockNames = @('PBIRS')
+                    MockPath  = '{change to correct path}'
+                }
+                @{
+                    MockInput = @{ MediaPath = 'Z:\Missing\Setup.exe' }
+                    MockNames = @('SSRS', 'PBIRS')
+                    MockPath  = 'Z:\Missing\Setup.exe'
+                }
+                @{
+                    MockInput = @{
+                        InstanceName = 'PBIRS'
+                        MediaPath    = 'Z:\Missing\PBIRS.exe'
+                    }
+                    MockNames = @('PBIRS')
+                    MockPath  = 'Z:\Missing\PBIRS.exe'
+                }
+            )
+        }
+
+        It 'Should export <MockNames> with media path <MockPath>' -ForEach $mockFilters {
+            $mockResults = @(InModuleScope -Parameters $_ -ScriptBlock {
+                $mockFilter = [SqlRSSetup] $MockInput
+                Set-StrictMode -Version 1.0
+                [SqlRSSetup]::Export($mockFilter)
+            })
+
+            $mockResults.Count | Should-Be $MockNames.Count
+            $mockResults.InstanceName | Should-ContainCollection -Expected $MockNames -IgnoreOrder
+            $mockResults | Should-All -FilterScript { $_.MediaPath -ceq $MockPath }
+        }
+
+        It 'Should export both installations with their editions and a media placeholder' {
+            $mockResults = @(InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                [SqlRSSetup]::Export()
+            })
+
+            $mockResults.Count | Should-Be 2
+            $mockResults | Should-Any -FilterScript {
+                $_.InstanceName -eq 'SSRS' -and $_.InstallFolder -eq 'C:\SSRS' -and $_.Edition -eq 'Developer'
+            }
+            $mockResults | Should-Any -FilterScript {
+                $_.InstanceName -eq 'PBIRS' -and $_.InstallFolder -eq 'D:\PBIRS' -and $_.Edition -eq 'Evaluation'
+            }
+            $mockResults | Should-All -FilterScript {
+                $_.Action -eq 'Install' -and $_.AcceptLicensingTerms -and
+                    $_.MediaPath -eq '{change to correct path}' -and $null -eq $_.ProductKey
+            }
+
+            Should-NotInvoke -CommandName Install-SqlDscReportingService
+            Should-NotInvoke -CommandName Install-SqlDscPowerBIReportServer
+        }
     }
 }
 
@@ -188,8 +475,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should-Be 0
+                    $currentState.Edition | Should-Be 'None'
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
@@ -247,8 +533,7 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
                     $currentState.MediaPath | Should-BeFalsy
                     $currentState.ProductKey | Should-BeFalsy
                     $currentState.EditionUpgrade | Should-BeFalsy
-                    # Returns 0, that means no value was set by GetCurrentState() from the enum ReportServerEdition
-                    $currentState.Edition | Should-Be 0
+                    $currentState.Edition | Should-Be 'None'
                     $currentState.LogPath | Should-BeFalsy
                     $currentState.InstallFolder | Should-BeFalsy
                     $currentState.SuppressRestart | Should-BeNull
@@ -288,6 +573,39 @@ Describe 'SqlRSSetup\Get()' -Tag 'Get' {
 }
 
 Describe 'SqlRSSetup\Test()' -Tag 'Test' {
+    Context 'When installation specifies Edition None' {
+        BeforeEach {
+            & $initializeMockSetup
+
+            InModuleScope -ScriptBlock {
+                $script:mockSetup.Edition = 'None'
+            }
+
+            Mock -CommandName Get-SqlDscInstalledInstance -MockWith {
+                return @{ InstanceName = 'SSRS' }
+            }
+        }
+
+        It 'Should accept the product key placeholder on an installed instance' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $script:mockSetup.ProductKey = '{change to correct product key, or remove parameter and set edition instead}'
+                $script:mockSetup.Test() | Should-BeTrue
+            }
+        }
+
+        It 'Should require a product key for installation' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockMessage = $script:mockSetup.localizedData.EditionOrProductKeyMissing
+                $null = { $script:mockSetup.Test() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockMessage*"
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscInstalledInstance
+        }
+    }
+
     Context 'When evaluating an upgrade of an installed instance' {
         BeforeEach {
             InModuleScope -ScriptBlock {
@@ -1242,6 +1560,34 @@ Describe 'SqlRSSetup\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlRSSetup\Modify()' -Tag 'Modify' {
+    Context 'When installation specifies Edition None and a product key' {
+        BeforeAll {
+            Mock -CommandName Install-SqlDscReportingService -MockWith {
+                return 0
+            }
+        }
+
+        It 'Should pass the product key and omit Edition from setup' {
+            InModuleScope -ScriptBlock {
+                Set-StrictMode -Version 1.0
+                $mockResource = [SqlRSSetup] @{
+                    InstanceName         = 'SSRS'
+                    MediaPath            = 'setup.exe'
+                    Edition              = 'None'
+                    ProductKey           = 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'
+                    Action               = 'Install'
+                    AcceptLicensingTerms = $true
+                }
+
+                $mockResource.Modify(@{})
+            }
+
+            Should-Invoke -CommandName Install-SqlDscReportingService -Exactly -Times 1 -Scope It -ParameterFilter {
+                $ProductKey -eq 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX' -and -not $PesterBoundParameters.ContainsKey('Edition')
+            }
+        }
+    }
+
     Context 'When the installer returns a failure exit code' {
         BeforeAll {
             Mock -CommandName Install-SqlDscReportingService -MockWith {

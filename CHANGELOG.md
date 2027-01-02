@@ -108,6 +108,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     incomplete or unverifiable databases are preserved rather than recreated.
     When an existing catalog requires scale-out activation, the resource now
     reports the waiting server and the initialized member that must add it.
+- SqlRS
+  - Added parameter `StatementTimeout` to configure the SQL connection and query
+    timeout used when creating the Reporting Services databases.
+    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
+- _SqlRSSetup_
+  - Use DSC v3 to export local _SQL Server Reporting Services_ and _Power BI_
+    _Report Server_ installations without installation media. Filter by
+    **InstanceName** or supply **MediaPath** for all results. Before setup,
+    review the license terms because **AcceptLicensingTerms** is `true`.
+    Check each installer path. If **Edition** is `None`, DSC could not
+    identify a supported edition. Verify whether setup used a product key
+    or a free edition. Replace the **ProductKey** placeholder with your key,
+    or remove **ProductKey** and set **Edition** to the free edition name
+    ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - SqlServerDsc
   - Added the `create-dsc-resource` skill for new resources and MOF conversions.
     It explains how to name resources after the state they manage and
@@ -122,6 +136,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Updated the integration test requirements for _PowerShell DSC_ and
     _DSC v3_. The _Pester_ guidance now favors self-contained tests, even
     when setup and cleanup repeat across files.
+  - Clarified when a DSC v3 export must keep a login name as a resource
+    key. The integration test template now uses `dsc resource test` to
+    check that filtered and unfiltered exports match the unchanged target.
+    The DSC v3 tests and template now use `--trace-level trace` by default.
+  - Updated the resource skill to check how each class and adapter
+    handles zero-valued enums.
+    The module QA tests now flag nullable enum properties that prevent
+    _Windows PowerShell DSC_ from importing a resource.
   - Clarified how commands and functions handle **Force**, confirmation
     prompts and verbose output, and how to preserve errors during recovery.
     Added guidance on formatting comment-based help, verifying external
@@ -192,10 +214,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     cluster resource, without an instance name, and does not connect when the
     configured network name does not match it.
     ([issue #2503](https://github.com/dsccommunity/SqlServerDsc/issues/2503))
-- SqlRS
-  - Added parameter `StatementTimeout` to configure the SQL connection and query
-    timeout used when creating the Reporting Services databases.
-    ([issue #2481](https://github.com/dsccommunity/SqlServerDsc/issues/2481))
 - `Assert-SqlDscDatabaseEngineBuild`
   - After an update, verify the exact running version and optionally the
     KB and servicing branch. A mismatch stops the pipeline.
@@ -637,12 +655,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - _SqlRS_
   - Updated the resource README with guidance on choosing a catalog,
     granting SQL permissions, planning restarts, and resolving setup errors.
+- _SqlRSSetup_
+  - Named the zero value of `ReportServerEdition` `None` so DSC can
+    report an unspecified edition without a nullable enum, which
+    _Windows PowerShell DSC_ cannot import. Setup treats `None` the same
+    as an omitted **Edition**
+    ([issue #2631](https://github.com/dsccommunity/SqlServerDsc/issues/2631)).
 - _SqlScript_
   - Added integration test configuration that creates script files and executes
     the resource in a single configuration using `DependsOn`.
 - _SqlServerDsc_
   - Clarified which contributor guidelines apply to public commands,
     private functions or both.
+  - Clarified when agents should add, keep, update or remove _PowerShell_
+    comments and how to format comments that span multiple lines.
+  - Clarified which messages public commands must keep free of sensitive data.
   - Improved cleanup of the temporary logins and roles in server permission
     integration tests
     ([issue #1118](https://github.com/dsccommunity/SqlServerDsc/issues/1118),
