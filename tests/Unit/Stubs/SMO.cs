@@ -519,7 +519,22 @@ namespace Microsoft.SqlServer.Management.Smo
         public bool IsClustered = false;
         public bool IsHadrEnabled = false;
         public bool IsMemberOfWsfcCluster = false;
-        public Hashtable Logins = new Hashtable();
+        private Hashtable logins = new Hashtable();
+        public Exception MockLoginsException;
+
+        public Hashtable Logins
+        {
+            get
+            {
+                if (this.MockLoginsException != null)
+                {
+                    throw this.MockLoginsException;
+                }
+
+                return this.logins;
+            }
+            set { this.logins = value; }
+        }
         public int MockLoginCreateCallCount;
 
         public int MockLoginDisableCallCount;
@@ -528,7 +543,25 @@ namespace Microsoft.SqlServer.Management.Smo
         public FailedOperationException MockLoginDisableException;
         public string Name;
         public string NetName;
-        public Hashtable Roles = new Hashtable();
+        private Hashtable roles = new Hashtable();
+        public Exception MockRolesException;
+        public int MockRolesReadCount { get; private set; }
+
+        public Hashtable Roles
+        {
+            get
+            {
+                this.MockRolesReadCount++;
+
+                if (this.MockRolesException != null)
+                {
+                    throw this.MockRolesException;
+                }
+
+                return this.roles;
+            }
+            set { this.roles = value; }
+        }
         public Hashtable Version = new Hashtable();
         public string VersionString;
         public string ProductLevel;

@@ -18,6 +18,16 @@ applyTo: "**"
 
 ### SMO stubs
 
+Add a type to `tests/Unit/Stubs/SMO.cs` only if a supported _SQL Server_
+assembly provides that type. Verify its full name and the members the
+code uses against the assembly.
+
+To make a method return a value or throw for one test, override it on
+that test's stub instance with `Add-Member -MemberType ScriptMethod -Force`.
+For example, override `get_Item` on the login collection to simulate a
+failed lookup. If the stub needs a call counter or a property to simulate
+a failure, prefix its name with `Mock`.
+
 Start a separate `pwsh` process for each run that uses the SMO stubs in
 `tests/Unit/Stubs/SMO.cs`, including retries. An existing process keeps
 the types it loaded before you changed the file.
@@ -137,8 +147,8 @@ resource manages separately from the port used to connect.
 
 ## Unit tests
 
-- Use the [SMO stubs](#smo-stubs) for SQL Server Management Objects.
-  Add missing types to `SMO.cs`. Never mock SMO types.
+- Use the [SMO stubs](#smo-stubs) for _SQL Server Management Objects_.
+  Keep the stub type when you override a method on an instance.
 - The shared setup loads SMO types during discovery. You can use them in
   the test file's `BeforeDiscovery`, 'BeforeAll' or 'AfterAll' blocks, and
   inside the test file's blocks.

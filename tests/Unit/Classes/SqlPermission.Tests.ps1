@@ -8,6 +8,33 @@
 param ()
 
 BeforeDiscovery {
+    $mockPrincipalLookupFailures = @(
+        @{
+            MockCollection            = 'Logins'
+            MockFailurePoint          = 'collection getter'
+            MockFailureProperty       = 'MockLoginsException'
+            MockExpectedRoleReadCount = 0
+        }
+        @{
+            MockCollection            = 'Roles'
+            MockFailurePoint          = 'collection getter'
+            MockFailureProperty       = 'MockRolesException'
+            MockExpectedRoleReadCount = 1
+        }
+        @{
+            MockCollection            = 'Logins'
+            MockFailurePoint          = 'named indexer'
+            MockFailureProperty       = $null
+            MockExpectedRoleReadCount = 0
+        }
+        @{
+            MockCollection            = 'Roles'
+            MockFailurePoint          = 'named indexer'
+            MockFailureProperty       = $null
+            MockExpectedRoleReadCount = 1
+        }
+    )
+
     $missingPrincipalCases = @(
         @{ PermissionProperty = 'Permission' }
         @{ PermissionProperty = 'PermissionToInclude' }
@@ -81,6 +108,77 @@ Describe 'SqlPermission' {
 }
 
 Describe 'SqlPermission\Get()' -Tag 'Get' {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
+        BeforeAll {
+            & $initializePermissionResource
+            Mock -CommandName Get-SqlDscServerPermission
+        }
+
+        It 'Should report the lookup failure without reading permissions' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = $script:mockPermissionResource
+                $mockServer = $mockResource.SqlServerObject
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
+                }
+
+                $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
+                    $mockResource.Name, $mockResource.InstanceName
+
+                Set-StrictMode -Version 1.0
+
+                $mockFailure = { $mockResource.Get() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpectedMessage*"
+
+                $mockFailure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $mockServer.MockRolesReadCount | Should-Be $MockExpectedRoleReadCount
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscServerPermission
+        }
+    }
+
+    Context 'When a login exists with no explicit permissions' {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty PermissionToInclude
+        }
+
+        It 'Should return three empty states and skip the role lookup' {
+            InModuleScope -ScriptBlock {
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+                $mockServer.Logins['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer,
+                    'ReportReaders'
+                )
+
+                Set-StrictMode -Version 1.0
+
+                $mockResult = $script:mockPermissionResource.Get()
+
+                Should-BeCollection -Actual $mockResult.Permission.State -Expected @('Grant', 'GrantWithGrant', 'Deny') -IgnoreOrder
+                $mockResult.Permission | Should-All -FilterScript { $_.Permission.Count -eq 0 }
+                $mockServer.MockRolesReadCount | Should-Be 0
+            }
+        }
+    }
+
     Context 'When neither a login nor a server role exists with <PermissionProperty>' -ForEach $missingPrincipalCases {
         BeforeAll {
             & $initializePermissionResource -PermissionProperty $PermissionProperty
@@ -1034,6 +1132,84 @@ Describe 'SqlPermission\GetCurrentState()' -Tag 'GetCurrentState' {
 }
 
 Describe 'SqlPermission\Set()' -Tag 'Set' {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty PermissionToInclude
+            Mock -CommandName Get-SqlDscServerPermission
+            Mock -CommandName Grant-SqlDscServerPermission
+            Mock -CommandName Deny-SqlDscServerPermission
+            Mock -CommandName Revoke-SqlDscServerPermission
+        }
+
+        It 'Should report the lookup failure without reading or changing permissions' {
+            InModuleScope -Parameters $_ -ScriptBlock {
+                $mockResource = $script:mockPermissionResource
+                $mockServer = $mockResource.SqlServerObject
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
+                }
+
+                $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
+                    $mockResource.Name, $mockResource.InstanceName
+
+                Set-StrictMode -Version 1.0
+
+                $mockFailure = { $mockResource.Set() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpectedMessage*"
+
+                $mockFailure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $mockServer.MockRolesReadCount | Should-Be $MockExpectedRoleReadCount
+            }
+
+            Should-NotInvoke -CommandName Get-SqlDscServerPermission
+            Should-NotInvoke -CommandName Grant-SqlDscServerPermission
+            Should-NotInvoke -CommandName Deny-SqlDscServerPermission
+            Should-NotInvoke -CommandName Revoke-SqlDscServerPermission
+        }
+    }
+
+    Context 'When a login exists with no explicit permissions' {
+        BeforeAll {
+            & $initializePermissionResource -PermissionProperty PermissionToInclude
+            Mock -CommandName Grant-SqlDscServerPermission
+        }
+
+        It 'Should grant the requested permission to the login' {
+            InModuleScope -ScriptBlock {
+                $mockServer = $script:mockPermissionResource.SqlServerObject
+                $mockServer.Logins['ReportReaders'] = [Microsoft.SqlServer.Management.Smo.Login]::new(
+                    $mockServer,
+                    'ReportReaders'
+                )
+
+                Set-StrictMode -Version 1.0
+
+                $script:mockPermissionResource.Set()
+            }
+
+            Should-Invoke -CommandName Grant-SqlDscServerPermission -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Login.Name -eq 'ReportReaders' -and 'ViewServerState' -in $Permission
+            }
+        }
+    }
+
     Context 'When the principal is still missing at Set() with <PermissionProperty>' -ForEach $missingPrincipalCases {
         BeforeAll {
             & $initializePermissionResource -PermissionProperty $PermissionProperty
@@ -1239,14 +1415,7 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
         }
     }
 
-    BeforeDiscovery {
-        $lookupFailures = @(
-            @{ Collection = 'Logins' }
-            @{ Collection = 'Roles' }
-        )
-    }
-
-    Context 'When SQL Server cannot read the <Collection> collection' -ForEach $lookupFailures {
+    Context 'When the <MockCollection> <MockFailurePoint> fails' -ForEach $mockPrincipalLookupFailures {
         BeforeAll {
             & $initializePermissionResource
             Mock -CommandName Get-SqlDscServerPermission
@@ -1254,12 +1423,39 @@ Describe 'SqlPermission\Test()' -Tag 'Test' {
 
         It 'Should report the lookup failure without reading permissions' {
             InModuleScope -Parameters $_ -ScriptBlock {
-                $script:mockPermissionResource.SqlServerObject.$Collection = $null
+                $mockResource = $script:mockPermissionResource
+                $mockServer = $mockResource.SqlServerObject
+                $mockLookupException = [System.InvalidOperationException]::new('Principal lookup failed')
+
+                if ($MockFailureProperty)
+                {
+                    $mockServer.$MockFailureProperty = $mockLookupException
+                }
+                else
+                {
+                    $mockLookupCollection = @{}
+                    $mockIndexer = @{
+                        InputObject = $mockLookupCollection
+                        MemberType  = 'ScriptMethod'
+                        Name        = 'get_Item'
+                        Value       = { throw $mockLookupException }.GetNewClosure()
+                        Force       = $true
+                    }
+
+                    Add-Member @mockIndexer
+                    $mockServer.$MockCollection = $mockLookupCollection
+                }
+
+                $mockExpectedMessage = $mockResource.localizedData.EvaluateServerPermissionForPrincipal -f
+                    $mockResource.Name, $mockResource.InstanceName
 
                 Set-StrictMode -Version 1.0
-                $failure = { $script:mockPermissionResource.Test() } | Should-Throw
 
-                $failure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $mockFailure = { $mockResource.Test() } |
+                    Should-Throw -AllowNonTerminatingError -ExceptionMessage "*$mockExpectedMessage*"
+
+                $mockFailure.CategoryInfo.Category | Should-Be 'InvalidOperation'
+                $mockServer.MockRolesReadCount | Should-Be $MockExpectedRoleReadCount
             }
 
             Should-NotInvoke -CommandName Get-SqlDscServerPermission
