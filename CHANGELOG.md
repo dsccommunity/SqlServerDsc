@@ -231,6 +231,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Check the installed build and servicing branch before you choose an
     update.
     ([issue #2618](https://github.com/dsccommunity/SqlServerDsc/issues/2618))
+- `Get-SqlDscDatabasePermission`
+  - Omit **Name** to list the explicit database-level permissions for all
+    principals visible to the connected account in the selected database
+    ([issue #2669](https://github.com/dsccommunity/SqlServerDsc/issues/2669)).
 - `Get-SqlDscMailProfileAccount`
   - List all links between mail profiles and accounts or filter by profile,
     account or both.
