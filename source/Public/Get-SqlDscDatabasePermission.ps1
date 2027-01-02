@@ -19,10 +19,10 @@
         assignments for all visible principals in the selected database.
 
     .PARAMETER Refresh
-        When Name is specified, refreshes the database's Users, Roles, and
-        ApplicationRoles collections before checking if the principal exists.
+        Refreshes the database's Users, Roles, and ApplicationRoles collections
+        before checking if the principal exists. This parameter requires Name.
         Use Refresh if principals could have changed since ServerObject was
-        created. Refresh has no effect when Name is omitted.
+        created.
 
     .INPUTS
         `Microsoft.SqlServer.Management.Smo.Server`
@@ -79,24 +79,23 @@
 function Get-SqlDscDatabasePermission
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('UseSyntacticallyCorrectExamples', '', Justification = 'Because the rule does not yet support parsing the code when a parameter type is not available. The ScriptAnalyzer rule UseSyntacticallyCorrectExamples will always error in the editor due to https://github.com/indented-automation/Indented.ScriptAnalyzerRules/issues/8.')]
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'AllPrincipals')]
     [OutputType([Microsoft.SqlServer.Management.Smo.DatabasePermissionInfo[]])]
     param
     (
-        [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
+        [Parameter(Mandatory = $true, Position = 0, ValueFromPipeline = $true)]
         [Microsoft.SqlServer.Management.Smo.Server]
         $ServerObject,
 
-        [Parameter(Mandatory = $true)]
+        [Parameter(Mandatory = $true, Position = 1)]
         [System.String]
         $DatabaseName,
 
-        [Parameter()]
-        [ValidateScript({ -not [System.String]::IsNullOrWhiteSpace($_) })]
+        [Parameter(Mandatory = $true, Position = 2, ParameterSetName = 'ByName')]
         [System.String]
         $Name,
 
-        [Parameter()]
+        [Parameter(ParameterSetName = 'ByName')]
         [System.Management.Automation.SwitchParameter]
         $Refresh
     )
@@ -118,7 +117,7 @@ function Get-SqlDscDatabasePermission
 
         if ($sqlDatabaseObject)
         {
-            if (-not $PSBoundParameters.ContainsKey('Name'))
+            if ($PSCmdlet.ParameterSetName -eq 'AllPrincipals')
             {
                 try
                 {

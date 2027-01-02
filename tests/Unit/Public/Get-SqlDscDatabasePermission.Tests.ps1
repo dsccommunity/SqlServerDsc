@@ -2,15 +2,24 @@
 param ()
 
 Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
-    It 'Should have exactly one parameter set' {
-        (Get-Command -Name 'Get-SqlDscDatabasePermission').ParameterSets.Count | Should-Be 1
+    It 'Should have exactly two parameter sets' {
+        (Get-Command -Name 'Get-SqlDscDatabasePermission').ParameterSets.Count | Should-Be 2
+    }
+
+    It 'Should use AllPrincipals as the default parameter set' {
+        (Get-Command -Name 'Get-SqlDscDatabasePermission').DefaultParameterSet | Should-Be 'AllPrincipals'
     }
 
     It 'Should have the correct parameters in parameter set <MockParameterSetName>' -ForEach @(
         @{
             MockCommandName        = 'Get-SqlDscDatabasePermission'
-            MockParameterSetName   = '__AllParameterSets'
-            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [[-Name] <string>] [-Refresh] [<CommonParameters>]'
+            MockParameterSetName   = 'AllPrincipals'
+            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [<CommonParameters>]'
+        }
+        @{
+            MockCommandName        = 'Get-SqlDscDatabasePermission'
+            MockParameterSetName   = 'ByName'
+            MockExpectedParameters = '[-ServerObject] <Server> [-DatabaseName] <string> [-Name] <string> [-Refresh] [<CommonParameters>]'
         }
     ) {
         $mockParameterSet = (Get-Command -Name $MockCommandName).ParameterSets |
@@ -27,7 +36,12 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
     It 'Should accept pipeline input by value for <MockExpectedPipelineParameters> in set <MockParameterSetName>' -ForEach @(
         @{
             MockCommandName                = 'Get-SqlDscDatabasePermission'
-            MockParameterSetName           = '__AllParameterSets'
+            MockParameterSetName           = 'AllPrincipals'
+            MockExpectedPipelineParameters = @('ServerObject')
+        }
+        @{
+            MockCommandName                = 'Get-SqlDscDatabasePermission'
+            MockParameterSetName           = 'ByName'
             MockExpectedPipelineParameters = @('ServerObject')
         }
     ) {
@@ -214,7 +228,6 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             $mockInvalidNames = @(
                 @{ MockInvalidName = $null; MockScenario = 'null' }
                 @{ MockInvalidName = ''; MockScenario = 'empty' }
-                @{ MockInvalidName = ' '; MockScenario = 'blank' }
             )
         }
 
@@ -227,6 +240,28 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
                 Should-Throw -AllowNonTerminatingError
 
             $mockServer.Databases.NamedLookupCalls | Should-Be 0
+        }
+    }
+
+    Context 'When a whitespace name is supplied' {
+        BeforeAll {
+            Mock -CommandName Test-SqlDscIsDatabasePrincipal -MockWith {
+                return $false
+            }
+        }
+
+        It 'Should check the supplied name and preserve the missing principal error' {
+            $mockServer = [Microsoft.SqlServer.Management.Smo.Server]::new()
+            $mockDatabase = [Microsoft.SqlServer.Management.Smo.Database]::new($mockServer, 'Sales')
+            $mockServer.Databases.Add($mockDatabase)
+            $mockName = ' '
+
+            $null = { Get-SqlDscDatabasePermission -ServerObject $mockServer -DatabaseName 'Sales' -Name $mockName -ErrorAction 'Stop' } |
+                Should-Throw -FullyQualifiedErrorId 'GSDDP0001,Get-SqlDscDatabasePermission'
+
+            Should-Invoke -CommandName Test-SqlDscIsDatabasePrincipal -Exactly -Times 1 -Scope It -ParameterFilter {
+                $Name -ceq $mockName
+            }
         }
     }
 
@@ -413,8 +448,8 @@ Describe 'Get-SqlDscDatabasePermission' -Tag 'Public' {
             }
         }
 
-        It 'Should return the correct values' {
-            $mockResult = Get-SqlDscDatabasePermission -ServerObject $mockServerObject -DatabaseName 'AdventureWorks' -Name 'Zebes\SamusAran' -ErrorAction 'Stop'
+        It 'Should return the permissions for a principal specified by position' {
+            $mockResult = Get-SqlDscDatabasePermission $mockServerObject 'AdventureWorks' 'Zebes\SamusAran' -ErrorAction 'Stop'
 
             $mockResult | Should-BeCollection -Count 2
 

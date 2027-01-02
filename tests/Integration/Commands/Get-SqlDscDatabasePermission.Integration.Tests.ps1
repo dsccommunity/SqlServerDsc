@@ -49,27 +49,31 @@ Describe 'Get-SqlDscDatabasePermission' -Tag @('Integration_SQL2017', 'Integrati
                 $null = New-SqlDscDatabase -ServerObject $script:serverObject -Name $selectedDatabaseName -Force -ErrorAction 'Stop'
                 $null = New-SqlDscDatabase -ServerObject $script:serverObject -Name $otherDatabaseName -Force -ErrorAction 'Stop'
 
-                $queryParameters = @{
-                    ServerObject = $script:serverObject
-                    Force        = $true
-                    ErrorAction  = 'Stop'
+                $selectedDatabase = $script:serverObject.Databases.get_Item($selectedDatabaseName)
+                $selectedUser = [Microsoft.SqlServer.Management.Smo.User]::new($selectedDatabase, $selectedUserName)
+                $selectedUser.UserType = [Microsoft.SqlServer.Management.Smo.UserType]::NoLogin
+                $selectedUser.Create()
+
+                $testRole = [Microsoft.SqlServer.Management.Smo.DatabaseRole]::new($selectedDatabase, $testRoleName)
+                $testRole.Create()
+
+                $grantedPermissions = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{
+                    Connect = $true
+                    Select  = $true
                 }
+                $grantOptionPermissions = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ ViewDefinition = $true }
+                $deniedPermissions = [Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Delete = $true }
+                $schemaPermissions = [Microsoft.SqlServer.Management.Smo.ObjectPermissionSet] @{ Select = $true }
+                $selectedDatabase.Grant($grantedPermissions, $selectedUserName)
+                $selectedDatabase.Grant($grantOptionPermissions, $selectedUserName, $true)
+                $selectedDatabase.Deny($deniedPermissions, $testRoleName)
+                $selectedDatabase.Schemas.get_Item('dbo').Grant($schemaPermissions, $testRoleName)
 
-                $assignmentQuery = @"
-CREATE USER [$selectedUserName] WITHOUT LOGIN;
-CREATE ROLE [$testRoleName];
-GRANT CONNECT, SELECT TO [$selectedUserName];
-GRANT VIEW DEFINITION TO [$selectedUserName] WITH GRANT OPTION;
-DENY DELETE TO [$testRoleName];
-GRANT SELECT ON SCHEMA::dbo TO [$testRoleName];
-"@
-                Invoke-SqlDscQuery @queryParameters -DatabaseName $selectedDatabaseName -Query $assignmentQuery
-
-                $otherAssignmentQuery = @"
-CREATE USER [$otherUserName] WITHOUT LOGIN;
-GRANT SELECT TO [$otherUserName];
-"@
-                Invoke-SqlDscQuery @queryParameters -DatabaseName $otherDatabaseName -Query $otherAssignmentQuery
+                $otherDatabase = $script:serverObject.Databases.get_Item($otherDatabaseName)
+                $otherUser = [Microsoft.SqlServer.Management.Smo.User]::new($otherDatabase, $otherUserName)
+                $otherUser.UserType = [Microsoft.SqlServer.Management.Smo.UserType]::NoLogin
+                $otherUser.Create()
+                $otherDatabase.Grant([Microsoft.SqlServer.Management.Smo.DatabasePermissionSet] @{ Select = $true }, $otherUserName)
             }
 
             AfterAll {
@@ -78,11 +82,19 @@ GRANT SELECT TO [$otherUserName];
                     {
                         try
                         {
-                            $database = $script:serverObject.Databases.get_Item($databaseName)
+                            $databaseCollection = $script:serverObject.Databases
+                            $databaseCollection.Refresh()
+                            $database = $databaseCollection.get_Item($databaseName)
 
                             if ($null -ne $database)
                             {
                                 $null = Remove-SqlDscDatabase -DatabaseObject $database -Force -ErrorAction 'Stop'
+                                $databaseCollection.Refresh()
+
+                                if ($null -ne $databaseCollection.get_Item($databaseName))
+                                {
+                                    throw "The permission test database '$databaseName' still exists after cleanup."
+                                }
                             }
                         }
                         catch
@@ -102,6 +114,11 @@ GRANT SELECT TO [$otherUserName];
             }
 
             It 'Should return explicit user and role assignments from only the selected database and leave both databases unchanged' {
+                $queryParameters = @{
+                    ServerObject = $script:serverObject
+                    Force        = $true
+                    ErrorAction  = 'Stop'
+                }
                 $snapshotQuery = @'
 SELECT CONCAT(class, ':', major_id, ':', minor_id, ':', grantee_principal_id, ':', grantor_principal_id, ':', type, ':', state) AS Assignment
 FROM sys.database_permissions;
